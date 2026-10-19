@@ -2,6 +2,10 @@ package syncer
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"sort"
 	"strings"
 	"time"
 
@@ -37,11 +41,27 @@ func fetchGCP(src config.Source, due model.ScopeFilter, known []string, skipEnum
 	return res.Scopes, res.Incomplete, res.Enumerated
 }
 
+// discoveryHash fingerprints the config that decides which projects
+// enumeration finds: folders, organizations, include and exclude. Explicit
+// projects are merged on every run, so they are left out. Each list is a set
+// (order carries no meaning), so it is sorted first and reordering a list does
+// not force an enumeration.
+func discoveryHash(src config.Source) string {
+	sorted := func(l []string) []string {
+		l = append([]string{}, l...)
+		sort.Strings(l)
+		return l
+	}
+	b, _ := json.Marshal([][]string{sorted(src.Folders), sorted(src.Organizations), sorted(src.Include), sorted(src.Exclude)})
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
 // skipEnumeration reports whether a background Sync may reuse the cached
 // project Scopes of a GCP Source instead of enumerating its folders and
 // organizations, and returns those projects. It may when the last successful
-// enumeration is younger than the Source's stale threshold and no cached
-// project Scope has failed.
+// enumeration is younger than the Source's stale threshold, was made under the
+// Source's current discovery config, and no cached project Scope has failed.
 func skipEnumeration(cfg *config.Config, c *cache.Cache, src config.Source, scopes []cache.ScopeStatus, now time.Time) (known []string, skip bool, err error) {
 	if src.Type != "gcp" || len(src.Folders)+len(src.Organizations) == 0 {
 		return nil, false, nil
@@ -49,6 +69,9 @@ func skipEnumeration(cfg *config.Config, c *cache.Cache, src config.Source, scop
 	at, err := c.EnumeratedAt(src.Name)
 	age := now.Sub(at) // negative after clock skew: enumerate
 	if err != nil || at.IsZero() || age < 0 || age >= staleThreshold(cfg, src) {
+		return nil, false, err
+	}
+	if have, err := c.EnumeratedConfig(src.Name); err != nil || have != discoveryHash(src) {
 		return nil, false, err
 	}
 	for _, s := range scopes {

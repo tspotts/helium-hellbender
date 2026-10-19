@@ -47,7 +47,7 @@ func TestSkipEnumeration(t *testing.T) {
 			}
 			defer c.Close()
 			if !tt.at.IsZero() {
-				if err := c.SetEnumeratedAt("gcp", tt.at); err != nil {
+				if err := c.SetEnumeratedAt("gcp", tt.at, discoveryHash(src)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -71,10 +71,57 @@ func TestSkipEnumerationHonoursThePerSourceThreshold(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if err := c.SetEnumeratedAt("gcp", now.Add(-5*time.Minute)); err != nil {
+	if err := c.SetEnumeratedAt("gcp", now.Add(-5*time.Minute), discoveryHash(src)); err != nil {
 		t.Fatal(err)
 	}
 	if _, skip, _ := skipEnumeration(cfg, c, src, nil, now); skip {
 		t.Error("skipped although older than the Source's stale_after")
 	}
 }
+
+func TestSkipEnumerationTiesTheSkipToTheDiscoveryConfig(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	base := config.Source{Name: "gcp", Type: "gcp", Folders: []string{"100", "200"}, Include: []string{"a-*", "b-*"}}
+	cfg := &config.Config{Settings: config.Settings{StaleAfter: config.Duration{Duration: time.Hour}}}
+	with := func(f func(*config.Source)) config.Source {
+		s := base
+		f(&s)
+		return s
+	}
+	tests := []struct {
+		name     string
+		stored   *string // nil: timestamp but no hash
+		src      config.Source
+		wantSkip bool
+	}{
+		{"unchanged skips", ptr(discoveryHash(base)), base, true},
+		{"no stored hash enumerates", nil, base, false},
+		{"added folder enumerates", ptr(discoveryHash(base)), with(func(s *config.Source) { s.Folders = []string{"100", "200", "300"} }), false},
+		{"added organization enumerates", ptr(discoveryHash(base)), with(func(s *config.Source) { s.Organizations = []string{"9"} }), false},
+		{"widened include enumerates", ptr(discoveryHash(base)), with(func(s *config.Source) { s.Include = []string{"a-*", "b-*", "c-*"} }), false},
+		{"added exclude enumerates", ptr(discoveryHash(base)), with(func(s *config.Source) { s.Exclude = []string{"x-*"} }), false},
+		{"reordered lists skip", ptr(discoveryHash(base)), with(func(s *config.Source) { s.Folders = []string{"200", "100"}; s.Include = []string{"b-*", "a-*"} }), true},
+		{"edited projects alone skips", ptr(discoveryHash(base)), with(func(s *config.Source) { s.Projects = []string{"extra"} }), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			if tt.stored != nil {
+				if err := c.SetEnumeratedAt("gcp", now.Add(-time.Minute), *tt.stored); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := c.SetEnumeratedAt("gcp", now.Add(-time.Minute), ""); err != nil {
+				t.Fatal(err)
+			}
+			if _, skip, err := skipEnumeration(cfg, c, tt.src, nil, now); err != nil || skip != tt.wantSkip {
+				t.Errorf("skip = %v, %v; want %v", skip, err, tt.wantSkip)
+			}
+		})
+	}
+}
+
+func ptr(s string) *string { return &s }

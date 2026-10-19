@@ -147,7 +147,7 @@ func TestPartialEnumerationFailureLeavesTheTimestampUnchanged(t *testing.T) {
 	contains(t, f.v3Requested(), "/v3/projects?")
 }
 
-func TestSkippedEnumerationAppliesGlobsAndPrunesNothing(t *testing.T) {
+func TestSkippedEnumerationKeepsCachedProjectsAndMergesEditedProjects(t *testing.T) {
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -155,21 +155,62 @@ func TestSkippedEnumerationAppliesGlobsAndPrunesNothing(t *testing.T) {
 	f.set("/v3/projects", 200, projectsBody("found-1", "found-2"))
 	f.partialProject("found-1", "host-1")
 	f.partialProject("found-2", "host-2")
+	f.okProject("explicit", "host-explicit")
 	e.runC("sync")
 	f.set("/v3/projects", 403, gcpDenied)
 	e.runC("sync") // folders/100 is now a failed Scope; the timestamp stays
-	e.writeConfig(folderConfig("", "exclude = [\"found-2\"]\n"))
+	// Editing projects alone does not change the discovery config.
+	e.writeConfig(folderConfig("", "projects = [\"explicit\"]\n"))
 	f.resetRequests()
 
-	e.runC("sync", "--background") // exits 5: found-1 is partial again
+	e.runC("sync", "--background") // exits 5: the found projects are partial again
 	if got := f.v3Requested(); got != "" {
 		t.Errorf("background sync enumerated:\n%s", got)
 	}
 	got := f.requested()
 	contains(t, got, "/projects/found-1/")
-	notContains(t, got, "/projects/found-2/")
+	contains(t, got, "/projects/found-2/")
+	contains(t, got, "/projects/explicit/")
 	notContains(t, got, "folders")
 	out := e.runC("search").stdout
 	contains(t, out, "host-1")
 	contains(t, out, "host-2")
+	contains(t, out, "host-explicit")
+}
+
+func TestEditingDiscoveryConfigForcesBackgroundEnumeration(t *testing.T) {
+	tests := []struct {
+		name, extra string
+		want        []string
+	}{
+		{"added folder", "", []string{"/v3/projects?pageSize=500&parent=folders%2F300"}},
+		{"added organization", "include = [\"proj-*\"]\norganizations = [\"900\"]\n", []string{"/v3/projects?pageSize=500&parent=organizations%2F900"}},
+		{"widened include", "include = [\"proj-*\", \"other-*\"]\n", []string{"/v3/projects?pageSize=500&parent=folders%2F100"}},
+		{"added exclude", "include = [\"proj-*\"]\nexclude = [\"proj-a\"]\n", []string{"/v3/projects?pageSize=500&parent=folders%2F100"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			f := newFakeGCP(t)
+			e.gcpEnv(f)
+			first := "include = [\"proj-*\"]\n"
+			e.writeConfig(folderConfig("", first))
+			f.set("/v3/projects", 200, projectsBody("proj-a"))
+			f.okProject("proj-a", "host-a")
+			e.runC("sync")
+			cfg := folderConfig("", tt.extra)
+			if tt.name == "added folder" {
+				cfg = "[settings]\nretry_after = \"0s\"\n\n[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nfolders = [\"100\", \"300\"]\ninclude = [\"proj-*\"]\n"
+			}
+			e.writeConfig(cfg)
+			f.resetRequests()
+
+			if r := e.runC("sync", "--background"); r.code != 0 {
+				t.Fatalf("%+v", r)
+			}
+			for _, w := range tt.want {
+				contains(t, f.v3Requested(), w)
+			}
+		})
+	}
 }

@@ -524,11 +524,39 @@ func (c *Cache) EnumeratedAt(source string) (time.Time, error) {
 	return time.Unix(v, 0), nil
 }
 
-// SetEnumeratedAt records a successful enumeration of source at t.
-func (c *Cache) SetEnumeratedAt(source string, t time.Time) error {
-	_, err := c.db.Exec(`INSERT INTO meta (key, value) VALUES (?, ?)
-		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, enumeratedKey(source), strconv.FormatInt(t.Unix(), 10))
-	return err
+// enumeratedConfigKey is the meta key holding the hash of the discovery config
+// in force when a Source was last enumerated.
+func enumeratedConfigKey(source string) string { return "enumerated-config:" + source }
+
+// EnumeratedConfig returns the discovery-config hash recorded with the last
+// enumeration of source; empty when none was recorded.
+func (c *Cache) EnumeratedConfig(source string) (string, error) {
+	var v string
+	err := c.db.QueryRow(`SELECT value FROM meta WHERE key=?`, enumeratedConfigKey(source)).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+// SetEnumeratedAt records a successful enumeration of source at t, made under
+// the discovery config with the given hash. Both are written together.
+func (c *Cache) SetEnumeratedAt(source string, t time.Time, configHash string) error {
+	tx, err := c.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, kv := range [][2]string{
+		{enumeratedKey(source), strconv.FormatInt(t.Unix(), 10)},
+		{enumeratedConfigKey(source), configHash},
+	} {
+		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES (?, ?)
+			ON CONFLICT(key) DO UPDATE SET value=excluded.value`, kv[0], kv[1]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // PruneSources drops every Scope and Observation of any Source not in keep.
@@ -577,8 +605,10 @@ func (c *Cache) PruneSources(keep []string) error {
 		if _, err := tx.Exec(`DELETE FROM scopes WHERE source=?`, src); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, enumeratedKey(src)); err != nil {
-			return err
+		for _, k := range []string{enumeratedKey(src), enumeratedConfigKey(src)} {
+			if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, k); err != nil {
+				return err
+			}
 		}
 	}
 	if err := c.finishChange(tx, ch, nil); err != nil {
