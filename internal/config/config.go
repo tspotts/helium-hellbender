@@ -29,6 +29,8 @@ type Settings struct {
 	StaleAfter Duration `toml:"stale_after"`
 	WarnStale  bool     `toml:"warn_stale"`
 	RetryAfter Duration `toml:"retry_after"`
+
+	AddressPreference []string `toml:"address_preference"`
 }
 
 // Source is one configured [[source]] entry. Fields are the union across
@@ -51,6 +53,12 @@ type Source struct {
 	Workers           int      `toml:"workers"`
 	EnvironmentLabels []string `toml:"environment_labels"`
 	OSLabel           string   `toml:"os_label"`
+
+	// chef
+	Profile string `toml:"profile"`
+	Config  string `toml:"config"`
+	Knife   string `toml:"knife"`
+	Query   string `toml:"query"`
 }
 
 type Config struct {
@@ -135,6 +143,7 @@ func Load(path string) (*Config, error) {
 			if len(cfg.Sources[i].EnvironmentLabels) == 0 {
 				cfg.Sources[i].EnvironmentLabels = []string{"env", "environment"}
 			}
+		case "chef":
 		default:
 			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
 		}
