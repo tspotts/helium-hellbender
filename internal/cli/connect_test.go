@@ -116,7 +116,7 @@ func TestStaleFooterHook(t *testing.T) {
 		return picker.Action{Kind: picker.ActionCancel}, nil
 	})
 	old := staleFooter
-	staleFooter = func(a *app) string { return "stale!" }
+	staleFooter = func(*app, loadResult) string { return "stale!" }
 	defer func() { staleFooter = old }()
 	connectWith("--dry-run")
 	if got.Footer != "stale!" {
