@@ -75,7 +75,6 @@ func PruneRemoved(cfg *config.Config, c *cache.Cache) error {
 // fetched is one Source's adapter output, ready to apply to the Cache.
 type fetched struct {
 	model.Fetched
-	enumerated bool // GCP: every folder and organization was enumerated
 	// state, when non-empty, is recorded for the Source once its results are
 	// in the Cache, and handed back to the adapter on the next Sync.
 	state string
@@ -107,25 +106,32 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 	}
 
 	// Plan every fetch before starting any: this is the only part that reads
-	// the Cache, and a Source's plan reads only that Source's Scopes.
-	type plan struct {
-		due      model.ScopeFilter
-		known    []string
-		skipEnum bool
+	// the Cache.
+	var scopes []cache.ScopeStatus
+	if fresh != nil {
+		var err error
+		if scopes, err = c.Scopes(); err != nil {
+			return nil, err
+		}
 	}
-	plans := make([]plan, len(selected))
+	reqs := make([]request, len(selected))
 	for i, src := range selected {
+		state, err := c.SourceState(src.Name)
+		if err != nil {
+			return nil, err
+		}
+		reqs[i] = request{state: state, now: now}
 		if fresh == nil {
 			continue
 		}
 		name := src.Name
-		plans[i].due = func(scope string) bool { return fresh.ScopeDue(model.ScopeKey{Source: name, Scope: scope}) }
-		scopes, err := c.Scopes()
-		if err != nil {
-			return nil, err
-		}
-		if plans[i].known, plans[i].skipEnum, err = skipEnumeration(fresh.threshold(src.Name), c, src, scopes, now); err != nil {
-			return nil, err
+		reqs[i].background = true
+		reqs[i].due = func(scope string) bool { return fresh.ScopeDue(model.ScopeKey{Source: name, Scope: scope}) }
+		reqs[i].staleAfter = fresh.threshold(name)
+		for _, s := range scopes {
+			if s.Source == name {
+				reqs[i].cached = append(reqs[i].cached, s)
+			}
 		}
 	}
 
@@ -136,7 +142,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		go func() {
 			defer wg.Done()
 			f := &fetches[i]
-			*f = adapterFor[i].fetch(src, request{due: plans[i].due, known: plans[i].known, skipEnum: plans[i].skipEnum})
+			*f = adapterFor[i].fetch(src, reqs[i])
 		}()
 	}
 	wg.Wait()
@@ -166,9 +172,9 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 				rep.Errors = append(rep.Errors, res.Scope+": "+res.Err)
 			}
 		}
-		// Record the enumeration only once its results are in the Cache.
-		if f.enumerated {
-			if err := c.SetEnumeratedAt(src.Name, now, discoveryHash(src)); err != nil {
+		// Record the adapter's state only once its results are in the Cache.
+		if f.state != "" {
+			if err := c.SetSourceState(src.Name, f.state); err != nil {
 				return nil, err
 			}
 		}

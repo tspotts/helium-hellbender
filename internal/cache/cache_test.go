@@ -290,61 +290,6 @@ func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
 	}
 }
 
-func TestEnumeratedAtIsPerSourceAndMissingMeansZero(t *testing.T) {
-	c, _ := open(t)
-	got, err := c.EnumeratedAt("gcp")
-	if err != nil || !got.IsZero() {
-		t.Fatalf("missing = %v, %v", got, err)
-	}
-	at := time.Unix(1_700_000_000, 0)
-	if err := c.SetEnumeratedAt("gcp", at, "h1"); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := c.EnumeratedAt("gcp"); !got.Equal(at) {
-		t.Errorf("gcp = %v", got)
-	}
-	if got, _ := c.EnumeratedAt("other"); !got.IsZero() {
-		t.Errorf("other = %v", got)
-	}
-	if got, _ := c.EnumeratedConfig("gcp"); got != "h1" {
-		t.Errorf("gcp config = %q", got)
-	}
-	if got, _ := c.EnumeratedConfig("other"); got != "" {
-		t.Errorf("other config = %q", got)
-	}
-}
-
-func TestEnumeratedAtKeepsSubSecondPrecision(t *testing.T) {
-	c, _ := open(t)
-	at := time.Unix(1_700_000_000, 900_000_000)
-	if err := c.SetEnumeratedAt("gcp", at, "h1"); err != nil {
-		t.Fatal(err)
-	}
-	// Truncating to whole seconds would age the timestamp by up to a second.
-	if got, _ := c.EnumeratedAt("gcp"); !got.Equal(at.Truncate(time.Millisecond)) {
-		t.Errorf("gcp = %v, want %v", got, at)
-	}
-}
-
-func TestPruneSourcesDropsTheEnumerationTimestampAndConfigHash(t *testing.T) {
-	c, _ := open(t)
-	if err := c.ApplyScope("gone", "p0", model.StatusOK, "", nil, now); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.SetEnumeratedAt("gone", time.Unix(1_700_000_000, 0), "h1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.PruneSources([]string{"gcp"}); err != nil {
-		t.Fatal(err)
-	}
-	if at, _ := c.EnumeratedAt("gone"); !at.IsZero() {
-		t.Errorf("timestamp survived: %v", at)
-	}
-	if h, _ := c.EnumeratedConfig("gone"); h != "" {
-		t.Errorf("hash survived: %q", h)
-	}
-}
-
 func TestSourceStateIsPerSourceAndMissingMeansEmpty(t *testing.T) {
 	c, _ := open(t)
 	if got, err := c.SourceState("gcp"); err != nil || got != "" {
