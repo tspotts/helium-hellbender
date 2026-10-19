@@ -507,7 +507,9 @@ func (c *Cache) PruneScopes(source string, keep []string) error {
 }
 
 // enumeratedKey is the meta key holding when a Source's projects were last
-// enumerated in full.
+// enumerated in full, in Unix milliseconds. (Whole seconds would age the
+// timestamp by up to a second; a value written in seconds by an older build
+// reads as long ago and costs one extra enumeration.)
 func enumeratedKey(source string) string { return "enumerated:" + source }
 
 // EnumeratedAt returns when source's GCP folders and organizations were last
@@ -521,7 +523,7 @@ func (c *Cache) EnumeratedAt(source string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	return time.Unix(v, 0), nil
+	return time.UnixMilli(v), nil
 }
 
 // enumeratedConfigKey is the meta key holding the hash of the discovery config
@@ -548,7 +550,7 @@ func (c *Cache) SetEnumeratedAt(source string, t time.Time, configHash string) e
 	}
 	defer tx.Rollback()
 	for _, kv := range [][2]string{
-		{enumeratedKey(source), strconv.FormatInt(t.Unix(), 10)},
+		{enumeratedKey(source), strconv.FormatInt(t.UnixMilli(), 10)},
 		{enumeratedConfigKey(source), configHash},
 	} {
 		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES (?, ?)
