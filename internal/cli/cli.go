@@ -45,6 +45,13 @@ type app struct {
 	quietStale bool
 	cache      *cache.Cache
 	now        func() time.Time
+
+	deferStale  bool // caller emits the stale warning itself (Connect)
+	staleScopes int  // Scopes found Stale by the last loadAll
+	// lastScopes/lastStale let callers emit the stderr stale warning once
+	// they know no picker (with its own footer) will run.
+	lastScopes []cache.ScopeStatus
+	lastStale  func(source, scope string) bool
 }
 
 const usageText = `usage: sshf [--config FILE] <command>
@@ -103,7 +110,8 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 	a.cfgPath = path
 
 	if len(rest) == 0 {
-		return a.usage("a command is required")
+		// bare sshf: the picker over all Hosts
+		return a.cmdConnect(nil)
 	}
 	switch rest[0] {
 	case "sync", "search", "sources":
@@ -284,9 +292,41 @@ func (a *app) cmdSearch(args []string) int {
 	return ExitOK
 }
 
-// loadHosts syncs on first run if the Cache is empty, then returns the Hosts
-// matching terms. A non-zero code means the error is already reported.
+// loadHosts returns the Hosts matching terms. A non-zero code means the error
+// is already reported.
 func (a *app) loadHosts(terms []string) ([]model.Host, int) {
+	_, hosts, code := a.loadAndSearch(terms)
+	return hosts, code
+}
+
+// loadAndSearch returns every Host and the subset matching terms.
+func (a *app) loadAndSearch(terms []string) (all, matched []model.Host, code int) {
+	all, code = a.loadAll()
+	if code != ExitOK {
+		return nil, nil, code
+	}
+	if !a.deferStale && !a.quietStale {
+		a.warnLoadedStale()
+	}
+	return all, searchHosts(all, strings.Join(terms, " ")), ExitOK
+}
+
+// warnLoadedStale emits the stderr stale warning for the last loadAll.
+func (a *app) warnLoadedStale() {
+	if a.lastStale != nil {
+		a.warnStale(a.lastScopes, a.lastStale)
+	}
+}
+
+// searchHosts is the one Search engine entry point, shared by `search`,
+// Connect and the picker.
+func searchHosts(all []model.Host, query string) []model.Host {
+	return search.Run(all, search.Parse(query))
+}
+
+// loadAll syncs on first run if the Cache is empty, then returns every merged
+// Host.
+func (a *app) loadAll() ([]model.Host, int) {
 	scopes, err := a.cache.Scopes()
 	if err != nil {
 		return nil, a.fail(err)
@@ -334,13 +374,15 @@ func (a *app) loadHosts(terms []string) ([]model.Host, int) {
 	if a.cfg.Settings.AutoSync && syncer.Due(a.cfg, scopes, a.now()) {
 		a.spawnBackgroundSync()
 	}
-	if !a.quietStale {
-		a.warnStale(scopes, stale)
-	}
 	markStale(merged, stale)
-	hosts := search.Run(merged, search.Parse(strings.Join(terms, " ")))
-
-	return hosts, ExitOK
+	a.staleScopes = 0
+	for _, sc := range scopes {
+		if stale(sc.Source, sc.Scope) {
+			a.staleScopes++
+		}
+	}
+	a.lastScopes, a.lastStale = scopes, stale
+	return merged, ExitOK
 }
 
 func writeTable(w io.Writer, hosts []model.Host) {

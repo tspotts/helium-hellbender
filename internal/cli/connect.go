@@ -1,13 +1,10 @@
 package cli
 
 import (
-	"bufio"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"regexp"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -16,6 +13,24 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/picker"
+)
+
+// Hooks so tests can drive Connect without a terminal.
+var (
+	isTTY = func() bool {
+		return isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stderr.Fd())
+	}
+	runPicker = func(m picker.Model) (picker.Action, error) {
+		return picker.Run(m, os.Stdin, os.Stderr)
+	}
+	// staleFooter is the picker's footer line; empty for none.
+	staleFooter = func(a *app) string {
+		if !a.cfg.Settings.WarnStale || a.staleScopes == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d scope(s) stale: results may be outdated (run sshf sync)", a.staleScopes)
+	}
 )
 
 var userAtQuery = regexp.MustCompile(`^([^@\s:]+)@(\S.*)$`)
@@ -60,7 +75,8 @@ func (a *app) cmdConnect(args []string) int {
 		c.SetPriority(a.cfg.Settings.SourcePriority)
 		a.cache = c
 	}
-	hosts, code := a.loadHosts(terms)
+	a.deferStale = true
+	allHosts, hosts, code := a.loadAndSearch(terms)
 	if code != ExitOK {
 		return code
 	}
@@ -70,18 +86,29 @@ func (a *app) cmdConnect(args []string) int {
 	}
 
 	host := hosts[0]
+	pickerRan := false
 	if len(hosts) > 1 {
-		if !isatty.IsTerminal(os.Stdin.Fd()) || !isatty.IsTerminal(os.Stderr.Fd()) {
+		if !isTTY() {
 			fmt.Fprintf(a.err, "sshf: %d hosts match; refine the query\n", len(hosts))
 			writeTable(a.out, hosts)
 			return ExitMany
 		}
-		h, ok := chooseHost(os.Stdin, a.err, hosts)
-		if !ok {
+		m := picker.New(func(q string) []model.Host { return searchHosts(allHosts, q) }, strings.Join(terms, " "))
+		pickerRan = true
+		m.Footer = staleFooter(a)
+		act, err := runPicker(m)
+		if err != nil || act.Kind != picker.ActionChoose {
 			fmt.Fprintln(a.err, "sshf: no host chosen")
 			return ExitError
 		}
-		host = h
+		host = act.Host
+		if addr == "" { // an explicit --addr still wins over the picker's cycle
+			addr = act.Addr
+		}
+	}
+
+	if !pickerRan {
+		a.warnLoadedStale()
 	}
 
 	opts := connect.Options{
@@ -114,18 +141,4 @@ func (a *app) execSSH(cmd connect.Command) int {
 	a.cache.Close()
 	err = syscall.Exec(path, cmd.Argv(), os.Environ())
 	return a.fail(fmt.Errorf("exec ssh (tried %s): %w", cmd.Target, err))
-}
-
-// chooseHost is the plain numbered chooser used until the real picker lands.
-func chooseHost(in io.Reader, out io.Writer, hosts []model.Host) (model.Host, bool) {
-	for i, h := range hosts {
-		fmt.Fprintf(out, "%3d) %s  %s\n", i+1, h.Name, h.PrimaryAddress())
-	}
-	fmt.Fprintf(out, "choose [1-%d]: ", len(hosts))
-	line, _ := bufio.NewReader(in).ReadString('\n')
-	n, err := strconv.Atoi(strings.TrimSpace(line))
-	if err != nil || n < 1 || n > len(hosts) {
-		return model.Host{}, false
-	}
-	return hosts[n-1], true
 }
