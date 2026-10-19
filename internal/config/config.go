@@ -1,0 +1,227 @@
+// Package config loads the strict TOML configuration.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+// ErrNotFound means no config file exists at the resolved path.
+var ErrNotFound = errors.New("no config file")
+
+// Example is the minimal config printed when none exists.
+const Example = `# sshf config (default: ~/.config/sshf/config.toml)
+[[source]]
+name = "static"
+type = "inventory"
+paths = ["~/inventory/*.ini"]
+`
+
+type Settings struct {
+	AutoSync   bool     `toml:"auto_sync"`
+	StaleAfter Duration `toml:"stale_after"`
+	// SourcePriority lists Source types, most preferred first; it decides
+	// which value wins a scalar conflict when merging Hosts.
+	SourcePriority []string `toml:"source_priority"`
+	WarnStale      bool     `toml:"warn_stale"`
+	RetryAfter     Duration `toml:"retry_after"`
+
+	AddressPreference []string `toml:"address_preference"`
+	ProbeSSHConfig    bool     `toml:"probe_ssh_config"`
+}
+
+// Source is one configured [[source]] entry. Fields are the union across
+// Source types (inventory, gcp, chef); Load rejects keys that do not belong to
+// the Source's type.
+type Source struct {
+	Name           string   `toml:"name"`
+	Type           string   `toml:"type"`
+	StaleAfter     Duration `toml:"stale_after"`
+	Paths          []string `toml:"paths"`
+	EnvironmentVar string   `toml:"environment_var"`
+	OSVar          string   `toml:"os_var"`
+
+	// gcp
+	Projects          []string `toml:"projects"`
+	Folders           []string `toml:"folders"`
+	Organizations     []string `toml:"organizations"`
+	Include           []string `toml:"include"`
+	Exclude           []string `toml:"exclude"`
+	QuotaProject      string   `toml:"quota_project"`
+	Workers           int      `toml:"workers"`
+	EnvironmentLabels []string `toml:"environment_labels"`
+	OSLabel           string   `toml:"os_label"`
+
+	// chef
+	Profile string `toml:"profile"`
+	Config  string `toml:"config"`
+	Knife   string `toml:"knife"`
+	Query   string `toml:"query"`
+}
+
+type Config struct {
+	Settings Settings `toml:"settings"`
+	Sources  []Source `toml:"source"`
+}
+
+// Duration is a TOML string such as "12h".
+type Duration struct {
+	time.Duration
+	Set bool
+}
+
+func (d *Duration) UnmarshalText(b []byte) error {
+	v, err := time.ParseDuration(string(b))
+	if err != nil {
+		return err
+	}
+	d.Duration, d.Set = v, true
+	return nil
+}
+
+// DefaultPath resolves the config path: flag, then SSHF_CONFIG, then XDG.
+func DefaultPath(flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	if v := os.Getenv("SSHF_CONFIG"); v != "" {
+		return v
+	}
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".config")
+	}
+	return filepath.Join(base, "sshf", "config.toml")
+}
+
+// Load reads and validates the config at path.
+func Load(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	cfg := &Config{Settings: Settings{
+		StaleAfter:     Duration{Duration: 12 * time.Hour},
+		WarnStale:      true,
+		RetryAfter:     Duration{Duration: time.Hour},
+		SourcePriority: []string{"inventory", "chef", "gcp"},
+		ProbeSSHConfig: true,
+	}}
+	md, err := toml.Decode(string(data), cfg)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if un := md.Undecoded(); len(un) > 0 {
+		keys := make([]string, len(un))
+		for i, k := range un {
+			keys[i] = k.String()
+		}
+		return nil, fmt.Errorf("%s: unknown config keys: %s", path, strings.Join(keys, ", "))
+	}
+	prio := map[string]bool{}
+	for _, t := range cfg.Settings.SourcePriority {
+		switch {
+		case t != "inventory" && t != "chef" && t != "gcp":
+			return nil, fmt.Errorf("%s: source_priority: unknown source type %q", path, t)
+		case prio[t]:
+			return nil, fmt.Errorf("%s: source_priority: duplicate source type %q", path, t)
+		}
+		prio[t] = true
+	}
+	for _, k := range cfg.Settings.AddressPreference {
+		switch k {
+		case "ansible_host", "internal", "external", "name":
+		default:
+			return nil, fmt.Errorf("%s: address_preference: unknown address kind %q (want ansible_host, internal, external or name)", path, k)
+		}
+	}
+	seen := map[string]bool{}
+	for i, s := range cfg.Sources {
+		if s.Name == "" {
+			return nil, fmt.Errorf("%s: source #%d has no name", path, i+1)
+		}
+		if seen[s.Name] {
+			return nil, fmt.Errorf("%s: duplicate source name %q", path, s.Name)
+		}
+		seen[s.Name] = true
+		if bad := foreignKeys(s); len(bad) > 0 {
+			return nil, fmt.Errorf("%s: source %q: %s not valid for type %q", path, s.Name, strings.Join(bad, ", "), s.Type)
+		}
+		switch s.Type {
+		case "inventory":
+			if len(s.Paths) == 0 {
+				return nil, fmt.Errorf("%s: source %q: paths is required", path, s.Name)
+			}
+		case "gcp":
+			if err := validateGCP(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
+			if len(cfg.Sources[i].EnvironmentLabels) == 0 {
+				cfg.Sources[i].EnvironmentLabels = []string{"env", "environment"}
+			}
+		case "chef":
+		default:
+			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
+		}
+	}
+	return cfg, nil
+}
+
+// foreignKeys lists the keys set on s that belong to a different Source type.
+func foreignKeys(s Source) []string {
+	set := map[string][]string{}
+	add := func(typ string, isSet bool, key string) {
+		if isSet {
+			set[typ] = append(set[typ], key)
+		}
+	}
+	add("inventory", len(s.Paths) > 0, "paths")
+	add("inventory", s.EnvironmentVar != "", "environment_var")
+	add("inventory", s.OSVar != "", "os_var")
+	add("gcp", len(s.Projects) > 0, "projects")
+	add("gcp", len(s.Folders) > 0, "folders")
+	add("gcp", len(s.Organizations) > 0, "organizations")
+	add("gcp", len(s.Include) > 0, "include")
+	add("gcp", len(s.Exclude) > 0, "exclude")
+	add("gcp", s.QuotaProject != "", "quota_project")
+	add("gcp", s.Workers != 0, "workers")
+	add("gcp", len(s.EnvironmentLabels) > 0, "environment_labels")
+	add("gcp", s.OSLabel != "", "os_label")
+	add("chef", s.Profile != "", "profile")
+	add("chef", s.Config != "", "config")
+	add("chef", s.Knife != "", "knife")
+	add("chef", s.Query != "", "query")
+	var bad []string
+	for _, typ := range []string{"inventory", "gcp", "chef"} {
+		if typ != s.Type {
+			bad = append(bad, set[typ]...)
+		}
+	}
+	return bad
+}
+
+func validateGCP(s Source) error {
+	if len(s.Projects) == 0 && len(s.Folders) == 0 && len(s.Organizations) == 0 {
+		return errors.New("one of projects, folders or organizations is required")
+	}
+	if s.Workers < 0 {
+		return errors.New("workers must not be negative")
+	}
+	for _, g := range append(append([]string{}, s.Include...), s.Exclude...) {
+		if _, err := path.Match(g, ""); err != nil {
+			return fmt.Errorf("bad glob %q: %w", g, err)
+		}
+	}
+	return nil
+}

@@ -1,0 +1,142 @@
+package e2e
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var binPath string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "sshf-bin")
+	if err != nil {
+		panic(err)
+	}
+	binPath = filepath.Join(dir, "sshf")
+	out, err := exec.Command("go", "build", "-o", binPath, "../cmd/sshf").CombinedOutput()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "build failed: %v\n%s", err, out)
+		os.Exit(1)
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// env is an isolated sshf environment: temp XDG dirs and a config file.
+type env struct {
+	t      *testing.T
+	root   string
+	config string
+	// extraEnv is appended to the child environment (later entries win).
+	extraEnv []string
+}
+
+func newEnv(t *testing.T) *env {
+	root := t.TempDir()
+	return &env{t: t, root: root, config: filepath.Join(root, "config.toml")}
+}
+
+func (e *env) writeConfig(s string) {
+	e.t.Helper()
+	if err := os.WriteFile(e.config, []byte(s), 0o600); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// writeFile writes a file under the env root and returns its path.
+func (e *env) writeFile(name, content string) string {
+	e.t.Helper()
+	p := filepath.Join(e.root, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+	return p
+}
+
+// inventoryConfig writes a config with one inventory Source named "inv"
+// over the given paths.
+func (e *env) inventoryConfig(paths ...string) {
+	e.t.Helper()
+	q := make([]string, len(paths))
+	for i, p := range paths {
+		q[i] = fmt.Sprintf("%q", p)
+	}
+	e.writeConfig(fmt.Sprintf("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%s]\n", strings.Join(q, ", ")))
+}
+
+type result struct {
+	stdout, stderr string
+	code           int
+}
+
+func (e *env) run(args ...string) result {
+	e.t.Helper()
+	cmd := exec.Command(binPath, args...)
+	cmd.Env = []string{
+		"HOME=" + e.root,
+		"PATH=" + os.Getenv("PATH"),
+		"XDG_CONFIG_HOME=" + filepath.Join(e.root, "xdg-config"),
+		"XDG_CACHE_HOME=" + filepath.Join(e.root, "xdg-cache"),
+		"XDG_STATE_HOME=" + filepath.Join(e.root, "xdg-state"),
+	}
+	cmd.Env = append(cmd.Env, e.extraEnv...)
+	var so, se bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &so, &se
+	err := cmd.Run()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		e.t.Fatal(err)
+	}
+	return result{so.String(), se.String(), code}
+}
+
+// runC runs sshf with --config pointing at the env's config file.
+func (e *env) runC(args ...string) result {
+	e.t.Helper()
+	return e.run(append([]string{"--config", e.config}, args...)...)
+}
+
+func contains(t *testing.T, got, want string) {
+	t.Helper()
+	if !strings.Contains(got, want) {
+		t.Errorf("output missing %q:\n%s", want, got)
+	}
+}
+
+func notContains(t *testing.T, got, bad string) {
+	t.Helper()
+	if strings.Contains(got, bad) {
+		t.Errorf("output unexpectedly contains %q:\n%s", bad, got)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	r := newEnv(t).run("--version")
+	if r.code != 0 || !strings.HasPrefix(r.stdout, "sshf ") {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestNoConfigPrintsExampleAndExits1WithoutWritingFiles(t *testing.T) {
+	e := newEnv(t)
+	r := e.run("search", "x")
+	if r.code != 1 {
+		t.Fatalf("exit = %d", r.code)
+	}
+	contains(t, r.stderr, "[[source]]")
+	contains(t, r.stderr, `type = "inventory"`)
+	if _, err := os.Stat(filepath.Join(e.root, "xdg-config")); err == nil {
+		t.Error("config dir was created")
+	}
+}
