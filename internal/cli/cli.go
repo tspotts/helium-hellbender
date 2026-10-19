@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,7 @@ const (
 type app struct {
 	out, err io.Writer
 	cfg      *config.Config
+	cfgPath  string
 	cache    *cache.Cache
 	now      func() time.Time
 }
@@ -89,6 +91,7 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		return ExitError
 	}
 	a.cfg = cfg
+	a.cfgPath = path
 
 	if len(rest) == 0 {
 		return a.usage("a command is required")
@@ -277,6 +280,9 @@ func (a *app) cmdSearch(args []string) int {
 		return a.fail(err)
 	}
 	stale := syncer.StaleFunc(a.cfg, scopes, a.now())
+	if a.cfg.Settings.AutoSync && syncer.Due(a.cfg, scopes, a.now()) {
+		a.spawnBackgroundSync()
+	}
 	hosts := search.Run(merge.Hosts(obs, stale), search.Parse(strings.Join(terms, " ")))
 
 	if asJSON {
@@ -317,4 +323,18 @@ func writeTable(w io.Writer, hosts []model.Host) {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", h.Name, h.PrimaryAddress(), env, strings.Join(srcs, ","))
 	}
 	tw.Flush()
+}
+
+// spawnBackgroundSync starts a detached `sshf sync --background`. It is
+// best-effort and never waits: the caller answers from the current Cache.
+func (a *app) spawnBackgroundSync() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(exe, "--config", a.cfgPath, "sync", "--background")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if cmd.Start() == nil {
+		cmd.Process.Release()
+	}
 }
