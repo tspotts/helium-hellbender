@@ -7,6 +7,14 @@ import (
 	"testing"
 )
 
+// syncThenForgetKnife runs a sync and clears the fake knife's argv log, so a
+// later existence check shows whether knife ran again.
+func (e *env) syncThenForgetKnife(argv string) {
+	e.t.Helper()
+	e.runC("sync")
+	os.Remove(argv)
+}
+
 func (f *fakeGCP) resetRequests() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -69,8 +77,7 @@ func TestBackgroundSyncDoesNotRunKnifeForFreshChefScope(t *testing.T) {
 	// UNVERIFIED: guessed shape (empty knife result)
 	argv := e.fakeKnife(`{"rows":[]}`, 0)
 	e.chefConfig("")
-	e.runC("sync")
-	os.Remove(argv)
+	e.syncThenForgetKnife(argv)
 
 	if r := e.runC("sync", "--background"); r.code != 0 {
 		t.Fatalf("%+v", r)
@@ -84,8 +91,7 @@ func TestBackgroundSyncRunsKnifeForStaleChefScope(t *testing.T) {
 	e := newEnv(t)
 	e.writeConfig("[settings]\nretry_after = \"0s\"\n[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
 	argv := e.fakeKnife("", 1)
-	e.runC("sync") // fails -> Stale
-	os.Remove(argv)
+	e.syncThenForgetKnife(argv) // fails -> Stale
 
 	e.runC("sync", "--background")
 	b, err := os.ReadFile(argv)
@@ -100,8 +106,7 @@ func TestExplicitSyncRunsKnifeForFreshChefScope(t *testing.T) {
 	// UNVERIFIED: guessed shape (empty knife result)
 	argv := e.fakeKnife(`{"rows":[]}`, 0)
 	e.chefConfig("")
-	e.runC("sync")
-	os.Remove(argv)
+	e.syncThenForgetKnife(argv)
 
 	e.runC("sync")
 	if _, err := os.Stat(argv); err != nil {
@@ -129,4 +134,22 @@ func TestBackgroundSyncFetchesOnlyScopesNotYetInCache(t *testing.T) {
 	contains(t, got, "/projects/proj-d/")
 	notContains(t, got, "/projects/proj-a/")
 	notContains(t, got, "/projects/proj-b/")
+}
+
+func TestBackgroundSyncBacksOffAFailedEnumeration(t *testing.T) {
+	e := newEnv(t)
+	f := newFakeGCP(t)
+	e.gcpEnv(f)
+	e.writeConfig("[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nfolders = [\"100\"]\n")
+	// UNVERIFIED: guessed shape (403 body, as in gcp_test.go)
+	f.set("/v3/projects", 403, `{"error":{"code":403,"message":"denied","errors":[{"reason":"forbidden"}]}}`)
+
+	r := e.runC("sync", "--background")
+	if r.code != 5 {
+		t.Fatalf("first background sync exit = %d: %+v", r.code, r)
+	}
+	// The failed enumeration Scope is now Stale but inside its retry_after.
+	if r := e.runC("sync", "--background"); r.code != 0 {
+		t.Fatalf("second background sync should skip the backed-off Scope: %+v", r)
+	}
 }

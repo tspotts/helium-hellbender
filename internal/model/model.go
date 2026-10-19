@@ -14,6 +14,10 @@ type Address struct {
 	Value string `json:"value"`
 }
 
+// ScopeFilter reports whether a Scope should be fetched; adapters skip the
+// Scopes it rejects without touching the network or disk.
+type ScopeFilter func(scope string) bool
+
 // Observation is one Source's record of a Host, tagged with Source and Scope.
 type Observation struct {
 	Source      string            `json:"source"`

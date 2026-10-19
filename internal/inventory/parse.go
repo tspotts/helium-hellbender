@@ -21,7 +21,7 @@ type Options struct {
 	OSVar          string
 	// Due, when set, limits Fetch to files it accepts; the others are
 	// reported as Skipped without being read.
-	Due func(scope string) bool
+	Due model.ScopeFilter
 }
 
 var sectionRe = regexp.MustCompile(`^\[([^:\[\]]+)(?::(vars|children))?\]$`)

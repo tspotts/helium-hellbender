@@ -36,7 +36,7 @@ func (r scopeResult) retain() func(model.Observation) bool {
 
 // fetchGCP lists a GCP Source. incomplete is true when project enumeration
 // failed, so Scopes missing from the result must not be pruned.
-func fetchGCP(src config.Source, due func(scope string) bool) (results []scopeResult, incomplete bool) {
+func fetchGCP(src config.Source, due model.ScopeFilter) (results []scopeResult, incomplete bool) {
 	res := gcp.Fetch(context.Background(), src.Name, gcp.Options{
 		Projects: src.Projects, Folders: src.Folders, Organizations: src.Organizations,
 		Include: src.Include, Exclude: src.Exclude, QuotaProject: src.QuotaProject,
