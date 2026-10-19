@@ -19,6 +19,9 @@ import (
 type Options struct {
 	EnvironmentVar string
 	OSVar          string
+	// Due, when set, limits Fetch to files it accepts; the others are
+	// reported as Skipped without being read.
+	Due func(scope string) bool
 }
 
 var sectionRe = regexp.MustCompile(`^\[([^:\[\]]+)(?::(vars|children))?\]$`)

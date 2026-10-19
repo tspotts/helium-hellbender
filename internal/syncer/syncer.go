@@ -118,7 +118,7 @@ func dueFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func
 }
 
 // sync pulls the named Sources; when due is non-nil, results for Scopes it
-// rejects are discarded (kept as they are in the Cache).
+// rejects are not fetched by the adapters (kept as they are in the Cache).
 func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due func(source, scope string) bool) ([]Report, error) {
 	want := map[string]bool{}
 	for _, n := range names {
@@ -129,12 +129,17 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 		if len(want) > 0 && !want[src.Name] {
 			continue
 		}
-		results, incomplete := fetch(src)
+		var dueScope func(scope string) bool
+		if due != nil {
+			name := src.Name
+			dueScope = func(scope string) bool { return due(name, scope) }
+		}
+		results, incomplete := fetch(src, dueScope)
 		rep := Report{Source: src.Name, Scopes: len(results)}
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
 			keep = append(keep, res.Scope)
-			if due != nil && !due(src.Name, res.Scope) {
+			if res.Skipped || (due != nil && !due(src.Name, res.Scope)) {
 				rep.Scopes--
 				continue
 			}
@@ -175,20 +180,21 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 // fetch runs the adapter for one configured Source. incomplete means the
 // set of Scopes is not authoritative (GCP project enumeration failed), so
 // absent Scopes must not be pruned.
-func fetch(src config.Source) (results []scopeResult, incomplete bool) {
+func fetch(src config.Source, due func(scope string) bool) (results []scopeResult, incomplete bool) {
 	switch src.Type {
 	case "gcp":
-		return fetchGCP(src)
+		return fetchGCP(src, due)
 	case "chef":
 		r := chef.Fetch(src.Name, chef.Options{
 			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
+			Due: due,
 		})
-		return []scopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations}}, false
+		return []scopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations, Skipped: r.Skipped}}, false
 	}
 	for _, r := range inventory.Fetch(src.Name, src.Paths, inventory.Options{
-		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
+		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar, Due: due,
 	}) {
-		results = append(results, scopeResult{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations})
+		results = append(results, scopeResult{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations, Skipped: r.Skipped})
 	}
 	return results, false
 }
