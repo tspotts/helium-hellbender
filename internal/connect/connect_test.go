@@ -1,0 +1,58 @@
+package connect
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
+)
+
+func gcpHost() model.Host {
+	return model.Host{
+		Name: "web1.c.proj.internal",
+		Addresses: []model.Address{
+			{Kind: model.KindExternal, Value: "34.1.1.1"},
+			{Kind: model.KindInternal, Value: "10.1.1.1"},
+		},
+	}
+}
+
+func TestDefaultPreferencePicksInternalBeforeExternal(t *testing.T) {
+	c, err := Resolve(gcpHost(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.Argv(), " "); got != "ssh 10.1.1.1" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestAnsibleHostBeatsInternalByDefault(t *testing.T) {
+	h := gcpHost()
+	h.Addresses = append(h.Addresses, model.Address{Kind: model.KindAnsibleHost, Value: "192.168.0.9"})
+	c, _ := Resolve(h, Options{})
+	if c.Target != "192.168.0.9" {
+		t.Errorf("target = %q", c.Target)
+	}
+}
+
+func TestCustomPreferenceAndNameFallback(t *testing.T) {
+	c, _ := Resolve(gcpHost(), Options{Preference: []string{"external"}})
+	if c.Target != "34.1.1.1" {
+		t.Errorf("target = %q", c.Target)
+	}
+	c, _ = Resolve(model.Host{Name: "lonely"}, Options{})
+	if c.Target != "lonely" {
+		t.Errorf("fallback target = %q", c.Target)
+	}
+}
+
+func TestAddrKindOverride(t *testing.T) {
+	c, err := Resolve(gcpHost(), Options{Addr: "external"})
+	if err != nil || c.Target != "34.1.1.1" {
+		t.Errorf("got %+v, %v", c, err)
+	}
+	if _, err := Resolve(model.Host{Name: "x"}, Options{Addr: "internal"}); err == nil {
+		t.Error("expected error for missing kind")
+	}
+}
