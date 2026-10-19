@@ -15,7 +15,27 @@ func (e *env) fakeSSH() (binDir, argvFile string) {
 	e.t.Helper()
 	binDir = filepath.Join(e.root, "fakebin")
 	argvFile = filepath.Join(e.root, "argv.txt")
-	script := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '" + argvFile + "'\nexit ${FAKE_SSH_EXIT:-0}\n"
+	// `ssh -G` probes are logged to probes.txt and answered from gconf/<target>
+	// (appended to a bare "hostname <target>" line); they never touch argv.txt.
+	// $FAKE_SSH_PROBE_FAIL makes probes fail with that message.
+	gconf := filepath.Join(e.root, "gconf")
+	probes := filepath.Join(e.root, "probes.txt")
+	script := `#!/bin/sh
+if [ "$1" = "-G" ]; then
+  echo "$*" >> '` + probes + `'
+  if [ -n "$FAKE_SSH_PROBE_FAIL" ]; then echo "$FAKE_SSH_PROBE_FAIL" >&2; exit 255; fi
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in -l|-p) shift 2;; --) shift; break;; -*) shift;; *) break;; esac
+  done
+  t="${1#*@}"
+  echo "hostname $t"
+  [ -f '` + gconf + `'/"$t" ] && cat '` + gconf + `'/"$t"
+  exit 0
+fi
+for a in "$@"; do printf '%s\n' "$a"; done > '` + argvFile + `'
+exit ${FAKE_SSH_EXIT:-0}
+`
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		e.t.Fatal(err)
 	}
