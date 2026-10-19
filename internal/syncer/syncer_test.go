@@ -1,6 +1,7 @@
 package syncer
 
 import (
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/model"
+	_ "modernc.org/sqlite"
 )
 
 // fakeAdapter returns canned Scope results and records the request it got.
@@ -16,12 +18,13 @@ type fakeAdapter struct {
 	results       []model.ScopeResult
 	exists        []string
 	authoritative bool
+	state         string
 	got           request
 }
 
 func (f *fakeAdapter) fetch(src config.Source, req request) fetched {
 	f.got = req
-	return fetched{Fetched: model.Fetched{Results: f.results, Exists: f.exists, Authoritative: f.authoritative}}
+	return fetched{Fetched: model.Fetched{Results: f.results, Exists: f.exists, Authoritative: f.authoritative}, state: f.state}
 }
 
 // withAdapter registers a fake adapter under the Source type "fake".
@@ -167,5 +170,64 @@ func TestSyncDueOmitsSourceThatFetchedNothing(t *testing.T) {
 	}
 	if reps, err = Sync(cfg, c, nil, now); err != nil || len(reps) != 1 {
 		t.Errorf("foreground Sync reports = %+v, %v; want the Source's Report", reps, err)
+	}
+}
+
+func TestSyncRecordsAdapterStateAfterApplyAndHandsItBack(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	c := openCache(t)
+	fake := &fakeAdapter{
+		results: []model.ScopeResult{{Scope: "s1", Status: model.StatusOK}},
+		exists:  []string{"s1"}, state: "v1",
+	}
+	withAdapter(t, fake)
+	cfg := &config.Config{Sources: []config.Source{{Name: "fk", Type: "fake"}}}
+
+	if _, err := Sync(cfg, c, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.SourceState("fk"); got != "v1" {
+		t.Fatalf("recorded state = %q, want v1", got)
+	}
+	if _, err := Sync(cfg, c, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if fake.got.state != "v1" {
+		t.Errorf("adapter was handed state %q, want the recorded v1", fake.got.state)
+	}
+}
+
+func TestSyncDoesNotRecordStateWhenApplyFails(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	path := filepath.Join(t.TempDir(), "cache.db")
+	c, err := cache.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	if err := c.SetSourceState("fk", "old"); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// Make the write of the Scope fail for real.
+	if _, err := db.Exec(`CREATE TRIGGER fail_scope BEFORE INSERT ON scopes
+		BEGIN SELECT RAISE(ABORT, 'injected apply failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	withAdapter(t, &fakeAdapter{
+		results: []model.ScopeResult{{Scope: "s1", Status: model.StatusOK}},
+		exists:  []string{"s1"}, state: "new",
+	})
+	cfg := &config.Config{Sources: []config.Source{{Name: "fk", Type: "fake"}}}
+
+	if _, err := Sync(cfg, c, nil, now); err == nil {
+		t.Fatal("Sync succeeded despite the failed apply")
+	}
+	if got, _ := c.SourceState("fk"); got != "old" {
+		t.Errorf("state = %q after a failed apply, want it unchanged (old)", got)
 	}
 }
