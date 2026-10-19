@@ -38,7 +38,8 @@ type Settings struct {
 }
 
 // Source is one configured [[source]] entry. Fields are the union across
-// Source types; only inventory is supported so far.
+// Source types (inventory, gcp, chef); Load rejects keys that do not belong to
+// the Source's type.
 type Source struct {
 	Name           string   `toml:"name"`
 	Type           string   `toml:"type"`
@@ -138,6 +139,13 @@ func Load(path string) (*Config, error) {
 		}
 		prio[t] = true
 	}
+	for _, k := range cfg.Settings.AddressPreference {
+		switch k {
+		case "ansible_host", "internal", "external", "name":
+		default:
+			return nil, fmt.Errorf("%s: address_preference: unknown address kind %q (want ansible_host, internal, external or name)", path, k)
+		}
+	}
 	seen := map[string]bool{}
 	for i, s := range cfg.Sources {
 		if s.Name == "" {
@@ -147,6 +155,9 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("%s: duplicate source name %q", path, s.Name)
 		}
 		seen[s.Name] = true
+		if bad := foreignKeys(s); len(bad) > 0 {
+			return nil, fmt.Errorf("%s: source %q: %s not valid for type %q", path, s.Name, strings.Join(bad, ", "), s.Type)
+		}
 		switch s.Type {
 		case "inventory":
 			if len(s.Paths) == 0 {
@@ -165,6 +176,39 @@ func Load(path string) (*Config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+// foreignKeys lists the keys set on s that belong to a different Source type.
+func foreignKeys(s Source) []string {
+	set := map[string][]string{}
+	add := func(typ string, isSet bool, key string) {
+		if isSet {
+			set[typ] = append(set[typ], key)
+		}
+	}
+	add("inventory", len(s.Paths) > 0, "paths")
+	add("inventory", s.EnvironmentVar != "", "environment_var")
+	add("inventory", s.OSVar != "", "os_var")
+	add("gcp", len(s.Projects) > 0, "projects")
+	add("gcp", len(s.Folders) > 0, "folders")
+	add("gcp", len(s.Organizations) > 0, "organizations")
+	add("gcp", len(s.Include) > 0, "include")
+	add("gcp", len(s.Exclude) > 0, "exclude")
+	add("gcp", s.QuotaProject != "", "quota_project")
+	add("gcp", s.Workers != 0, "workers")
+	add("gcp", len(s.EnvironmentLabels) > 0, "environment_labels")
+	add("gcp", s.OSLabel != "", "os_label")
+	add("chef", s.Profile != "", "profile")
+	add("chef", s.Config != "", "config")
+	add("chef", s.Knife != "", "knife")
+	add("chef", s.Query != "", "query")
+	var bad []string
+	for _, typ := range []string{"inventory", "gcp", "chef"} {
+		if typ != s.Type {
+			bad = append(bad, set[typ]...)
+		}
+	}
+	return bad
 }
 
 func validateGCP(s Source) error {
