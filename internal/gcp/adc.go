@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -12,12 +11,12 @@ import (
 )
 
 // NewClient returns a Client authenticated with the user's gcloud Application
-// Default Credentials. SSHF_GCP_ENDPOINT, when set, replaces both API hosts
-// (used by the end-to-end tests to point at an in-process fake).
+// Default Credentials. In binaries built with -tags sshftest (the end-to-end
+// tests), SSHF_GCP_ENDPOINT replaces both API hosts; see endpoint_sshftest.go.
 func NewClient() *Client {
 	return &Client{
 		HTTP:     &http.Client{Timeout: 60 * time.Second},
-		Endpoint: strings.TrimRight(os.Getenv("SSHF_GCP_ENDPOINT"), "/"),
+		Endpoint: testEndpoint(),
 		Token:    adcToken(),
 	}
 }

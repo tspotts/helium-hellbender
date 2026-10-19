@@ -177,7 +177,7 @@ func (a *app) fail(err error) int {
 
 // cmdSync runs `sshf sync [--background] [source...]`. --background is the
 // detached auto-sync: it exits silently if another sync holds the lock, only
-// refreshes Stale Scopes that are not backed off, and logs to the state dir.
+// syncs Stale Scopes that are not backed off, and logs to the state dir.
 func (a *app) cmdSync(args []string) int {
 	background := false
 	var names []string
@@ -228,7 +228,7 @@ func (a *app) cmdSync(args []string) int {
 	}
 	defer l.Release()
 	if waited {
-		// The sync we waited for has just refreshed the Cache.
+		// The sync we waited for has just filled the Cache.
 		return ExitOK
 	}
 	reports, err := syncer.Sync(a.cfg, a.cache, names, a.now())

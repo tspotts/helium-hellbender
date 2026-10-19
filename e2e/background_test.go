@@ -43,7 +43,7 @@ func TestBackgroundSyncSkipsRecentlyFailedScopeButExplicitSyncTries(t *testing.T
 	notContains(t, r.stdout, "(stale)")
 }
 
-func TestBackgroundSyncRefreshesOnlyStaleScopesAndLogs(t *testing.T) {
+func TestBackgroundSyncSyncsOnlyStaleScopesAndLogs(t *testing.T) {
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha\n")
 	b := e.writeFile("b.ini", "beta\n")
@@ -77,7 +77,7 @@ func TestBackgroundSyncRefreshesOnlyStaleScopesAndLogs(t *testing.T) {
 	}
 }
 
-func TestAutoSyncAnswersFromCacheThenRefreshesInBackground(t *testing.T) {
+func TestAutoSyncAnswersFromCacheThenSyncsInBackground(t *testing.T) {
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha\n")
 	e.settingsConfig("auto_sync = true\nstale_after = \"1s\"", a)

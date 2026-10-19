@@ -18,7 +18,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	binPath = filepath.Join(dir, "sshf")
-	out, err := exec.Command("go", "build", "-o", binPath, "../cmd/sshf").CombinedOutput()
+	out, err := exec.Command("go", "build", "-tags", "sshftest", "-o", binPath, "../cmd/sshf").CombinedOutput()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "build failed: %v\n%s", err, out)
 		os.Exit(1)
