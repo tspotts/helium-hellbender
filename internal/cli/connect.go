@@ -72,6 +72,7 @@ func (a *app) cmdConnect(args []string) int {
 			return a.fail(err)
 		}
 		defer c.Close()
+		c.SetPriority(a.cfg.Settings.SourcePriority)
 		a.cache = c
 	}
 	allHosts, hosts, code := a.loadAndSearch(terms)
