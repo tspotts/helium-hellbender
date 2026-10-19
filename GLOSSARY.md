@@ -32,6 +32,10 @@ _Avoid_: Login, jump
 A Scope whose data in the Cache is older than its staleness threshold, or whose last Sync failed or was partial.
 _Avoid_: Expired, outdated
 
+**Due**:
+A Scope a background Sync should fetch now: it is Stale and not within its retry backoff after a recent failure, or it has never been cached. A Scope that was never cached is Due but not Stale.
+_Avoid_: Pending, expired
+
 **Observation**:
 One Source's record of a Host, tagged with its Source and Scope. Observations are the Cache's source of truth; Hosts are derived from them.
 _Avoid_: Record, entry, row
