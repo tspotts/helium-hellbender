@@ -1,5 +1,6 @@
 // Package connect resolves how to ssh to a Host: target address, user and
-// port, and the resulting ssh argv. ssh config probing is not performed here.
+// port, and the resulting ssh argv. When Options.Probe is set it asks ssh
+// (`ssh -G`) whether a name-specific ssh config block applies.
 package connect
 
 import (
@@ -17,10 +18,11 @@ var DefaultPreference = []string{
 
 // Options are the inputs to Resolve besides the Host.
 type Options struct {
-	Preference  []string // address_preference; empty means DefaultPreference
-	Addr        string   // --addr: a kind (internal|external|name|ansible_host) or a literal address
-	QueryUser   string   // user@ given with the query; always wins
-	Passthrough []string // arguments after --
+	Preference  []string  // address_preference; empty means DefaultPreference
+	Addr        string    // --addr: a kind (internal|external|name|ansible_host) or a literal address
+	QueryUser   string    // user@ given with the query; always wins
+	Passthrough []string  // arguments after --
+	Probe       ProbeFunc // ssh config probe; nil disables probing
 }
 
 // Command is a resolved ssh invocation.
@@ -67,13 +69,28 @@ func Resolve(h model.Host, o Options) (Command, error) {
 	}
 
 	ov := detectOverrides(o.Passthrough)
+	var cfg sshConfigMatch
+	if o.Probe != nil && (o.Addr == "" || o.Addr == model.KindName) {
+		names := append([]string{h.Name}, h.Aliases...)
+		for _, n := range names {
+			m, err := probeSSHConfig(o.Probe, n, o.QueryUser, o.Passthrough)
+			if err != nil {
+				return c, err
+			}
+			if m.matched {
+				cfg = m
+				c.Target = n
+				break
+			}
+		}
+	}
 	switch {
 	case o.QueryUser != "":
 		c.User, c.UserAtHost = o.QueryUser, true
-	case !ov.user:
+	case !ov.user && !cfg.user:
 		c.User = h.SSHUser
 	}
-	if !ov.port {
+	if !ov.port && !cfg.port {
 		c.Port = h.SSHPort
 	}
 	return c, nil
