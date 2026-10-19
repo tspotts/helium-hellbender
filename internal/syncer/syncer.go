@@ -209,8 +209,8 @@ func fetch(src config.Source, due model.ScopeFilter, known []string, skipEnum bo
 		return []scopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations, Skipped: r.Skipped}}, false, false
 	}
 	for _, r := range inventory.Fetch(src.Name, src.Paths, inventory.Options{
-		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar, Due: due,
-	}) {
+		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
+	}, due) {
 		results = append(results, scopeResult{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations, Skipped: r.Skipped})
 	}
 	return results, false, false

@@ -21,8 +21,11 @@ type ScopeResult struct {
 }
 
 // Fetch reads every inventory file matched by paths. Each file is a Scope;
-// a missing or unreadable file fails only its own Scope.
-func Fetch(source string, paths []string, opts Options) []ScopeResult {
+// a missing or unreadable file fails only its own Scope. When due is set,
+// files it rejects are reported as Skipped without being read. Due is a
+// parameter rather than part of Options because Parse shares Options and has
+// no use for it.
+func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) []ScopeResult {
 	var files []string
 	seen := map[string]bool{}
 	add := func(p string) {
@@ -47,7 +50,7 @@ func Fetch(source string, paths []string, opts Options) []ScopeResult {
 	var out []ScopeResult
 	for _, f := range files {
 		res := ScopeResult{Scope: f, Status: model.StatusOK}
-		if opts.Due != nil && !opts.Due(f) {
+		if due != nil && !due(f) {
 			res.Skipped = true
 			out = append(out, res)
 			continue
