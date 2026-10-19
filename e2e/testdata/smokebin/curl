@@ -1,0 +1,13 @@
+#!/bin/sh
+# curl shim for scripts/smoke-live.sh: sends the Google API hosts to the fake
+# GCP server (SSHF_GCP_ENDPOINT) and otherwise behaves as the real curl
+# (REAL_CURL).
+for a in "$@"; do
+  case "$a" in
+    https://compute.googleapis.com/*|https://cloudresourcemanager.googleapis.com/*)
+      a="$SSHF_GCP_ENDPOINT/${a#https://*/}" ;;
+  esac
+  set -- "$@" "$a"
+  shift
+done
+exec "$REAL_CURL" "$@"
