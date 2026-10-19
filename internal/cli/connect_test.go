@@ -191,3 +191,56 @@ func TestPickerIPChoiceSkipsProbe(t *testing.T) {
 		t.Errorf("a concrete IP must skip the probe, probed %v", *probed)
 	}
 }
+
+// Spec #13: only connecting by name probes ssh config. No --addr and
+// --addr name probe; a kind (internal|external|ansible_host) or a literal
+// address (IP or hostname) skips the probe. The picker's choice reaches
+// Connect through the same Addr option as --addr.
+func TestConnectProbesOnlyWhenConnectingByName(t *testing.T) {
+	cases := []struct {
+		name      string
+		pickAddr  string   // picker outcome; used when pick is true
+		pick      bool     // reach Connect through the picker
+		args      []string // typed forms, after the query
+		wantProbe bool
+		wantOut   string
+	}{
+		{name: "picker default", pick: true, wantProbe: true, wantOut: "ssh 10.0.0.5\n"},
+		{name: "picker name", pick: true, pickAddr: "name", wantProbe: true, wantOut: "ssh web1.example.com\n"},
+		{name: "picker cycled IP", pick: true, pickAddr: "10.0.0.5", wantProbe: false, wantOut: "ssh 10.0.0.5\n"},
+		{name: "typed no addr", wantProbe: true, wantOut: "ssh 10.0.0.5\n"},
+		{name: "typed name", args: []string{"--addr", "name"}, wantProbe: true, wantOut: "ssh web1.example.com\n"},
+		{name: "typed kind", args: []string{"--addr", "ansible_host"}, wantProbe: false, wantOut: "ssh 10.0.0.5\n"},
+		{name: "typed IP", args: []string{"--addr", "192.0.2.7"}, wantProbe: false, wantOut: "ssh 192.0.2.7\n"},
+		{name: "typed hostname", args: []string{"--addr", "bastion.example.org"}, wantProbe: false, wantOut: "ssh bastion.example.org\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+				if !tc.pick {
+					t.Error("picker must not open for a single match")
+					return picker.Action{Kind: picker.ActionCancel}, nil
+				}
+				for _, h := range m.Matches {
+					if h.Name == "web1.example.com" {
+						return picker.Action{Kind: picker.ActionChoose, Host: h, Addr: tc.pickAddr}, nil
+					}
+				}
+				return picker.Action{Kind: picker.ActionCancel}, nil
+			})
+			probed := fakeProbe(t, "")
+			query := "web1"
+			if tc.pick {
+				query = "example"
+			}
+			args := append([]string{"--dry-run", query}, tc.args...)
+			code, out, errs := connectWith(args...)
+			if code != 0 || out != tc.wantOut {
+				t.Fatalf("%d %q (want %q) %s", code, out, tc.wantOut, errs)
+			}
+			if got := len(*probed) > 0; got != tc.wantProbe {
+				t.Errorf("probe ran = %v, want %v (probed %v)", got, tc.wantProbe, *probed)
+			}
+		})
+	}
+}
