@@ -14,6 +14,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/picker"
+	"github.com/tspotts/helium-hellbender/internal/syncer"
 )
 
 // Hooks so tests can drive Connect without a terminal.
@@ -78,6 +79,9 @@ func (a *app) cmdConnect(args []string) int {
 		}
 		defer c.Close()
 		c.SetPriority(a.cfg.Settings.SourcePriority)
+		if err := syncer.PruneRemoved(a.cfg, c); err != nil {
+			return a.fail(err)
+		}
 		a.cache = c
 	}
 	a.deferStale = true
