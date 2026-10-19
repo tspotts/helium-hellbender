@@ -347,3 +347,38 @@ func TestPartialScopeKeepsObservationsOfUnreachableZones(t *testing.T) {
 		t.Errorf("hosts = %v, want the unreachable zone's host kept and the reachable zone replaced", got)
 	}
 }
+
+// A failed Host rebuild must roll back the Observation write with it, so the
+// Observations and the Hosts built from them never disagree.
+func TestFailedHostRebuildLeavesObservationsAndScopesUnchanged(t *testing.T) {
+	c, _ := open(t)
+	first := model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK,
+		Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))}}
+	if err := c.ApplyScope("inv", first, now); err != nil {
+		t.Fatal(err)
+	}
+	before, err := c.Observations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.db.Exec(`CREATE TRIGGER fail_host BEFORE INSERT ON hosts
+		BEGIN SELECT RAISE(ABORT, 'injected rebuild failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	second := model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK,
+		Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "web2", "", ip("10.0.0.2"))}}
+	if err := c.ApplyScope("inv", second, now.Add(time.Hour)); err == nil {
+		t.Fatal("ApplyScope succeeded despite the failed rebuild")
+	}
+	after, err := c.Observations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Errorf("Observations changed by a failed apply:\n before %+v\n after  %+v", before, after)
+	}
+	scopes, _ := c.Scopes()
+	if len(scopes) != 1 || !scopes[0].LastSuccess.Equal(now) {
+		t.Errorf("Scope status changed by a failed apply: %+v", scopes)
+	}
+}
