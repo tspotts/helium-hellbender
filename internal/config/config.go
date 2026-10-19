@@ -41,6 +41,12 @@ type Source struct {
 	Paths          []string `toml:"paths"`
 	EnvironmentVar string   `toml:"environment_var"`
 	OSVar          string   `toml:"os_var"`
+
+	// chef
+	Profile string `toml:"profile"`
+	Config  string `toml:"config"`
+	Knife   string `toml:"knife"`
+	Query   string `toml:"query"`
 }
 
 type Config struct {
@@ -113,11 +119,14 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("%s: duplicate source name %q", path, s.Name)
 		}
 		seen[s.Name] = true
-		if s.Type != "inventory" {
+		switch s.Type {
+		case "inventory":
+			if len(s.Paths) == 0 {
+				return nil, fmt.Errorf("%s: source %q: paths is required", path, s.Name)
+			}
+		case "chef":
+		default:
 			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
-		}
-		if len(s.Paths) == 0 {
-			return nil, fmt.Errorf("%s: source %q: paths is required", path, s.Name)
 		}
 	}
 	return cfg, nil
