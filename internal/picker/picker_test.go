@@ -2,6 +2,7 @@ package picker
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -116,6 +117,49 @@ func TestAddressChoiceIsPerHostAndSurvivesFiltering(t *testing.T) {
 	_, act = m.Update(Key{Kind: KeyEnter})
 	if act.Addr != "" {
 		t.Errorf("other host leaked %q", act.Addr)
+	}
+}
+
+func TestViewShowsLinesPreviewAndFooter(t *testing.T) {
+	m := New(engine, "web1")
+	m.Footer = "1 scope is stale"
+	v := m.View(100, 20)
+	for _, s := range []string{"web1.example.com", "10.0.0.5", "192.0.2.5", "prod", "1 scope is stale", "> web1"} {
+		if !strings.Contains(v, s) {
+			t.Errorf("view missing %q:\n%s", s, v)
+		}
+	}
+	if strings.Contains(v, "web2") {
+		t.Errorf("filtered host shown:\n%s", v)
+	}
+}
+
+func TestViewPreviewListsSourcesLabelsAliases(t *testing.T) {
+	h := model.Host{Name: "x.example.com", Aliases: []string{"x"}, Labels: []string{"group:web"},
+		Sources: []model.Provenance{{Source: "gcp", Scope: "proj", Stale: true}}}
+	m := New(func(string) []model.Host { return []model.Host{h} }, "")
+	v := m.View(100, 20)
+	for _, s := range []string{"gcp", "proj", "stale", "group:web", "x"} {
+		if !strings.Contains(v, s) {
+			t.Errorf("view missing %q:\n%s", s, v)
+		}
+	}
+}
+
+func TestViewMarksSelectedAddress(t *testing.T) {
+	m, _ := New(engine, "web1").Update(Key{Kind: KeyTab})
+	v := m.View(100, 20)
+	if !strings.Contains(v, "> internal 10.0.0.5") {
+		t.Errorf("selected address not marked:\n%s", v)
+	}
+}
+
+func TestDecodeKeys(t *testing.T) {
+	got := DecodeKeys([]byte("a\x7f\t\r\x1b[A\x1b[B\x03\x1b"))
+	want := []Key{{Kind: KeyRune, Rune: 'a'}, {Kind: KeyBackspace}, {Kind: KeyTab}, {Kind: KeyEnter},
+		{Kind: KeyUp}, {Kind: KeyDown}, {Kind: KeyCtrlC}, {Kind: KeyEsc}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v", got)
 	}
 }
 
