@@ -9,8 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -19,6 +21,11 @@ import (
 // Options mirrors the gcp [[source]] config.
 type Options struct {
 	Projects          []string
+	Folders           []string // folder IDs, enumerated recursively
+	Organizations     []string // organization IDs, enumerated recursively
+	Include           []string // globs on project IDs; empty means all
+	Exclude           []string // globs on project IDs, applied after Include
+	Workers           int      // concurrent projects; 0 means defaultWorkers
 	EnvironmentLabels []string
 	OSLabel           string
 	QuotaProject      string
@@ -47,15 +54,161 @@ type ScopeResult struct {
 // Result is the outcome of one Fetch.
 type Result struct {
 	Scopes []ScopeResult
+	// Incomplete means project enumeration failed, so the set of Scopes is
+	// not authoritative and callers must not prune Scopes absent from it.
+	Incomplete bool
 }
 
-// Fetch lists RUNNING instances of every project.
+const defaultWorkers = 8
+
+// Fetch lists RUNNING instances of every project: the explicit projects plus
+// those enumerated under folders and organizations, filtered by the
+// include/exclude globs. Projects run in a bounded worker pool; the result
+// has one Scope per project, sorted by project ID.
 func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 	var res Result
+	candidates := map[string]bool{}
 	for _, p := range opts.Projects {
-		res.Scopes = append(res.Scopes, fetchProject(ctx, source, p, opts, c))
+		candidates[p] = true
 	}
+	for _, parent := range parents(opts) {
+		found, err := c.enumerate(ctx, parent, opts.QuotaProject)
+		for _, p := range found {
+			candidates[p] = true
+		}
+		if err != nil {
+			res.Incomplete = true
+			res.Scopes = append(res.Scopes, ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()})
+		}
+	}
+
+	var projects []string
+	for p := range candidates {
+		if selected(p, opts) {
+			projects = append(projects, p)
+		}
+	}
+	sort.Strings(projects)
+
+	workers := opts.Workers
+	if workers <= 0 {
+		workers = defaultWorkers
+	}
+	results := make([]ScopeResult, len(projects))
+	sem := make(chan struct{}, workers)
+	var wg sync.WaitGroup
+	for i, p := range projects {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			results[i] = fetchProject(ctx, source, p, opts, c)
+		}()
+	}
+	wg.Wait()
+	res.Scopes = append(res.Scopes, results...)
+	sort.SliceStable(res.Scopes, func(i, j int) bool { return res.Scopes[i].Scope < res.Scopes[j].Scope })
 	return res
+}
+
+func parents(opts Options) []string {
+	var out []string
+	for _, f := range opts.Folders {
+		out = append(out, "folders/"+f)
+	}
+	for _, o := range opts.Organizations {
+		out = append(out, "organizations/"+o)
+	}
+	return out
+}
+
+func selected(project string, opts Options) bool {
+	match := func(globs []string) bool {
+		for _, g := range globs {
+			if ok, _ := path.Match(g, project); ok {
+				return true
+			}
+		}
+		return false
+	}
+	if len(opts.Include) > 0 && !match(opts.Include) {
+		return false
+	}
+	return !match(opts.Exclude)
+}
+
+// enumerate returns the IDs of ACTIVE projects under parent ("folders/N" or
+// "organizations/N"), descending into sub-folders. It returns what it found
+// even when a later call fails.
+func (c *Client) enumerate(ctx context.Context, parent, quotaProject string) ([]string, error) {
+	var out []string
+	var firstErr error
+	queue := []string{parent}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		err := c.pages(ctx, "/v3/projects", cur, quotaProject, func(body []byte) error {
+			var r struct {
+				Projects []struct{ ProjectID, State string } `json:"projects"`
+			}
+			if err := json.Unmarshal(body, &r); err != nil {
+				return err
+			}
+			for _, p := range r.Projects {
+				if p.State == "" || p.State == "ACTIVE" {
+					out = append(out, p.ProjectID)
+				}
+			}
+			return nil
+		})
+		if err == nil {
+			err = c.pages(ctx, "/v3/folders", cur, quotaProject, func(body []byte) error {
+				var r struct {
+					Folders []struct{ Name string } `json:"folders"`
+				}
+				if err := json.Unmarshal(body, &r); err != nil {
+					return err
+				}
+				for _, f := range r.Folders {
+					queue = append(queue, f.Name)
+				}
+				return nil
+			})
+		}
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return out, firstErr
+}
+
+// pages walks a Resource Manager list endpoint for one parent.
+func (c *Client) pages(ctx context.Context, endpointPath, parent, quotaProject string, each func([]byte) error) error {
+	token := ""
+	for {
+		q := url.Values{}
+		q.Set("parent", parent)
+		q.Set("pageSize", "500")
+		if token != "" {
+			q.Set("pageToken", token)
+		}
+		var raw json.RawMessage
+		if err := c.get(ctx, c.Endpoint+endpointPath+"?"+q.Encode(), quotaProject, &raw); err != nil {
+			return err
+		}
+		if err := each(raw); err != nil {
+			return err
+		}
+		var next struct {
+			NextPageToken string `json:"nextPageToken"`
+		}
+		_ = json.Unmarshal(raw, &next)
+		if next.NextPageToken == "" {
+			return nil
+		}
+		token = next.NextPageToken
+	}
 }
 
 type aggregatedList struct {
