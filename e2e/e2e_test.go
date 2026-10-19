@@ -33,6 +33,8 @@ type env struct {
 	t      *testing.T
 	root   string
 	config string
+	// extraEnv is appended to the child environment (later entries win).
+	extraEnv []string
 }
 
 func newEnv(t *testing.T) *env {
@@ -86,6 +88,7 @@ func (e *env) run(args ...string) result {
 		"XDG_CACHE_HOME=" + filepath.Join(e.root, "xdg-cache"),
 		"XDG_STATE_HOME=" + filepath.Join(e.root, "xdg-state"),
 	}
+	cmd.Env = append(cmd.Env, e.extraEnv...)
 	var so, se bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err := cmd.Run()
