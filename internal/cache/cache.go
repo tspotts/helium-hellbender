@@ -4,8 +4,10 @@ package cache
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -504,6 +506,31 @@ func (c *Cache) PruneScopes(source string, keep []string) error {
 	return tx.Commit()
 }
 
+// enumeratedKey is the meta key holding when a Source's projects were last
+// enumerated in full.
+func enumeratedKey(source string) string { return "enumerated:" + source }
+
+// EnumeratedAt returns when source's GCP folders and organizations were last
+// enumerated successfully; zero when never (or before this was recorded).
+func (c *Cache) EnumeratedAt(source string) (time.Time, error) {
+	var v int64
+	err := c.db.QueryRow(`SELECT CAST(value AS INTEGER) FROM meta WHERE key=?`, enumeratedKey(source)).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Unix(v, 0), nil
+}
+
+// SetEnumeratedAt records a successful enumeration of source at t.
+func (c *Cache) SetEnumeratedAt(source string, t time.Time) error {
+	_, err := c.db.Exec(`INSERT INTO meta (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, enumeratedKey(source), strconv.FormatInt(t.Unix(), 10))
+	return err
+}
+
 // PruneSources drops every Scope and Observation of any Source not in keep.
 // It writes nothing when there is nothing to drop, so read paths can call it.
 func (c *Cache) PruneSources(keep []string) error {
@@ -548,6 +575,9 @@ func (c *Cache) PruneSources(keep []string) error {
 	}
 	for src := range gone {
 		if _, err := tx.Exec(`DELETE FROM scopes WHERE source=?`, src); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, enumeratedKey(src)); err != nil {
 			return err
 		}
 	}

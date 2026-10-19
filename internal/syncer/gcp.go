@@ -2,7 +2,10 @@ package syncer
 
 import (
 	"context"
+	"strings"
+	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/gcp"
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -35,13 +38,15 @@ func (r scopeResult) retain() func(model.Observation) bool {
 }
 
 // fetchGCP lists a GCP Source. incomplete is true when project enumeration
-// failed, so Scopes missing from the result must not be pruned.
-func fetchGCP(src config.Source, due model.ScopeFilter) (results []scopeResult, incomplete bool) {
+// failed or was skipped, so Scopes missing from the result must not be
+// pruned. enumerated is true when every folder and organization was
+// enumerated successfully. A non-nil known replaces enumeration.
+func fetchGCP(src config.Source, due model.ScopeFilter, known []string, skipEnum bool) (results []scopeResult, incomplete, enumerated bool) {
 	res := gcp.Fetch(context.Background(), src.Name, gcp.Options{
 		Projects: src.Projects, Folders: src.Folders, Organizations: src.Organizations,
 		Include: src.Include, Exclude: src.Exclude, QuotaProject: src.QuotaProject,
 		Workers: src.Workers, EnvironmentLabels: src.EnvironmentLabels, OSLabel: src.OSLabel,
-		Due: due,
+		Due: due, SkipEnumeration: skipEnum, KnownProjects: known,
 	}, gcp.NewClient())
 	for _, s := range res.Scopes {
 		results = append(results, scopeResult{
@@ -49,5 +54,31 @@ func fetchGCP(src config.Source, due model.ScopeFilter) (results []scopeResult, 
 			Observations: s.Observations, RetainZones: s.UnreachableZones, Skipped: s.Skipped,
 		})
 	}
-	return results, res.Incomplete
+	return results, res.Incomplete, res.Enumerated
+}
+
+// skipEnumeration reports whether a background Sync may reuse the cached
+// project Scopes of a GCP Source instead of enumerating its folders and
+// organizations, and returns those projects. It may when the last successful
+// enumeration is younger than the Source's stale threshold and no cached
+// project Scope has failed.
+func skipEnumeration(cfg *config.Config, c *cache.Cache, src config.Source, scopes []cache.ScopeStatus, now time.Time) (known []string, skip bool, err error) {
+	if src.Type != "gcp" || len(src.Folders)+len(src.Organizations) == 0 {
+		return nil, false, nil
+	}
+	at, err := c.EnumeratedAt(src.Name)
+	age := now.Sub(at) // negative after clock skew: enumerate
+	if err != nil || at.IsZero() || age < 0 || age >= staleThreshold(cfg, src) {
+		return nil, false, err
+	}
+	for _, s := range scopes {
+		if s.Source != src.Name || strings.HasPrefix(s.Scope, "folders/") || strings.HasPrefix(s.Scope, "organizations/") {
+			continue
+		}
+		if s.Status == model.StatusFailed {
+			return nil, false, nil
+		}
+		known = append(known, s.Scope)
+	}
+	return known, true, nil
 }
