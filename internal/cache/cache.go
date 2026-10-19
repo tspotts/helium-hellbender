@@ -59,6 +59,13 @@ func (c *Cache) Close() error { return c.db.Close() }
 // ApplyScope records one Scope's sync outcome in a single transaction. A
 // failed outcome keeps the old Observations; ok and partial replace them.
 func (c *Cache) ApplyScope(source, scope, status, errMsg string, obs []model.Observation, now time.Time) error {
+	return c.ApplyScopeRetaining(source, scope, status, errMsg, obs, now, nil)
+}
+
+// ApplyScopeRetaining is ApplyScope for a partial result: previously stored
+// Observations of the Scope for which retain returns true survive the
+// replacement (for example those in zones that did not answer).
+func (c *Cache) ApplyScopeRetaining(source, scope, status, errMsg string, obs []model.Observation, now time.Time, retain func(model.Observation) bool) error {
 	tx, err := c.db.Begin()
 	if err != nil {
 		return err
@@ -80,8 +87,17 @@ func (c *Cache) ApplyScope(source, scope, status, errMsg string, obs []model.Obs
 		return tx.Commit()
 	}
 
-	if _, err := tx.Exec(`DELETE FROM observations WHERE source=? AND scope=?`, source, scope); err != nil {
-		return err
+	kept := 0
+	if retain == nil {
+		if _, err := tx.Exec(`DELETE FROM observations WHERE source=? AND scope=?`, source, scope); err != nil {
+			return err
+		}
+	} else {
+		n, err := deleteUnretained(tx, source, scope, retain)
+		if err != nil {
+			return err
+		}
+		kept = n
 	}
 	for _, o := range obs {
 		b, err := json.Marshal(o)
@@ -96,7 +112,7 @@ func (c *Cache) ApplyScope(source, scope, status, errMsg string, obs []model.Obs
 		VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT(source, scope) DO UPDATE SET status=excluded.status, last_attempt=excluded.last_attempt,
 		  last_success=excluded.last_success, error=excluded.error, host_count=excluded.host_count`,
-		source, scope, status, now.Unix(), now.Unix(), errMsg, len(obs)); err != nil {
+		source, scope, status, now.Unix(), now.Unix(), errMsg, len(obs)+kept); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -174,4 +190,43 @@ func (c *Cache) Observations() ([]model.Observation, error) {
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+// deleteUnretained removes the Scope's stored Observations except those
+// retain selects, and returns how many were kept.
+func deleteUnretained(tx *sql.Tx, source, scope string, retain func(model.Observation) bool) (int, error) {
+	rows, err := tx.Query(`SELECT id, data FROM observations WHERE source=? AND scope=?`, source, scope)
+	if err != nil {
+		return 0, err
+	}
+	var drop []int64
+	kept := 0
+	for rows.Next() {
+		var id int64
+		var d string
+		if err := rows.Scan(&id, &d); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		var o model.Observation
+		if err := json.Unmarshal([]byte(d), &o); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if retain(o) {
+			kept++
+		} else {
+			drop = append(drop, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, id := range drop {
+		if _, err := tx.Exec(`DELETE FROM observations WHERE id=?`, id); err != nil {
+			return 0, err
+		}
+	}
+	return kept, nil
 }
