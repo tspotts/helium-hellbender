@@ -344,3 +344,38 @@ func TestPruneSourcesDropsTheEnumerationTimestampAndConfigHash(t *testing.T) {
 		t.Errorf("hash survived: %q", h)
 	}
 }
+
+func TestSourceStateIsPerSourceAndMissingMeansEmpty(t *testing.T) {
+	c, _ := open(t)
+	if got, err := c.SourceState("gcp"); err != nil || got != "" {
+		t.Fatalf("missing = %q, %v", got, err)
+	}
+	if err := c.SetSourceState("gcp", "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetSourceState("gcp", "s2"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.SourceState("gcp"); got != "s2" {
+		t.Errorf("gcp = %q, want the latest state", got)
+	}
+	if got, _ := c.SourceState("other"); got != "" {
+		t.Errorf("other = %q", got)
+	}
+}
+
+func TestPruneSourcesDropsSourceState(t *testing.T) {
+	c, _ := open(t)
+	if err := c.ApplyScope("gone", "p0", model.StatusOK, "", nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetSourceState("gone", "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.PruneSources([]string{"gcp"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.SourceState("gone"); got != "" {
+		t.Errorf("state survived: %q", got)
+	}
+}

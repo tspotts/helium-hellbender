@@ -557,6 +557,28 @@ func (c *Cache) SetEnumeratedAt(source string, t time.Time, configHash string) e
 	return tx.Commit()
 }
 
+// stateKey is the meta key holding a Source's opaque adapter state.
+func stateKey(source string) string { return "state:" + source }
+
+// SourceState returns the opaque state an adapter recorded for source; empty
+// when none was.
+func (c *Cache) SourceState(source string) (string, error) {
+	var v string
+	err := c.db.QueryRow(`SELECT value FROM meta WHERE key=?`, stateKey(source)).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+// SetSourceState records opaque adapter state for source, replacing any
+// earlier state. The Cache never interprets it.
+func (c *Cache) SetSourceState(source, state string) error {
+	_, err := c.db.Exec(`INSERT INTO meta (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, stateKey(source), state)
+	return err
+}
+
 // PruneSources drops every Scope and Observation of any Source not in keep.
 // It writes nothing when there is nothing to drop, so read paths can call it.
 func (c *Cache) PruneSources(keep []string) error {
@@ -603,7 +625,7 @@ func (c *Cache) PruneSources(keep []string) error {
 		if _, err := tx.Exec(`DELETE FROM scopes WHERE source=?`, src); err != nil {
 			return err
 		}
-		for _, k := range []string{enumeratedKey(src), enumeratedConfigKey(src)} {
+		for _, k := range []string{enumeratedKey(src), enumeratedConfigKey(src), stateKey(src)} {
 			if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, k); err != nil {
 				return err
 			}
