@@ -19,6 +19,8 @@ type fakeGCP struct {
 	body     map[string]string
 	srv      *httptest.Server
 	requests []string
+	// v3 lists the Resource Manager requests ("path?query") in arrival order.
+	v3 []string
 }
 
 func newFakeGCP(t *testing.T) *fakeGCP {
@@ -26,6 +28,7 @@ func newFakeGCP(t *testing.T) *fakeGCP {
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v3/") {
 			f.mu.Lock()
+			f.v3 = append(f.v3, r.URL.Path+"?"+r.URL.RawQuery)
 			st, body := f.status[r.URL.Path], f.body[r.URL.Path]
 			f.mu.Unlock()
 			if st == 0 {
