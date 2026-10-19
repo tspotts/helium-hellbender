@@ -26,8 +26,11 @@ paths = ["~/inventory/*.ini"]
 type Settings struct {
 	AutoSync   bool     `toml:"auto_sync"`
 	StaleAfter Duration `toml:"stale_after"`
-	WarnStale  bool     `toml:"warn_stale"`
-	RetryAfter Duration `toml:"retry_after"`
+	// SourcePriority lists Source types, most preferred first; it decides
+	// which value wins a scalar conflict when merging Hosts.
+	SourcePriority []string `toml:"source_priority"`
+	WarnStale      bool     `toml:"warn_stale"`
+	RetryAfter     Duration `toml:"retry_after"`
 
 	AddressPreference []string `toml:"address_preference"`
 }
@@ -95,9 +98,10 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	cfg := &Config{Settings: Settings{
-		StaleAfter: Duration{Duration: 12 * time.Hour},
-		WarnStale:  true,
-		RetryAfter: Duration{Duration: time.Hour},
+		StaleAfter:     Duration{Duration: 12 * time.Hour},
+		WarnStale:      true,
+		RetryAfter:     Duration{Duration: time.Hour},
+		SourcePriority: []string{"inventory", "chef", "gcp"},
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
@@ -109,6 +113,16 @@ func Load(path string) (*Config, error) {
 			keys[i] = k.String()
 		}
 		return nil, fmt.Errorf("%s: unknown config keys: %s", path, strings.Join(keys, ", "))
+	}
+	prio := map[string]bool{}
+	for _, t := range cfg.Settings.SourcePriority {
+		switch {
+		case t != "inventory" && t != "chef" && t != "gcp":
+			return nil, fmt.Errorf("%s: source_priority: unknown source type %q", path, t)
+		case prio[t]:
+			return nil, fmt.Errorf("%s: source_priority: duplicate source type %q", path, t)
+		}
+		prio[t] = true
 	}
 	seen := map[string]bool{}
 	for i, s := range cfg.Sources {

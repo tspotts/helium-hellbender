@@ -119,6 +119,10 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 				rep.Scopes--
 				continue
 			}
+			// The Source type ranks Observations when merging Hosts.
+			for i := range res.Observations {
+				res.Observations[i].SourceType = src.Type
+			}
 			if err := c.ApplyScope(src.Name, res.Scope, res.Status, res.Err, res.Observations, now); err != nil {
 				return nil, err
 			}
