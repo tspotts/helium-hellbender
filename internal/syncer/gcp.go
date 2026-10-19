@@ -62,13 +62,13 @@ func discoveryHash(src config.Source) string {
 // organizations, and returns those projects. It may when the last successful
 // enumeration is younger than the Source's stale threshold, was made under the
 // Source's current discovery config, and no cached project Scope has failed.
-func skipEnumeration(cfg *config.Config, c *cache.Cache, src config.Source, scopes []cache.ScopeStatus, now time.Time) (known []string, skip bool, err error) {
+func skipEnumeration(fresh *Freshness, c *cache.Cache, src config.Source, scopes []cache.ScopeStatus, now time.Time) (known []string, skip bool, err error) {
 	if src.Type != "gcp" || len(src.Folders)+len(src.Organizations) == 0 {
 		return nil, false, nil
 	}
 	at, err := c.EnumeratedAt(src.Name)
 	age := now.Sub(at) // negative after clock skew: enumerate
-	if err != nil || at.IsZero() || age < 0 || age >= staleThreshold(cfg, src) {
+	if err != nil || at.IsZero() || age < 0 || age >= fresh.threshold(src.Name) {
 		return nil, false, err
 	}
 	if have, err := c.EnumeratedConfig(src.Name); err != nil || have != discoveryHash(src) {

@@ -1,0 +1,112 @@
+package syncer
+
+import (
+	"time"
+
+	"github.com/tspotts/helium-hellbender/internal/cache"
+	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/model"
+)
+
+// Freshness is a snapshot of which Scopes are Stale and which are Due at one
+// instant. Every caller asks it, so they cannot disagree.
+type Freshness struct {
+	cfg    *config.Config
+	now    time.Time
+	scopes map[model.ScopeKey]cache.ScopeStatus
+	order  []model.ScopeKey
+}
+
+// NewFreshness snapshots the given Scope statuses against the config at now.
+func NewFreshness(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) *Freshness {
+	f := &Freshness{cfg: cfg, now: now, scopes: map[model.ScopeKey]cache.ScopeStatus{}}
+	for _, s := range scopes {
+		k := model.ScopeKey{Source: s.Source, Scope: s.Scope}
+		f.scopes[k] = s
+		f.order = append(f.order, k)
+	}
+	return f
+}
+
+// ScopeStale reports whether a Scope is Stale: older than its threshold, or
+// its last Sync failed or was partial. A Scope not in the Cache is not Stale.
+func (f *Freshness) ScopeStale(k model.ScopeKey) bool {
+	s, ok := f.scopes[k]
+	if !ok {
+		return false
+	}
+	if s.Status != model.StatusOK || s.LastSuccess.IsZero() {
+		return true
+	}
+	return f.now.Sub(s.LastSuccess) > f.threshold(k.Source)
+}
+
+// ScopeDue reports whether a background Sync should fetch a Scope: it is
+// Stale and not within its retry backoff after a recent failure, or it has
+// never been cached.
+func (f *Freshness) ScopeDue(k model.ScopeKey) bool {
+	s, ok := f.scopes[k]
+	if !ok {
+		return true
+	}
+	if !f.ScopeStale(k) {
+		return false
+	}
+	backedOff := s.Status != model.StatusOK && f.now.Sub(s.LastAttempt) < f.cfg.Settings.RetryAfter.Duration
+	return !backedOff
+}
+
+// SourceStale reports whether any cached Scope of the Source is Stale.
+func (f *Freshness) SourceStale(name string) bool {
+	for _, k := range f.order {
+		if k.Source == name && f.ScopeStale(k) {
+			return true
+		}
+	}
+	return false
+}
+
+// StaleCount is the number of cached Scopes that are Stale.
+func (f *Freshness) StaleCount() int {
+	n := 0
+	for _, k := range f.order {
+		if f.ScopeStale(k) {
+			n++
+		}
+	}
+	return n
+}
+
+// BackgroundWork reports whether a background Sync has anything to do: some
+// cached Scope is Due, or a configured Source has no Scopes in the Cache yet
+// (added after the first Sync).
+func (f *Freshness) BackgroundWork() bool {
+	cached := map[string]bool{}
+	for _, k := range f.order {
+		cached[k.Source] = true
+		if f.ScopeDue(k) {
+			return true
+		}
+	}
+	for _, src := range f.cfg.Sources {
+		if !cached[src.Name] {
+			return true
+		}
+	}
+	return false
+}
+
+// threshold is how old a Source's data may get before it is Stale. A Scope
+// whose Source is no longer configured has no allowance.
+func (f *Freshness) threshold(source string) time.Duration {
+	for _, src := range f.cfg.Sources {
+		if src.Name != source {
+			continue
+		}
+		if src.StaleAfter.Set {
+			return src.StaleAfter.Duration
+		}
+		return f.cfg.Settings.StaleAfter.Duration
+	}
+	return 0
+}

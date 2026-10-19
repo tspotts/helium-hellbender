@@ -65,16 +65,10 @@ func (a *app) loadAll() (loadResult, int) {
 	if err != nil {
 		return loadResult{}, a.fail(err)
 	}
-	stale := syncer.StaleFunc(a.cfg, scopes, a.now())
-	if a.cfg.Settings.AutoSync && syncer.Due(a.cfg, scopes, a.now()) {
+	fresh := syncer.NewFreshness(a.cfg, scopes, a.now())
+	if a.cfg.Settings.AutoSync && fresh.BackgroundWork() {
 		a.spawnBackgroundSync()
 	}
-	markStale(merged, stale)
-	staleCount := 0
-	for _, sc := range scopes {
-		if stale(model.ScopeKey{Source: sc.Source, Scope: sc.Scope}) {
-			staleCount++
-		}
-	}
-	return loadResult{hosts: merged, scopes: scopes, stale: stale, staleCount: staleCount}, ExitOK
+	markStale(merged, fresh.ScopeStale)
+	return loadResult{hosts: merged, scopes: scopes, stale: fresh.ScopeStale, staleCount: fresh.StaleCount()}, ExitOK
 }

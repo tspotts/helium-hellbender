@@ -56,13 +56,13 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 }
 
 // SyncDue is the background Sync: it syncs only Scopes that are Stale and
-// not backed off after a recent failure (see Due).
+// not backed off after a recent failure (see Freshness.ScopeDue).
 func SyncDue(cfg *config.Config, c *cache.Cache, now time.Time) ([]Report, error) {
 	scopes, err := c.Scopes()
 	if err != nil {
 		return nil, err
 	}
-	return sync(cfg, c, nil, now, dueFunc(cfg, scopes, now))
+	return sync(cfg, c, nil, now, NewFreshness(cfg, scopes, now))
 }
 
 // PruneRemoved drops the cached data of Sources no longer in the config.
@@ -74,49 +74,6 @@ func PruneRemoved(cfg *config.Config, c *cache.Cache) error {
 	return c.PruneSources(names)
 }
 
-// Due reports whether a background Sync has anything to do: some Scope is
-// Stale and not within its retry_after backoff, or a configured Source has no
-// Scopes in the Cache yet (added after the first Sync).
-func Due(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) bool {
-	cached := map[string]bool{}
-	for _, s := range scopes {
-		cached[s.Source] = true
-	}
-	for _, src := range cfg.Sources {
-		if !cached[src.Name] {
-			return true
-		}
-	}
-	due := dueFunc(cfg, scopes, now)
-	for _, s := range scopes {
-		if due(model.ScopeKey{Source: s.Source, Scope: s.Scope}) {
-			return true
-		}
-	}
-	return false
-}
-
-// dueFunc reports whether a Scope should be synced by a background Sync.
-// Scopes not yet in the Cache are always due.
-func dueFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func(model.ScopeKey) bool {
-	stale := StaleFunc(cfg, scopes, now)
-	idx := map[model.ScopeKey]cache.ScopeStatus{}
-	for _, s := range scopes {
-		idx[model.ScopeKey{Source: s.Source, Scope: s.Scope}] = s
-	}
-	return func(k model.ScopeKey) bool {
-		st, ok := idx[k]
-		if !ok {
-			return true
-		}
-		if !stale(k) {
-			return false
-		}
-		backedOff := st.Status != model.StatusOK && now.Sub(st.LastAttempt) < cfg.Settings.RetryAfter.Duration
-		return !backedOff
-	}
-}
-
 // fetched is one Source's adapter output, ready to apply to the Cache.
 type fetched struct {
 	results    []model.ScopeResult
@@ -124,11 +81,11 @@ type fetched struct {
 	enumerated bool
 }
 
-// sync pulls the named Sources; when due is non-nil, results for Scopes it
-// rejects are not fetched by the adapters (kept as they are in the Cache).
+// sync pulls the named Sources; when fresh is non-nil, Scopes that are not Due
+// are not fetched by the adapters (kept as they are in the Cache).
 // Sources are fetched concurrently, since each fetch is network-bound, then
 // applied to the Cache one at a time in config order.
-func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due func(model.ScopeKey) bool) ([]Report, error) {
+func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fresh *Freshness) ([]Report, error) {
 	want := map[string]bool{}
 	for _, n := range names {
 		want[n] = true
@@ -149,16 +106,16 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 	}
 	plans := make([]plan, len(selected))
 	for i, src := range selected {
-		if due == nil {
+		if fresh == nil {
 			continue
 		}
 		name := src.Name
-		plans[i].due = func(scope string) bool { return due(model.ScopeKey{Source: name, Scope: scope}) }
+		plans[i].due = func(scope string) bool { return fresh.ScopeDue(model.ScopeKey{Source: name, Scope: scope}) }
 		scopes, err := c.Scopes()
 		if err != nil {
 			return nil, err
 		}
-		if plans[i].known, plans[i].skipEnum, err = skipEnumeration(cfg, c, src, scopes, now); err != nil {
+		if plans[i].known, plans[i].skipEnum, err = skipEnumeration(fresh, c, src, scopes, now); err != nil {
 			return nil, err
 		}
 	}
@@ -218,7 +175,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 				return nil, err
 			}
 		}
-		if due != nil && rep.Scopes == 0 {
+		if fresh != nil && rep.Scopes == 0 {
 			continue
 		}
 		reports = append(reports, rep)
@@ -243,35 +200,4 @@ func fetch(src config.Source, due model.ScopeFilter, known []string, skipEnum bo
 	return inventory.Fetch(src.Name, src.Paths, inventory.Options{
 		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
 	}, due), false, false
-}
-
-// StaleFunc returns a predicate reporting whether a Scope is Stale: older
-// than its threshold, or its last Sync failed or was partial.
-func StaleFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func(model.ScopeKey) bool {
-	idx := map[model.ScopeKey]cache.ScopeStatus{}
-	for _, s := range scopes {
-		idx[model.ScopeKey{Source: s.Source, Scope: s.Scope}] = s
-	}
-	threshold := map[string]time.Duration{}
-	for _, src := range cfg.Sources {
-		threshold[src.Name] = staleThreshold(cfg, src)
-	}
-	return func(k model.ScopeKey) bool {
-		s, ok := idx[k]
-		if !ok {
-			return false
-		}
-		if s.Status != model.StatusOK || s.LastSuccess.IsZero() {
-			return true
-		}
-		return now.Sub(s.LastSuccess) > threshold[k.Source]
-	}
-}
-
-// staleThreshold is how old a Source's data may get before it is Stale.
-func staleThreshold(cfg *config.Config, src config.Source) time.Duration {
-	if src.StaleAfter.Set {
-		return src.StaleAfter.Duration
-	}
-	return cfg.Settings.StaleAfter.Duration
 }
