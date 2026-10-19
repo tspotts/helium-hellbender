@@ -88,13 +88,16 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		return a.usage("a command is required")
 	}
 	switch rest[0] {
-	case "sync", "search":
+	case "sync", "search", "sources":
 		c, err := cache.Open(cachePath())
 		if err != nil {
 			return a.fail(err)
 		}
 		defer c.Close()
 		a.cache = c
+		if rest[0] == "sources" {
+			return a.cmdSources(rest[1:])
+		}
 		if rest[0] == "sync" {
 			return a.cmdSync(rest[1:])
 		}
