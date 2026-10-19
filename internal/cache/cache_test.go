@@ -140,6 +140,9 @@ func sameAsFullMerge(t *testing.T, c *Cache, step string) {
 		t.Fatal(err)
 	}
 	want := merge.Hosts(obs, c.priority)
+	if len(got) == 0 && len(want) == 0 {
+		return
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%s: incremental Hosts differ from a full merge\n got %+v\nwant %+v", step, got, want)
 	}
