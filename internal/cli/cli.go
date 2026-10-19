@@ -278,7 +278,7 @@ func (a *app) cmdSearch(args []string) int {
 	}
 
 	a.quietStale = asJSON
-	hosts, code := a.loadHosts(terms)
+	_, hosts, code := a.loadAndSearch(terms)
 	if code != ExitOK {
 		return code
 	}
@@ -302,14 +302,8 @@ func (a *app) cmdSearch(args []string) int {
 	return ExitOK
 }
 
-// loadHosts returns the Hosts matching terms. A non-zero code means the error
-// is already reported.
-func (a *app) loadHosts(terms []string) ([]model.Host, int) {
-	_, hosts, code := a.loadAndSearch(terms)
-	return hosts, code
-}
-
-// loadAndSearch returns every Host and the subset matching terms.
+// loadAndSearch returns every Host and the subset matching terms. A non-zero
+// code means the error is already reported.
 func (a *app) loadAndSearch(terms []string) (all, matched []model.Host, code int) {
 	all, code = a.loadAll()
 	if code != ExitOK {
