@@ -1,0 +1,41 @@
+# Host Finder
+
+A single-user CLI that aggregates host and server metadata from several sources into a local cache, so a Linux sysadmin can search for a host and ssh to it without knowing its FQDN.
+
+## Language
+
+**Host**:
+A server the admin can ssh to: the merge of every Observation that refers to the same machine, with a display name, aliases, addresses and metadata.
+_Avoid_: Server, node, machine, system
+
+**Source**:
+An external place that knows about hosts (GCP, Ansible inventory, Chef, a text file).
+_Avoid_: Provider, backend, inventory
+
+**Sync**:
+The explicit act of pulling hosts from every Source into the Cache.
+_Avoid_: Refresh, import, update
+
+**Cache**:
+The local store of Hosts that search reads. Search never queries a Source directly.
+_Avoid_: Database, index, inventory
+
+**Search**:
+Finding Hosts in the Cache by free-text query over names, addresses and metadata.
+_Avoid_: Lookup, query, find
+
+**Connect**:
+Starting an ssh session to a chosen Host.
+_Avoid_: Login, jump
+
+**Stale**:
+A Scope whose data in the Cache is older than its staleness threshold, or whose last Sync failed or was partial.
+_Avoid_: Expired, outdated
+
+**Observation**:
+One Source's record of a Host, tagged with its Source and Scope. Observations are the Cache's source of truth; Hosts are derived from them.
+_Avoid_: Record, entry, row
+
+**Scope**:
+The unit a Sync replaces or retains as a whole: one GCP project, one inventory file, or one Chef server. Each Scope has its own status.
+_Avoid_: Partition, namespace, shard
