@@ -20,7 +20,6 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/lock"
-	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
@@ -113,6 +112,7 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.fail(err)
 		}
 		defer c.Close()
+		c.SetPriority(cfg.Settings.SourcePriority)
 		a.cache = c
 		if rest[0] == "sources" {
 			return a.cmdSources(rest[1:])
@@ -326,7 +326,7 @@ func (a *app) loadHosts(terms []string) ([]model.Host, int) {
 		}
 	}
 
-	obs, err := a.cache.Observations()
+	merged, err := a.cache.Hosts()
 	if err != nil {
 		return nil, a.fail(err)
 	}
@@ -337,7 +337,8 @@ func (a *app) loadHosts(terms []string) ([]model.Host, int) {
 	if !a.quietStale {
 		a.warnStale(scopes, stale)
 	}
-	hosts := search.Run(merge.Hosts(obs, stale), search.Parse(strings.Join(terms, " ")))
+	markStale(merged, stale)
+	hosts := search.Run(merged, search.Parse(strings.Join(terms, " ")))
 
 	return hosts, ExitOK
 }
@@ -397,5 +398,21 @@ func (a *app) warnStale(scopes []cache.ScopeStatus, stale func(source, scope str
 	}
 	if n > 0 {
 		fmt.Fprintf(a.err, "sshf: warning: %d scope(s) stale, results may be outdated (run `sshf sources` for details)\n", n)
+	}
+}
+
+// markStale flags provenance whose Scope is Stale, wherever it appears.
+func markStale(hosts []model.Host, stale func(source, scope string) bool) {
+	for i := range hosts {
+		h := &hosts[i]
+		for j := range h.Sources {
+			h.Sources[j].Stale = stale(h.Sources[j].Source, h.Sources[j].Scope)
+		}
+		for _, vals := range h.Observed {
+			for k := range vals {
+				p := &vals[k].Provenance
+				p.Stale = stale(p.Source, p.Scope)
+			}
+		}
 	}
 }
