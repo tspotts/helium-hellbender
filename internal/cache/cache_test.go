@@ -281,3 +281,21 @@ func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
 		t.Fatalf("hosts = %v", got)
 	}
 }
+
+func TestEnumeratedAtIsPerSourceAndMissingMeansZero(t *testing.T) {
+	c, _ := open(t)
+	got, err := c.EnumeratedAt("gcp")
+	if err != nil || !got.IsZero() {
+		t.Fatalf("missing = %v, %v", got, err)
+	}
+	at := time.Unix(1_700_000_000, 0)
+	if err := c.SetEnumeratedAt("gcp", at); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.EnumeratedAt("gcp"); !got.Equal(at) {
+		t.Errorf("gcp = %v", got)
+	}
+	if got, _ := c.EnumeratedAt("other"); !got.IsZero() {
+		t.Errorf("other = %v", got)
+	}
+}
