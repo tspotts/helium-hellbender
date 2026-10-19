@@ -31,14 +31,14 @@ func retain(r model.ScopeResult) func(model.Observation) bool {
 // failed or was skipped, so Scopes missing from the result must not be
 // pruned. enumerated is true when every folder and organization was
 // enumerated successfully. A non-nil known replaces enumeration.
-func fetchGCP(src config.Source, due model.ScopeFilter, known []string, skipEnum bool) (results []model.ScopeResult, incomplete, enumerated bool) {
+func fetchGCP(src config.Source, due model.ScopeFilter, known []string, skipEnum bool) fetched {
 	res := gcp.Fetch(context.Background(), src.Name, gcp.Options{
 		Projects: src.Projects, Folders: src.Folders, Organizations: src.Organizations,
 		Include: src.Include, Exclude: src.Exclude, QuotaProject: src.QuotaProject,
 		Workers: src.Workers, EnvironmentLabels: src.EnvironmentLabels, OSLabel: src.OSLabel,
 		Due: due, SkipEnumeration: skipEnum, KnownProjects: known,
 	}, gcp.NewClient())
-	return res.Scopes, res.Incomplete, res.Enumerated
+	return fetched{results: res.Scopes, incomplete: res.Incomplete, enumerated: res.Enumerated}
 }
 
 // discoveryHash fingerprints the config that decides which projects

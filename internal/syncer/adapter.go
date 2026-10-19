@@ -1,7 +1,9 @@
 package syncer
 
 import (
+	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -20,4 +22,32 @@ type adapter interface {
 
 // adapters maps a Source type to its adapter. Adding a Source type adds one
 // entry here.
-var adapters = map[string]adapter{}
+var adapters = map[string]adapter{
+	"gcp":       gcpAdapter{},
+	"chef":      chefAdapter{},
+	"inventory": inventoryAdapter{},
+}
+
+type gcpAdapter struct{}
+
+func (gcpAdapter) fetch(src config.Source, req request) fetched {
+	return fetchGCP(src, req.due, req.known, req.skipEnum)
+}
+
+type chefAdapter struct{}
+
+func (chefAdapter) fetch(src config.Source, req request) fetched {
+	r := chef.Fetch(src.Name, chef.Options{
+		Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
+		Due: req.due,
+	})
+	return fetched{results: []model.ScopeResult{r}}
+}
+
+type inventoryAdapter struct{}
+
+func (inventoryAdapter) fetch(src config.Source, req request) fetched {
+	return fetched{results: inventory.Fetch(src.Name, src.Paths, inventory.Options{
+		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
+	}, req.due)}
+}
