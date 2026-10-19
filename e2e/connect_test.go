@@ -1,0 +1,204 @@
+package e2e
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// fakeSSH installs an `ssh` script in a bin dir that records its argv (one
+// per line) to argv.txt and exits with $FAKE_SSH_EXIT (default 0).
+func (e *env) fakeSSH() (binDir, argvFile string) {
+	e.t.Helper()
+	binDir = filepath.Join(e.root, "fakebin")
+	argvFile = filepath.Join(e.root, "argv.txt")
+	script := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '" + argvFile + "'\nexit ${FAKE_SSH_EXIT:-0}\n"
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(script), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	return binDir, argvFile
+}
+
+// runSSH runs sshf with a fake ssh first on PATH.
+func (e *env) runSSH(binDir string, extraEnv []string, args ...string) result {
+	e.t.Helper()
+	cmd := exec.Command(binPath, append([]string{"--config", e.config}, args...)...)
+	cmd.Env = append([]string{
+		"HOME=" + e.root,
+		"PATH=" + binDir + ":" + os.Getenv("PATH"),
+		"XDG_CONFIG_HOME=" + filepath.Join(e.root, "xdg-config"),
+		"XDG_CACHE_HOME=" + filepath.Join(e.root, "xdg-cache"),
+		"XDG_STATE_HOME=" + filepath.Join(e.root, "xdg-state"),
+	}, extraEnv...)
+	var so, se bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &so, &se
+	err := cmd.Run()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		e.t.Fatal(err)
+	}
+	return result{so.String(), se.String(), code}
+}
+
+const connectInv = `web1.example.com ansible_host=10.0.0.5
+web2.example.com ansible_host=10.0.0.6 ansible_user=admin ansible_port=2222
+db1.example.com
+`
+
+func connectEnv(t *testing.T) (*env, string, string) {
+	e := newEnv(t)
+	e.inventoryConfig(e.writeFile("inv.ini", connectInv))
+	bin, argv := e.fakeSSH()
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	return e, bin, argv
+}
+
+func TestDryRunSingleMatchPrintsSSHCommand(t *testing.T) {
+	e, bin, argv := connectEnv(t)
+	r := e.runSSH(bin, nil, "--dry-run", "web1")
+	if r.code != 0 || r.stdout != "ssh 10.0.0.5\n" {
+		t.Fatalf("got %+v", r)
+	}
+	if _, err := os.Stat(argv); err == nil {
+		t.Error("ssh was executed during --dry-run")
+	}
+}
+
+func TestDryRunUsesInventoryUserAndPort(t *testing.T) {
+	e, bin, _ := connectEnv(t)
+	r := e.runSSH(bin, nil, "--dry-run", "web2")
+	if r.stdout != "ssh -p 2222 -l admin 10.0.0.6\n" {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestConnectSubcommandIsEquivalent(t *testing.T) {
+	e, bin, _ := connectEnv(t)
+	r := e.runSSH(bin, nil, "connect", "--dry-run", "web1")
+	if r.code != 0 || r.stdout != "ssh 10.0.0.5\n" {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestConnectExecsSSHAndPassesExitCode(t *testing.T) {
+	e, bin, argv := connectEnv(t)
+	r := e.runSSH(bin, []string{"FAKE_SSH_EXIT=42"}, "web1", "--", "-L", "80:x:80", "uptime")
+	if r.code != 42 {
+		t.Fatalf("exit = %d, %+v", r.code, r)
+	}
+	b, _ := os.ReadFile(argv)
+	if got := strings.Fields(string(b)); strings.Join(got, " ") != "10.0.0.5 -L 80:x:80 uptime" {
+		t.Errorf("argv = %q", got)
+	}
+}
+
+func TestConnectExitZeroOnSuccess(t *testing.T) {
+	e, bin, _ := connectEnv(t)
+	if r := e.runSSH(bin, nil, "web1"); r.code != 0 {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestNoMatchExits3(t *testing.T) {
+	e, bin, _ := connectEnv(t)
+	r := e.runSSH(bin, nil, "--dry-run", "nonesuch")
+	if r.code != 3 {
+		t.Fatalf("got %+v", r)
+	}
+	contains(t, r.stderr, "no match")
+}
+
+func TestSeveralMatchesWithoutTTYPrintsMatchesAndExits4(t *testing.T) {
+	e, bin, argv := connectEnv(t)
+	r := e.runSSH(bin, nil, "web")
+	if r.code != 4 {
+		t.Fatalf("got %+v", r)
+	}
+	contains(t, r.stdout, "web1.example.com")
+	contains(t, r.stdout, "web2.example.com")
+	if _, err := os.Stat(argv); err == nil {
+		t.Error("ssh ran")
+	}
+}
+
+func TestAddrOverride(t *testing.T) {
+	e, bin, _ := connectEnv(t)
+	cases := map[string]string{
+		"192.0.2.9": "ssh 192.0.2.9\n",
+		"name":      "ssh web1.example.com\n",
+	}
+	for addr, want := range cases {
+		r := e.runSSH(bin, nil, "--dry-run", "--addr", addr, "web1")
+		if r.stdout != want {
+			t.Errorf("--addr %s: got %+v", addr, r)
+		}
+	}
+	// a requested kind the Host lacks is an error
+	r := e.runSSH(bin, nil, "--dry-run", "--addr", "external", "web1")
+	if r.code != 1 {
+		t.Errorf("missing kind: %+v", r)
+	}
+}
+
+func TestPassthroughOverridesUserAndPort(t *testing.T) {
+	e, bin, _ := connectEnv(t)
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"plain args kept after target", []string{"--", "-A", "ls", "-l"}, "ssh -p 2222 -l admin 10.0.0.6 -A ls -l\n"},
+		{"-l", []string{"--", "-l", "root"}, "ssh -p 2222 10.0.0.6 -l root\n"},
+		{"-lroot", []string{"--", "-lroot"}, "ssh -p 2222 10.0.0.6 -lroot\n"},
+		{"-p", []string{"--", "-p", "22"}, "ssh -l admin 10.0.0.6 -p 22\n"},
+		{"-o User=", []string{"--", "-o", "User=root"}, "ssh -p 2222 10.0.0.6 -o User=root\n"},
+		{"-oPort=", []string{"--", "-oPort=22"}, "ssh -l admin 10.0.0.6 -oPort=22\n"},
+		{"-o port space", []string{"--", "-o", "port 22"}, "ssh -l admin 10.0.0.6 -o 'port 22'\n"},
+		{"-i value not mistaken", []string{"--", "-i", "key", "-p", "9"}, "ssh -l admin 10.0.0.6 -i key -p 9\n"},
+	}
+	for _, c := range cases {
+		r := e.runSSH(bin, nil, append([]string{"--dry-run", "web2"}, c.args...)...)
+		if r.stdout != c.want {
+			t.Errorf("%s: got %q want %q (%s)", c.name, r.stdout, c.want, r.stderr)
+		}
+	}
+}
+
+func TestUserAtQueryPrefixWins(t *testing.T) {
+	e, bin, _ := connectEnv(t)
+	r := e.runSSH(bin, nil, "--dry-run", "root@web2")
+	if r.stdout != "ssh -p 2222 root@10.0.0.6\n" {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestIPOnlyHostConnectsToItsIP(t *testing.T) {
+	e := newEnv(t)
+	e.inventoryConfig(e.writeFile("inv.ini", "192.0.2.50\n"))
+	bin, _ := e.fakeSSH()
+	r := e.runSSH(bin, nil, "--dry-run", "192.0.2.50")
+	if r.stdout != "ssh 192.0.2.50\n" {
+		t.Fatalf("got %q %q", r.stdout, r.stderr)
+	}
+}
+
+func TestAddressPreferenceSetting(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig("[settings]\naddress_preference = [\"name\", \"ansible_host\"]\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
+		e.writeFile("inv.ini", connectInv) + "\"]\n")
+	bin, _ := e.fakeSSH()
+	r := e.runSSH(bin, nil, "--dry-run", "web1")
+	if r.stdout != "ssh web1.example.com\n" {
+		t.Fatalf("got %q %q", r.stdout, r.stderr)
+	}
+}
