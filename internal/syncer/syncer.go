@@ -60,6 +60,10 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
 			keep = append(keep, res.Scope)
+			// The Source type ranks Observations when merging Hosts.
+			for i := range res.Observations {
+				res.Observations[i].SourceType = src.Type
+			}
 			if err := c.ApplyScope(src.Name, res.Scope, res.Status, res.Err, res.Observations, now); err != nil {
 				return nil, err
 			}
