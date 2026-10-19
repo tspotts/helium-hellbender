@@ -73,10 +73,26 @@ func lessHost(a, b model.Host) bool {
 		return ka < kb
 	}
 	// Distinct Hosts can share a key; break the tie on content so the order
-	// never depends on which Observations were merged together.
+	// never depends on which Observations were merged together. A Host is
+	// plain data, so Marshal cannot fail.
 	ja, _ := json.Marshal(a)
 	jb, _ := json.Marshal(b)
 	return string(ja) < string(jb)
+}
+
+// LinkIPs lists the distinct IP addresses of o that can link it to other
+// Observations. Component and Merge both link only through these, so a new
+// linking rule belongs here.
+func LinkIPs(o model.Observation) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, a := range o.Addresses {
+		if ip, kind := ipKind(a); kind != "" && !seen[ip] {
+			seen[ip] = true
+			out = append(out, ip)
+		}
+	}
+	return out
 }
 
 // Component returns, in ascending order, the indexes of every Observation
@@ -86,10 +102,8 @@ func lessHost(a, b model.Host) bool {
 func Component(obs []model.Observation, seeds []int) []int {
 	byIP := map[string][]int{}
 	for i, o := range obs {
-		for _, a := range o.Addresses {
-			if ip, kind := ipKind(a); kind != "" {
-				byIP[ip] = append(byIP[ip], i)
-			}
+		for _, ip := range LinkIPs(o) {
+			byIP[ip] = append(byIP[ip], i)
 		}
 	}
 	in := map[int]bool{}
@@ -100,11 +114,7 @@ func Component(obs []model.Observation, seeds []int) []int {
 	for len(queue) > 0 {
 		i := queue[0]
 		queue = queue[1:]
-		for _, a := range obs[i].Addresses {
-			ip, kind := ipKind(a)
-			if kind == "" {
-				continue
-			}
+		for _, ip := range LinkIPs(obs[i]) {
 			for _, j := range byIP[ip] {
 				if !in[j] {
 					in[j] = true

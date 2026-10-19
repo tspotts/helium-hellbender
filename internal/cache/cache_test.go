@@ -148,11 +148,20 @@ func sameAsFullMerge(t *testing.T, c *Cache, step string) {
 	}
 }
 
-func randomScope(r *rand.Rand, scope string) []model.Observation {
+type scopeRef struct{ source, typ, scope string }
+
+var scopeRefs = []scopeRef{
+	{"gcp", "gcp", "p0"}, {"gcp", "gcp", "p1"}, {"gcp", "gcp", "p2"},
+	{"chef", "chef", "server"}, {"inv", "inventory", "/a.ini"}, {"inv", "inventory", "/b.ini"},
+}
+
+func randomScope(r *rand.Rand, ref scopeRef) []model.Observation {
 	var out []model.Observation
 	for i := r.Intn(5); i > 0; i-- {
-		o := ob("gcp", "gcp", scope, fmt.Sprintf("h%d", r.Intn(5)), "")
-		o.Project = scope
+		o := ob(ref.source, ref.typ, ref.scope, fmt.Sprintf("h%d", r.Intn(5)), fmt.Sprintf("env%d", r.Intn(2)))
+		if ref.typ == "gcp" {
+			o.Project = ref.scope
+		}
 		for k := r.Intn(3); k > 0; k-- {
 			kind := model.KindInternal
 			if r.Intn(3) == 0 {
@@ -166,37 +175,45 @@ func randomScope(r *rand.Rand, scope string) []model.Observation {
 }
 
 func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
+	priorities := [][]string{nil, {"gcp", "chef", "inventory"}, {"chef", "gcp"}}
 	for seed := int64(0); seed < 40; seed++ {
 		r := rand.New(rand.NewSource(seed))
 		c, _ := open(t)
-		for step := 0; step < 25; step++ {
-			scope := fmt.Sprintf("p%d", r.Intn(4))
+		for step := 0; step < 30; step++ {
+			ref := scopeRefs[r.Intn(len(scopeRefs))]
 			var err error
-			switch r.Intn(6) {
+			switch r.Intn(9) {
 			case 0:
-				err = c.ApplyScope("gcp", scope, model.StatusFailed, "boom", nil, now)
+				err = c.ApplyScope(ref.source, ref.scope, model.StatusFailed, "boom", nil, now)
 			case 1:
-				err = c.ApplyScopeRetaining("gcp", scope, model.StatusPartial, "", randomScope(r, scope), now,
+				err = c.ApplyScopeRetaining(ref.source, ref.scope, model.StatusPartial, "", randomScope(r, ref), now,
 					func(o model.Observation) bool { return o.Name < "h2" })
 			case 2:
-				err = c.PruneScopes("gcp", []string{"p0", "p1", "p2"})
+				err = c.PruneScopes("gcp", []string{"p0", "p1"})
+			case 3:
+				err = c.PruneSources([]string{"gcp", "inv"})
+			case 4:
+				if p := priorities[r.Intn(len(priorities))]; p != nil {
+					c.SetPriority(p)
+				}
 			default:
-				err = c.ApplyScope("gcp", scope, model.StatusOK, "", randomScope(r, scope), now)
+				err = c.ApplyScope(ref.source, ref.scope, model.StatusOK, "", randomScope(r, ref), now)
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
 			sameAsFullMerge(t, c, fmt.Sprintf("seed %d step %d", seed, step))
 		}
-		if err := c.PruneSources(nil); err != nil {
-			t.Fatal(err)
-		}
-		sameAsFullMerge(t, c, fmt.Sprintf("seed %d after PruneSources", seed))
 	}
 }
 
 func TestApplyScopeMergesOnlyObservationsLinkedToTheChange(t *testing.T) {
 	c, _ := open(t)
+	merged := 0
+	c.merge = func(obs []model.Observation, p []string) []merge.Merged {
+		merged += len(obs)
+		return merge.Merge(obs, p)
+	}
 	const scopes = 50
 	for i := 0; i < scopes; i++ {
 		s := fmt.Sprintf("p%d", i)
@@ -210,14 +227,57 @@ func TestApplyScopeMergesOnlyObservationsLinkedToTheChange(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	before := c.mergedObservations
+	merged = 0
 	changed := ob("gcp", "gcp", "p7", "host7-0", "prod", ip("10.7.0.0"))
 	changed.Project = "p7"
 	if err := c.ApplyScope("gcp", "p7", model.StatusOK, "", []model.Observation{changed}, now); err != nil {
 		t.Fatal(err)
 	}
-	if got := c.mergedObservations - before; got > 3 {
-		t.Fatalf("merged %d Observations for a one-Scope update among %d Scopes; want only the changed Scope's", got, scopes)
+	if merged > 3 {
+		t.Fatalf("merged %d Observations for a one-Scope update among %d Scopes; want only the changed Scope's", merged, scopes)
 	}
 	sameAsFullMerge(t, c, "after scoped update")
+}
+
+func TestApplyScopeMergesTheHostsItsObservationsLinkTo(t *testing.T) {
+	c, _ := open(t)
+	other := ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))
+	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{other}, now); err != nil {
+		t.Fatal(err)
+	}
+	merged := 0
+	c.merge = func(obs []model.Observation, p []string) []merge.Merged {
+		merged += len(obs)
+		return merge.Merge(obs, p)
+	}
+	mine := ob("chef", "chef", "server", "web1", "", ip("10.0.0.1"))
+	if err := c.ApplyScope("chef", "server", model.StatusOK, "", []model.Observation{mine}, now); err != nil {
+		t.Fatal(err)
+	}
+	if merged != 2 {
+		t.Fatalf("merged %d Observations, want the new one and the one it shares an IP with", merged)
+	}
+	if got := hostNames(t, c); !eq(got, []string{"web1"}) {
+		t.Fatalf("hosts = %v", got)
+	}
+}
+
+func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
+	c, _ := open(t)
+	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))}, now); err != nil {
+		t.Fatal(err)
+	}
+	// Recreate a cache written before IP links were stored.
+	for _, q := range []string{`DELETE FROM obs_ips`, `DELETE FROM host_members`, `UPDATE meta SET value='v2|inventory,chef,gcp' WHERE key='priority'`} {
+		if _, err := c.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.ApplyScope("chef", "server", model.StatusOK, "", []model.Observation{ob("chef", "chef", "server", "web1", "", ip("10.0.0.1"))}, now); err != nil {
+		t.Fatal(err)
+	}
+	sameAsFullMerge(t, c, "after layout upgrade")
+	if got := hostNames(t, c); !eq(got, []string{"web1"}) {
+		t.Fatalf("hosts = %v", got)
+	}
 }
