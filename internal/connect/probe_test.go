@@ -149,3 +149,45 @@ func TestProbeSSHConfigMatrix(t *testing.T) {
 		})
 	}
 }
+
+func countingProbe(p ProbeFunc, n *int) ProbeFunc {
+	return func(argv []string) ([]byte, error) { *n++; return p(argv) }
+}
+
+func TestAddrLiteralIPAndKindsSkipProbe(t *testing.T) {
+	probe := scratchSSH(t, "Host web\n  User alice\n")
+	for _, addr := range []string{"10.0.0.1", "internal"} {
+		n := 0
+		got := argv(t, probedHost(), Options{Addr: addr, Probe: countingProbe(probe, &n)})
+		if n != 0 {
+			t.Errorf("--addr %s probed %d times", addr, n)
+		}
+		if got != "ssh -p 2200 -l inventoryuser 10.0.0.1" {
+			t.Errorf("--addr %s: %q", addr, got)
+		}
+	}
+}
+
+func TestAddrNameStillProbesAndTargetsDisplayNameWhenNoAliasMatches(t *testing.T) {
+	probe := scratchSSH(t, "Host unrelated\n  User alice\n")
+	h := probedHost()
+	h.Aliases = []string{"web-alias"}
+	n := 0
+	got := argv(t, h, Options{Addr: "name", Probe: countingProbe(probe, &n)})
+	if n == 0 {
+		t.Error("--addr name must probe")
+	}
+	if got != "ssh -p 2200 -l inventoryuser web" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestAddrNameTargetsMatchedAliasWhenProbeMatchesAlias(t *testing.T) {
+	probe := scratchSSH(t, "Host web-alias\n  User alice\n")
+	h := probedHost()
+	h.Aliases = []string{"web-alias"}
+	got := argv(t, h, Options{Addr: "name", Probe: probe})
+	if got != "ssh -p 2200 web-alias" {
+		t.Errorf("got %q", got)
+	}
+}
