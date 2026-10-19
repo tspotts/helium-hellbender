@@ -17,9 +17,27 @@ var DefaultPriority = []string{"inventory", "chef", "gcp"}
 
 const typeGCP = "gcp"
 
+// Merged is one Host with the indexes, into the slice given to Merge, of the
+// Observations it was built from.
+type Merged struct {
+	Host    model.Host
+	Members []int
+}
+
 // Hosts merges Observations into Hosts. priority lists Source types, most
 // preferred first, and decides which value wins a scalar conflict.
 func Hosts(obs []model.Observation, priority []string) []model.Host {
+	ms := Merge(obs, priority)
+	hosts := make([]model.Host, len(ms))
+	for i, m := range ms {
+		hosts[i] = m.Host
+	}
+	return hosts
+}
+
+// Merge is Hosts that also reports which Observations make up each Host, in
+// the same order as Hosts.
+func Merge(obs []model.Observation, priority []string) []Merged {
 	if len(priority) == 0 {
 		priority = DefaultPriority
 	}
@@ -28,15 +46,79 @@ func Hosts(obs []model.Observation, priority []string) []model.Host {
 		rank[t] = i
 	}
 
-	obs = canonical(obs)
-	clusters := cluster(obs)
+	canon, orig := canonical(obs)
+	clusters := cluster(canon)
 
-	hosts := make([]model.Host, 0, len(clusters))
+	out := make([]Merged, 0, len(clusters))
 	for _, members := range clusters {
-		hosts = append(hosts, build(obs, members, rank))
+		idx := make([]int, len(members))
+		for i, m := range members {
+			idx[i] = orig[m]
+		}
+		sort.Ints(idx)
+		out = append(out, Merged{Host: build(canon, members, rank), Members: idx})
 	}
-	sort.SliceStable(hosts, func(i, j int) bool { return hostKey(hosts[i]) < hostKey(hosts[j]) })
-	return hosts
+	sort.SliceStable(out, func(i, j int) bool { return lessHost(out[i].Host, out[j].Host) })
+	return out
+}
+
+// SortHosts puts Hosts in the order Hosts returns them.
+func SortHosts(hosts []model.Host) {
+	sort.SliceStable(hosts, func(i, j int) bool { return lessHost(hosts[i], hosts[j]) })
+}
+
+func lessHost(a, b model.Host) bool {
+	ka, kb := hostKey(a), hostKey(b)
+	if ka != kb {
+		return ka < kb
+	}
+	// Distinct Hosts can share a key; break the tie on content so the order
+	// never depends on which Observations were merged together.
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	return string(ja) < string(jb)
+}
+
+// Component returns, in ascending order, the indexes of every Observation
+// linked to any of seeds through shared IP addresses, directly or not. It
+// over-approximates the Observations Merge may put in one Host, so merging a
+// component alone gives the Hosts it would have in the full set.
+func Component(obs []model.Observation, seeds []int) []int {
+	byIP := map[string][]int{}
+	for i, o := range obs {
+		for _, a := range o.Addresses {
+			if ip, kind := ipKind(a); kind != "" {
+				byIP[ip] = append(byIP[ip], i)
+			}
+		}
+	}
+	in := map[int]bool{}
+	queue := append([]int{}, seeds...)
+	for _, s := range queue {
+		in[s] = true
+	}
+	for len(queue) > 0 {
+		i := queue[0]
+		queue = queue[1:]
+		for _, a := range obs[i].Addresses {
+			ip, kind := ipKind(a)
+			if kind == "" {
+				continue
+			}
+			for _, j := range byIP[ip] {
+				if !in[j] {
+					in[j] = true
+					queue = append(queue, j)
+				}
+			}
+		}
+	}
+	out := make([]int, 0, len(in))
+	for i := range in {
+		out = append(out, i)
+	}
+	sort.Ints(out)
+	return out
 }
 
 func hostKey(h model.Host) string {
@@ -48,24 +130,27 @@ func hostKey(h model.Host) string {
 }
 
 // canonical returns a normalized copy of obs in a fixed order, so that every
-// later step is independent of the caller's ordering.
-func canonical(in []model.Observation) []model.Observation {
+// later step is independent of the caller's ordering, and for each result
+// the index it had in the input.
+func canonical(in []model.Observation) ([]model.Observation, []int) {
 	type keyed struct {
 		o model.Observation
 		k string
+		i int
 	}
 	ks := make([]keyed, len(in))
 	for i, o := range in {
 		o.Name = normName(o.Name)
 		b, _ := json.Marshal(o) // map keys marshal sorted
-		ks[i] = keyed{o, string(b)}
+		ks[i] = keyed{o, string(b), i}
 	}
 	sort.SliceStable(ks, func(i, j int) bool { return ks[i].k < ks[j].k })
 	out := make([]model.Observation, len(ks))
+	orig := make([]int, len(ks))
 	for i, k := range ks {
-		out[i] = k.o
+		out[i], orig[i] = k.o, k.i
 	}
-	return out
+	return out, orig
 }
 
 func normName(n string) string { return strings.TrimRight(strings.ToLower(strings.TrimSpace(n)), ".") }
