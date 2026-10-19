@@ -1,6 +1,9 @@
 package syncer
 
 import (
+	"time"
+
+	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/inventory"
@@ -9,10 +12,14 @@ import (
 
 // request is what Sync tells an adapter about one Source's fetch.
 type request struct {
-	due      model.ScopeFilter // nil: every Scope is Due
-	known    []string          // cached GCP projects, used when skipEnum is set
-	skipEnum bool
-	state    string // what the adapter last asked Sync to record; opaque to Sync
+	due   model.ScopeFilter // nil: every Scope is Due
+	state string            // what the adapter last asked Sync to record; opaque to Sync
+	now   time.Time
+	// background is set for a background Sync. The rest are what an adapter
+	// needs to decide how much of the Source it may skip then.
+	background bool
+	cached     []cache.ScopeStatus // this Source's Scopes in the Cache
+	staleAfter time.Duration       // the Source's Stale threshold
 }
 
 // adapter fetches one configured Source. Sync alone stamps SourceType on
@@ -32,7 +39,7 @@ var adapters = map[string]adapter{
 type gcpAdapter struct{}
 
 func (gcpAdapter) fetch(src config.Source, req request) fetched {
-	return fetchGCP(src, req.due, req.known, req.skipEnum)
+	return fetchGCP(src, req)
 }
 
 type chefAdapter struct{}

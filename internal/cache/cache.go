@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -502,61 +501,6 @@ func (c *Cache) PruneScopes(source string, keep []string) error {
 	return tx.Commit()
 }
 
-// enumeratedKey is the meta key holding when a Source's projects were last
-// enumerated in full, in Unix milliseconds. (Whole seconds would age the
-// timestamp by up to a second; a value written in seconds by an older build
-// reads as long ago and costs one extra enumeration.)
-func enumeratedKey(source string) string { return "enumerated:" + source }
-
-// EnumeratedAt returns when source's GCP folders and organizations were last
-// enumerated successfully; zero when never (or before this was recorded).
-func (c *Cache) EnumeratedAt(source string) (time.Time, error) {
-	var v int64
-	err := c.db.QueryRow(`SELECT CAST(value AS INTEGER) FROM meta WHERE key=?`, enumeratedKey(source)).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, nil
-	}
-	if err != nil {
-		return time.Time{}, err
-	}
-	return time.UnixMilli(v), nil
-}
-
-// enumeratedConfigKey is the meta key holding the hash of the discovery config
-// in force when a Source was last enumerated.
-func enumeratedConfigKey(source string) string { return "enumerated-config:" + source }
-
-// EnumeratedConfig returns the discovery-config hash recorded with the last
-// enumeration of source; empty when none was recorded.
-func (c *Cache) EnumeratedConfig(source string) (string, error) {
-	var v string
-	err := c.db.QueryRow(`SELECT value FROM meta WHERE key=?`, enumeratedConfigKey(source)).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return v, err
-}
-
-// SetEnumeratedAt records a successful enumeration of source at t, made under
-// the discovery config with the given hash. Both are written together.
-func (c *Cache) SetEnumeratedAt(source string, t time.Time, configHash string) error {
-	tx, err := c.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, kv := range [][2]string{
-		{enumeratedKey(source), strconv.FormatInt(t.UnixMilli(), 10)},
-		{enumeratedConfigKey(source), configHash},
-	} {
-		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES (?, ?)
-			ON CONFLICT(key) DO UPDATE SET value=excluded.value`, kv[0], kv[1]); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
 // stateKey is the meta key holding a Source's opaque adapter state.
 func stateKey(source string) string { return "state:" + source }
 
@@ -625,7 +569,7 @@ func (c *Cache) PruneSources(keep []string) error {
 		if _, err := tx.Exec(`DELETE FROM scopes WHERE source=?`, src); err != nil {
 			return err
 		}
-		for _, k := range []string{enumeratedKey(src), enumeratedConfigKey(src), stateKey(src)} {
+		for _, k := range []string{stateKey(src)} {
 			if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, k); err != nil {
 				return err
 			}
