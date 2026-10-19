@@ -18,6 +18,10 @@ import (
 type Cache struct {
 	db       *sql.DB
 	priority []string
+
+	// merge derives Hosts from Observations; tests wrap it to see what a
+	// transaction hands to it.
+	merge func([]model.Observation, []string) []merge.Merged
 }
 
 // ScopeStatus is the recorded state of one Scope.
@@ -40,6 +44,11 @@ CREATE TABLE IF NOT EXISTS scopes (
 CREATE TABLE IF NOT EXISTS observations (
   id INTEGER PRIMARY KEY, source TEXT NOT NULL, scope TEXT NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS hosts (id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS host_members (host_id INTEGER NOT NULL, obs_id INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS host_members_obs ON host_members (obs_id);
+CREATE TABLE IF NOT EXISTS obs_ips (obs_id INTEGER NOT NULL, ip TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS obs_ips_obs ON obs_ips (obs_id);
+CREATE INDEX IF NOT EXISTS obs_ips_ip ON obs_ips (ip);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS observations_scope ON observations (source, scope);
 `
@@ -58,7 +67,7 @@ func Open(path string) (*Cache, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Cache{db: db, priority: merge.DefaultPriority}, nil
+	return &Cache{db: db, priority: merge.DefaultPriority, merge: merge.Merge}, nil
 }
 
 func (c *Cache) Close() error { return c.db.Close() }
@@ -68,36 +77,266 @@ func (c *Cache) Close() error { return c.db.Close() }
 // are rebuilt on the next read.
 func (c *Cache) SetPriority(p []string) { c.priority = p }
 
-func (c *Cache) priorityKey() string { return strings.Join(c.priority, ",") }
+// layoutVersion changes whenever what hosts, host_members or obs_ips hold
+// changes, so Hosts stored under an older layout are rebuilt once.
+const layoutVersion = "v3"
+
+// priorityKey names the materialized state: layout plus Source priority.
+func (c *Cache) priorityKey() string { return layoutVersion + "|" + strings.Join(c.priority, ",") }
 
 type queryer interface {
+	QueryRow(query string, args ...any) *sql.Row
 	Query(query string, args ...any) (*sql.Rows, error)
 	Exec(query string, args ...any) (sql.Result, error)
 }
+
+// stored is an Observation as held in the observations table.
+type stored struct {
+	id  int64
+	obs model.Observation
+}
+
+type idSet map[int64]bool
 
 // rebuildHosts re-derives every merged Host from the stored Observations and
 // replaces the materialized Hosts. Callers run it inside the transaction that
 // changed the Observations, so readers see old or new state, never a mix.
 func (c *Cache) rebuildHosts(q queryer) error {
-	obs, err := readObservations(q)
+	all, err := readStored(q)
 	if err != nil {
 		return err
 	}
-	if _, err := q.Exec(`DELETE FROM hosts`); err != nil {
-		return err
+	for _, t := range []string{"hosts", "host_members", "obs_ips"} {
+		if _, err := q.Exec(`DELETE FROM ` + t); err != nil {
+			return err
+		}
 	}
-	for _, h := range merge.Hosts(obs, c.priority) {
-		b, err := json.Marshal(h)
-		if err != nil {
+	for _, o := range all {
+		if err := insertLinks(q, o.id, o.obs); err != nil {
 			return err
 		}
-		if _, err := q.Exec(`INSERT INTO hosts (data) VALUES (?)`, string(b)); err != nil {
-			return err
-		}
+	}
+	if err := c.insertMerged(q, all); err != nil {
+		return err
 	}
 	_, err = q.Exec(`INSERT INTO meta (key, value) VALUES ('priority', ?)
 		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, c.priorityKey())
 	return err
+}
+
+// insertMerged merges the given Observations and stores the resulting Hosts
+// with the ids of the Observations they were built from.
+func (c *Cache) insertMerged(q queryer, from []stored) error {
+	obs := make([]model.Observation, len(from))
+	for i, s := range from {
+		obs[i] = s.obs
+	}
+	for _, m := range c.merge(obs, c.priority) {
+		b, err := json.Marshal(m.Host)
+		if err != nil {
+			return err
+		}
+		res, err := q.Exec(`INSERT INTO hosts (data) VALUES (?)`, string(b))
+		if err != nil {
+			return err
+		}
+		hostID, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		for _, member := range m.Members {
+			if _, err := q.Exec(`INSERT INTO host_members (host_id, obs_id) VALUES (?,?)`, hostID, from[member].id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func insertLinks(q queryer, id int64, o model.Observation) error {
+	for _, ip := range merge.LinkIPs(o) {
+		if _, err := q.Exec(`INSERT INTO obs_ips (obs_id, ip) VALUES (?,?)`, id, ip); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// insertObservation stores one Observation and its IP links.
+func insertObservation(q queryer, source, scope string, o model.Observation) (stored, error) {
+	b, err := json.Marshal(o)
+	if err != nil {
+		return stored{}, err
+	}
+	res, err := q.Exec(`INSERT INTO observations (source, scope, data) VALUES (?,?,?)`, source, scope, string(b))
+	if err != nil {
+		return stored{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return stored{}, err
+	}
+	return stored{id: id, obs: o}, insertLinks(q, id, o)
+}
+
+// removeObservations deletes the Observations with the given ids and their
+// IP links. Their Hosts are fixed up by finishChange.
+func removeObservations(q queryer, ids idSet) error {
+	for id := range ids {
+		if _, err := q.Exec(`DELETE FROM observations WHERE id=?`, id); err != nil {
+			return err
+		}
+		if _, err := q.Exec(`DELETE FROM obs_ips WHERE obs_id=?`, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// observationIDs returns the ids of the Observations matching a WHERE clause
+// over source and scope.
+func observationIDs(q queryer, where string, args ...any) (idSet, error) {
+	return queryIDs[int64](q, `SELECT id FROM observations WHERE `+where, args...)
+}
+
+func queryIDs[T int64 | string](q queryer, query string, args ...any) (map[T]bool, error) {
+	rows, err := q.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[T]bool{}
+	for rows.Next() {
+		var v T
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out[v] = true
+	}
+	return out, rows.Err()
+}
+
+// linkedTo returns seeds and every stored Observation linked to them through
+// shared IPs, directly or not, reading only the links involved.
+func linkedTo(q queryer, seeds idSet) (idSet, error) {
+	seen := idSet{}
+	seenIP := map[string]bool{}
+	var queue []int64
+	for id := range seeds {
+		seen[id] = true
+		queue = append(queue, id)
+	}
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		ips, err := queryIDs[string](q, `SELECT ip FROM obs_ips WHERE obs_id=?`, id)
+		if err != nil {
+			return nil, err
+		}
+		for ip := range ips {
+			if seenIP[ip] {
+				continue
+			}
+			seenIP[ip] = true
+			sharing, err := queryIDs[int64](q, `SELECT obs_id FROM obs_ips WHERE ip=?`, ip)
+			if err != nil {
+				return nil, err
+			}
+			for other := range sharing {
+				if !seen[other] {
+					seen[other] = true
+					queue = append(queue, other)
+				}
+			}
+		}
+	}
+	return seen, nil
+}
+
+// change is the state a transaction carries from before its edits to after.
+type change struct {
+	full      bool  // the materialized Hosts cannot be updated in place
+	oldLinked idSet // before the edit: the removed Observations and all linked to them
+	removed   idSet
+}
+
+// startChange runs before a transaction removes Observations. Anything linked
+// to a removed Observation may merge differently afterwards, so its old links
+// are recorded while they still exist.
+func (c *Cache) startChange(q queryer, removed idSet) (change, error) {
+	ch := change{removed: removed}
+	var have string
+	if err := q.QueryRow(`SELECT value FROM meta WHERE key='priority'`).Scan(&have); err != nil || have != c.priorityKey() {
+		ch.full = true
+		return ch, nil
+	}
+	linked, err := linkedTo(q, removed)
+	ch.oldLinked = linked
+	return ch, err
+}
+
+// finishChange brings the materialized Hosts up to date after the edits:
+// only Observations linked by shared IPs to what was removed or added are
+// re-merged, and the Hosts built from them replaced. Other Hosts stay.
+func (c *Cache) finishChange(q queryer, ch change, added []stored) error {
+	if ch.full {
+		return c.rebuildHosts(q)
+	}
+	seeds := idSet{}
+	for id := range ch.oldLinked {
+		if !ch.removed[id] {
+			seeds[id] = true
+		}
+	}
+	for _, o := range added {
+		seeds[o.id] = true
+	}
+	affected, err := linkedTo(q, seeds)
+	if err != nil {
+		return err
+	}
+
+	staleHosts := idSet{}
+	for id := range affected {
+		hosts, err := queryIDs[int64](q, `SELECT host_id FROM host_members WHERE obs_id=?`, id)
+		if err != nil {
+			return err
+		}
+		for h := range hosts {
+			staleHosts[h] = true
+		}
+	}
+	for id := range ch.removed {
+		hosts, err := queryIDs[int64](q, `SELECT host_id FROM host_members WHERE obs_id=?`, id)
+		if err != nil {
+			return err
+		}
+		for h := range hosts {
+			staleHosts[h] = true
+		}
+	}
+	for h := range staleHosts {
+		if _, err := q.Exec(`DELETE FROM hosts WHERE id=?`, h); err != nil {
+			return err
+		}
+		if _, err := q.Exec(`DELETE FROM host_members WHERE host_id=?`, h); err != nil {
+			return err
+		}
+	}
+
+	toMerge := make([]stored, 0, len(affected))
+	for id := range affected {
+		var d string
+		if err := q.QueryRow(`SELECT data FROM observations WHERE id=?`, id).Scan(&d); err != nil {
+			return err
+		}
+		o := stored{id: id}
+		if err := json.Unmarshal([]byte(d), &o.obs); err != nil {
+			return err
+		}
+		toMerge = append(toMerge, o)
+	}
+	return c.insertMerged(q, toMerge)
 }
 
 // Hosts returns the materialized merged Hosts. Provenance Stale flags are
@@ -135,7 +374,11 @@ func (c *Cache) Hosts() ([]model.Host, error) {
 		}
 		out = append(out, h)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	merge.SortHosts(out) // incremental rebuilds store Hosts out of order
+	return out, nil
 }
 
 // ApplyScope records one Scope's sync outcome in a single transaction. A
@@ -169,26 +412,35 @@ func (c *Cache) ApplyScopeRetaining(source, scope, status, errMsg string, obs []
 		return tx.Commit()
 	}
 
-	kept := 0
-	if retain == nil {
-		if _, err := tx.Exec(`DELETE FROM observations WHERE source=? AND scope=?`, source, scope); err != nil {
-			return err
-		}
-	} else {
-		n, err := deleteUnretained(tx, source, scope, retain)
-		if err != nil {
-			return err
-		}
-		kept = n
+	removed, err := observationIDs(tx, `source=? AND scope=?`, source, scope)
+	if err != nil {
+		return err
 	}
-	for _, o := range obs {
-		b, err := json.Marshal(o)
+	kept := 0
+	if retain != nil {
+		keep, err := retainedIDs(tx, source, scope, retain)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`INSERT INTO observations (source, scope, data) VALUES (?,?,?)`, source, scope, string(b)); err != nil {
+		kept = len(keep)
+		for id := range keep {
+			delete(removed, id)
+		}
+	}
+	ch, err := c.startChange(tx, removed)
+	if err != nil {
+		return err
+	}
+	if err := removeObservations(tx, removed); err != nil {
+		return err
+	}
+	var added []stored
+	for _, o := range obs {
+		st, err := insertObservation(tx, source, scope, o)
+		if err != nil {
 			return err
 		}
+		added = append(added, st)
 	}
 	if _, err := tx.Exec(`INSERT INTO scopes (source, scope, status, last_attempt, last_success, error, host_count)
 		VALUES (?,?,?,?,?,?,?)
@@ -197,7 +449,7 @@ func (c *Cache) ApplyScopeRetaining(source, scope, status, errMsg string, obs []
 		source, scope, status, now.Unix(), now.Unix(), errMsg, len(obs)+kept); err != nil {
 		return err
 	}
-	if err := c.rebuildHosts(tx); err != nil {
+	if err := c.finishChange(tx, ch, added); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -218,18 +470,35 @@ func (c *Cache) PruneScopes(source string, keep []string) error {
 		return err
 	}
 	defer tx.Rollback()
+	removed := idSet{}
 	for _, s := range scopes {
 		if s.Source != source || k[s.Scope] {
 			continue
 		}
-		if _, err := tx.Exec(`DELETE FROM observations WHERE source=? AND scope=?`, source, s.Scope); err != nil {
+		ids, err := observationIDs(tx, `source=? AND scope=?`, source, s.Scope)
+		if err != nil {
 			return err
+		}
+		for id := range ids {
+			removed[id] = true
+		}
+	}
+	ch, err := c.startChange(tx, removed)
+	if err != nil {
+		return err
+	}
+	if err := removeObservations(tx, removed); err != nil {
+		return err
+	}
+	for _, s := range scopes {
+		if s.Source != source || k[s.Scope] {
+			continue
 		}
 		if _, err := tx.Exec(`DELETE FROM scopes WHERE source=? AND scope=?`, source, s.Scope); err != nil {
 			return err
 		}
 	}
-	if err := c.rebuildHosts(tx); err != nil {
+	if err := c.finishChange(tx, ch, nil); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -260,15 +529,29 @@ func (c *Cache) PruneSources(keep []string) error {
 		return err
 	}
 	defer tx.Rollback()
+	removed := idSet{}
 	for src := range gone {
-		if _, err := tx.Exec(`DELETE FROM observations WHERE source=?`, src); err != nil {
+		ids, err := observationIDs(tx, `source=?`, src)
+		if err != nil {
 			return err
 		}
+		for id := range ids {
+			removed[id] = true
+		}
+	}
+	ch, err := c.startChange(tx, removed)
+	if err != nil {
+		return err
+	}
+	if err := removeObservations(tx, removed); err != nil {
+		return err
+	}
+	for src := range gone {
 		if _, err := tx.Exec(`DELETE FROM scopes WHERE source=?`, src); err != nil {
 			return err
 		}
 	}
-	if err := c.rebuildHosts(tx); err != nil {
+	if err := c.finishChange(tx, ch, nil); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -298,64 +581,61 @@ func (c *Cache) Scopes() ([]ScopeStatus, error) {
 }
 
 // Observations returns every stored Observation in insertion order.
-func (c *Cache) Observations() ([]model.Observation, error) { return readObservations(c.db) }
+func (c *Cache) Observations() ([]model.Observation, error) {
+	all, err := readStored(c.db)
+	if err != nil {
+		return nil, err
+	}
+	var out []model.Observation
+	for _, s := range all {
+		out = append(out, s.obs)
+	}
+	return out, nil
+}
 
-func readObservations(q queryer) ([]model.Observation, error) {
-	rows, err := q.Query(`SELECT data FROM observations ORDER BY id`)
+func readStored(q queryer) ([]stored, error) {
+	rows, err := q.Query(`SELECT id, data FROM observations ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.Observation
+	var out []stored
 	for rows.Next() {
+		var s stored
 		var d string
-		if err := rows.Scan(&d); err != nil {
+		if err := rows.Scan(&s.id, &d); err != nil {
 			return nil, err
 		}
-		var o model.Observation
-		if err := json.Unmarshal([]byte(d), &o); err != nil {
+		if err := json.Unmarshal([]byte(d), &s.obs); err != nil {
 			return nil, err
 		}
-		out = append(out, o)
+		out = append(out, s)
 	}
 	return out, rows.Err()
 }
 
-// deleteUnretained removes the Scope's stored Observations except those
-// retain selects, and returns how many were kept.
-func deleteUnretained(tx *sql.Tx, source, scope string, retain func(model.Observation) bool) (int, error) {
-	rows, err := tx.Query(`SELECT id, data FROM observations WHERE source=? AND scope=?`, source, scope)
+// retainedIDs returns the ids of the Scope's stored Observations that retain
+// selects.
+func retainedIDs(q queryer, source, scope string, retain func(model.Observation) bool) (idSet, error) {
+	rows, err := q.Query(`SELECT id, data FROM observations WHERE source=? AND scope=?`, source, scope)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	var drop []int64
-	kept := 0
+	defer rows.Close()
+	keep := idSet{}
 	for rows.Next() {
 		var id int64
 		var d string
 		if err := rows.Scan(&id, &d); err != nil {
-			rows.Close()
-			return 0, err
+			return nil, err
 		}
 		var o model.Observation
 		if err := json.Unmarshal([]byte(d), &o); err != nil {
-			rows.Close()
-			return 0, err
+			return nil, err
 		}
 		if retain(o) {
-			kept++
-		} else {
-			drop = append(drop, id)
+			keep[id] = true
 		}
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	for _, id := range drop {
-		if _, err := tx.Exec(`DELETE FROM observations WHERE id=?`, id); err != nil {
-			return 0, err
-		}
-	}
-	return kept, nil
+	return keep, rows.Err()
 }
