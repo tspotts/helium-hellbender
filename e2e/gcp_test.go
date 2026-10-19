@@ -24,6 +24,17 @@ type fakeGCP struct {
 func newFakeGCP(t *testing.T) *fakeGCP {
 	f := &fakeGCP{status: map[string]int{}, body: map[string]string{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v3/") {
+			f.mu.Lock()
+			st, body := f.status[r.URL.Path], f.body[r.URL.Path]
+			f.mu.Unlock()
+			if st == 0 {
+				st, body = 200, "{}"
+			}
+			w.WriteHeader(st)
+			w.Write([]byte(body))
+			return
+		}
 		const pre, post = "/compute/v1/projects/", "/aggregated/instances"
 		p := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, pre), post)
 		f.mu.Lock()
