@@ -74,8 +74,8 @@ func TestFolderEnumerationRecursesAndMergesWithExplicitProjects(t *testing.T) {
 	if got := scopeNames(res); got != want {
 		t.Errorf("scopes = %s, want %s", got, want)
 	}
-	if res.Incomplete {
-		t.Error("enumeration succeeded; result must not be incomplete")
+	if !res.Authoritative {
+		t.Error("enumeration succeeded; result must be authoritative")
 	}
 }
 
@@ -90,7 +90,7 @@ func TestNoEnumerationCallsWithoutFoldersOrOrganizations(t *testing.T) {
 	}
 }
 
-func TestEnumerationFailureIsReportedAndMarksResultIncomplete(t *testing.T) {
+func TestEnumerationFailureIsReportedAndMarksResultNotAuthoritative(t *testing.T) {
 	f := newFake(t)
 	f.json("/v3/projects", 403, forbiddenBody)
 	f.json("/v3/folders", 403, forbiddenBody)
@@ -100,8 +100,8 @@ func TestEnumerationFailureIsReportedAndMarksResultIncomplete(t *testing.T) {
 		Projects: []string{"explicit"}, Folders: []string{"100"},
 	}, f.client())
 
-	if !res.Incomplete {
-		t.Error("want Incomplete so the caller does not prune projects it could not enumerate")
+	if res.Authoritative {
+		t.Error("want not Authoritative so the caller does not prune projects it could not enumerate")
 	}
 	var failed, ok bool
 	for _, s := range res.Scopes {

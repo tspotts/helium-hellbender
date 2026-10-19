@@ -12,10 +12,10 @@ import (
 
 // Fetch reads every inventory file matched by paths. Each file is a Scope;
 // a missing or unreadable file fails only its own Scope. When due is set,
-// files it rejects are reported as Skipped without being read. Due is a
+// files it rejects are not read; they still count as existing. Due is a
 // parameter rather than part of Options because Parse shares Options and has
 // no use for it.
-func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) []model.ScopeResult {
+func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) model.Fetched {
 	var files []string
 	seen := map[string]bool{}
 	add := func(p string) {
@@ -37,18 +37,16 @@ func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) [
 		}
 	}
 
-	var out []model.ScopeResult
+	out := model.Fetched{Exists: files, Authoritative: true}
 	for _, f := range files {
 		res := model.ScopeResult{Scope: f, Status: model.StatusOK}
 		if due != nil && !due(f) {
-			res.Skipped = true
-			out = append(out, res)
 			continue
 		}
 		fh, err := os.Open(f)
 		if err != nil {
 			res.Status, res.Err = model.StatusFailed, err.Error()
-			out = append(out, res)
+			out.Results = append(out.Results, res)
 			continue
 		}
 		obs, warns, err := Parse(fh, opts)
@@ -67,7 +65,7 @@ func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) [
 				res.Err = fmt.Sprintf("%d line(s) skipped: %s", len(warns), warns[0])
 			}
 		}
-		out = append(out, res)
+		out.Results = append(out.Results, res)
 	}
 	return out
 }
