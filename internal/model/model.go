@@ -17,7 +17,9 @@ type Address struct {
 // Observation is one Source's record of a Host, tagged with Source and Scope.
 type Observation struct {
 	Source      string            `json:"source"`
+	SourceType  string            `json:"source_type,omitempty"` // inventory, chef or gcp; ranks Source priority
 	Scope       string            `json:"scope"`
+	Project     string            `json:"project,omitempty"` // GCP project ID; implied domain c.<project>.internal for conflict checks
 	Name        string            `json:"name"`
 	Addresses   []Address         `json:"addresses,omitempty"`
 	Labels      []string          `json:"labels,omitempty"`
@@ -30,10 +32,18 @@ type Observation struct {
 
 // Provenance records which Observation a Host field came from.
 type Provenance struct {
-	Source string `json:"source"`
-	Scope  string `json:"scope"`
-	Name   string `json:"name"`
-	Stale  bool   `json:"stale"`
+	Source     string            `json:"source"`
+	SourceType string            `json:"source_type,omitempty"`
+	Scope      string            `json:"scope"`
+	Name       string            `json:"name"`
+	Stale      bool              `json:"stale"`
+	Attributes map[string]string `json:"attributes,omitempty"`
+}
+
+// Observed is one value of a scalar field and the Observation it came from.
+type Observed struct {
+	Value      string     `json:"value"`
+	Provenance Provenance `json:"from"`
 }
 
 // Host is the merged view of one or more Observations.
@@ -48,6 +58,11 @@ type Host struct {
 	SSHPort     int               `json:"ssh_port,omitempty"`
 	Attributes  map[string]string `json:"attributes,omitempty"`
 	Sources     []Provenance      `json:"sources"`
+	// Observed keeps every value seen for environment, os, ssh_user and
+	// ssh_port, highest-priority Source first, so nothing is lost when
+	// Sources disagree. The scalar fields above hold the winning value.
+	Observed    map[string][]Observed `json:"observed,omitempty"`
+	Unaddressed bool                  `json:"unaddressed,omitempty"`
 }
 
 // PrimaryAddress is the first address, or the name when none exists.
