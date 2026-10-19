@@ -253,6 +253,17 @@ func (a *app) cmdSearch(args []string) int {
 	}
 	if len(scopes) == 0 {
 		// First run: block on a Sync so "no match" never means "not synced".
+		l, _, code := a.acquireForeground()
+		if l == nil {
+			return code
+		}
+		defer l.Release()
+		// Another sync may have filled the Cache while we waited.
+		if scopes, err = a.cache.Scopes(); err != nil {
+			return a.fail(err)
+		}
+	}
+	if len(scopes) == 0 {
 		fmt.Fprintln(a.err, "sshf: cache is empty, syncing...")
 		reports, err := syncer.Sync(a.cfg, a.cache, nil, a.now())
 		if err != nil {

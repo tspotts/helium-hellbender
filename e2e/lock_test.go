@@ -105,6 +105,26 @@ func TestForegroundSyncWaitsForLockThenReturns(t *testing.T) {
 	_ = so
 }
 
+func TestFirstRunSearchWaitsForRunningSyncThenSyncsIfStillEmpty(t *testing.T) {
+	e := newEnv(t)
+	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
+	release := e.holdLock()
+
+	_, so, se, done := e.start("search", "alpha")
+	waitFor(t, "waiting message", func() bool { return se.String() != "" })
+	contains(t, se.String(), "background sync in progress")
+	release()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("exit: %v\n%s", err, se.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("search did not finish")
+	}
+	contains(t, so.String(), "alpha")
+}
+
 func TestBackgroundSyncExitsSilentlyWhenLockHeld(t *testing.T) {
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
