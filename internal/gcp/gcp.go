@@ -29,9 +29,10 @@ type Options struct {
 	EnvironmentLabels []string
 	OSLabel           string
 	QuotaProject      string
-	// Due, when set, limits the fetch to projects it accepts; the others are
-	// reported as Skipped without any request.
-	Due func(project string) bool
+	// Due, when set, limits the fetch to Scopes it accepts; the others are
+	// reported as Skipped without any request. Project enumeration itself
+	// always runs: it is how the set of Scopes is known.
+	Due model.ScopeFilter
 }
 
 const (
@@ -102,7 +103,11 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 		}
 		if err != nil {
 			res.Incomplete = true
-			res.Scopes = append(res.Scopes, ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()})
+			failure := ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()}
+			if opts.Due != nil && !opts.Due(parent) {
+				failure = ScopeResult{Scope: parent, Skipped: true}
+			}
+			res.Scopes = append(res.Scopes, failure)
 		}
 	}
 

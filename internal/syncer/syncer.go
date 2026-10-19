@@ -129,7 +129,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 		if len(want) > 0 && !want[src.Name] {
 			continue
 		}
-		var dueScope func(scope string) bool
+		var dueScope model.ScopeFilter
 		if due != nil {
 			name := src.Name
 			dueScope = func(scope string) bool { return due(name, scope) }
@@ -139,7 +139,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
 			keep = append(keep, res.Scope)
-			if res.Skipped || (due != nil && !due(src.Name, res.Scope)) {
+			if res.Skipped {
 				rep.Scopes--
 				continue
 			}
@@ -180,7 +180,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 // fetch runs the adapter for one configured Source. incomplete means the
 // set of Scopes is not authoritative (GCP project enumeration failed), so
 // absent Scopes must not be pruned.
-func fetch(src config.Source, due func(scope string) bool) (results []scopeResult, incomplete bool) {
+func fetch(src config.Source, due model.ScopeFilter) (results []scopeResult, incomplete bool) {
 	switch src.Type {
 	case "gcp":
 		return fetchGCP(src, due)

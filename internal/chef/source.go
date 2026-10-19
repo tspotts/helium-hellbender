@@ -24,7 +24,7 @@ type Options struct {
 	Timeout time.Duration
 	// Due, when set, is asked whether the Scope should be fetched; when it
 	// says no, knife is not run and the result is Skipped.
-	Due func(scope string) bool
+	Due model.ScopeFilter
 }
 
 // ScopeResult is the Chef Scope's outcome (one Chef server per Source).
