@@ -6,10 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
@@ -28,7 +30,7 @@ type Client struct {
 	HTTP     *http.Client
 	Endpoint string
 	Token    func(context.Context) (string, error)
-	Backoff  int64 // base retry delay in nanoseconds; 0 means the default
+	Backoff  time.Duration // base rate-limit retry delay; 0 means 1s
 }
 
 // ScopeResult is one Scope's (one project's) outcome.
@@ -130,15 +132,43 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 	}
 }
 
+const maxAttempts = 5
+
 // get performs one authenticated GET and decodes the JSON body into out.
+// Rate-limit responses are retried with exponential backoff.
 func (c *Client) get(ctx context.Context, u, quotaProject string, out any) error {
+	delay := c.Backoff
+	if delay == 0 {
+		delay = time.Second
+	}
+	var err error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		var rateLimited bool
+		rateLimited, err = c.getOnce(ctx, u, quotaProject, out)
+		if err == nil || !rateLimited {
+			return err
+		}
+		if attempt == maxAttempts {
+			break
+		}
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		delay *= 2
+	}
+	return fmt.Errorf("rate limited by the API after %d attempts: %w", maxAttempts, err)
+}
+
+func (c *Client) getOnce(ctx context.Context, u, quotaProject string, out any) (rateLimited bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	tok, err := c.Token(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
 	if quotaProject != "" {
@@ -146,10 +176,71 @@ func (c *Client) get(ctx context.Context, u, quotaProject string, out any) error
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer resp.Body.Close()
-	return json.NewDecoder(resp.Body).Decode(out)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return false, err
+	}
+	if resp.StatusCode == http.StatusOK {
+		return false, json.Unmarshal(body, out)
+	}
+	return classify(resp.StatusCode, body)
+}
+
+type apiError struct {
+	Error struct {
+		Message string `json:"message"`
+		Errors  []struct {
+			Reason string `json:"reason"`
+		} `json:"errors"`
+		Details []struct {
+			Reason string `json:"reason"`
+		} `json:"details"`
+	} `json:"error"`
+}
+
+func (e apiError) hasReason(reasons ...string) bool {
+	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, "_", "")) }
+	var have []string
+	for _, x := range e.Error.Errors {
+		have = append(have, norm(x.Reason))
+	}
+	for _, x := range e.Error.Details {
+		have = append(have, norm(x.Reason))
+	}
+	for _, r := range reasons {
+		for _, h := range have {
+			if h == norm(r) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// classify turns a non-200 response into an error. A 403 is inspected before
+// being called "no access": it may be rate limiting or a disabled API.
+func classify(status int, body []byte) (rateLimited bool, err error) {
+	var ae apiError
+	_ = json.Unmarshal(body, &ae)
+	msg := ae.Error.Message
+	if msg == "" {
+		msg = strings.TrimSpace(string(body))
+	}
+	switch {
+	case status == http.StatusTooManyRequests,
+		status == http.StatusForbidden && ae.hasReason("rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED"):
+		return true, fmt.Errorf("HTTP %d: %s", status, msg)
+	case status == http.StatusForbidden && ae.hasReason("accessNotConfigured", "SERVICE_DISABLED"):
+		return false, fmt.Errorf("Compute Engine API is disabled for the project (HTTP 403): %s", msg)
+	case status == http.StatusForbidden:
+		return false, fmt.Errorf("no access (HTTP 403): %s", msg)
+	case status == http.StatusUnauthorized:
+		return false, fmt.Errorf("credentials rejected (HTTP 401): %s; try `gcloud auth application-default login`", msg)
+	}
+	return false, fmt.Errorf("HTTP %d: %s", status, msg)
 }
 
 func observe(source, project string, in instance, opts Options) model.Observation {
