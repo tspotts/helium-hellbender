@@ -110,10 +110,45 @@ func haystack(h model.Host) []field {
 			out = append(out, field{strings.ToLower(e), false})
 		}
 	}
-	for k, v := range h.Attributes {
-		out = append(out, field{strings.ToLower(k + "=" + v), false})
+	// Every observed value is searchable, not only the Source-priority winner.
+	for _, vals := range h.Observed {
+		for _, o := range vals {
+			out = append(out, field{strings.ToLower(o.Value), false})
+		}
+	}
+	for _, kv := range attributePairs(h) {
+		out = append(out, field{strings.ToLower(kv[0] + "=" + kv[1]), false})
 	}
 	return out
+}
+
+// attributePairs is every raw attribute of the Host: the merged set plus each
+// Source's own, so values hidden by a higher-priority Source stay searchable.
+func attributePairs(h model.Host) [][2]string {
+	var out [][2]string
+	for k, v := range h.Attributes {
+		out = append(out, [2]string{k, v})
+	}
+	for _, s := range h.Sources {
+		for k, v := range s.Attributes {
+			out = append(out, [2]string{k, v})
+		}
+	}
+	return out
+}
+
+// observedAny reports whether the winning value or any observed value of
+// field satisfies eq.
+func observedAny(h model.Host, field, winner string, eq func(string) bool) bool {
+	if winner != "" && eq(winner) {
+		return true
+	}
+	for _, o := range h.Observed[field] {
+		if eq(o.Value) {
+			return true
+		}
+	}
+	return false
 }
 
 // fuzzy reports whether term is a substring (score 0) or subsequence (score
@@ -147,24 +182,28 @@ func filterMatches(h model.Host, key, value string) bool {
 	eq := func(s string) bool { return strings.ToLower(s) == value }
 	switch key {
 	case "env", "environment":
-		if eq(h.Environment) {
+		if observedAny(h, "environment", h.Environment, eq) {
 			return true
 		}
 	case "os":
-		if eq(h.OS) {
+		if observedAny(h, "os", h.OS, eq) {
 			return true
 		}
 	case "user":
-		if eq(h.SSHUser) {
+		if observedAny(h, "ssh_user", h.SSHUser, eq) {
 			return true
 		}
 	case "port":
-		if h.SSHPort != 0 && strconv.Itoa(h.SSHPort) == value {
+		w := ""
+		if h.SSHPort != 0 {
+			w = strconv.Itoa(h.SSHPort)
+		}
+		if observedAny(h, "ssh_port", w, eq) {
 			return true
 		}
 	case "source":
 		for _, s := range h.Sources {
-			if eq(s.Source) {
+			if eq(s.Source) || eq(s.SourceType) {
 				return true
 			}
 		}
@@ -190,8 +229,8 @@ func filterMatches(h model.Host, key, value string) bool {
 			return true
 		}
 	}
-	for k, v := range h.Attributes {
-		if strings.ToLower(k) == key && eq(v) {
+	for _, kv := range attributePairs(h) {
+		if strings.ToLower(kv[0]) == key && eq(kv[1]) {
 			return true
 		}
 	}
