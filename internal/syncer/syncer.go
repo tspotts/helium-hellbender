@@ -19,6 +19,8 @@ type Report struct {
 	Partial int
 	Hosts   int
 	Errors  []string // "<scope>: <message>" for each failed or partial Scope
+	// Warnings are "<scope>: <message>" for Scopes that synced ok with caveats.
+	Warnings []string
 }
 
 // OK reports whether every Scope synced cleanly.
@@ -39,6 +41,9 @@ func (r Report) Line() string {
 	s := fmt.Sprintf("%s: %s (%d scopes, %d hosts)", r.Source, state, r.Scopes, r.Hosts)
 	for _, e := range r.Errors {
 		s += "\n  " + e
+	}
+	for _, w := range r.Warnings {
+		s += "\n  warning: " + w
 	}
 	return s
 }
@@ -65,6 +70,9 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 				return nil, err
 			}
 			rep.Hosts += len(res.Observations)
+			if res.Status == model.StatusOK && res.Err != "" {
+				rep.Warnings = append(rep.Warnings, res.Scope+": "+res.Err)
+			}
 			switch res.Status {
 			case model.StatusFailed:
 				rep.Failed++
