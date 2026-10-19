@@ -17,6 +17,16 @@ export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
 
 step() { printf '\n== %s\n' "$*"; }
 
+# preview N: print the first N bytes of stdin. Unlike `head -c`, it reads all
+# input first so the upstream command never dies of SIGPIPE.
+preview() {
+  local f
+  f="$(mktemp "$scratch/preview.XXXXXX")"
+  cat >"$f"
+  head -c "$1" "$f"
+  printf '\n[%s bytes total, first %s shown]\n' "$(wc -c <"$f" | tr -d ' ')" "$1"
+}
+
 step "version"
 "$SSHF" --version
 
@@ -32,7 +42,7 @@ step "sources"
 "$SSHF" sources
 
 step "search (JSON)"
-"$SSHF" search --json '' | head -c 2000
+"$SSHF" search --json '' | preview 2000
 echo
 
 # --- GCP (ticket #19) -------------------------------------------------------
@@ -52,7 +62,7 @@ if [[ -n "${SSHF_LIVE_GCP_PROJECT:-}" ]]; then
   gcp_curl -G "https://compute.googleapis.com/compute/v1/projects/$gcp_project/aggregated/instances" \
     --data-urlencode 'filter=status="RUNNING"' --data-urlencode maxResults=500 \
     --data-urlencode returnPartialSuccess=true \
-    | tee "$scratch/aggregated.json" | head -c 1500
+    | tee "$scratch/aggregated.json" | preview 1500
   echo
   echo "-- OPEN Q: exact format of 'unreachables' entries (zone URL vs projects/p/zones/z):"
   grep -A3 '"unreachables"' "$scratch/aggregated.json" || echo "(none returned this time)"
@@ -78,10 +88,10 @@ if [[ -n "${SSHF_LIVE_GCP_PROJECT:-}" ]]; then
   if [[ -n "${SSHF_LIVE_GCP_FOLDER:-}" ]]; then
     step "gcp: Resource Manager v3 projects.list / folders.list under a folder"
     gcp_curl -G "https://cloudresourcemanager.googleapis.com/v3/projects" \
-      --data-urlencode "parent=folders/$SSHF_LIVE_GCP_FOLDER" --data-urlencode pageSize=5 | head -c 800
+      --data-urlencode "parent=folders/$SSHF_LIVE_GCP_FOLDER" --data-urlencode pageSize=5 | preview 800
     echo
     gcp_curl -G "https://cloudresourcemanager.googleapis.com/v3/folders" \
-      --data-urlencode "parent=folders/$SSHF_LIVE_GCP_FOLDER" --data-urlencode pageSize=5 | head -c 800
+      --data-urlencode "parent=folders/$SSHF_LIVE_GCP_FOLDER" --data-urlencode pageSize=5 | preview 800
     echo
   fi
 
@@ -94,7 +104,7 @@ if [[ -n "${SSHF_LIVE_GCP_PROJECT:-}" ]]; then
   rc=0
   "$SSHF" --config "$gcp_cfg" sync gcp-live || rc=$?
   [[ $rc -eq 0 || $rc -eq 5 ]] || { echo "gcp sync exited $rc" >&2; exit 1; }
-  "$SSHF" --config "$gcp_cfg" search --json '' | head -c 1500
+  "$SSHF" --config "$gcp_cfg" search --json '' | preview 1500
   echo
 else
   step "gcp: skipped (set SSHF_LIVE_GCP_PROJECT to enable)"
@@ -106,28 +116,28 @@ fi
 if command -v knife >/dev/null 2>&1; then
   step "chef: raw knife partial-search JSON shape (first 1500 bytes)"
   # shellcheck disable=SC2086
-  knife search node '*:*' -F json -f name,fqdn,ipaddress,platform,chef_environment,run_list,tags ${SSHF_LIVE_KNIFE_ARGS:-} \
-    | head -c 1500
+  knife search node '*:*' -F json -f name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,chef_environment=chef_environment,run_list=run_list,tags=tags ${SSHF_LIVE_KNIFE_ARGS:-} \
+    | preview 1500
   echo
 
   step "chef: row count vs reported results (pagination past 1000 rows)"
   # shellcheck disable=SC2086
-  knife search node '*:*' -F json -f name ${SSHF_LIVE_KNIFE_ARGS:-} \
+  knife search node '*:*' -F json -f name=name ${SSHF_LIVE_KNIFE_ARGS:-} \
     | python3 -c 'import json,sys; d=json.load(sys.stdin); print("results =", d.get("results"), "rows =", len(d.get("rows", [])))'
 
   step "chef: nodes with unset fqdn/ipaddress (how null/missing looks)"
   # shellcheck disable=SC2086
-  knife search node 'NOT fqdn:* OR NOT ipaddress:*' -F json -f name,fqdn,ipaddress ${SSHF_LIVE_KNIFE_ARGS:-} \
-    | head -c 1500
+  knife search node 'NOT fqdn:* OR NOT ipaddress:*' -F json -f name=name,fqdn=fqdn,ipaddress=ipaddress ${SSHF_LIVE_KNIFE_ARGS:-} \
+    | preview 1500
   echo
 
   step "chef: tags and run_list shapes"
   # shellcheck disable=SC2086
-  knife search node 'tags:*' -F json -f name,tags,run_list ${SSHF_LIVE_KNIFE_ARGS:-} | head -c 1500
+  knife search node 'tags:*' -F json -f name=name,tags=tags,run_list=run_list ${SSHF_LIVE_KNIFE_ARGS:-} | preview 1500
   echo
 
   step "chef: sshf view of Chef Hosts"
-  "$SSHF" search --json chef | head -c 1500
+  "$SSHF" search --json chef | preview 1500
   echo
 else
   echo "knife not installed; skipping Chef smoke checks" >&2
