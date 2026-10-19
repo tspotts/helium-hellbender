@@ -50,6 +50,56 @@ func (r Report) Line() string {
 
 // Sync pulls the given Sources (all when names is empty) into the Cache.
 func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]Report, error) {
+	return sync(cfg, c, names, now, nil)
+}
+
+// SyncDue is the background Sync: it refreshes only Scopes that are Stale and
+// not backed off after a recent failure (see Due).
+func SyncDue(cfg *config.Config, c *cache.Cache, now time.Time) ([]Report, error) {
+	scopes, err := c.Scopes()
+	if err != nil {
+		return nil, err
+	}
+	return sync(cfg, c, nil, now, dueFunc(cfg, scopes, now))
+}
+
+// Due reports whether a background Sync has anything to do: some Scope is
+// Stale and not within its retry_after backoff.
+func Due(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) bool {
+	due := dueFunc(cfg, scopes, now)
+	for _, s := range scopes {
+		if due(s.Source, s.Scope) {
+			return true
+		}
+	}
+	return false
+}
+
+// dueFunc reports whether a Scope should be refreshed by a background Sync.
+// Scopes not yet in the Cache are always due.
+func dueFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func(source, scope string) bool {
+	stale := StaleFunc(cfg, scopes, now)
+	type key struct{ s, sc string }
+	idx := map[key]cache.ScopeStatus{}
+	for _, s := range scopes {
+		idx[key{s.Source, s.Scope}] = s
+	}
+	return func(source, scope string) bool {
+		st, ok := idx[key{source, scope}]
+		if !ok {
+			return true
+		}
+		if !stale(source, scope) {
+			return false
+		}
+		backedOff := st.Status != model.StatusOK && now.Sub(st.LastAttempt) < cfg.Settings.RetryAfter.Duration
+		return !backedOff
+	}
+}
+
+// sync pulls the named Sources; when due is non-nil, results for Scopes it
+// rejects are discarded (kept as they are in the Cache).
+func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due func(source, scope string) bool) ([]Report, error) {
 	want := map[string]bool{}
 	for _, n := range names {
 		want[n] = true
@@ -66,6 +116,10 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
 			keep = append(keep, res.Scope)
+			if due != nil && !due(src.Name, res.Scope) {
+				rep.Scopes--
+				continue
+			}
 			if err := c.ApplyScope(src.Name, res.Scope, res.Status, res.Err, res.Observations, now); err != nil {
 				return nil, err
 			}
@@ -85,6 +139,9 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 		// Scopes that no longer exist (a glob stopped matching) are dropped.
 		if err := c.PruneScopes(src.Name, keep); err != nil {
 			return nil, err
+		}
+		if due != nil && rep.Scopes == 0 {
+			continue
 		}
 		reports = append(reports, rep)
 	}
