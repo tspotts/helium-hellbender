@@ -57,8 +57,10 @@ type app struct {
 const usageText = `usage: sshf [--config FILE] <command>
 
 commands:
-  sync [source...]           pull Sources into the Cache
+  sync [source...]           pull Sources into the Cache (the detached auto-sync
+                             uses an internal --background flag)
   search [--json] [query]    search the Cache (never connects)
+  sources [--json]           show each Source and Scope: last sync, stale, errors
   [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
                              connect to the matching Host
 
@@ -156,6 +158,10 @@ func logPath() string {
 	return filepath.Join(base, "sshf", "sync.log")
 }
 
+// isFlag reports whether arg looks like a flag. Unknown flags are bad usage
+// rather than query terms (exit 2). Everything after "--" is never inspected.
+func isFlag(arg string) bool { return len(arg) > 1 && strings.HasPrefix(arg, "-") }
+
 func (a *app) usage(msg string) int {
 	fmt.Fprintf(a.err, "sshf: %s\n", msg)
 	return ExitUsage
@@ -175,6 +181,8 @@ func (a *app) cmdSync(args []string) int {
 	for _, arg := range args {
 		if arg == "--background" {
 			background = true
+		} else if isFlag(arg) {
+			return a.usage(fmt.Sprintf("sync: unknown flag %q", arg))
 		} else {
 			names = append(names, arg)
 		}
@@ -262,13 +270,15 @@ func (a *app) cmdSearch(args []string) int {
 	for _, arg := range args {
 		if arg == "--json" {
 			asJSON = true
+		} else if isFlag(arg) {
+			return a.usage(fmt.Sprintf("search: unknown flag %q", arg))
 		} else {
 			terms = append(terms, arg)
 		}
 	}
 
 	a.quietStale = asJSON
-	hosts, code := a.loadHosts(terms)
+	_, hosts, code := a.loadAndSearch(terms)
 	if code != ExitOK {
 		return code
 	}
@@ -292,14 +302,8 @@ func (a *app) cmdSearch(args []string) int {
 	return ExitOK
 }
 
-// loadHosts returns the Hosts matching terms. A non-zero code means the error
-// is already reported.
-func (a *app) loadHosts(terms []string) ([]model.Host, int) {
-	_, hosts, code := a.loadAndSearch(terms)
-	return hosts, code
-}
-
-// loadAndSearch returns every Host and the subset matching terms.
+// loadAndSearch returns every Host and the subset matching terms. A non-zero
+// code means the error is already reported.
 func (a *app) loadAndSearch(terms []string) (all, matched []model.Host, code int) {
 	all, code = a.loadAll()
 	if code != ExitOK {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/netip"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -352,7 +353,7 @@ func build(obs []model.Observation, members []int, rank map[string]int) model.Ho
 		add("os", o.OS, o)
 		add("ssh_user", o.SSHUser, o)
 		if o.SSHPort != 0 {
-			add("ssh_port", itoa(o.SSHPort), o)
+			add("ssh_port", strconv.Itoa(o.SSHPort), o)
 		}
 	}
 	if len(h.Observed) == 0 {
@@ -381,9 +382,4 @@ func build(obs []model.Observation, members []int, rank map[string]int) model.Ho
 		}
 	}
 	return h
-}
-
-func itoa(n int) string {
-	b, _ := json.Marshal(n)
-	return string(b)
 }

@@ -65,8 +65,18 @@ func SyncDue(cfg *config.Config, c *cache.Cache, now time.Time) ([]Report, error
 }
 
 // Due reports whether a background Sync has anything to do: some Scope is
-// Stale and not within its retry_after backoff.
+// Stale and not within its retry_after backoff, or a configured Source has no
+// Scopes in the Cache yet (added after the first Sync).
 func Due(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) bool {
+	cached := map[string]bool{}
+	for _, s := range scopes {
+		cached[s.Source] = true
+	}
+	for _, src := range cfg.Sources {
+		if !cached[src.Name] {
+			return true
+		}
+	}
 	due := dueFunc(cfg, scopes, now)
 	for _, s := range scopes {
 		if due(s.Source, s.Scope) {

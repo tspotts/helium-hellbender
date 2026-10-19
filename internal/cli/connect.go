@@ -24,6 +24,8 @@ var (
 	runPicker = func(m picker.Model) (picker.Action, error) {
 		return picker.Run(m, os.Stdin, os.Stderr)
 	}
+	// probeSSH runs the ssh config probe (`ssh -G`).
+	probeSSH = connect.RunSSH
 	// staleFooter is the picker's footer line; empty for none.
 	staleFooter = func(a *app) string {
 		if !a.cfg.Settings.WarnStale || a.staleScopes == 0 {
@@ -54,6 +56,9 @@ func (a *app) cmdConnect(args []string) int {
 			addr = args[i+1]
 			i++
 		default:
+			if isFlag(args[i]) {
+				return a.usage(fmt.Sprintf("unknown flag %q", args[i]))
+			}
 			terms = append(terms, args[i])
 		}
 	}
@@ -118,7 +123,7 @@ func (a *app) cmdConnect(args []string) int {
 		Passthrough: passthrough,
 	}
 	if a.cfg.Settings.ProbeSSHConfig {
-		opts.Probe = connect.RunSSH
+		opts.Probe = probeSSH
 	}
 	cmd, err := connect.Resolve(host, opts)
 	if err != nil {

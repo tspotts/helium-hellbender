@@ -41,8 +41,9 @@ const (
 type Action struct {
 	Kind ActionKind
 	Host model.Host
-	// Addr is the address override to hand to Connect: empty for the default
-	// address preference, otherwise a literal address.
+	// Addr is the --addr value to hand to Connect: empty for the default
+	// address preference, "name" for the name option, otherwise a literal
+	// address.
 	Addr string
 }
 
@@ -122,13 +123,19 @@ func (m Model) Selected() (model.Host, bool) {
 	return m.Matches[m.Cursor], true
 }
 
-// SelectedAddr is the address override for the highlighted Host ("" = default).
+// SelectedAddr is the --addr value for the highlighted Host: "" for the default
+// preference, the literal address for an address option, or "name" for the
+// name option (so Connect keeps its ssh config handling for the name).
 func (m Model) SelectedAddr() string {
 	h, ok := m.Selected()
 	if !ok {
 		return ""
 	}
-	return AddrOptions(h)[m.addr[h.Name]].Value
+	o := AddrOptions(h)[m.addr[h.Name]]
+	if o.Kind == model.KindName {
+		return model.KindName
+	}
+	return o.Value
 }
 
 // AddrOption is one entry in the address cycle.

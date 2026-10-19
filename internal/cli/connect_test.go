@@ -80,7 +80,7 @@ func TestPickerAddressChoiceFeedsConnect(t *testing.T) {
 		for _, h := range m.Matches {
 			if h.Name == "web1.example.com" {
 				// as if the user pressed tab to the name address
-				return picker.Action{Kind: picker.ActionChoose, Host: h, Addr: "web1.example.com"}, nil
+				return picker.Action{Kind: picker.ActionChoose, Host: h, Addr: "name"}, nil
 			}
 		}
 		return picker.Action{Kind: picker.ActionCancel}, nil
@@ -121,5 +121,73 @@ func TestStaleFooterHook(t *testing.T) {
 	connectWith("--dry-run")
 	if got.Footer != "stale!" {
 		t.Errorf("footer %q", got.Footer)
+	}
+}
+
+// fakeProbe replaces the ssh config probe and records which names were probed.
+func fakeProbe(t *testing.T, matchName string) *[]string {
+	t.Helper()
+	var probed []string
+	old := probeSSH
+	probeSSH = func(argv []string) ([]byte, error) {
+		// argv is ssh -G ... <name>; the name is the last non-passthrough arg.
+		name := argv[len(argv)-1]
+		probed = append(probed, name)
+		if name == matchName {
+			return []byte("hostname " + name + "\nuser alice\nport 2222\n"), nil
+		}
+		return []byte("hostname " + name + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSH = old })
+	return &probed
+}
+
+func TestPickerNameChoiceStillProbesSSHConfig(t *testing.T) {
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		for _, h := range m.Matches {
+			if h.Name == "web1.example.com" {
+				m, _ = m.Update(picker.Key{Kind: picker.KeyTab}) // internal... cycle to the name option
+				for m.SelectedAddr() != "name" {
+					m, _ = m.Update(picker.Key{Kind: picker.KeyTab})
+				}
+				_, act := m.Update(picker.Key{Kind: picker.KeyEnter})
+				act.Host = h
+				return act, nil
+			}
+		}
+		return picker.Action{Kind: picker.ActionCancel}, nil
+	})
+	probed := fakeProbe(t, "")
+	code, _, errs := connectWith("--dry-run", "example")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if len(*probed) == 0 {
+		t.Error("choosing the name option must still probe ssh config")
+	}
+}
+
+func TestPickerDefaultChoiceBehavesAsNoOverride(t *testing.T) {
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		return picker.Action{Kind: picker.ActionChoose, Host: m.Matches[0]}, nil
+	})
+	probed := fakeProbe(t, "")
+	_, _, _ = connectWith("--dry-run", "web")
+	if len(*probed) == 0 {
+		t.Error("default choice must probe like no override")
+	}
+}
+
+func TestPickerIPChoiceSkipsProbe(t *testing.T) {
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		return picker.Action{Kind: picker.ActionChoose, Host: m.Matches[0], Addr: "10.0.0.5"}, nil
+	})
+	probed := fakeProbe(t, "")
+	code, out, errs := connectWith("--dry-run", "web")
+	if code != 0 || out != "ssh 10.0.0.5\n" {
+		t.Fatalf("%d %q %s", code, out, errs)
+	}
+	if len(*probed) != 0 {
+		t.Errorf("a concrete IP must skip the probe, probed %v", *probed)
 	}
 }

@@ -70,6 +70,13 @@ func Resolve(h model.Host, o Options) (Command, error) {
 
 	ov := detectOverrides(o.Passthrough)
 	var cfg sshConfigMatch
+	// Probe-skip rule (spec: "--addr <ip> skips probing"). The probe exists to
+	// honour a name-specific ssh config block, which only makes sense when we
+	// are connecting by name: no override, or --addr name. Any other override
+	// names an explicit address, so ssh config must not redirect it: a literal
+	// IP skips the probe as the spec says, and so do the kinds internal,
+	// external and ansible_host, since each resolves to an explicit address
+	// the user asked for by name of its kind.
 	if o.Probe != nil && (o.Addr == "" || o.Addr == model.KindName) {
 		names := append([]string{h.Name}, h.Aliases...)
 		for _, n := range names {
