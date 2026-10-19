@@ -1,0 +1,122 @@
+// Package config loads the strict TOML configuration.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+// ErrNotFound means no config file exists at the resolved path.
+var ErrNotFound = errors.New("no config file")
+
+// Example is the minimal config printed when none exists.
+const Example = `# sshf config (default: ~/.config/sshf/config.toml)
+[[source]]
+name = "static"
+type = "inventory"
+paths = ["~/inventory/*.ini"]
+`
+
+type Settings struct {
+	AutoSync   bool     `toml:"auto_sync"`
+	StaleAfter Duration `toml:"stale_after"`
+	WarnStale  bool     `toml:"warn_stale"`
+	RetryAfter Duration `toml:"retry_after"`
+}
+
+// Source is one configured [[source]] entry. Fields are the union across
+// Source types; only inventory is supported so far.
+type Source struct {
+	Name           string   `toml:"name"`
+	Type           string   `toml:"type"`
+	StaleAfter     Duration `toml:"stale_after"`
+	Paths          []string `toml:"paths"`
+	EnvironmentVar string   `toml:"environment_var"`
+	OSVar          string   `toml:"os_var"`
+}
+
+type Config struct {
+	Settings Settings `toml:"settings"`
+	Sources  []Source `toml:"source"`
+}
+
+// Duration is a TOML string such as "12h".
+type Duration struct {
+	time.Duration
+	Set bool
+}
+
+func (d *Duration) UnmarshalText(b []byte) error {
+	v, err := time.ParseDuration(string(b))
+	if err != nil {
+		return err
+	}
+	d.Duration, d.Set = v, true
+	return nil
+}
+
+// DefaultPath resolves the config path: flag, then SSHF_CONFIG, then XDG.
+func DefaultPath(flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	if v := os.Getenv("SSHF_CONFIG"); v != "" {
+		return v
+	}
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".config")
+	}
+	return filepath.Join(base, "sshf", "config.toml")
+}
+
+// Load reads and validates the config at path.
+func Load(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	cfg := &Config{Settings: Settings{
+		StaleAfter: Duration{Duration: 12 * time.Hour},
+		WarnStale:  true,
+		RetryAfter: Duration{Duration: time.Hour},
+	}}
+	md, err := toml.Decode(string(data), cfg)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if un := md.Undecoded(); len(un) > 0 {
+		keys := make([]string, len(un))
+		for i, k := range un {
+			keys[i] = k.String()
+		}
+		return nil, fmt.Errorf("%s: unknown config keys: %s", path, strings.Join(keys, ", "))
+	}
+	seen := map[string]bool{}
+	for i, s := range cfg.Sources {
+		if s.Name == "" {
+			return nil, fmt.Errorf("%s: source #%d has no name", path, i+1)
+		}
+		if seen[s.Name] {
+			return nil, fmt.Errorf("%s: duplicate source name %q", path, s.Name)
+		}
+		seen[s.Name] = true
+		if s.Type != "inventory" {
+			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
+		}
+		if len(s.Paths) == 0 {
+			return nil, fmt.Errorf("%s: source %q: paths is required", path, s.Name)
+		}
+	}
+	return cfg, nil
+}
