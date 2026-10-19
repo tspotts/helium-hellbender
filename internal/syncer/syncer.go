@@ -76,6 +76,9 @@ func PruneRemoved(cfg *config.Config, c *cache.Cache) error {
 type fetched struct {
 	model.Fetched
 	enumerated bool // GCP: every folder and organization was enumerated
+	// state, when non-empty, is recorded for the Source once its results are
+	// in the Cache, and handed back to the adapter on the next Sync.
+	state string
 }
 
 // sync pulls the named Sources; when fresh is non-nil, Scopes that are not Due

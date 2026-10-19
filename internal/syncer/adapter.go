@@ -12,6 +12,7 @@ type request struct {
 	due      model.ScopeFilter // nil: every Scope is Due
 	known    []string          // cached GCP projects, used when skipEnum is set
 	skipEnum bool
+	state    string // what the adapter last asked Sync to record; opaque to Sync
 }
 
 // adapter fetches one configured Source. Sync alone stamps SourceType on
