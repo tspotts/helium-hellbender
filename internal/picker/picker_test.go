@@ -88,6 +88,37 @@ func TestEnterWithNoMatchesDoesNothing(t *testing.T) {
 	}
 }
 
+func TestTabCyclesAddressForSelectedHost(t *testing.T) {
+	m := New(engine, "web1")
+	var got []string
+	for i := 0; i < 5; i++ {
+		_, act := m.Update(Key{Kind: KeyEnter})
+		got = append(got, act.Addr)
+		m, _ = m.Update(Key{Kind: KeyTab})
+	}
+	// default, internal, external, name, then back to default
+	want := []string{"", "10.0.0.5", "192.0.2.5", "web1.example.com", ""}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestAddressChoiceIsPerHostAndSurvivesFiltering(t *testing.T) {
+	m := New(engine, "web1")
+	m, _ = m.Update(Key{Kind: KeyTab})
+	m = typeString(m, ".")
+	m, _ = m.Update(Key{Kind: KeyBackspace})
+	_, act := m.Update(Key{Kind: KeyEnter})
+	if act.Addr != "10.0.0.5" {
+		t.Errorf("got %q", act.Addr)
+	}
+	m = New(engine, "web2")
+	_, act = m.Update(Key{Kind: KeyEnter})
+	if act.Addr != "" {
+		t.Errorf("other host leaked %q", act.Addr)
+	}
+}
+
 func TestEscAndCtrlCCancel(t *testing.T) {
 	for _, k := range []Key{{Kind: KeyEsc}, {Kind: KeyCtrlC}} {
 		_, act := New(engine, "").Update(k)

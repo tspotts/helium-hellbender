@@ -100,6 +100,10 @@ func (m Model) Update(k Key) (Model, Action) {
 		if m.Cursor < len(m.Matches)-1 {
 			m.Cursor++
 		}
+	case KeyTab:
+		if h, ok := m.Selected(); ok {
+			m.addr[h.Name] = (m.addr[h.Name] + 1) % len(AddrOptions(h))
+		}
 	case KeyEsc, KeyCtrlC:
 		return m, Action{Kind: ActionCancel}
 	case KeyEnter:
@@ -119,4 +123,33 @@ func (m Model) Selected() (model.Host, bool) {
 }
 
 // SelectedAddr is the address override for the highlighted Host ("" = default).
-func (m Model) SelectedAddr() string { return "" }
+func (m Model) SelectedAddr() string {
+	h, ok := m.Selected()
+	if !ok {
+		return ""
+	}
+	return AddrOptions(h)[m.addr[h.Name]].Value
+}
+
+// AddrOption is one entry in the address cycle.
+type AddrOption struct {
+	Kind  string // address kind, or "default"
+	Value string // literal address handed to Connect; empty for default
+}
+
+// AddrOptions is the cycle for h: the default preference, each address, then
+// the name (unless it is already an address).
+func AddrOptions(h model.Host) []AddrOption {
+	opts := []AddrOption{{Kind: "default"}}
+	seen := map[string]bool{}
+	for _, a := range h.Addresses {
+		if !seen[a.Value] {
+			seen[a.Value] = true
+			opts = append(opts, AddrOption{Kind: a.Kind, Value: a.Value})
+		}
+	}
+	if !seen[h.Name] {
+		opts = append(opts, AddrOption{Kind: model.KindName, Value: h.Name})
+	}
+	return opts
+}
