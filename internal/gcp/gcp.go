@@ -51,7 +51,7 @@ func (c *Client) crmBase() string {
 }
 
 // Client reaches the Google APIs. Endpoint replaces both API hosts (tests and
-// SSHF_GCP_ENDPOINT); Token supplies a bearer token from gcloud ADC.
+// the sshftest build tag); Token supplies a bearer token from gcloud ADC.
 type Client struct {
 	HTTP     *http.Client
 	Endpoint string
