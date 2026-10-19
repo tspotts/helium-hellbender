@@ -1,0 +1,34 @@
+version: 2
+
+project_name: sshf
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: sshf
+    main: ./cmd/sshf
+    binary: sshf
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    # Populates main.version, main.commit and main.date (cmd/sshf --version).
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+release:
+  draft: false
