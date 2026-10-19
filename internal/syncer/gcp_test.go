@@ -14,10 +14,6 @@ import (
 func TestSkipEnumeration(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	src := config.Source{Name: "gcp", Type: "gcp", Folders: []string{"100"}}
-	cfg := &config.Config{
-		Settings: config.Settings{StaleAfter: config.Duration{Duration: time.Hour}},
-		Sources:  []config.Source{src},
-	}
 	scope := func(name, status string) cache.ScopeStatus {
 		return cache.ScopeStatus{Source: "gcp", Scope: name, Status: status}
 	}
@@ -51,7 +47,7 @@ func TestSkipEnumeration(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			known, skip, err := skipEnumeration(NewFreshness(withSource(cfg, tt.src), nil, now), c, tt.src, tt.scopes, now)
+			known, skip, err := skipEnumeration(time.Hour, c, tt.src, tt.scopes, now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +61,6 @@ func TestSkipEnumeration(t *testing.T) {
 func TestSkipEnumerationHonoursThePerSourceThreshold(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	src := config.Source{Name: "gcp", Type: "gcp", Folders: []string{"100"}, StaleAfter: config.Duration{Duration: time.Minute, Set: true}}
-	cfg := &config.Config{Settings: config.Settings{StaleAfter: config.Duration{Duration: time.Hour}}}
 	c, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +69,7 @@ func TestSkipEnumerationHonoursThePerSourceThreshold(t *testing.T) {
 	if err := c.SetEnumeratedAt("gcp", now.Add(-5*time.Minute), discoveryHash(src)); err != nil {
 		t.Fatal(err)
 	}
-	if _, skip, _ := skipEnumeration(NewFreshness(withSource(cfg, src), nil, now), c, src, nil, now); skip {
+	if _, skip, _ := skipEnumeration(time.Minute, c, src, nil, now); skip {
 		t.Error("skipped although older than the Source's stale_after")
 	}
 }
@@ -82,7 +77,6 @@ func TestSkipEnumerationHonoursThePerSourceThreshold(t *testing.T) {
 func TestSkipEnumerationTiesTheSkipToTheDiscoveryConfig(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	base := config.Source{Name: "gcp", Type: "gcp", Folders: []string{"100", "200"}, Include: []string{"a-*", "b-*"}}
-	cfg := &config.Config{Settings: config.Settings{StaleAfter: config.Duration{Duration: time.Hour}}}
 	with := func(f func(*config.Source)) config.Source {
 		s := base
 		f(&s)
@@ -117,7 +111,7 @@ func TestSkipEnumerationTiesTheSkipToTheDiscoveryConfig(t *testing.T) {
 			} else if err := c.SetEnumeratedAt("gcp", now.Add(-time.Minute), ""); err != nil {
 				t.Fatal(err)
 			}
-			if _, skip, err := skipEnumeration(NewFreshness(withSource(cfg, tt.src), nil, now), c, tt.src, nil, now); err != nil || skip != tt.wantSkip {
+			if _, skip, err := skipEnumeration(time.Hour, c, tt.src, nil, now); err != nil || skip != tt.wantSkip {
 				t.Errorf("skip = %v, %v; want %v", skip, err, tt.wantSkip)
 			}
 		})
@@ -125,10 +119,3 @@ func TestSkipEnumerationTiesTheSkipToTheDiscoveryConfig(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
-
-// withSource is cfg with src configured, so thresholds resolve for it.
-func withSource(cfg *config.Config, src config.Source) *config.Config {
-	c := *cfg
-	c.Sources = []config.Source{src}
-	return &c
-}

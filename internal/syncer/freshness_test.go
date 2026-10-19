@@ -71,21 +71,24 @@ func TestFreshnessScopes(t *testing.T) {
 }
 
 func TestFreshnessSourceRollup(t *testing.T) {
-	cfg := freshCfg(config.Source{Name: "a", Type: "gcp"}, config.Source{Name: "b", Type: "gcp"}, config.Source{Name: "c", Type: "gcp"})
+	fast := config.Source{Name: "d", Type: "gcp", StaleAfter: config.Duration{Duration: time.Hour, Set: true}}
+	cfg := freshCfg(config.Source{Name: "a", Type: "gcp"}, config.Source{Name: "b", Type: "gcp"}, config.Source{Name: "c", Type: "gcp"}, fast)
 	scopes := []cache.ScopeStatus{
 		scope("a", "fresh", model.StatusOK, time.Minute, time.Minute),
 		scope("a", "old", model.StatusOK, 13*time.Hour, 13*time.Hour),
 		scope("b", "fresh", model.StatusOK, time.Minute, time.Minute),
 		scope("c", "failed", model.StatusFailed, 10*time.Minute, time.Minute),
+		// Two hours old: stale under d's one-hour stale_after, fresh under the 12h default.
+		scope("d", "s", model.StatusOK, 2*time.Hour, 2*time.Hour),
 	}
 	f := syncer.NewFreshness(cfg, scopes, freshNow)
-	for name, want := range map[string]bool{"a": true, "b": false, "c": true, "unconfigured": false} {
+	for name, want := range map[string]bool{"a": true, "b": false, "c": true, "d": true, "unconfigured": false} {
 		if got := f.SourceStale(name); got != want {
 			t.Errorf("SourceStale(%q) = %v, want %v", name, got, want)
 		}
 	}
-	if got := f.StaleCount(); got != 2 {
-		t.Errorf("StaleCount = %d, want 2", got)
+	if got := f.StaleCount(); got != 3 {
+		t.Errorf("StaleCount = %d, want 3", got)
 	}
 }
 

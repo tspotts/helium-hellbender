@@ -115,7 +115,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		if err != nil {
 			return nil, err
 		}
-		if plans[i].known, plans[i].skipEnum, err = skipEnumeration(fresh, c, src, scopes, now); err != nil {
+		if plans[i].known, plans[i].skipEnum, err = skipEnumeration(fresh.threshold(src.Name), c, src, scopes, now); err != nil {
 			return nil, err
 		}
 	}
