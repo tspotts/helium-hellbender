@@ -7,9 +7,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
-	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
-	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -76,9 +74,10 @@ func PruneRemoved(cfg *config.Config, c *cache.Cache) error {
 
 // fetched is one Source's adapter output, ready to apply to the Cache.
 type fetched struct {
-	results    []model.ScopeResult
-	incomplete bool
-	enumerated bool
+	model.Fetched
+	// state, when non-empty, is recorded for the Source once its results are
+	// in the Cache, and handed back to the adapter on the next Sync.
+	state string
 }
 
 // sync pulls the named Sources; when fresh is non-nil, Scopes that are not Due
@@ -97,26 +96,42 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		}
 	}
 
-	// Plan every fetch before starting any: this is the only part that reads
-	// the Cache, and a Source's plan reads only that Source's Scopes.
-	type plan struct {
-		due      model.ScopeFilter
-		known    []string
-		skipEnum bool
-	}
-	plans := make([]plan, len(selected))
+	adapterFor := make([]adapter, len(selected))
 	for i, src := range selected {
+		a, ok := adapters[src.Type]
+		if !ok {
+			return nil, fmt.Errorf("source %q: unknown type %q", src.Name, src.Type)
+		}
+		adapterFor[i] = a
+	}
+
+	// Plan every fetch before starting any: this is the only part that reads
+	// the Cache.
+	var scopes []cache.ScopeStatus
+	if fresh != nil {
+		var err error
+		if scopes, err = c.Scopes(); err != nil {
+			return nil, err
+		}
+	}
+	reqs := make([]request, len(selected))
+	for i, src := range selected {
+		state, err := c.SourceState(src.Name)
+		if err != nil {
+			return nil, err
+		}
+		reqs[i] = request{state: state, now: now}
 		if fresh == nil {
 			continue
 		}
 		name := src.Name
-		plans[i].due = func(scope string) bool { return fresh.ScopeDue(model.ScopeKey{Source: name, Scope: scope}) }
-		scopes, err := c.Scopes()
-		if err != nil {
-			return nil, err
-		}
-		if plans[i].known, plans[i].skipEnum, err = skipEnumeration(fresh.threshold(src.Name), c, src, scopes, now); err != nil {
-			return nil, err
+		reqs[i].background = true
+		reqs[i].due = func(scope string) bool { return fresh.ScopeDue(model.ScopeKey{Source: name, Scope: scope}) }
+		reqs[i].staleAfter = fresh.threshold(name)
+		for _, s := range scopes {
+			if s.Source == name {
+				reqs[i].cached = append(reqs[i].cached, s)
+			}
 		}
 	}
 
@@ -127,27 +142,21 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		go func() {
 			defer wg.Done()
 			f := &fetches[i]
-			f.results, f.incomplete, f.enumerated = fetch(src, plans[i].due, plans[i].known, plans[i].skipEnum)
+			*f = adapterFor[i].fetch(src, reqs[i])
 		}()
 	}
 	wg.Wait()
 
 	var reports []Report
 	for i, src := range selected {
-		results, incomplete, enumerated := fetches[i].results, fetches[i].incomplete, fetches[i].enumerated
-		rep := Report{Source: src.Name, Scopes: len(results)}
-		keep := make([]string, 0, len(results))
-		for _, res := range results {
-			keep = append(keep, res.Scope)
-			if res.Skipped {
-				rep.Scopes--
-				continue
-			}
+		f := fetches[i]
+		rep := Report{Source: src.Name, Scopes: len(f.Results)}
+		for _, res := range f.Results {
 			// The Source type ranks Observations when merging Hosts.
 			for i := range res.Observations {
 				res.Observations[i].SourceType = src.Type
 			}
-			if err := c.ApplyScopeRetaining(src.Name, res.Scope, res.Status, res.Err, res.Observations, now, retain(res)); err != nil {
+			if err := c.ApplyScope(src.Name, res, now); err != nil {
 				return nil, err
 			}
 			rep.Hosts += len(res.Observations)
@@ -163,15 +172,15 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 				rep.Errors = append(rep.Errors, res.Scope+": "+res.Err)
 			}
 		}
-		// Record the enumeration only once its results are in the Cache.
-		if enumerated {
-			if err := c.SetEnumeratedAt(src.Name, now, discoveryHash(src)); err != nil {
+		// Record the adapter's state only once its results are in the Cache.
+		if f.state != "" {
+			if err := c.SetSourceState(src.Name, f.state); err != nil {
 				return nil, err
 			}
 		}
 		// Scopes that no longer exist (a glob stopped matching) are dropped.
-		if !incomplete {
-			if err := c.PruneScopes(src.Name, keep); err != nil {
+		if f.Authoritative {
+			if err := c.PruneScopes(src.Name, f.Exists); err != nil {
 				return nil, err
 			}
 		}
@@ -181,23 +190,4 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		reports = append(reports, rep)
 	}
 	return reports, nil
-}
-
-// fetch runs the adapter for one configured Source. incomplete means the
-// set of Scopes is not authoritative (GCP project enumeration failed), so
-// absent Scopes must not be pruned.
-func fetch(src config.Source, due model.ScopeFilter, known []string, skipEnum bool) (results []model.ScopeResult, incomplete, enumerated bool) {
-	switch src.Type {
-	case "gcp":
-		return fetchGCP(src, due, known, skipEnum)
-	case "chef":
-		r := chef.Fetch(src.Name, chef.Options{
-			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
-			Due: due,
-		})
-		return []model.ScopeResult{r}, false, false
-	}
-	return inventory.Fetch(src.Name, src.Paths, inventory.Options{
-		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
-	}, due), false, false
 }

@@ -23,7 +23,7 @@ type Options struct {
 	Query   string // search query, default "*:*"
 	Timeout time.Duration
 	// Due, when set, is asked whether the Scope should be fetched; when it
-	// says no, knife is not run and the result is Skipped.
+	// says no, knife is not run and nothing is fetched.
 	Due model.ScopeFilter
 }
 
@@ -33,19 +33,20 @@ const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,chef_e
 
 // Fetch runs knife and turns every node into an Observation. The Scope is the
 // Source name: one Source is one Chef server.
-func Fetch(source string, opts Options) model.ScopeResult {
-	res := model.ScopeResult{Scope: source, Status: model.StatusOK}
+func Fetch(source string, opts Options) model.Fetched {
+	out := model.Fetched{Exists: []string{source}, Authoritative: true}
 	if opts.Due != nil && !opts.Due(source) {
-		res.Skipped = true
-		return res
+		return out
 	}
+	res := model.ScopeResult{Scope: source, Status: model.StatusOK}
 	obs, err := run(source, opts)
 	if err != nil {
 		res.Status, res.Err = model.StatusFailed, err.Error()
-		return res
+	} else {
+		res.Observations = obs
 	}
-	res.Observations = obs
-	return res
+	out.Results = []model.ScopeResult{res}
+	return out
 }
 
 func run(source string, opts Options) ([]model.Observation, error) {
