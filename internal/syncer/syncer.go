@@ -3,6 +3,7 @@ package syncer
 
 import (
 	"fmt"
+	stdsync "sync"
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
@@ -116,35 +117,67 @@ func dueFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func
 	}
 }
 
+// fetched is one Source's adapter output, ready to apply to the Cache.
+type fetched struct {
+	results    []model.ScopeResult
+	incomplete bool
+	enumerated bool
+}
+
 // sync pulls the named Sources; when due is non-nil, results for Scopes it
 // rejects are not fetched by the adapters (kept as they are in the Cache).
+// Sources are fetched concurrently, since each fetch is network-bound, then
+// applied to the Cache one at a time in config order.
 func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due func(model.ScopeKey) bool) ([]Report, error) {
 	want := map[string]bool{}
 	for _, n := range names {
 		want[n] = true
 	}
-	var reports []Report
+	var selected []config.Source
 	for _, src := range cfg.Sources {
-		if len(want) > 0 && !want[src.Name] {
+		if len(want) == 0 || want[src.Name] {
+			selected = append(selected, src)
+		}
+	}
+
+	// Plan every fetch before starting any: this is the only part that reads
+	// the Cache, and a Source's plan reads only that Source's Scopes.
+	type plan struct {
+		due      model.ScopeFilter
+		known    []string
+		skipEnum bool
+	}
+	plans := make([]plan, len(selected))
+	for i, src := range selected {
+		if due == nil {
 			continue
 		}
-		var dueScope model.ScopeFilter
-		if due != nil {
-			name := src.Name
-			dueScope = func(scope string) bool { return due(model.ScopeKey{Source: name, Scope: scope}) }
+		name := src.Name
+		plans[i].due = func(scope string) bool { return due(model.ScopeKey{Source: name, Scope: scope}) }
+		scopes, err := c.Scopes()
+		if err != nil {
+			return nil, err
 		}
-		var known []string
-		var skipEnum bool
-		if due != nil {
-			scopes, err := c.Scopes()
-			if err != nil {
-				return nil, err
-			}
-			if known, skipEnum, err = skipEnumeration(cfg, c, src, scopes, now); err != nil {
-				return nil, err
-			}
+		if plans[i].known, plans[i].skipEnum, err = skipEnumeration(cfg, c, src, scopes, now); err != nil {
+			return nil, err
 		}
-		results, incomplete, enumerated := fetch(src, dueScope, known, skipEnum)
+	}
+
+	fetches := make([]fetched, len(selected))
+	var wg stdsync.WaitGroup
+	for i, src := range selected {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			f := &fetches[i]
+			f.results, f.incomplete, f.enumerated = fetch(src, plans[i].due, plans[i].known, plans[i].skipEnum)
+		}()
+	}
+	wg.Wait()
+
+	var reports []Report
+	for i, src := range selected {
+		results, incomplete, enumerated := fetches[i].results, fetches[i].incomplete, fetches[i].enumerated
 		rep := Report{Source: src.Name, Scopes: len(results)}
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
