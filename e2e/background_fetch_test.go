@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -33,6 +34,7 @@ projects = ["proj-a", "proj-b", "proj-c"]
 		f.set(p, 200, gcpItems("", map[string][]string{"z": {gcpInstance("host-"+p, "z", "10.0.0.1", "prod")}}))
 	}
 	e.runC("sync")
+	// UNVERIFIED: guessed shape (403 body, as in gcp_test.go)
 	f.set("proj-b", 403, `{"error":{"code":403,"message":"denied","errors":[{"reason":"forbidden"}]}}`)
 	e.runC("sync") // proj-b fails -> Stale
 	f.set("proj-b", 200, gcpItems("", map[string][]string{"z": {gcpInstance("host-b-new", "z", "10.0.0.2", "prod")}}))
@@ -64,6 +66,7 @@ func TestExplicitSyncFetchesEveryGCPScope(t *testing.T) {
 
 func TestBackgroundSyncDoesNotRunKnifeForFreshChefScope(t *testing.T) {
 	e := newEnv(t)
+	// UNVERIFIED: guessed shape (empty knife result)
 	argv := e.fakeKnife(`{"rows":[]}`, 0)
 	e.chefConfig("")
 	e.runC("sync")
@@ -94,6 +97,7 @@ func TestBackgroundSyncRunsKnifeForStaleChefScope(t *testing.T) {
 
 func TestExplicitSyncRunsKnifeForFreshChefScope(t *testing.T) {
 	e := newEnv(t)
+	// UNVERIFIED: guessed shape (empty knife result)
 	argv := e.fakeKnife(`{"rows":[]}`, 0)
 	e.chefConfig("")
 	e.runC("sync")
@@ -103,4 +107,26 @@ func TestExplicitSyncRunsKnifeForFreshChefScope(t *testing.T) {
 	if _, err := os.Stat(argv); err != nil {
 		t.Errorf("explicit sync must fetch a fresh Chef Scope: %v", err)
 	}
+}
+
+func TestBackgroundSyncFetchesOnlyScopesNotYetInCache(t *testing.T) {
+	e := newEnv(t)
+	f := newFakeGCP(t)
+	e.gcpEnv(f)
+	for _, p := range []string{"proj-a", "proj-b", "proj-d"} {
+		f.set(p, 200, gcpItems("", map[string][]string{"z": {gcpInstance("host-"+p, "z", "10.0.0.1", "prod")}}))
+	}
+	cfg := "[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [%s]\n"
+	e.writeConfig(fmt.Sprintf(cfg, `"proj-a", "proj-b"`))
+	e.runC("sync")
+	e.writeConfig(fmt.Sprintf(cfg, `"proj-a", "proj-b", "proj-d"`))
+	f.resetRequests()
+
+	if r := e.runC("sync", "--background"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	got := f.requested()
+	contains(t, got, "/projects/proj-d/")
+	notContains(t, got, "/projects/proj-a/")
+	notContains(t, got, "/projects/proj-b/")
 }
