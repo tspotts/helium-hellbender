@@ -110,7 +110,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 		if len(want) > 0 && !want[src.Name] {
 			continue
 		}
-		results := fetch(src)
+		results, incomplete := fetch(src)
 		rep := Report{Source: src.Name, Scopes: len(results)}
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
@@ -123,7 +123,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 			for i := range res.Observations {
 				res.Observations[i].SourceType = src.Type
 			}
-			if err := c.ApplyScope(src.Name, res.Scope, res.Status, res.Err, res.Observations, now); err != nil {
+			if err := c.ApplyScopeRetaining(src.Name, res.Scope, res.Status, res.Err, res.Observations, now, res.retain()); err != nil {
 				return nil, err
 			}
 			rep.Hosts += len(res.Observations)
@@ -140,8 +140,10 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 			}
 		}
 		// Scopes that no longer exist (a glob stopped matching) are dropped.
-		if err := c.PruneScopes(src.Name, keep); err != nil {
-			return nil, err
+		if !incomplete {
+			if err := c.PruneScopes(src.Name, keep); err != nil {
+				return nil, err
+			}
 		}
 		if due != nil && rep.Scopes == 0 {
 			continue
@@ -151,17 +153,25 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 	return reports, nil
 }
 
-// fetch runs the adapter for one configured Source.
-func fetch(src config.Source) []inventory.ScopeResult {
-	if src.Type == "chef" {
+// fetch runs the adapter for one configured Source. incomplete means the
+// set of Scopes is not authoritative (GCP project enumeration failed), so
+// absent Scopes must not be pruned.
+func fetch(src config.Source) (results []scopeResult, incomplete bool) {
+	switch src.Type {
+	case "gcp":
+		return fetchGCP(src)
+	case "chef":
 		r := chef.Fetch(src.Name, chef.Options{
 			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
 		})
-		return []inventory.ScopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations}}
+		return []scopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations}}, false
 	}
-	return inventory.Fetch(src.Name, src.Paths, inventory.Options{
+	for _, r := range inventory.Fetch(src.Name, src.Paths, inventory.Options{
 		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
-	})
+	}) {
+		results = append(results, scopeResult{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations})
+	}
+	return results, false
 }
 
 // StaleFunc returns a predicate reporting whether a Scope is Stale: older

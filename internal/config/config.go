@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -44,6 +45,17 @@ type Source struct {
 	Paths          []string `toml:"paths"`
 	EnvironmentVar string   `toml:"environment_var"`
 	OSVar          string   `toml:"os_var"`
+
+	// gcp
+	Projects          []string `toml:"projects"`
+	Folders           []string `toml:"folders"`
+	Organizations     []string `toml:"organizations"`
+	Include           []string `toml:"include"`
+	Exclude           []string `toml:"exclude"`
+	QuotaProject      string   `toml:"quota_project"`
+	Workers           int      `toml:"workers"`
+	EnvironmentLabels []string `toml:"environment_labels"`
+	OSLabel           string   `toml:"os_label"`
 
 	// chef
 	Profile string `toml:"profile"`
@@ -138,10 +150,32 @@ func Load(path string) (*Config, error) {
 			if len(s.Paths) == 0 {
 				return nil, fmt.Errorf("%s: source %q: paths is required", path, s.Name)
 			}
+		case "gcp":
+			if err := validateGCP(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
+			if len(cfg.Sources[i].EnvironmentLabels) == 0 {
+				cfg.Sources[i].EnvironmentLabels = []string{"env", "environment"}
+			}
 		case "chef":
 		default:
 			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
 		}
 	}
 	return cfg, nil
+}
+
+func validateGCP(s Source) error {
+	if len(s.Projects) == 0 && len(s.Folders) == 0 && len(s.Organizations) == 0 {
+		return errors.New("one of projects, folders or organizations is required")
+	}
+	if s.Workers < 0 {
+		return errors.New("workers must not be negative")
+	}
+	for _, g := range append(append([]string{}, s.Include...), s.Exclude...) {
+		if _, err := path.Match(g, ""); err != nil {
+			return fmt.Errorf("bad glob %q: %w", g, err)
+		}
+	}
+	return nil
 }
