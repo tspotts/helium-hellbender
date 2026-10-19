@@ -54,6 +54,9 @@ func (a *app) cmdConnect(args []string) int {
 			addr = args[i+1]
 			i++
 		default:
+			if isFlag(args[i]) {
+				return a.usage(fmt.Sprintf("unknown flag %q", args[i]))
+			}
 			terms = append(terms, args[i])
 		}
 	}

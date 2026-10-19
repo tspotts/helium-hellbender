@@ -156,6 +156,10 @@ func logPath() string {
 	return filepath.Join(base, "sshf", "sync.log")
 }
 
+// isFlag reports whether arg looks like a flag. Unknown flags are bad usage
+// rather than query terms (exit 2). Everything after "--" is never inspected.
+func isFlag(arg string) bool { return len(arg) > 1 && strings.HasPrefix(arg, "-") }
+
 func (a *app) usage(msg string) int {
 	fmt.Fprintf(a.err, "sshf: %s\n", msg)
 	return ExitUsage
@@ -175,6 +179,8 @@ func (a *app) cmdSync(args []string) int {
 	for _, arg := range args {
 		if arg == "--background" {
 			background = true
+		} else if isFlag(arg) {
+			return a.usage(fmt.Sprintf("sync: unknown flag %q", arg))
 		} else {
 			names = append(names, arg)
 		}
@@ -262,6 +268,8 @@ func (a *app) cmdSearch(args []string) int {
 	for _, arg := range args {
 		if arg == "--json" {
 			asJSON = true
+		} else if isFlag(arg) {
+			return a.usage(fmt.Sprintf("search: unknown flag %q", arg))
 		} else {
 			terms = append(terms, arg)
 		}
