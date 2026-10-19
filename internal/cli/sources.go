@@ -42,7 +42,7 @@ func (a *app) cmdSources(args []string) int {
 	if err != nil {
 		return a.fail(err)
 	}
-	stale := syncer.StaleFunc(a.cfg, scopes, a.now())
+	fresh := syncer.NewFreshness(a.cfg, scopes, a.now())
 
 	views := []sourceView{}
 	for _, src := range a.cfg.Sources {
@@ -52,7 +52,7 @@ func (a *app) cmdSources(args []string) int {
 				continue
 			}
 			sv := scopeView{
-				Scope: s.Scope, Status: s.Status, Stale: stale(model.ScopeKey{Source: s.Source, Scope: s.Scope}),
+				Scope: s.Scope, Status: s.Status, Stale: fresh.ScopeStale(model.ScopeKey{Source: s.Source, Scope: s.Scope}),
 				Hosts: s.HostCount, Error: s.Error,
 			}
 			att := s.LastAttempt
@@ -64,10 +64,10 @@ func (a *app) cmdSources(args []string) int {
 					v.LastSync = &ls
 				}
 			}
-			v.Stale = v.Stale || sv.Stale
 			v.Hosts += s.HostCount
 			v.Scopes = append(v.Scopes, sv)
 		}
+		v.Stale = fresh.SourceStale(src.Name)
 		views = append(views, v)
 	}
 

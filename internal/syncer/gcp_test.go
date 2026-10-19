@@ -51,7 +51,7 @@ func TestSkipEnumeration(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			known, skip, err := skipEnumeration(cfg, c, tt.src, tt.scopes, now)
+			known, skip, err := skipEnumeration(NewFreshness(withSource(cfg, tt.src), nil, now), c, tt.src, tt.scopes, now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,7 +74,7 @@ func TestSkipEnumerationHonoursThePerSourceThreshold(t *testing.T) {
 	if err := c.SetEnumeratedAt("gcp", now.Add(-5*time.Minute), discoveryHash(src)); err != nil {
 		t.Fatal(err)
 	}
-	if _, skip, _ := skipEnumeration(cfg, c, src, nil, now); skip {
+	if _, skip, _ := skipEnumeration(NewFreshness(withSource(cfg, src), nil, now), c, src, nil, now); skip {
 		t.Error("skipped although older than the Source's stale_after")
 	}
 }
@@ -117,7 +117,7 @@ func TestSkipEnumerationTiesTheSkipToTheDiscoveryConfig(t *testing.T) {
 			} else if err := c.SetEnumeratedAt("gcp", now.Add(-time.Minute), ""); err != nil {
 				t.Fatal(err)
 			}
-			if _, skip, err := skipEnumeration(cfg, c, tt.src, nil, now); err != nil || skip != tt.wantSkip {
+			if _, skip, err := skipEnumeration(NewFreshness(withSource(cfg, tt.src), nil, now), c, tt.src, nil, now); err != nil || skip != tt.wantSkip {
 				t.Errorf("skip = %v, %v; want %v", skip, err, tt.wantSkip)
 			}
 		})
@@ -125,3 +125,10 @@ func TestSkipEnumerationTiesTheSkipToTheDiscoveryConfig(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+// withSource is cfg with src configured, so thresholds resolve for it.
+func withSource(cfg *config.Config, src config.Source) *config.Config {
+	c := *cfg
+	c.Sources = []config.Source{src}
+	return &c
+}
