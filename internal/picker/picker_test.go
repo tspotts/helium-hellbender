@@ -97,8 +97,10 @@ func TestTabCyclesAddressForSelectedHost(t *testing.T) {
 		got = append(got, act.Addr)
 		m, _ = m.Update(Key{Kind: KeyTab})
 	}
-	// default, internal, external, name, then back to default
-	want := []string{"", "10.0.0.5", "192.0.2.5", "web1.example.com", ""}
+	// default, internal, external, name, then back to default. The name option
+	// hands Connect the "name" kind (not the literal FQDN) so ssh config
+	// handling still applies.
+	want := []string{"", "10.0.0.5", "192.0.2.5", "name", ""}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q want %q", got, want)
 	}
