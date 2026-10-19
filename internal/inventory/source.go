@@ -62,7 +62,8 @@ func Fetch(source string, paths []string, opts Options) []ScopeResult {
 			}
 			res.Observations = obs
 			if len(warns) > 0 {
-				res.Status = model.StatusPartial
+				// Skipped lines are a warning, not a failure: the Scope stays
+				// ok (not Stale) and the warning is recorded in its error.
 				res.Err = fmt.Sprintf("%d line(s) skipped: %s", len(warns), warns[0])
 			}
 		}
