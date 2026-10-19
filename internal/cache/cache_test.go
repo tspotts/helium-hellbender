@@ -306,6 +306,18 @@ func TestEnumeratedAtIsPerSourceAndMissingMeansZero(t *testing.T) {
 	}
 }
 
+func TestEnumeratedAtKeepsSubSecondPrecision(t *testing.T) {
+	c, _ := open(t)
+	at := time.Unix(1_700_000_000, 900_000_000)
+	if err := c.SetEnumeratedAt("gcp", at, "h1"); err != nil {
+		t.Fatal(err)
+	}
+	// Truncating to whole seconds would age the timestamp by up to a second.
+	if got, _ := c.EnumeratedAt("gcp"); !got.Equal(at.Truncate(time.Millisecond)) {
+		t.Errorf("gcp = %v, want %v", got, at)
+	}
+}
+
 func TestPruneSourcesDropsTheEnumerationTimestampAndConfigHash(t *testing.T) {
 	c, _ := open(t)
 	if err := c.ApplyScope("gone", "p0", model.StatusOK, "", nil, now); err != nil {
