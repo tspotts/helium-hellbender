@@ -1,0 +1,153 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"syscall"
+
+	"github.com/mattn/go-isatty"
+
+	"github.com/tspotts/helium-hellbender/internal/cache"
+	"github.com/tspotts/helium-hellbender/internal/connect"
+	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/picker"
+	"github.com/tspotts/helium-hellbender/internal/syncer"
+)
+
+// Hooks so tests can drive Connect without a terminal.
+var (
+	isTTY = func() bool {
+		return isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stderr.Fd())
+	}
+	runPicker = func(m picker.Model) (picker.Action, error) {
+		return picker.Run(m, os.Stdin, os.Stderr)
+	}
+	// probeSSH runs the ssh config probe (`ssh -G`).
+	probeSSH = connect.RunSSH
+	// staleFooter is the picker's footer line; empty for none.
+	staleFooter = func(a *app) string {
+		if !a.cfg.Settings.WarnStale || a.staleScopes == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d scope(s) stale: results may be outdated (run sshf sync)", a.staleScopes)
+	}
+)
+
+var userAtQuery = regexp.MustCompile(`^([^@\s:]+)@(\S.*)$`)
+
+// cmdConnect runs `sshf [connect] [query...] [--addr A] [--dry-run] [-- ssh-args...]`.
+func (a *app) cmdConnect(args []string) int {
+	var terms, passthrough []string
+	var addr string
+	dryRun := false
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--":
+			passthrough = args[i+1:]
+			i = len(args)
+		case "--dry-run":
+			dryRun = true
+		case "--addr":
+			if i+1 >= len(args) {
+				return a.usage("--addr needs a value")
+			}
+			addr = args[i+1]
+			i++
+		default:
+			if isFlag(args[i]) {
+				return a.usage(fmt.Sprintf("unknown flag %q", args[i]))
+			}
+			terms = append(terms, args[i])
+		}
+	}
+
+	// user@ prefix on the first query term names the ssh user.
+	queryUser := ""
+	if len(terms) > 0 {
+		if m := userAtQuery.FindStringSubmatch(terms[0]); m != nil {
+			queryUser, terms[0] = m[1], m[2]
+		}
+	}
+
+	if a.cache == nil {
+		c, err := cache.Open(cachePath())
+		if err != nil {
+			return a.fail(err)
+		}
+		defer c.Close()
+		c.SetPriority(a.cfg.Settings.SourcePriority)
+		if err := syncer.PruneRemoved(a.cfg, c); err != nil {
+			return a.fail(err)
+		}
+		a.cache = c
+	}
+	a.deferStale = true
+	allHosts, hosts, code := a.loadAndSearch(terms)
+	if code != ExitOK {
+		return code
+	}
+	if len(hosts) == 0 {
+		fmt.Fprintln(a.err, "sshf: no match")
+		return ExitNoMatch
+	}
+
+	host := hosts[0]
+	pickerRan := false
+	if len(hosts) > 1 {
+		if !isTTY() {
+			fmt.Fprintf(a.err, "sshf: %d hosts match; refine the query\n", len(hosts))
+			writeTable(a.out, hosts)
+			return ExitMany
+		}
+		m := picker.New(func(q string) []model.Host { return searchHosts(allHosts, q) }, strings.Join(terms, " "))
+		pickerRan = true
+		m.Footer = staleFooter(a)
+		act, err := runPicker(m)
+		if err != nil || act.Kind != picker.ActionChoose {
+			fmt.Fprintln(a.err, "sshf: no host chosen")
+			return ExitError
+		}
+		host = act.Host
+		if addr == "" { // an explicit --addr still wins over the picker's cycle
+			addr = act.Addr
+		}
+	}
+
+	if !pickerRan {
+		a.warnLoadedStale()
+	}
+
+	opts := connect.Options{
+		Preference:  a.cfg.Settings.AddressPreference,
+		Addr:        addr,
+		QueryUser:   queryUser,
+		Passthrough: passthrough,
+	}
+	if a.cfg.Settings.ProbeSSHConfig {
+		opts.Probe = probeSSH
+	}
+	cmd, err := connect.Resolve(host, opts)
+	if err != nil {
+		return a.fail(err)
+	}
+	if dryRun {
+		fmt.Fprintln(a.out, cmd.Shell())
+		return ExitOK
+	}
+	return a.execSSH(cmd)
+}
+
+// execSSH replaces the process with ssh, so ssh's terminal handling, signals
+// and exit code apply unchanged.
+func (a *app) execSSH(cmd connect.Command) int {
+	path, err := exec.LookPath("ssh")
+	if err != nil {
+		return a.fail(fmt.Errorf("ssh not found in PATH"))
+	}
+	a.cache.Close()
+	err = syscall.Exec(path, cmd.Argv(), os.Environ())
+	return a.fail(fmt.Errorf("exec ssh (tried %s): %w", cmd.Target, err))
+}

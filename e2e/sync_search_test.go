@@ -1,0 +1,111 @@
+package e2e
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+)
+
+func fixture(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestSyncThenSearchAnsibleDocsInventory(t *testing.T) {
+	e := newEnv(t)
+	p := e.writeFile("inv/docs.ini", fixture(t, "ansible_docs.ini"))
+	e.inventoryConfig(p)
+
+	r := e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	contains(t, r.stdout, "inv: ok")
+
+	// group labels and ranges
+	r = e.runC("search", "group:webfarm")
+	if r.code != 0 {
+		t.Fatalf("search: %+v", r)
+	}
+	for _, n := range []string{"www01.example.com", "www02.example.com", "www03.example.com"} {
+		contains(t, r.stdout, n)
+	}
+	notContains(t, r.stdout, "foo.example.com")
+
+	// ansible_host becomes the primary address
+	r = e.runC("search", "jumper")
+	contains(t, r.stdout, "192.0.2.50")
+
+	// AND of fuzzy terms
+	r = e.runC("search", "example", "other")
+	contains(t, r.stdout, "other1.example.com")
+	contains(t, r.stdout, "other2.example.com")
+	notContains(t, r.stdout, "mail.example.com")
+
+	// children groups do not leak into labels beyond direct membership,
+	// but host2 is in two groups
+	r = e.runC("search", "--json", "host2")
+	var hosts []map[string]any
+	if err := json.Unmarshal([]byte(r.stdout), &hosts); err != nil {
+		t.Fatalf("json: %v\n%s", err, r.stdout)
+	}
+	if len(hosts) != 1 {
+		t.Fatalf("hosts = %v", hosts)
+	}
+	labels := strings.Join(toStrings(hosts[0]["labels"]), ",")
+	contains(t, labels, "group:atlanta")
+	contains(t, labels, "group:raleigh")
+	notContains(t, labels, "group:all")
+}
+
+func toStrings(v any) []string {
+	var out []string
+	for _, x := range v.([]any) {
+		out = append(out, x.(string))
+	}
+	return out
+}
+
+func TestInventoryUserPortAndIPOnlyEntries(t *testing.T) {
+	e := newEnv(t)
+	p := e.writeFile("inv/list.ini", "10.1.2.3\n[db]\ndb1 ansible_host=10.0.0.5 ansible_user=dba ansible_port=2222 env=prod\ndb2:2200\n[::1]:2022\n")
+	e.inventoryConfig(p)
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+
+	r := e.runC("search", "--json", "10.1.2.3")
+	var hosts []map[string]any
+	if err := json.Unmarshal([]byte(r.stdout), &hosts); err != nil || len(hosts) != 1 {
+		t.Fatalf("%v %s", err, r.stdout)
+	}
+	if hosts[0]["name"] != "10.1.2.3" {
+		t.Errorf("ip-only name = %v", hosts[0]["name"])
+	}
+
+	r = e.runC("search", "--json", "db1")
+	if err := json.Unmarshal([]byte(r.stdout), &hosts); err != nil || len(hosts) != 1 {
+		t.Fatalf("%v %s", err, r.stdout)
+	}
+	h := hosts[0]
+	if h["ssh_user"] != "dba" || h["ssh_port"].(float64) != 2222 {
+		t.Errorf("user/port: %v", h)
+	}
+
+	r = e.runC("search", "--json", "db2")
+	json.Unmarshal([]byte(r.stdout), &hosts)
+	if hosts[0]["ssh_port"].(float64) != 2200 {
+		t.Errorf("host:port: %v", hosts[0])
+	}
+
+	r = e.runC("search", "--json", "::1")
+	json.Unmarshal([]byte(r.stdout), &hosts)
+	if len(hosts) != 1 || hosts[0]["name"] != "::1" || hosts[0]["ssh_port"].(float64) != 2022 {
+		t.Errorf("ipv6: %v", hosts)
+	}
+}
