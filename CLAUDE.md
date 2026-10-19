@@ -17,7 +17,7 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agen
 - `make check` runs `go vet`, `go test -count=1 ./...` and `shellcheck`. Always use `-count=1`: the e2e tests build the binary, and Go's test cache cannot see source changes.
 - The e2e tests build the binary with `-tags sshftest`, which enables the test-only `SSHF_GCP_ENDPOINT` override. The shipped binary is built without the tag and ignores it.
 - `make build` writes `./sshf`. Config lives at `~/.config/sshf/config.toml` (override with `--config` or `SSHF_CONFIG`).
-- `make smoke SSHF=/path/to/sshf` runs `scripts/smoke-live.sh` against real GCP, Chef and inventory. It needs your credentials and is never run in CI.
+- `make smoke SSHF=/path/to/sshf` runs `scripts/smoke-live.sh` against real GCP, Chef and inventory. It needs your credentials; CI runs the same script only against fakes (`e2e/smoke_live_test.go`, fakes in `e2e/testdata/smokebin`).
 
 ## Coding standards
 

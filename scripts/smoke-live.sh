@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Opt-in smoke test against real GCP, Chef and inventory sources.
 # Run by hand: SSHF_LIVE=1 scripts/smoke-live.sh [path/to/sshf]
-# Uses your real credentials and a scratch cache; never run in CI.
+# Uses your real credentials and a scratch cache. CI runs it only against fakes
+# (e2e/smoke_live_test.go: fake knife, gcloud and a curl shim on PATH).
 set -euo pipefail
 
 if [[ "${SSHF_LIVE:-}" != "1" ]]; then
