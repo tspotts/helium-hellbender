@@ -25,6 +25,7 @@ const (
 	ExitError   = 1
 	ExitUsage   = 2
 	ExitNoMatch = 3
+	ExitMany    = 4
 	ExitPartial = 5
 )
 
@@ -40,6 +41,8 @@ const usageText = `usage: sshf [--config FILE] <command>
 commands:
   sync [source...]           pull Sources into the Cache
   search [--json] [query]    search the Cache (never connects)
+  [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
+                             connect to the matching Host
 
 flags:
   --config FILE   config file (default ~/.config/sshf/config.toml, or $SSHF_CONFIG)
@@ -53,6 +56,10 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 	var configFlag string
 	var rest []string
 	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			rest = append(rest, args[i:]...)
+			break
+		}
 		switch args[i] {
 		case "--version":
 			fmt.Fprintf(stdout, "sshf %s\n", version)
@@ -99,8 +106,10 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.cmdSync(rest[1:])
 		}
 		return a.cmdSearch(rest[1:])
+	case "connect":
+		return a.cmdConnect(rest[1:])
 	default:
-		return a.fail(fmt.Errorf("command %q is not implemented yet", rest[0]))
+		return a.cmdConnect(rest)
 	}
 }
 
@@ -160,40 +169,10 @@ func (a *app) cmdSearch(args []string) int {
 		}
 	}
 
-	scopes, err := a.cache.Scopes()
-	if err != nil {
-		return a.fail(err)
+	hosts, code := a.loadHosts(terms)
+	if code != ExitOK {
+		return code
 	}
-	if len(scopes) == 0 {
-		// First run: block on a Sync so "no match" never means "not synced".
-		fmt.Fprintln(a.err, "sshf: cache is empty, syncing...")
-		reports, err := syncer.Sync(a.cfg, a.cache, nil, a.now())
-		if err != nil {
-			return a.fail(err)
-		}
-		for _, r := range reports {
-			fmt.Fprintln(a.err, r.Line())
-		}
-		if scopes, err = a.cache.Scopes(); err != nil {
-			return a.fail(err)
-		}
-		synced := false
-		for _, s := range scopes {
-			if s.Status != model.StatusFailed {
-				synced = true
-			}
-		}
-		if !synced {
-			return a.fail(errors.New("nothing synced"))
-		}
-	}
-
-	merged, err := a.cache.Hosts()
-	if err != nil {
-		return a.fail(err)
-	}
-	markStale(merged, syncer.StaleFunc(a.cfg, scopes, a.now()))
-	hosts := search.Run(merged, search.Parse(strings.Join(terms, " ")))
 
 	if asJSON {
 		if hosts == nil {
@@ -212,6 +191,47 @@ func (a *app) cmdSearch(args []string) int {
 		return ExitNoMatch
 	}
 	return ExitOK
+}
+
+// loadHosts syncs on first run if the Cache is empty, then returns the Hosts
+// matching terms. A non-zero code means the error is already reported.
+func (a *app) loadHosts(terms []string) ([]model.Host, int) {
+	scopes, err := a.cache.Scopes()
+	if err != nil {
+		return nil, a.fail(err)
+	}
+	if len(scopes) == 0 {
+		// First run: block on a Sync so "no match" never means "not synced".
+		fmt.Fprintln(a.err, "sshf: cache is empty, syncing...")
+		reports, err := syncer.Sync(a.cfg, a.cache, nil, a.now())
+		if err != nil {
+			return nil, a.fail(err)
+		}
+		for _, r := range reports {
+			fmt.Fprintln(a.err, r.Line())
+		}
+		if scopes, err = a.cache.Scopes(); err != nil {
+			return nil, a.fail(err)
+		}
+		synced := false
+		for _, s := range scopes {
+			if s.Status != model.StatusFailed {
+				synced = true
+			}
+		}
+		if !synced {
+			return nil, a.fail(errors.New("nothing synced"))
+		}
+	}
+
+	merged, err := a.cache.Hosts()
+	if err != nil {
+		return nil, a.fail(err)
+	}
+	markStale(merged, syncer.StaleFunc(a.cfg, scopes, a.now()))
+	hosts := search.Run(merged, search.Parse(strings.Join(terms, " ")))
+
+	return hosts, ExitOK
 }
 
 func writeTable(w io.Writer, hosts []model.Host) {

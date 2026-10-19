@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
+	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -54,13 +55,15 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 		if len(want) > 0 && !want[src.Name] {
 			continue
 		}
-		results := inventory.Fetch(src.Name, src.Paths, inventory.Options{
-			EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
-		})
+		results := fetch(src)
 		rep := Report{Source: src.Name, Scopes: len(results)}
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
 			keep = append(keep, res.Scope)
+			// The Source type ranks Observations when merging Hosts.
+			for i := range res.Observations {
+				res.Observations[i].SourceType = src.Type
+			}
 			if err := c.ApplyScope(src.Name, res.Scope, res.Status, res.Err, res.Observations, now); err != nil {
 				return nil, err
 			}
@@ -81,6 +84,19 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 		reports = append(reports, rep)
 	}
 	return reports, nil
+}
+
+// fetch runs the adapter for one configured Source.
+func fetch(src config.Source) []inventory.ScopeResult {
+	if src.Type == "chef" {
+		r := chef.Fetch(src.Name, chef.Options{
+			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
+		})
+		return []inventory.ScopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations}}
+	}
+	return inventory.Fetch(src.Name, src.Paths, inventory.Options{
+		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
+	})
 }
 
 // StaleFunc returns a predicate reporting whether a Scope is Stale: older
