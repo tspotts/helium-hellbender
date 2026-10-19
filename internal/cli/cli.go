@@ -2,18 +2,24 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
+	"github.com/mattn/go-isatty"
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/lock"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
@@ -27,13 +33,18 @@ const (
 	ExitNoMatch = 3
 	ExitMany    = 4
 	ExitPartial = 5
+
+	ExitInterrupted = 130
 )
 
 type app struct {
 	out, err io.Writer
 	cfg      *config.Config
-	cache    *cache.Cache
-	now      func() time.Time
+	cfgPath  string
+	// quietStale suppresses the stale warning (set for --json output).
+	quietStale bool
+	cache      *cache.Cache
+	now        func() time.Time
 }
 
 const usageText = `usage: sshf [--config FILE] <command>
@@ -89,12 +100,13 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		return ExitError
 	}
 	a.cfg = cfg
+	a.cfgPath = path
 
 	if len(rest) == 0 {
 		return a.usage("a command is required")
 	}
 	switch rest[0] {
-	case "sync", "search":
+	case "sync", "search", "sources":
 		c, err := cache.Open(cachePath())
 		if err != nil {
 			return a.fail(err)
@@ -102,6 +114,9 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		defer c.Close()
 		c.SetPriority(cfg.Settings.SourcePriority)
 		a.cache = c
+		if rest[0] == "sources" {
+			return a.cmdSources(rest[1:])
+		}
 		if rest[0] == "sync" {
 			return a.cmdSync(rest[1:])
 		}
@@ -122,6 +137,17 @@ func cachePath() string {
 	return filepath.Join(base, "sshf", "cache.db")
 }
 
+func lockPath() string { return filepath.Join(filepath.Dir(cachePath()), "sync.lock") }
+
+func logPath() string {
+	base := os.Getenv("XDG_STATE_HOME")
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(base, "sshf", "sync.log")
+}
+
 func (a *app) usage(msg string) int {
 	fmt.Fprintf(a.err, "sshf: %s\n", msg)
 	return ExitUsage
@@ -132,8 +158,19 @@ func (a *app) fail(err error) int {
 	return ExitError
 }
 
-// cmdSync runs `sshf sync [source...]`.
-func (a *app) cmdSync(names []string) int {
+// cmdSync runs `sshf sync [--background] [source...]`. --background is the
+// detached auto-sync: it exits silently if another sync holds the lock, only
+// refreshes Stale Scopes that are not backed off, and logs to the state dir.
+func (a *app) cmdSync(args []string) int {
+	background := false
+	var names []string
+	for _, arg := range args {
+		if arg == "--background" {
+			background = true
+		} else {
+			names = append(names, arg)
+		}
+	}
 	known := map[string]bool{}
 	for _, s := range a.cfg.Sources {
 		known[s.Name] = true
@@ -143,18 +180,71 @@ func (a *app) cmdSync(names []string) int {
 			return a.usage(fmt.Sprintf("unknown source %q", n))
 		}
 	}
+
+	if background {
+		l, ok, err := lock.TryAcquire(lockPath())
+		if err != nil {
+			return a.fail(err)
+		}
+		if !ok {
+			return ExitOK
+		}
+		defer l.Release()
+		if err := os.MkdirAll(filepath.Dir(logPath()), 0o755); err == nil {
+			if logf, err := os.Create(logPath()); err == nil {
+				defer logf.Close()
+				a.out, a.err = logf, logf
+			}
+		}
+		reports, err := syncer.SyncDue(a.cfg, a.cache, a.now())
+		if err != nil {
+			return a.fail(err)
+		}
+		return a.printReports(a.out, reports)
+	}
+
+	l, waited, code := a.acquireForeground()
+	if l == nil {
+		return code
+	}
+	defer l.Release()
+	if waited {
+		// The sync we waited for has just refreshed the Cache.
+		return ExitOK
+	}
 	reports, err := syncer.Sync(a.cfg, a.cache, names, a.now())
 	if err != nil {
 		return a.fail(err)
 	}
+	return a.printReports(a.out, reports)
+}
+
+func (a *app) printReports(w io.Writer, reports []syncer.Report) int {
 	code := ExitOK
 	for _, r := range reports {
-		fmt.Fprintln(a.out, r.Line())
+		fmt.Fprintln(w, r.Line())
 		if !r.OK() {
 			code = ExitPartial
 		}
 	}
 	return code
+}
+
+// acquireForeground takes the sync lock, waiting (and saying so) if another
+// sync holds it. Ctrl-C while waiting returns a nil lock and exit code 130.
+func (a *app) acquireForeground() (l *lock.Lock, waited bool, code int) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	l, waited, err := lock.Acquire(ctx, lockPath(), func() {
+		fmt.Fprintln(a.err, "sshf: background sync in progress, waiting...")
+	})
+	switch {
+	case errors.Is(err, context.Canceled):
+		return nil, waited, ExitInterrupted
+	case err != nil:
+		return nil, waited, a.fail(err)
+	}
+	return l, waited, ExitOK
 }
 
 // cmdSearch runs `sshf search [--json] [query...]`.
@@ -169,6 +259,7 @@ func (a *app) cmdSearch(args []string) int {
 		}
 	}
 
+	a.quietStale = asJSON
 	hosts, code := a.loadHosts(terms)
 	if code != ExitOK {
 		return code
@@ -202,6 +293,17 @@ func (a *app) loadHosts(terms []string) ([]model.Host, int) {
 	}
 	if len(scopes) == 0 {
 		// First run: block on a Sync so "no match" never means "not synced".
+		// Wait for a running sync first; it may fill the Cache for us.
+		l, _, code := a.acquireForeground()
+		if l == nil {
+			return nil, code
+		}
+		defer l.Release()
+		if scopes, err = a.cache.Scopes(); err != nil {
+			return nil, a.fail(err)
+		}
+	}
+	if len(scopes) == 0 {
 		fmt.Fprintln(a.err, "sshf: cache is empty, syncing...")
 		reports, err := syncer.Sync(a.cfg, a.cache, nil, a.now())
 		if err != nil {
@@ -228,7 +330,14 @@ func (a *app) loadHosts(terms []string) ([]model.Host, int) {
 	if err != nil {
 		return nil, a.fail(err)
 	}
-	markStale(merged, syncer.StaleFunc(a.cfg, scopes, a.now()))
+	stale := syncer.StaleFunc(a.cfg, scopes, a.now())
+	if a.cfg.Settings.AutoSync && syncer.Due(a.cfg, scopes, a.now()) {
+		a.spawnBackgroundSync()
+	}
+	if !a.quietStale {
+		a.warnStale(scopes, stale)
+	}
+	markStale(merged, stale)
 	hosts := search.Run(merged, search.Parse(strings.Join(terms, " ")))
 
 	return hosts, ExitOK
@@ -253,6 +362,43 @@ func writeTable(w io.Writer, hosts []model.Host) {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", h.Name, h.PrimaryAddress(), env, strings.Join(srcs, ","))
 	}
 	tw.Flush()
+}
+
+// spawnBackgroundSync starts a detached `sshf sync --background`. It is
+// best-effort and never waits: the caller answers from the current Cache.
+func (a *app) spawnBackgroundSync() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(exe, "--config", a.cfgPath, "sync", "--background")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if cmd.Start() == nil {
+		cmd.Process.Release()
+	}
+}
+
+// isTerminal reports whether w is a terminal; a variable so tests can fake it.
+var isTerminal = func(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return ok && isatty.IsTerminal(f.Fd())
+}
+
+// warnStale prints the one-line stale warning: stderr TTY only, never with
+// --json (callers skip it), and silenced by warn_stale = false.
+func (a *app) warnStale(scopes []cache.ScopeStatus, stale func(source, scope string) bool) {
+	if !a.cfg.Settings.WarnStale || !isTerminal(a.err) {
+		return
+	}
+	n := 0
+	for _, s := range scopes {
+		if stale(s.Source, s.Scope) {
+			n++
+		}
+	}
+	if n > 0 {
+		fmt.Fprintf(a.err, "sshf: warning: %d scope(s) stale, results may be outdated (run `sshf sources` for details)\n", n)
+	}
 }
 
 // markStale flags provenance whose Scope is Stale, wherever it appears.
