@@ -29,6 +29,10 @@ type Options struct {
 	EnvironmentLabels []string
 	OSLabel           string
 	QuotaProject      string
+	// Due, when set, limits the fetch to Scopes it accepts; the others are
+	// reported as Skipped without any request. Project enumeration itself
+	// always runs: it is how the set of Scopes is known.
+	Due model.ScopeFilter
 }
 
 const (
@@ -68,6 +72,8 @@ type ScopeResult struct {
 	// UnreachableZones are zones the API could not answer for (partial
 	// success); their previously cached Observations must be retained.
 	UnreachableZones []string
+	// Skipped means the Scope was not fetched because it was not due.
+	Skipped bool
 }
 
 // Result is the outcome of one Fetch.
@@ -97,7 +103,11 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 		}
 		if err != nil {
 			res.Incomplete = true
-			res.Scopes = append(res.Scopes, ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()})
+			failure := ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()}
+			if opts.Due != nil && !opts.Due(parent) {
+				failure = ScopeResult{Scope: parent, Skipped: true}
+			}
+			res.Scopes = append(res.Scopes, failure)
 		}
 	}
 
@@ -122,6 +132,10 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
+			if opts.Due != nil && !opts.Due(p) {
+				results[i] = ScopeResult{Scope: p, Skipped: true}
+				return
+			}
 			results[i] = fetchProject(ctx, source, p, opts, c)
 		}()
 	}
