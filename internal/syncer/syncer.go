@@ -74,11 +74,8 @@ func PruneRemoved(cfg *config.Config, c *cache.Cache) error {
 
 // fetched is one Source's adapter output, ready to apply to the Cache.
 type fetched struct {
-	results       []model.ScopeResult // Scopes the adapter fetched
-	exists        []string            // every Scope that exists, fetched or not
-	authoritative bool                // exists is the whole Scope set: Sync may prune the rest
-	enumerated    bool
-	incomplete    bool
+	model.Fetched
+	enumerated bool // GCP: every folder and organization was enumerated
 }
 
 // sync pulls the named Sources; when fresh is non-nil, Scopes that are not Due
@@ -143,15 +140,9 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 
 	var reports []Report
 	for i, src := range selected {
-		results, incomplete, enumerated := fetches[i].results, fetches[i].incomplete, fetches[i].enumerated
-		rep := Report{Source: src.Name, Scopes: len(results)}
-		keep := make([]string, 0, len(results))
-		for _, res := range results {
-			keep = append(keep, res.Scope)
-			if res.Skipped {
-				rep.Scopes--
-				continue
-			}
+		f := fetches[i]
+		rep := Report{Source: src.Name, Scopes: len(f.Results)}
+		for _, res := range f.Results {
 			// The Source type ranks Observations when merging Hosts.
 			for i := range res.Observations {
 				res.Observations[i].SourceType = src.Type
@@ -173,14 +164,14 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 			}
 		}
 		// Record the enumeration only once its results are in the Cache.
-		if enumerated {
+		if f.enumerated {
 			if err := c.SetEnumeratedAt(src.Name, now, discoveryHash(src)); err != nil {
 				return nil, err
 			}
 		}
 		// Scopes that no longer exist (a glob stopped matching) are dropped.
-		if !incomplete {
-			if err := c.PruneScopes(src.Name, keep); err != nil {
+		if f.Authoritative {
+			if err := c.PruneScopes(src.Name, f.Exists); err != nil {
 				return nil, err
 			}
 		}

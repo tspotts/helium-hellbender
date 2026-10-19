@@ -37,17 +37,16 @@ func (gcpAdapter) fetch(src config.Source, req request) fetched {
 type chefAdapter struct{}
 
 func (chefAdapter) fetch(src config.Source, req request) fetched {
-	r := chef.Fetch(src.Name, chef.Options{
+	return fetched{Fetched: chef.Fetch(src.Name, chef.Options{
 		Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
 		Due: req.due,
-	})
-	return fetched{results: []model.ScopeResult{r}}
+	})}
 }
 
 type inventoryAdapter struct{}
 
 func (inventoryAdapter) fetch(src config.Source, req request) fetched {
-	return fetched{results: inventory.Fetch(src.Name, src.Paths, inventory.Options{
+	return fetched{Fetched: inventory.Fetch(src.Name, src.Paths, inventory.Options{
 		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
 	}, req.due)}
 }

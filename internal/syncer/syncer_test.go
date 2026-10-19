@@ -21,7 +21,7 @@ type fakeAdapter struct {
 
 func (f *fakeAdapter) fetch(src config.Source, req request) fetched {
 	f.got = req
-	return fetched{results: f.results, exists: f.exists, authoritative: f.authoritative}
+	return fetched{Fetched: model.Fetched{Results: f.results, Exists: f.exists, Authoritative: f.authoritative}}
 }
 
 // withAdapter registers a fake adapter under the Source type "fake".

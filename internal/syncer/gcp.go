@@ -27,9 +27,8 @@ func retain(r model.ScopeResult) func(model.Observation) bool {
 	return func(o model.Observation) bool { return zones[o.Attributes["zone"]] }
 }
 
-// fetchGCP lists a GCP Source. incomplete is true when project enumeration
-// failed or was skipped, so Scopes missing from the result must not be
-// pruned. enumerated is true when every folder and organization was
+// fetchGCP lists a GCP Source. The result is not authoritative when project
+// enumeration failed or was skipped. enumerated is true when every folder and organization was
 // enumerated successfully. A non-nil known replaces enumeration.
 func fetchGCP(src config.Source, due model.ScopeFilter, known []string, skipEnum bool) fetched {
 	res := gcp.Fetch(context.Background(), src.Name, gcp.Options{
@@ -38,7 +37,7 @@ func fetchGCP(src config.Source, due model.ScopeFilter, known []string, skipEnum
 		Workers: src.Workers, EnvironmentLabels: src.EnvironmentLabels, OSLabel: src.OSLabel,
 		Due: due, SkipEnumeration: skipEnum, KnownProjects: known,
 	}, gcp.NewClient())
-	return fetched{results: res.Scopes, incomplete: res.Incomplete, enumerated: res.Enumerated}
+	return fetched{Fetched: model.Fetched{Results: res.Scopes, Exists: res.Exists, Authoritative: res.Authoritative}, enumerated: res.Enumerated}
 }
 
 // discoveryHash fingerprints the config that decides which projects

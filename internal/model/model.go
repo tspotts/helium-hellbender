@@ -34,8 +34,16 @@ type ScopeResult struct {
 	// success); their previously cached Observations must be retained. Other
 	// adapters leave it empty.
 	UnreachableZones []string
-	// Skipped means the Scope was not fetched because it was not due.
-	Skipped bool
+}
+
+// Fetched is what an adapter reports for one Source: the Scopes it fetched,
+// which Scopes exist (fetched or not, so a Scope that was not due still counts
+// as present), and whether Exists is the Source's whole Scope set. Only an
+// authoritative set lets Sync prune the Scopes absent from it.
+type Fetched struct {
+	Results       []ScopeResult
+	Exists        []string
+	Authoritative bool
 }
 
 // Observation is one Source's record of a Host, tagged with Source and Scope.
