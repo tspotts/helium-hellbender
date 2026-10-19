@@ -2,22 +2,124 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/picker"
 )
 
-func TestChooseHost(t *testing.T) {
-	hosts := []model.Host{{Name: "a"}, {Name: "b"}}
-	var out bytes.Buffer
-	h, ok := chooseHost(strings.NewReader("2\n"), &out, hosts)
-	if !ok || h.Name != "b" {
-		t.Errorf("got %v %v", h, ok)
+// pickerEnv sets up a config with an inventory Source, syncs it, and forces
+// the TTY check so Connect opens the (stubbed) picker.
+func pickerEnv(t *testing.T, stub func(picker.Model) (picker.Action, error)) {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
+	inv := filepath.Join(root, "inv.ini")
+	os.WriteFile(inv, []byte("web1.example.com ansible_host=10.0.0.5\nweb2.example.com ansible_host=10.0.0.6\ndb1.example.com\n"), 0o600)
+	cfg := filepath.Join(root, "config.toml")
+	os.WriteFile(cfg, []byte("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\""+inv+"\"]\n"), 0o600)
+	t.Setenv("SSHF_CONFIG", cfg)
+	var out, errb bytes.Buffer
+	if code := Run([]string{"sync"}, &out, &errb, "test"); code != 0 {
+		t.Fatalf("sync: %d %s", code, errb.String())
 	}
-	for _, in := range []string{"0\n", "3\n", "x\n", ""} {
-		if _, ok := chooseHost(strings.NewReader(in), &out, hosts); ok {
-			t.Errorf("input %q accepted", in)
+	oldTTY, oldPick := isTTY, runPicker
+	isTTY, runPicker = func() bool { return true }, stub
+	t.Cleanup(func() { isTTY, runPicker = oldTTY, oldPick })
+}
+
+func connectWith(args ...string) (int, string, string) {
+	var out, errb bytes.Buffer
+	code := Run(args, &out, &errb, "test")
+	return code, out.String(), errb.String()
+}
+
+func TestBareSshfOpensPickerOverAllHosts(t *testing.T) {
+	var got picker.Model
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		got = m
+		return picker.Action{Kind: picker.ActionChoose, Host: m.Matches[0]}, nil
+	})
+	code, out, errs := connectWith("--dry-run")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if len(got.Matches) != 3 {
+		t.Errorf("picker should open over all Hosts, got %d", len(got.Matches))
+	}
+	if !strings.HasPrefix(out, "ssh ") {
+		t.Errorf("out %q", out)
+	}
+}
+
+func TestSeveralMatchesOpenPickerWithSameResultsAsSearch(t *testing.T) {
+	var got picker.Model
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		got = m
+		return picker.Action{Kind: picker.ActionCancel}, nil
+	})
+	code, _, _ := connectWith("web")
+	if code == 0 {
+		t.Errorf("cancel should not connect")
+	}
+	if got.Query != "web" || len(got.Matches) != 2 {
+		t.Fatalf("query %q matches %d", got.Query, len(got.Matches))
+	}
+	_, searchOut, _ := connectWith("search", "web")
+	for _, h := range got.Matches {
+		if !strings.Contains(searchOut, h.Name) {
+			t.Errorf("search output lacks %s", h.Name)
 		}
+	}
+}
+
+func TestPickerAddressChoiceFeedsConnect(t *testing.T) {
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		for _, h := range m.Matches {
+			if h.Name == "web1.example.com" {
+				// as if the user pressed tab to the name address
+				return picker.Action{Kind: picker.ActionChoose, Host: h, Addr: "web1.example.com"}, nil
+			}
+		}
+		return picker.Action{Kind: picker.ActionCancel}, nil
+	})
+	code, out, errs := connectWith("--dry-run", "example")
+	if code != 0 || out != "ssh web1.example.com\n" {
+		t.Fatalf("%d %q %s", code, out, errs)
+	}
+	// and without an override the default preference (ansible_host) applies
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		return picker.Action{Kind: picker.ActionChoose, Host: m.Matches[0]}, nil
+	})
+	_, out, _ = connectWith("--dry-run", "web")
+	if out != "ssh 10.0.0.5\n" {
+		t.Errorf("default address: %q", out)
+	}
+}
+
+func TestPickerCancelExitsNonZero(t *testing.T) {
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		return picker.Action{Kind: picker.ActionCancel}, nil
+	})
+	code, out, errs := connectWith("--dry-run")
+	if code != ExitError || out != "" || !strings.Contains(errs, "no host chosen") {
+		t.Errorf("%d %q %q", code, out, errs)
+	}
+}
+
+func TestStaleFooterHook(t *testing.T) {
+	var got picker.Model
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		got = m
+		return picker.Action{Kind: picker.ActionCancel}, nil
+	})
+	old := staleFooter
+	staleFooter = func(a *app) string { return "stale!" }
+	defer func() { staleFooter = old }()
+	connectWith("--dry-run")
+	if got.Footer != "stale!" {
+		t.Errorf("footer %q", got.Footer)
 	}
 }
