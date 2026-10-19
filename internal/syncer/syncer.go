@@ -54,14 +54,23 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 		if len(want) > 0 && !want[src.Name] {
 			continue
 		}
-		results := inventory.Fetch(src.Name, src.Paths, inventory.Options{
-			EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
-		})
+		var results []scopeResult
+		incomplete := false
+		switch src.Type {
+		case "gcp":
+			results, incomplete = fetchGCP(src)
+		default:
+			for _, r := range inventory.Fetch(src.Name, src.Paths, inventory.Options{
+				EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
+			}) {
+				results = append(results, scopeResult{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations})
+			}
+		}
 		rep := Report{Source: src.Name, Scopes: len(results)}
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
 			keep = append(keep, res.Scope)
-			if err := c.ApplyScope(src.Name, res.Scope, res.Status, res.Err, res.Observations, now); err != nil {
+			if err := c.ApplyScopeRetaining(src.Name, res.Scope, res.Status, res.Err, res.Observations, now, res.retain()); err != nil {
 				return nil, err
 			}
 			rep.Hosts += len(res.Observations)
@@ -75,8 +84,10 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 			}
 		}
 		// Scopes that no longer exist (a glob stopped matching) are dropped.
-		if err := c.PruneScopes(src.Name, keep); err != nil {
-			return nil, err
+		if !incomplete {
+			if err := c.PruneScopes(src.Name, keep); err != nil {
+				return nil, err
+			}
 		}
 		reports = append(reports, rep)
 	}

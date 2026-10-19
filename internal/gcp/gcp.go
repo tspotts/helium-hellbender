@@ -31,6 +31,25 @@ type Options struct {
 	QuotaProject      string
 }
 
+const (
+	computeHost = "https://compute.googleapis.com"
+	crmHost     = "https://cloudresourcemanager.googleapis.com"
+)
+
+func (c *Client) computeBase() string {
+	if c.Endpoint != "" {
+		return c.Endpoint
+	}
+	return computeHost
+}
+
+func (c *Client) crmBase() string {
+	if c.Endpoint != "" {
+		return c.Endpoint
+	}
+	return crmHost
+}
+
 // Client reaches the Google APIs. Endpoint replaces both API hosts (tests and
 // SSHF_GCP_ENDPOINT); Token supplies a bearer token from gcloud ADC.
 type Client struct {
@@ -194,7 +213,7 @@ func (c *Client) pages(ctx context.Context, endpointPath, parent, quotaProject s
 			q.Set("pageToken", token)
 		}
 		var raw json.RawMessage
-		if err := c.get(ctx, c.Endpoint+endpointPath+"?"+q.Encode(), quotaProject, &raw); err != nil {
+		if err := c.get(ctx, c.crmBase()+endpointPath+"?"+q.Encode(), quotaProject, &raw); err != nil {
 			return err
 		}
 		if err := each(raw); err != nil {
@@ -239,7 +258,7 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 	failed := func(err error) ScopeResult {
 		return ScopeResult{Scope: project, Status: model.StatusFailed, Err: err.Error()}
 	}
-	base := c.Endpoint + "/compute/v1/projects/" + url.PathEscape(project) + "/aggregated/instances"
+	base := c.computeBase() + "/compute/v1/projects/" + url.PathEscape(project) + "/aggregated/instances"
 	token := ""
 	unreachable := map[string]bool{}
 	finish := func() ScopeResult {
