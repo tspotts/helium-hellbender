@@ -106,3 +106,40 @@ func TestSourcesBeforeAnySyncIsReadOnly(t *testing.T) {
 		t.Errorf("json = %s", r.stdout)
 	}
 }
+
+// A Source removed from the config must not linger in the Cache: the TOML
+// file is the single place Sources are defined.
+func TestRemovedSourceDisappearsFromSearchAndSources(t *testing.T) {
+	e := newEnv(t)
+	a := e.writeFile("a.ini", "alpha1 ansible_host=10.0.0.1\n")
+	b := e.writeFile("b.ini", "beta1 ansible_host=10.0.0.2\n")
+	both := func(names ...string) string {
+		var s strings.Builder
+		for _, n := range names {
+			p := map[string]string{"a": a, "b": b}[n]
+			s.WriteString("[[source]]\nname = \"" + n + "\"\ntype = \"inventory\"\npaths = [\"" + p + "\"]\n")
+		}
+		return s.String()
+	}
+	e.writeConfig(both("a", "b"))
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	contains(t, e.runC("search").stdout, "beta1")
+
+	e.writeConfig(both("a"))
+	r := e.runC("search")
+	contains(t, r.stdout, "alpha1")
+	notContains(t, r.stdout, "beta1")
+	notContains(t, e.runC("sources").stdout, "b.ini")
+
+	// It stays gone after a sync, and when the Source comes back it is
+	// synced again rather than resurrected from old data.
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	notContains(t, e.runC("search").stdout, "beta1")
+	e.writeConfig(both("a", "b"))
+	e.runC("sync")
+	contains(t, e.runC("search").stdout, "beta1")
+}

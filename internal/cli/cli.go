@@ -123,6 +123,9 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		}
 		defer c.Close()
 		c.SetPriority(cfg.Settings.SourcePriority)
+		if err := syncer.PruneRemoved(cfg, c); err != nil {
+			return a.fail(err)
+		}
 		a.cache = c
 		if rest[0] == "sources" {
 			return a.cmdSources(rest[1:])

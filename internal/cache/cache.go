@@ -235,6 +235,45 @@ func (c *Cache) PruneScopes(source string, keep []string) error {
 	return tx.Commit()
 }
 
+// PruneSources drops every Scope and Observation of any Source not in keep.
+// It writes nothing when there is nothing to drop, so read paths can call it.
+func (c *Cache) PruneSources(keep []string) error {
+	scopes, err := c.Scopes()
+	if err != nil {
+		return err
+	}
+	k := map[string]bool{}
+	for _, s := range keep {
+		k[s] = true
+	}
+	gone := map[string]bool{}
+	for _, s := range scopes {
+		if !k[s.Source] {
+			gone[s.Source] = true
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	tx, err := c.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for src := range gone {
+		if _, err := tx.Exec(`DELETE FROM observations WHERE source=?`, src); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM scopes WHERE source=?`, src); err != nil {
+			return err
+		}
+	}
+	if err := c.rebuildHosts(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // Scopes lists every Scope's status ordered by source then scope.
 func (c *Cache) Scopes() ([]ScopeStatus, error) {
 	rows, err := c.db.Query(`SELECT source, scope, status, last_attempt, last_success, error, host_count FROM scopes ORDER BY source, scope`)

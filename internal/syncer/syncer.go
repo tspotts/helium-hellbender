@@ -64,6 +64,15 @@ func SyncDue(cfg *config.Config, c *cache.Cache, now time.Time) ([]Report, error
 	return sync(cfg, c, nil, now, dueFunc(cfg, scopes, now))
 }
 
+// PruneRemoved drops the cached data of Sources no longer in the config.
+func PruneRemoved(cfg *config.Config, c *cache.Cache) error {
+	names := make([]string, 0, len(cfg.Sources))
+	for _, src := range cfg.Sources {
+		names = append(names, src.Name)
+	}
+	return c.PruneSources(names)
+}
+
 // Due reports whether a background Sync has anything to do: some Scope is
 // Stale and not within its retry_after backoff, or a configured Source has no
 // Scopes in the Cache yet (added after the first Sync).
