@@ -175,7 +175,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 		}
 		// Record the enumeration only once its results are in the Cache.
 		if enumerated {
-			if err := c.SetEnumeratedAt(src.Name, now); err != nil {
+			if err := c.SetEnumeratedAt(src.Name, now, discoveryHash(src)); err != nil {
 				return nil, err
 			}
 		}
