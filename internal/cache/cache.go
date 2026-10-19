@@ -380,14 +380,11 @@ func (c *Cache) Hosts() ([]model.Host, error) {
 
 // ApplyScope records one Scope's sync outcome in a single transaction. A
 // failed outcome keeps the old Observations; ok and partial replace them.
-func (c *Cache) ApplyScope(source, scope, status, errMsg string, obs []model.Observation, now time.Time) error {
-	return c.ApplyScopeRetaining(source, scope, status, errMsg, obs, now, nil)
-}
-
-// ApplyScopeRetaining is ApplyScope for a partial result: previously stored
-// Observations of the Scope for which retain returns true survive the
-// replacement (for example those in zones that did not answer).
-func (c *Cache) ApplyScopeRetaining(source, scope, status, errMsg string, obs []model.Observation, now time.Time, retain func(model.Observation) bool) error {
+// A partial outcome keeps the previously stored Observations in its
+// UnreachableZones (the zones that did not answer).
+func (c *Cache) ApplyScope(source string, res model.ScopeResult, now time.Time) error {
+	scope, status, errMsg, obs := res.Scope, res.Status, res.Err, res.Observations
+	retain := retention(res)
 	tx, err := c.db.Begin()
 	if err != nil {
 		return err
@@ -662,4 +659,17 @@ func retainedIDs(q queryer, source, scope string, retain func(model.Observation)
 		}
 	}
 	return keep, rows.Err()
+}
+
+// retention reports which stored Observations a partial result must keep:
+// those in zones that did not answer. Nil when nothing is retained.
+func retention(r model.ScopeResult) func(model.Observation) bool {
+	if r.Status != model.StatusPartial || len(r.UnreachableZones) == 0 {
+		return nil
+	}
+	zones := map[string]bool{}
+	for _, z := range r.UnreachableZones {
+		zones[z] = true
+	}
+	return func(o model.Observation) bool { return zones[o.Attributes["zone"]] }
 }

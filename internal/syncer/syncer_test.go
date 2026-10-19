@@ -82,7 +82,7 @@ func TestSyncUnknownSourceTypeIsAnError(t *testing.T) {
 func seedScope(t *testing.T, c *cache.Cache, source, scope, host string, now time.Time) {
 	t.Helper()
 	obs := []model.Observation{{Source: source, SourceType: "fake", Scope: scope, Name: host}}
-	if err := c.ApplyScope(source, scope, model.StatusOK, "", obs, now); err != nil {
+	if err := c.ApplyScope(source, model.ScopeResult{Scope: scope, Status: model.StatusOK, Observations: obs}, now); err != nil {
 		t.Fatal(err)
 	}
 }
