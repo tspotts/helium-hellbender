@@ -54,7 +54,7 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 	return sync(cfg, c, names, now, nil)
 }
 
-// SyncDue is the background Sync: it refreshes only Scopes that are Stale and
+// SyncDue is the background Sync: it syncs only Scopes that are Stale and
 // not backed off after a recent failure (see Due).
 func SyncDue(cfg *config.Config, c *cache.Cache, now time.Time) ([]Report, error) {
 	scopes, err := c.Scopes()
@@ -95,7 +95,7 @@ func Due(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) bool {
 	return false
 }
 
-// dueFunc reports whether a Scope should be refreshed by a background Sync.
+// dueFunc reports whether a Scope should be synced by a background Sync.
 // Scopes not yet in the Cache are always due.
 func dueFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func(source, scope string) bool {
 	stale := StaleFunc(cfg, scopes, now)
