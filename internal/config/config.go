@@ -28,6 +28,8 @@ type Settings struct {
 	StaleAfter Duration `toml:"stale_after"`
 	WarnStale  bool     `toml:"warn_stale"`
 	RetryAfter Duration `toml:"retry_after"`
+
+	AddressPreference []string `toml:"address_preference"`
 }
 
 // Source is one configured [[source]] entry. Fields are the union across
