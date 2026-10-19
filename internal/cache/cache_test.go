@@ -207,18 +207,29 @@ func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
 	}
 }
 
-func TestApplyScopeMergesOnlyObservationsLinkedToTheChange(t *testing.T) {
-	c, _ := open(t)
-	merged := 0
-	c.merge = func(obs []model.Observation, p []string) []merge.Merged {
-		merged += len(obs)
-		return merge.Merge(obs, p)
+// rowsWritten runs f and returns how many rows it inserted, updated or
+// deleted. The Cache holds one connection, so total_changes() sees only f.
+func rowsWritten(t *testing.T, c *Cache, f func()) int {
+	t.Helper()
+	total := func() int {
+		var n int
+		if err := c.db.QueryRow(`SELECT total_changes()`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	const scopes = 50
+	before := total()
+	f()
+	return total() - before
+}
+
+func TestApplyScopeWritesOnlyRowsLinkedToTheChange(t *testing.T) {
+	c, _ := open(t)
+	const scopes, perScope = 50, 3
 	for i := 0; i < scopes; i++ {
 		s := fmt.Sprintf("p%d", i)
 		var obs []model.Observation
-		for h := 0; h < 3; h++ {
+		for h := 0; h < perScope; h++ {
 			o := ob("gcp", "gcp", s, fmt.Sprintf("host%d-%d", i, h), "", ip(fmt.Sprintf("10.%d.0.%d", i, h)))
 			o.Project = s
 			obs = append(obs, o)
@@ -227,14 +238,17 @@ func TestApplyScopeMergesOnlyObservationsLinkedToTheChange(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	merged = 0
 	changed := ob("gcp", "gcp", "p7", "host7-0", "prod", ip("10.7.0.0"))
 	changed.Project = "p7"
-	if err := c.ApplyScope("gcp", "p7", model.StatusOK, "", []model.Observation{changed}, now); err != nil {
-		t.Fatal(err)
-	}
-	if merged > 3 {
-		t.Fatalf("merged %d Observations for a one-Scope update among %d Scopes; want only the changed Scope's", merged, scopes)
+	written := rowsWritten(t, c, func() {
+		if err := c.ApplyScope("gcp", "p7", model.StatusOK, "", []model.Observation{changed}, now); err != nil {
+			t.Fatal(err)
+		}
+	})
+	// A full rebuild rewrites the observation links, Hosts and memberships of
+	// every Scope: at least 3 rows for each of the scopes*perScope Observations.
+	if limit := scopes * perScope; written >= limit {
+		t.Fatalf("a one-Scope update among %d Scopes wrote %d rows; a full rebuild would write over %d", scopes, written, 3*limit)
 	}
 	sameAsFullMerge(t, c, "after scoped update")
 }
@@ -242,24 +256,18 @@ func TestApplyScopeMergesOnlyObservationsLinkedToTheChange(t *testing.T) {
 func TestApplyScopeMergesTheHostsItsObservationsLinkTo(t *testing.T) {
 	c, _ := open(t)
 	other := ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))
-	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{other}, now); err != nil {
+	unrelated := ob("inv", "inventory", "/a.ini", "db1", "", ip("10.0.0.9"))
+	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{other, unrelated}, now); err != nil {
 		t.Fatal(err)
-	}
-	merged := 0
-	c.merge = func(obs []model.Observation, p []string) []merge.Merged {
-		merged += len(obs)
-		return merge.Merge(obs, p)
 	}
 	mine := ob("chef", "chef", "server", "web1", "", ip("10.0.0.1"))
 	if err := c.ApplyScope("chef", "server", model.StatusOK, "", []model.Observation{mine}, now); err != nil {
 		t.Fatal(err)
 	}
-	if merged != 2 {
-		t.Fatalf("merged %d Observations, want the new one and the one it shares an IP with", merged)
-	}
-	if got := hostNames(t, c); !eq(got, []string{"web1"}) {
+	if got := hostNames(t, c); !eq(got, []string{"db1", "web1"}) {
 		t.Fatalf("hosts = %v", got)
 	}
+	sameAsFullMerge(t, c, "after linked apply")
 }
 
 func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {

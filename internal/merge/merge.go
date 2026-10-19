@@ -80,54 +80,32 @@ func lessHost(a, b model.Host) bool {
 	return string(ja) < string(jb)
 }
 
-// LinkIPs lists the distinct IP addresses of o that can link it to other
-// Observations. Component and Merge both link only through these, so a new
-// linking rule belongs here.
-func LinkIPs(o model.Observation) []string {
+// link is an IP address of an Observation that can link it to others, with
+// the kind that decides how a shared address is treated.
+type link struct{ ip, kind string }
+
+// links lists the distinct IP addresses of o that can link it to other
+// Observations. It is the one linking rule: cluster groups by it, and LinkIPs
+// exposes it so the Cache's incremental rebuild follows the same links.
+func links(o model.Observation) []link {
 	seen := map[string]bool{}
-	var out []string
+	var out []link
 	for _, a := range o.Addresses {
 		if ip, kind := ipKind(a); kind != "" && !seen[ip] {
 			seen[ip] = true
-			out = append(out, ip)
+			out = append(out, link{ip, kind})
 		}
 	}
 	return out
 }
 
-// Component returns, in ascending order, the indexes of every Observation
-// linked to any of seeds through shared IP addresses, directly or not. It
-// over-approximates the Observations Merge may put in one Host, so merging a
-// component alone gives the Hosts it would have in the full set.
-func Component(obs []model.Observation, seeds []int) []int {
-	byIP := map[string][]int{}
-	for i, o := range obs {
-		for _, ip := range LinkIPs(o) {
-			byIP[ip] = append(byIP[ip], i)
-		}
+// LinkIPs lists the IP addresses through which o can link to other
+// Observations. A new linking rule belongs in links.
+func LinkIPs(o model.Observation) []string {
+	var out []string
+	for _, l := range links(o) {
+		out = append(out, l.ip)
 	}
-	in := map[int]bool{}
-	queue := append([]int{}, seeds...)
-	for _, s := range queue {
-		in[s] = true
-	}
-	for len(queue) > 0 {
-		i := queue[0]
-		queue = queue[1:]
-		for _, ip := range LinkIPs(obs[i]) {
-			for _, j := range byIP[ip] {
-				if !in[j] {
-					in[j] = true
-					queue = append(queue, j)
-				}
-			}
-		}
-	}
-	out := make([]int, 0, len(in))
-	for i := range in {
-		out = append(out, i)
-	}
-	sort.Ints(out)
 	return out
 }
 
@@ -257,19 +235,13 @@ func cluster(obs []model.Observation) [][]int {
 	}
 	buckets := map[string]*bucket{}
 	for i, o := range obs {
-		for _, a := range o.Addresses {
-			ip, kind := ipKind(a)
-			if kind == "" {
-				continue
-			}
-			b := buckets[ip]
+		for _, l := range links(o) {
+			b := buckets[l.ip]
 			if b == nil {
-				b = &bucket{kind: kind}
-				buckets[ip] = b
+				b = &bucket{kind: l.kind}
+				buckets[l.ip] = b
 			}
-			if len(b.idx) == 0 || b.idx[len(b.idx)-1] != i {
-				b.idx = append(b.idx, i)
-			}
+			b.idx = append(b.idx, i)
 		}
 	}
 	keys := make([]string, 0, len(buckets))

@@ -20,10 +20,6 @@ import (
 type Cache struct {
 	db       *sql.DB
 	priority []string
-
-	// merge derives Hosts from Observations; tests wrap it to see what a
-	// transaction hands to it.
-	merge func([]model.Observation, []string) []merge.Merged
 }
 
 // ScopeStatus is the recorded state of one Scope.
@@ -69,7 +65,7 @@ func Open(path string) (*Cache, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Cache{db: db, priority: merge.DefaultPriority, merge: merge.Merge}, nil
+	return &Cache{db: db, priority: merge.DefaultPriority}, nil
 }
 
 func (c *Cache) Close() error { return c.db.Close() }
@@ -133,7 +129,7 @@ func (c *Cache) insertMerged(q queryer, from []stored) error {
 	for i, s := range from {
 		obs[i] = s.obs
 	}
-	for _, m := range c.merge(obs, c.priority) {
+	for _, m := range merge.Merge(obs, c.priority) {
 		b, err := json.Marshal(m.Host)
 		if err != nil {
 			return err
