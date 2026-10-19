@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
+	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -54,18 +55,7 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 		if len(want) > 0 && !want[src.Name] {
 			continue
 		}
-		var results []scopeResult
-		incomplete := false
-		switch src.Type {
-		case "gcp":
-			results, incomplete = fetchGCP(src)
-		default:
-			for _, r := range inventory.Fetch(src.Name, src.Paths, inventory.Options{
-				EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
-			}) {
-				results = append(results, scopeResult{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations})
-			}
-		}
+		results, incomplete := fetch(src)
 		rep := Report{Source: src.Name, Scopes: len(results)}
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
@@ -92,6 +82,27 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 		reports = append(reports, rep)
 	}
 	return reports, nil
+}
+
+// fetch runs the adapter for one configured Source. incomplete means the
+// set of Scopes is not authoritative (GCP project enumeration failed), so
+// absent Scopes must not be pruned.
+func fetch(src config.Source) (results []scopeResult, incomplete bool) {
+	switch src.Type {
+	case "gcp":
+		return fetchGCP(src)
+	case "chef":
+		r := chef.Fetch(src.Name, chef.Options{
+			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
+		})
+		return []scopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations}}, false
+	}
+	for _, r := range inventory.Fetch(src.Name, src.Paths, inventory.Options{
+		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
+	}) {
+		results = append(results, scopeResult{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations})
+	}
+	return results, false
 }
 
 // StaleFunc returns a predicate reporting whether a Scope is Stale: older
