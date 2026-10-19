@@ -31,3 +31,13 @@ func TestArgsAfterDoubleDashArePassthroughNotFlags(t *testing.T) {
 	}
 	contains(t, r.stdout, "-A ls --bogus")
 }
+
+func TestHelpListsAllCommands(t *testing.T) {
+	r := newEnv(t).run("--help")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, want := range []string{"sync", "search [--json]", "sources [--json]", "connect", "--dry-run", "--addr", "--config", "--version"} {
+		contains(t, r.stdout, want)
+	}
+}
