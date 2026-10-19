@@ -74,9 +74,11 @@ func PruneRemoved(cfg *config.Config, c *cache.Cache) error {
 
 // fetched is one Source's adapter output, ready to apply to the Cache.
 type fetched struct {
-	results    []model.ScopeResult
-	incomplete bool
-	enumerated bool
+	results       []model.ScopeResult // Scopes the adapter fetched
+	exists        []string            // every Scope that exists, fetched or not
+	authoritative bool                // exists is the whole Scope set: Sync may prune the rest
+	enumerated    bool
+	incomplete    bool
 }
 
 // sync pulls the named Sources; when fresh is non-nil, Scopes that are not Due
