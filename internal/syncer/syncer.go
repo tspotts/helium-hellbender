@@ -156,7 +156,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 			for i := range res.Observations {
 				res.Observations[i].SourceType = src.Type
 			}
-			if err := c.ApplyScopeRetaining(src.Name, res.Scope, res.Status, res.Err, res.Observations, now, retain(res)); err != nil {
+			if err := c.ApplyScope(src.Name, res, now); err != nil {
 				return nil, err
 			}
 			rep.Hosts += len(res.Observations)

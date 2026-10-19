@@ -14,18 +14,6 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-// retain reports which stored Observations a partial result must keep.
-func retain(r model.ScopeResult) func(model.Observation) bool {
-	if r.Status != model.StatusPartial || len(r.UnreachableZones) == 0 {
-		return nil
-	}
-	zones := map[string]bool{}
-	for _, z := range r.UnreachableZones {
-		zones[z] = true
-	}
-	return func(o model.Observation) bool { return zones[o.Attributes["zone"]] }
-}
-
 // enumState is the GCP adapter's private state: when a Source's folders and
 // organizations were last enumerated in full, in Unix milliseconds (whole
 // seconds would age the timestamp by up to a second), and the discovery config

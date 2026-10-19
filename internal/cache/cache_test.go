@@ -58,7 +58,7 @@ func ip(v string) model.Address { return model.Address{Kind: model.KindInternal,
 
 func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 	c, _ := open(t)
-	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "web1.example.com", "", ip("10.0.0.1"))}, now); err != nil {
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "web1.example.com", "", ip("10.0.0.1"))}}, now); err != nil {
 		t.Fatal(err)
 	}
 	if got := hostNames(t, c); !eq(got, []string{"web1.example.com"}) {
@@ -66,7 +66,7 @@ func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 	}
 
 	// A second Scope observing the same machine merges into the existing Host.
-	if err := c.ApplyScope("chef", "srv", model.StatusOK, "", []model.Observation{ob("chef", "chef", "srv", "web1", "prod", ip("10.0.0.1"))}, now); err != nil {
+	if err := c.ApplyScope("chef", model.ScopeResult{Scope: "srv", Status: model.StatusOK, Observations: []model.Observation{ob("chef", "chef", "srv", "web1", "prod", ip("10.0.0.1"))}}, now); err != nil {
 		t.Fatal(err)
 	}
 	hs, _ := c.Hosts()
@@ -75,7 +75,7 @@ func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 	}
 
 	// The machine vanishing from one Scope leaves the other's Host.
-	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", nil, now); err != nil {
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK}, now); err != nil {
 		t.Fatal(err)
 	}
 	hs, _ = c.Hosts()
@@ -86,8 +86,8 @@ func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 
 func TestFailedScopeKeepsItsHosts(t *testing.T) {
 	c, _ := open(t)
-	c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))}, now)
-	c.ApplyScope("inv", "/a.ini", model.StatusFailed, "boom", nil, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))}}, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusFailed, Err: "boom"}, now)
 	if got := hostNames(t, c); !eq(got, []string{"a"}) {
 		t.Fatalf("hosts = %v", got)
 	}
@@ -95,8 +95,8 @@ func TestFailedScopeKeepsItsHosts(t *testing.T) {
 
 func TestPruneScopesRebuildsHosts(t *testing.T) {
 	c, _ := open(t)
-	c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))}, now)
-	c.ApplyScope("inv", "/b.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/b.ini", "b", "", ip("10.0.0.2"))}, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))}}, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/b.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/b.ini", "b", "", ip("10.0.0.2"))}}, now)
 	if err := c.PruneScopes("inv", []string{"/b.ini"}); err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +107,8 @@ func TestPruneScopesRebuildsHosts(t *testing.T) {
 
 func TestMaterializedHostsFollowSourcePriorityChange(t *testing.T) {
 	c, p := open(t)
-	c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "a", "live", ip("10.0.0.1"))}, now)
-	c.ApplyScope("gcp", "p1", model.StatusOK, "", []model.Observation{ob("gcp", "gcp", "p1", "a", "production", ip("10.0.0.1"))}, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "a", "live", ip("10.0.0.1"))}}, now)
+	c.ApplyScope("gcp", model.ScopeResult{Scope: "p1", Status: model.StatusOK, Observations: []model.Observation{ob("gcp", "gcp", "p1", "a", "production", ip("10.0.0.1"))}}, now)
 	if hs, _ := c.Hosts(); hs[0].Environment != "live" {
 		t.Fatalf("default priority: %+v", hs[0])
 	}
@@ -159,6 +159,7 @@ func randomScope(r *rand.Rand, ref scopeRef) []model.Observation {
 	var out []model.Observation
 	for i := r.Intn(5); i > 0; i-- {
 		o := ob(ref.source, ref.typ, ref.scope, fmt.Sprintf("h%d", r.Intn(5)), fmt.Sprintf("env%d", r.Intn(2)))
+		o.Attributes = map[string]string{"zone": fmt.Sprintf("z%d", r.Intn(3))}
 		if ref.typ == "gcp" {
 			o.Project = ref.scope
 		}
@@ -184,10 +185,10 @@ func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
 			var err error
 			switch r.Intn(9) {
 			case 0:
-				err = c.ApplyScope(ref.source, ref.scope, model.StatusFailed, "boom", nil, now)
+				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusFailed, Err: "boom"}, now)
 			case 1:
-				err = c.ApplyScopeRetaining(ref.source, ref.scope, model.StatusPartial, "", randomScope(r, ref), now,
-					func(o model.Observation) bool { return o.Name < "h2" })
+				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusPartial,
+					Observations: randomScope(r, ref), UnreachableZones: []string{"z1"}}, now)
 			case 2:
 				err = c.PruneScopes("gcp", []string{"p0", "p1"})
 			case 3:
@@ -197,7 +198,7 @@ func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
 					c.SetPriority(p)
 				}
 			default:
-				err = c.ApplyScope(ref.source, ref.scope, model.StatusOK, "", randomScope(r, ref), now)
+				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusOK, Observations: randomScope(r, ref)}, now)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -234,14 +235,14 @@ func TestApplyScopeWritesOnlyRowsLinkedToTheChange(t *testing.T) {
 			o.Project = s
 			obs = append(obs, o)
 		}
-		if err := c.ApplyScope("gcp", s, model.StatusOK, "", obs, now); err != nil {
+		if err := c.ApplyScope("gcp", model.ScopeResult{Scope: s, Status: model.StatusOK, Observations: obs}, now); err != nil {
 			t.Fatal(err)
 		}
 	}
 	changed := ob("gcp", "gcp", "p7", "host7-0", "prod", ip("10.7.0.0"))
 	changed.Project = "p7"
 	written := rowsWritten(t, c, func() {
-		if err := c.ApplyScope("gcp", "p7", model.StatusOK, "", []model.Observation{changed}, now); err != nil {
+		if err := c.ApplyScope("gcp", model.ScopeResult{Scope: "p7", Status: model.StatusOK, Observations: []model.Observation{changed}}, now); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -257,11 +258,11 @@ func TestApplyScopeMergesTheHostsItsObservationsLinkTo(t *testing.T) {
 	c, _ := open(t)
 	other := ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))
 	unrelated := ob("inv", "inventory", "/a.ini", "db1", "", ip("10.0.0.9"))
-	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{other, unrelated}, now); err != nil {
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{other, unrelated}}, now); err != nil {
 		t.Fatal(err)
 	}
 	mine := ob("chef", "chef", "server", "web1", "", ip("10.0.0.1"))
-	if err := c.ApplyScope("chef", "server", model.StatusOK, "", []model.Observation{mine}, now); err != nil {
+	if err := c.ApplyScope("chef", model.ScopeResult{Scope: "server", Status: model.StatusOK, Observations: []model.Observation{mine}}, now); err != nil {
 		t.Fatal(err)
 	}
 	if got := hostNames(t, c); !eq(got, []string{"db1", "web1"}) {
@@ -272,7 +273,7 @@ func TestApplyScopeMergesTheHostsItsObservationsLinkTo(t *testing.T) {
 
 func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
 	c, _ := open(t)
-	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))}, now); err != nil {
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))}}, now); err != nil {
 		t.Fatal(err)
 	}
 	// Recreate a cache written before IP links were stored.
@@ -281,7 +282,7 @@ func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := c.ApplyScope("chef", "server", model.StatusOK, "", []model.Observation{ob("chef", "chef", "server", "web1", "", ip("10.0.0.1"))}, now); err != nil {
+	if err := c.ApplyScope("chef", model.ScopeResult{Scope: "server", Status: model.StatusOK, Observations: []model.Observation{ob("chef", "chef", "server", "web1", "", ip("10.0.0.1"))}}, now); err != nil {
 		t.Fatal(err)
 	}
 	sameAsFullMerge(t, c, "after layout upgrade")
@@ -311,7 +312,7 @@ func TestSourceStateIsPerSourceAndMissingMeansEmpty(t *testing.T) {
 
 func TestPruneSourcesDropsSourceState(t *testing.T) {
 	c, _ := open(t)
-	if err := c.ApplyScope("gone", "p0", model.StatusOK, "", nil, now); err != nil {
+	if err := c.ApplyScope("gone", model.ScopeResult{Scope: "p0", Status: model.StatusOK}, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.SetSourceState("gone", "s1"); err != nil {
@@ -322,5 +323,27 @@ func TestPruneSourcesDropsSourceState(t *testing.T) {
 	}
 	if got, _ := c.SourceState("gone"); got != "" {
 		t.Errorf("state survived: %q", got)
+	}
+}
+
+func TestPartialScopeKeepsObservationsOfUnreachableZones(t *testing.T) {
+	c, _ := open(t)
+	inZone := func(name, zone string) model.Observation {
+		o := ob("gcp", "gcp", "p1", name, "", ip("10.0.0.1"))
+		o.Attributes = map[string]string{"zone": zone}
+		return o
+	}
+	first := model.ScopeResult{Scope: "p1", Status: model.StatusOK,
+		Observations: []model.Observation{inZone("up", "z-up"), inZone("down", "z-down")}}
+	if err := c.ApplyScope("gcp", first, now); err != nil {
+		t.Fatal(err)
+	}
+	partial := model.ScopeResult{Scope: "p1", Status: model.StatusPartial, Err: "zones unreachable: z-down",
+		Observations: []model.Observation{inZone("up2", "z-up")}, UnreachableZones: []string{"z-down"}}
+	if err := c.ApplyScope("gcp", partial, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := hostNames(t, c); !eq(got, []string{"down", "up2"}) {
+		t.Errorf("hosts = %v, want the unreachable zone's host kept and the reachable zone replaced", got)
 	}
 }
