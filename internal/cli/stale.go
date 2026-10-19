@@ -27,16 +27,16 @@ func (a *app) warnStale(loaded loadResult) {
 }
 
 // markStale flags provenance whose Scope is Stale, wherever it appears.
-func markStale(hosts []model.Host, stale func(source, scope string) bool) {
+func markStale(hosts []model.Host, stale func(model.ScopeKey) bool) {
 	for i := range hosts {
 		h := &hosts[i]
 		for j := range h.Sources {
-			h.Sources[j].Stale = stale(h.Sources[j].Source, h.Sources[j].Scope)
+			h.Sources[j].Stale = stale(model.ScopeKey{Source: h.Sources[j].Source, Scope: h.Sources[j].Scope})
 		}
 		for _, vals := range h.Observed {
 			for k := range vals {
 				p := &vals[k].Provenance
-				p.Stale = stale(p.Source, p.Scope)
+				p.Stale = stale(model.ScopeKey{Source: p.Source, Scope: p.Scope})
 			}
 		}
 	}
