@@ -30,12 +30,12 @@ type Options struct {
 	OSLabel           string
 	QuotaProject      string
 	// Due, when set, limits the fetch to Scopes it accepts; the others are
-	// reported as Skipped without any request. Project enumeration itself
+	// not fetched, but still count as existing. Project enumeration itself
 	// runs unless SkipEnumeration is set: it is how the set of Scopes is known.
 	Due model.ScopeFilter
 	// SkipEnumeration replaces folder and organization enumeration with
 	// KnownProjects (the Source's cached project Scopes). The result is then
-	// Incomplete and Enumerated is false.
+	// not Authoritative and Enumerated is false.
 	SkipEnumeration bool
 	KnownProjects   []string
 }
@@ -70,10 +70,12 @@ type Client struct {
 
 // Result is the outcome of one Fetch.
 type Result struct {
-	Scopes []model.ScopeResult
-	// Incomplete means project enumeration failed, so the set of Scopes is
-	// not authoritative and callers must not prune Scopes absent from it.
-	Incomplete bool
+	Scopes []model.ScopeResult // the Scopes fetched
+	// Exists lists every Scope found, fetched or not.
+	Exists []string
+	// Authoritative is false when project enumeration failed or was skipped,
+	// so Exists may be missing Scopes and callers must not prune the rest.
+	Authoritative bool
 	// Enumerated means every folder and organization was enumerated without
 	// error, so the caller may record the time.
 	Enumerated bool
@@ -92,8 +94,8 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 		candidates[p] = true
 	}
 	enumerated := len(parents(opts)) > 0 && !opts.SkipEnumeration
+	res.Authoritative = !opts.SkipEnumeration
 	if opts.SkipEnumeration {
-		res.Incomplete = true
 		for _, p := range opts.KnownProjects {
 			candidates[p] = true
 		}
@@ -107,13 +109,12 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 			candidates[p] = true
 		}
 		if err != nil {
-			res.Incomplete = true
+			res.Authoritative = false
 			enumerated = false
-			failure := model.ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()}
-			if opts.Due != nil && !opts.Due(parent) {
-				failure = model.ScopeResult{Scope: parent, Skipped: true}
+			res.Exists = append(res.Exists, parent)
+			if opts.Due == nil || opts.Due(parent) {
+				res.Scopes = append(res.Scopes, model.ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()})
 			}
-			res.Scopes = append(res.Scopes, failure)
 		}
 	}
 
@@ -131,7 +132,9 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 	if workers <= 0 {
 		workers = defaultWorkers
 	}
+	res.Exists = append(res.Exists, projects...)
 	results := make([]model.ScopeResult, len(projects))
+	fetchedAt := make([]bool, len(projects))
 	sem := make(chan struct{}, workers)
 	var wg sync.WaitGroup
 	for i, p := range projects {
@@ -141,15 +144,20 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 			defer wg.Done()
 			defer func() { <-sem }()
 			if opts.Due != nil && !opts.Due(p) {
-				results[i] = model.ScopeResult{Scope: p, Skipped: true}
 				return
 			}
+			fetchedAt[i] = true
 			results[i] = fetchProject(ctx, source, p, opts, c)
 		}()
 	}
 	wg.Wait()
-	res.Scopes = append(res.Scopes, results...)
+	for i, r := range results {
+		if fetchedAt[i] {
+			res.Scopes = append(res.Scopes, r)
+		}
+	}
 	sort.SliceStable(res.Scopes, func(i, j int) bool { return res.Scopes[i].Scope < res.Scopes[j].Scope })
+	sort.Strings(res.Exists)
 	return res
 }
 

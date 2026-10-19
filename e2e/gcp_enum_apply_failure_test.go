@@ -23,7 +23,7 @@ func metaValue(t *testing.T, db *sql.DB, key string) string {
 // project list whose new projects never reached the Cache. The failure is a
 // real SQLite trigger, so this test is intentionally coupled to the Cache
 // schema (the scopes table and the meta keys); nothing ships in the binary.
-func TestFailedScopeApplyLeavesTheEnumerationTimestampAndConfigUnrecorded(t *testing.T) {
+func TestFailedScopeApplyLeavesTheGCPStateUnrecorded(t *testing.T) {
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -39,12 +39,10 @@ func TestFailedScopeApplyLeavesTheEnumerationTimestampAndConfigUnrecorded(t *tes
 		t.Fatal(err)
 	}
 	defer db.Close()
-	// Sentinels make "unchanged" observable within one second, and stand in
-	// for the previous enumeration.
-	for _, kv := range [][2]string{{"enumerated:gcp", "1"}, {"enumerated-config:gcp", "old-config"}} {
-		if _, err := db.Exec(`UPDATE meta SET value=? WHERE key=?`, kv[1], kv[0]); err != nil {
-			t.Fatal(err)
-		}
+	// A sentinel makes "unchanged" observable within one millisecond, and
+	// stands in for the previous enumeration.
+	if _, err := db.Exec(`UPDATE meta SET value=? WHERE key=?`, "old-state", "state:gcp"); err != nil {
+		t.Fatal(err)
 	}
 	// Make the write of the newly discovered project's Scope fail for real.
 	if _, err := db.Exec(`CREATE TRIGGER fail_new_scope BEFORE INSERT ON scopes
@@ -60,10 +58,7 @@ func TestFailedScopeApplyLeavesTheEnumerationTimestampAndConfigUnrecorded(t *tes
 		t.Fatalf("sync succeeded despite the failed apply: %+v", r)
 	}
 	contains(t, r.stderr, "injected apply failure")
-	if got := metaValue(t, db, "enumerated:gcp"); got != "1" {
-		t.Errorf("enumeration timestamp = %q after a failed apply, want it unchanged (1)", got)
-	}
-	if got := metaValue(t, db, "enumerated-config:gcp"); got != "old-config" {
-		t.Errorf("enumerated config = %q after a failed apply, want it unchanged", got)
+	if got := metaValue(t, db, "state:gcp"); got != "old-state" {
+		t.Errorf("GCP state = %q after a failed apply, want it unchanged", got)
 	}
 }

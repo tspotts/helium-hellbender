@@ -58,7 +58,7 @@ func ip(v string) model.Address { return model.Address{Kind: model.KindInternal,
 
 func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 	c, _ := open(t)
-	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "web1.example.com", "", ip("10.0.0.1"))}, now); err != nil {
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "web1.example.com", "", ip("10.0.0.1"))}}, now); err != nil {
 		t.Fatal(err)
 	}
 	if got := hostNames(t, c); !eq(got, []string{"web1.example.com"}) {
@@ -66,7 +66,7 @@ func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 	}
 
 	// A second Scope observing the same machine merges into the existing Host.
-	if err := c.ApplyScope("chef", "srv", model.StatusOK, "", []model.Observation{ob("chef", "chef", "srv", "web1", "prod", ip("10.0.0.1"))}, now); err != nil {
+	if err := c.ApplyScope("chef", model.ScopeResult{Scope: "srv", Status: model.StatusOK, Observations: []model.Observation{ob("chef", "chef", "srv", "web1", "prod", ip("10.0.0.1"))}}, now); err != nil {
 		t.Fatal(err)
 	}
 	hs, _ := c.Hosts()
@@ -75,7 +75,7 @@ func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 	}
 
 	// The machine vanishing from one Scope leaves the other's Host.
-	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", nil, now); err != nil {
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK}, now); err != nil {
 		t.Fatal(err)
 	}
 	hs, _ = c.Hosts()
@@ -86,8 +86,8 @@ func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 
 func TestFailedScopeKeepsItsHosts(t *testing.T) {
 	c, _ := open(t)
-	c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))}, now)
-	c.ApplyScope("inv", "/a.ini", model.StatusFailed, "boom", nil, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))}}, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusFailed, Err: "boom"}, now)
 	if got := hostNames(t, c); !eq(got, []string{"a"}) {
 		t.Fatalf("hosts = %v", got)
 	}
@@ -95,8 +95,8 @@ func TestFailedScopeKeepsItsHosts(t *testing.T) {
 
 func TestPruneScopesRebuildsHosts(t *testing.T) {
 	c, _ := open(t)
-	c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))}, now)
-	c.ApplyScope("inv", "/b.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/b.ini", "b", "", ip("10.0.0.2"))}, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))}}, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/b.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/b.ini", "b", "", ip("10.0.0.2"))}}, now)
 	if err := c.PruneScopes("inv", []string{"/b.ini"}); err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +107,8 @@ func TestPruneScopesRebuildsHosts(t *testing.T) {
 
 func TestMaterializedHostsFollowSourcePriorityChange(t *testing.T) {
 	c, p := open(t)
-	c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "a", "live", ip("10.0.0.1"))}, now)
-	c.ApplyScope("gcp", "p1", model.StatusOK, "", []model.Observation{ob("gcp", "gcp", "p1", "a", "production", ip("10.0.0.1"))}, now)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "a", "live", ip("10.0.0.1"))}}, now)
+	c.ApplyScope("gcp", model.ScopeResult{Scope: "p1", Status: model.StatusOK, Observations: []model.Observation{ob("gcp", "gcp", "p1", "a", "production", ip("10.0.0.1"))}}, now)
 	if hs, _ := c.Hosts(); hs[0].Environment != "live" {
 		t.Fatalf("default priority: %+v", hs[0])
 	}
@@ -139,7 +139,7 @@ func sameAsFullMerge(t *testing.T, c *Cache, step string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := merge.Hosts(obs, c.priority)
+	want := merge.Hosts(obs, c.hosts.Priority())
 	if len(got) == 0 && len(want) == 0 {
 		return
 	}
@@ -159,6 +159,7 @@ func randomScope(r *rand.Rand, ref scopeRef) []model.Observation {
 	var out []model.Observation
 	for i := r.Intn(5); i > 0; i-- {
 		o := ob(ref.source, ref.typ, ref.scope, fmt.Sprintf("h%d", r.Intn(5)), fmt.Sprintf("env%d", r.Intn(2)))
+		o.Attributes = map[string]string{"zone": fmt.Sprintf("z%d", r.Intn(3))}
 		if ref.typ == "gcp" {
 			o.Project = ref.scope
 		}
@@ -184,10 +185,10 @@ func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
 			var err error
 			switch r.Intn(9) {
 			case 0:
-				err = c.ApplyScope(ref.source, ref.scope, model.StatusFailed, "boom", nil, now)
+				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusFailed, Err: "boom"}, now)
 			case 1:
-				err = c.ApplyScopeRetaining(ref.source, ref.scope, model.StatusPartial, "", randomScope(r, ref), now,
-					func(o model.Observation) bool { return o.Name < "h2" })
+				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusPartial,
+					Observations: randomScope(r, ref), UnreachableZones: []string{"z1"}}, now)
 			case 2:
 				err = c.PruneScopes("gcp", []string{"p0", "p1"})
 			case 3:
@@ -197,7 +198,7 @@ func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
 					c.SetPriority(p)
 				}
 			default:
-				err = c.ApplyScope(ref.source, ref.scope, model.StatusOK, "", randomScope(r, ref), now)
+				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusOK, Observations: randomScope(r, ref)}, now)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -234,14 +235,14 @@ func TestApplyScopeWritesOnlyRowsLinkedToTheChange(t *testing.T) {
 			o.Project = s
 			obs = append(obs, o)
 		}
-		if err := c.ApplyScope("gcp", s, model.StatusOK, "", obs, now); err != nil {
+		if err := c.ApplyScope("gcp", model.ScopeResult{Scope: s, Status: model.StatusOK, Observations: obs}, now); err != nil {
 			t.Fatal(err)
 		}
 	}
 	changed := ob("gcp", "gcp", "p7", "host7-0", "prod", ip("10.7.0.0"))
 	changed.Project = "p7"
 	written := rowsWritten(t, c, func() {
-		if err := c.ApplyScope("gcp", "p7", model.StatusOK, "", []model.Observation{changed}, now); err != nil {
+		if err := c.ApplyScope("gcp", model.ScopeResult{Scope: "p7", Status: model.StatusOK, Observations: []model.Observation{changed}}, now); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -257,11 +258,11 @@ func TestApplyScopeMergesTheHostsItsObservationsLinkTo(t *testing.T) {
 	c, _ := open(t)
 	other := ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))
 	unrelated := ob("inv", "inventory", "/a.ini", "db1", "", ip("10.0.0.9"))
-	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{other, unrelated}, now); err != nil {
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{other, unrelated}}, now); err != nil {
 		t.Fatal(err)
 	}
 	mine := ob("chef", "chef", "server", "web1", "", ip("10.0.0.1"))
-	if err := c.ApplyScope("chef", "server", model.StatusOK, "", []model.Observation{mine}, now); err != nil {
+	if err := c.ApplyScope("chef", model.ScopeResult{Scope: "server", Status: model.StatusOK, Observations: []model.Observation{mine}}, now); err != nil {
 		t.Fatal(err)
 	}
 	if got := hostNames(t, c); !eq(got, []string{"db1", "web1"}) {
@@ -272,7 +273,7 @@ func TestApplyScopeMergesTheHostsItsObservationsLinkTo(t *testing.T) {
 
 func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
 	c, _ := open(t)
-	if err := c.ApplyScope("inv", "/a.ini", model.StatusOK, "", []model.Observation{ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))}, now); err != nil {
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))}}, now); err != nil {
 		t.Fatal(err)
 	}
 	// Recreate a cache written before IP links were stored.
@@ -281,7 +282,7 @@ func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := c.ApplyScope("chef", "server", model.StatusOK, "", []model.Observation{ob("chef", "chef", "server", "web1", "", ip("10.0.0.1"))}, now); err != nil {
+	if err := c.ApplyScope("chef", model.ScopeResult{Scope: "server", Status: model.StatusOK, Observations: []model.Observation{ob("chef", "chef", "server", "web1", "", ip("10.0.0.1"))}}, now); err != nil {
 		t.Fatal(err)
 	}
 	sameAsFullMerge(t, c, "after layout upgrade")
@@ -290,57 +291,94 @@ func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
 	}
 }
 
-func TestEnumeratedAtIsPerSourceAndMissingMeansZero(t *testing.T) {
+func TestSourceStateIsPerSourceAndMissingMeansEmpty(t *testing.T) {
 	c, _ := open(t)
-	got, err := c.EnumeratedAt("gcp")
-	if err != nil || !got.IsZero() {
-		t.Fatalf("missing = %v, %v", got, err)
+	if got, err := c.SourceState("gcp"); err != nil || got != "" {
+		t.Fatalf("missing = %q, %v", got, err)
 	}
-	at := time.Unix(1_700_000_000, 0)
-	if err := c.SetEnumeratedAt("gcp", at, "h1"); err != nil {
+	if err := c.SetSourceState("gcp", "s1"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := c.EnumeratedAt("gcp"); !got.Equal(at) {
-		t.Errorf("gcp = %v", got)
+	if err := c.SetSourceState("gcp", "s2"); err != nil {
+		t.Fatal(err)
 	}
-	if got, _ := c.EnumeratedAt("other"); !got.IsZero() {
-		t.Errorf("other = %v", got)
+	if got, _ := c.SourceState("gcp"); got != "s2" {
+		t.Errorf("gcp = %q, want the latest state", got)
 	}
-	if got, _ := c.EnumeratedConfig("gcp"); got != "h1" {
-		t.Errorf("gcp config = %q", got)
-	}
-	if got, _ := c.EnumeratedConfig("other"); got != "" {
-		t.Errorf("other config = %q", got)
+	if got, _ := c.SourceState("other"); got != "" {
+		t.Errorf("other = %q", got)
 	}
 }
 
-func TestEnumeratedAtKeepsSubSecondPrecision(t *testing.T) {
+func TestPruneSourcesDropsSourceState(t *testing.T) {
 	c, _ := open(t)
-	at := time.Unix(1_700_000_000, 900_000_000)
-	if err := c.SetEnumeratedAt("gcp", at, "h1"); err != nil {
+	if err := c.ApplyScope("gone", model.ScopeResult{Scope: "p0", Status: model.StatusOK}, now); err != nil {
 		t.Fatal(err)
 	}
-	// Truncating to whole seconds would age the timestamp by up to a second.
-	if got, _ := c.EnumeratedAt("gcp"); !got.Equal(at.Truncate(time.Millisecond)) {
-		t.Errorf("gcp = %v, want %v", got, at)
-	}
-}
-
-func TestPruneSourcesDropsTheEnumerationTimestampAndConfigHash(t *testing.T) {
-	c, _ := open(t)
-	if err := c.ApplyScope("gone", "p0", model.StatusOK, "", nil, now); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.SetEnumeratedAt("gone", time.Unix(1_700_000_000, 0), "h1"); err != nil {
+	if err := c.SetSourceState("gone", "s1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.PruneSources([]string{"gcp"}); err != nil {
 		t.Fatal(err)
 	}
-	if at, _ := c.EnumeratedAt("gone"); !at.IsZero() {
-		t.Errorf("timestamp survived: %v", at)
+	if got, _ := c.SourceState("gone"); got != "" {
+		t.Errorf("state survived: %q", got)
 	}
-	if h, _ := c.EnumeratedConfig("gone"); h != "" {
-		t.Errorf("hash survived: %q", h)
+}
+
+func TestPartialScopeKeepsObservationsOfUnreachableZones(t *testing.T) {
+	c, _ := open(t)
+	inZone := func(name, zone string) model.Observation {
+		o := ob("gcp", "gcp", "p1", name, "", ip("10.0.0.1"))
+		o.Attributes = map[string]string{"zone": zone}
+		return o
+	}
+	first := model.ScopeResult{Scope: "p1", Status: model.StatusOK,
+		Observations: []model.Observation{inZone("up", "z-up"), inZone("down", "z-down")}}
+	if err := c.ApplyScope("gcp", first, now); err != nil {
+		t.Fatal(err)
+	}
+	partial := model.ScopeResult{Scope: "p1", Status: model.StatusPartial, Err: "zones unreachable: z-down",
+		Observations: []model.Observation{inZone("up2", "z-up")}, UnreachableZones: []string{"z-down"}}
+	if err := c.ApplyScope("gcp", partial, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := hostNames(t, c); !eq(got, []string{"down", "up2"}) {
+		t.Errorf("hosts = %v, want the unreachable zone's host kept and the reachable zone replaced", got)
+	}
+}
+
+// A failed Host rebuild must roll back the Observation write with it, so the
+// Observations and the Hosts built from them never disagree.
+func TestFailedHostRebuildLeavesObservationsAndScopesUnchanged(t *testing.T) {
+	c, _ := open(t)
+	first := model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK,
+		Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))}}
+	if err := c.ApplyScope("inv", first, now); err != nil {
+		t.Fatal(err)
+	}
+	before, err := c.Observations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.db.Exec(`CREATE TRIGGER fail_host BEFORE INSERT ON hosts
+		BEGIN SELECT RAISE(ABORT, 'injected rebuild failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	second := model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK,
+		Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "web2", "", ip("10.0.0.2"))}}
+	if err := c.ApplyScope("inv", second, now.Add(time.Hour)); err == nil {
+		t.Fatal("ApplyScope succeeded despite the failed rebuild")
+	}
+	after, err := c.Observations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Errorf("Observations changed by a failed apply:\n before %+v\n after  %+v", before, after)
+	}
+	scopes, _ := c.Scopes()
+	if len(scopes) != 1 || !scopes[0].LastSuccess.Equal(now) {
+		t.Errorf("Scope status changed by a failed apply: %+v", scopes)
 	}
 }

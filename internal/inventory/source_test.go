@@ -4,8 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
 func TestFetchSkipsScopesThatAreNotDueWithoutReadingThem(t *testing.T) {
@@ -20,13 +18,10 @@ func TestFetchSkipsScopesThatAreNotDueWithoutReadingThem(t *testing.T) {
 
 	got := Fetch("inv", []string{fresh, stale}, Options{}, due)
 
-	if len(got) != 2 {
-		t.Fatalf("want both Scopes reported, got %+v", got)
+	if len(got.Exists) != 2 || !got.Authoritative {
+		t.Errorf("want both Scopes to exist in an authoritative set, got %+v", got)
 	}
-	if !got[0].Skipped || got[0].Status != model.StatusOK || got[0].Err != "" || len(got[0].Observations) != 0 {
-		t.Errorf("fresh Scope should be skipped untouched: %+v", got[0])
-	}
-	if got[1].Skipped || len(got[1].Observations) != 1 {
-		t.Errorf("stale Scope should be fetched: %+v", got[1])
+	if len(got.Results) != 1 || got.Results[0].Scope != stale || len(got.Results[0].Observations) != 1 {
+		t.Errorf("only the stale Scope should be fetched: %+v", got.Results)
 	}
 }
