@@ -89,7 +89,7 @@ func TestAutoSyncAnswersFromCacheThenRefreshesInBackground(t *testing.T) {
 	contains(t, r.stdout, "alpha ")
 	notContains(t, r.stdout, "alpha-new")
 
-	waitFor(t, "background refresh", func() bool {
+	waitFor(t, "background sync", func() bool {
 		return strings.Contains(e.runC("search").stdout, "alpha-new")
 	})
 }
@@ -104,4 +104,21 @@ func TestNoAutoSyncByDefault(t *testing.T) {
 	e.runC("search")
 	time.Sleep(700 * time.Millisecond)
 	notContains(t, e.runC("search").stdout, "alpha-new")
+}
+
+func TestAutoSyncPicksUpSourceAddedAfterFirstSync(t *testing.T) {
+	e := newEnv(t)
+	a := e.writeFile("a.ini", "alpha\n")
+	b := e.writeFile("b.ini", "bravo\n")
+	e.settingsConfig("auto_sync = true", a)
+	e.runC("sync")
+
+	e.writeConfig(fmt.Sprintf("[settings]\nauto_sync = true\n"+
+		"[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%q]\n"+
+		"[[source]]\nname = \"inv2\"\ntype = \"inventory\"\npaths = [%q]\n", a, b))
+
+	notContains(t, e.runC("search").stdout, "bravo")
+	waitFor(t, "background sync of the new Source", func() bool {
+		return strings.Contains(e.runC("search").stdout, "bravo")
+	})
 }
