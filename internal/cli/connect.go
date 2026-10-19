@@ -83,12 +83,16 @@ func (a *app) cmdConnect(args []string) int {
 		host = h
 	}
 
-	cmd, err := connect.Resolve(host, connect.Options{
+	opts := connect.Options{
 		Preference:  a.cfg.Settings.AddressPreference,
 		Addr:        addr,
 		QueryUser:   queryUser,
 		Passthrough: passthrough,
-	})
+	}
+	if a.cfg.Settings.ProbeSSHConfig {
+		opts.Probe = connect.RunSSH
+	}
+	cmd, err := connect.Resolve(host, opts)
 	if err != nil {
 		return a.fail(err)
 	}

@@ -1,5 +1,6 @@
 // Package connect resolves how to ssh to a Host: target address, user and
-// port, and the resulting ssh argv. ssh config probing is not performed here.
+// port, and the resulting ssh argv. When Options.Probe is set it asks ssh
+// (`ssh -G`) whether a name-specific ssh config block applies.
 package connect
 
 import (

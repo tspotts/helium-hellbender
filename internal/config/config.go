@@ -30,6 +30,7 @@ type Settings struct {
 	RetryAfter Duration `toml:"retry_after"`
 
 	AddressPreference []string `toml:"address_preference"`
+	ProbeSSHConfig    bool     `toml:"probe_ssh_config"`
 }
 
 // Source is one configured [[source]] entry. Fields are the union across
@@ -98,6 +99,8 @@ func Load(path string) (*Config, error) {
 		StaleAfter: Duration{Duration: 12 * time.Hour},
 		WarnStale:  true,
 		RetryAfter: Duration{Duration: time.Hour},
+
+		ProbeSSHConfig: true,
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {

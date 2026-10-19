@@ -1,6 +1,7 @@
 package connect
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,6 +49,48 @@ func TestProbeNameSpecificBlockPassesNameAndDefersUserAndPort(t *testing.T) {
 	probe := scratchSSH(t, "Host web\n  User alice\n  Port 2222\n")
 	if got := argv(t, probedHost(), Options{Probe: probe}); got != "ssh web" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestProbeFailureStopsResolveWithSSHMessage(t *testing.T) {
+	probe := func([]string) ([]byte, error) {
+		return nil, errors.New("/x/config line 3: Bad configuration option: bogus")
+	}
+	_, err := Resolve(probedHost(), Options{Probe: probe})
+	if err == nil || !strings.Contains(err.Error(), "Bad configuration option: bogus") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestProbeBrokenRealConfigReportsSSHMessage(t *testing.T) {
+	probe := scratchSSH(t, "Host web\n  Bogus yes\n")
+	_, err := Resolve(probedHost(), Options{Probe: probe})
+	if err == nil || !strings.Contains(err.Error(), "Bad configuration option") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestNilProbeSkipsProbing(t *testing.T) {
+	if got := argv(t, probedHost(), Options{}); got != "ssh -p 2200 -l inventoryuser 10.0.0.1" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestExplicitAddrSkipsProbingExceptName(t *testing.T) {
+	calls := 0
+	probe := func([]string) ([]byte, error) { calls++; return nil, errors.New("boom") }
+	for _, addr := range []string{"192.0.2.9", "internal"} {
+		if _, err := Resolve(probedHost(), Options{Addr: addr, Probe: probe}); err != nil {
+			t.Errorf("--addr %s: %v", addr, err)
+		}
+	}
+	if calls != 0 {
+		t.Errorf("probe ran %d times", calls)
+	}
+	// --addr name still defers user/port to a matching block.
+	cfg := scratchSSH(t, "Host web\n  User alice\n  Port 2222\n")
+	if got := argv(t, probedHost(), Options{Addr: "name", Probe: cfg}); got != "ssh web" {
+		t.Errorf("--addr name: %q", got)
 	}
 }
 
