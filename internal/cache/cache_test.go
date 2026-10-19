@@ -1,10 +1,14 @@
 package cache
 
 import (
+	"fmt"
+	"math/rand"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -123,4 +127,94 @@ func TestMaterializedHostsFollowSourcePriorityChange(t *testing.T) {
 	if hs[0].Environment != "production" {
 		t.Fatalf("new priority not applied: %+v", hs[0])
 	}
+}
+
+func sameAsFullMerge(t *testing.T, c *Cache, step string) {
+	t.Helper()
+	obs, err := c.Observations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.Hosts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := merge.Hosts(obs, c.priority)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("%s: incremental Hosts differ from a full merge\n got %+v\nwant %+v", step, got, want)
+	}
+}
+
+func randomScope(r *rand.Rand, scope string) []model.Observation {
+	var out []model.Observation
+	for i := r.Intn(5); i > 0; i-- {
+		o := ob("gcp", "gcp", scope, fmt.Sprintf("h%d", r.Intn(5)), "")
+		o.Project = scope
+		for k := r.Intn(3); k > 0; k-- {
+			kind := model.KindInternal
+			if r.Intn(3) == 0 {
+				kind = model.KindExternal
+			}
+			o.Addresses = append(o.Addresses, model.Address{Kind: kind, Value: fmt.Sprintf("10.0.0.%d", 1+r.Intn(6))})
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
+	for seed := int64(0); seed < 40; seed++ {
+		r := rand.New(rand.NewSource(seed))
+		c, _ := open(t)
+		for step := 0; step < 25; step++ {
+			scope := fmt.Sprintf("p%d", r.Intn(4))
+			var err error
+			switch r.Intn(6) {
+			case 0:
+				err = c.ApplyScope("gcp", scope, model.StatusFailed, "boom", nil, now)
+			case 1:
+				err = c.ApplyScopeRetaining("gcp", scope, model.StatusPartial, "", randomScope(r, scope), now,
+					func(o model.Observation) bool { return o.Name < "h2" })
+			case 2:
+				err = c.PruneScopes("gcp", []string{"p0", "p1", "p2"})
+			default:
+				err = c.ApplyScope("gcp", scope, model.StatusOK, "", randomScope(r, scope), now)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			sameAsFullMerge(t, c, fmt.Sprintf("seed %d step %d", seed, step))
+		}
+		if err := c.PruneSources(nil); err != nil {
+			t.Fatal(err)
+		}
+		sameAsFullMerge(t, c, fmt.Sprintf("seed %d after PruneSources", seed))
+	}
+}
+
+func TestApplyScopeMergesOnlyObservationsLinkedToTheChange(t *testing.T) {
+	c, _ := open(t)
+	const scopes = 50
+	for i := 0; i < scopes; i++ {
+		s := fmt.Sprintf("p%d", i)
+		var obs []model.Observation
+		for h := 0; h < 3; h++ {
+			o := ob("gcp", "gcp", s, fmt.Sprintf("host%d-%d", i, h), "", ip(fmt.Sprintf("10.%d.0.%d", i, h)))
+			o.Project = s
+			obs = append(obs, o)
+		}
+		if err := c.ApplyScope("gcp", s, model.StatusOK, "", obs, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := c.mergedObservations
+	changed := ob("gcp", "gcp", "p7", "host7-0", "prod", ip("10.7.0.0"))
+	changed.Project = "p7"
+	if err := c.ApplyScope("gcp", "p7", model.StatusOK, "", []model.Observation{changed}, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.mergedObservations - before; got > 3 {
+		t.Fatalf("merged %d Observations for a one-Scope update among %d Scopes; want only the changed Scope's", got, scopes)
+	}
+	sameAsFullMerge(t, c, "after scoped update")
 }
