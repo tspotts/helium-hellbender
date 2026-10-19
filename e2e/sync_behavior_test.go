@@ -127,12 +127,15 @@ func TestInvalidConfigExits1(t *testing.T) {
 	contains(t, r.stderr, "bogus")
 }
 
-func TestBadUsageExits2(t *testing.T) {
+func TestBareSshfWithoutTTYListsAllHostsAndExits4(t *testing.T) {
 	e := newEnv(t)
-	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
-	if r := e.runC(); r.code != 2 {
-		t.Errorf("no command exit = %d", r.code)
+	e.inventoryConfig(e.writeFile("a.ini", "alpha\nbeta\n"))
+	r := e.runC()
+	if r.code != 4 {
+		t.Fatalf("bare sshf exit = %d, %+v", r.code, r)
 	}
+	contains(t, r.stdout, "alpha")
+	contains(t, r.stdout, "beta")
 }
 
 func TestSearchTableColumns(t *testing.T) {

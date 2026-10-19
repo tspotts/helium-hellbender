@@ -35,6 +35,8 @@ type app struct {
 	cfg      *config.Config
 	cache    *cache.Cache
 	now      func() time.Time
+
+	staleScopes int // Scopes found Stale by the last loadAll
 }
 
 const usageText = `usage: sshf [--config FILE] <command>
@@ -92,7 +94,8 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 	a.cfg = cfg
 
 	if len(rest) == 0 {
-		return a.usage("a command is required")
+		// bare sshf: the picker over all Hosts
+		return a.cmdConnect(nil)
 	}
 	switch rest[0] {
 	case "sync", "search":
@@ -193,9 +196,31 @@ func (a *app) cmdSearch(args []string) int {
 	return ExitOK
 }
 
-// loadHosts syncs on first run if the Cache is empty, then returns the Hosts
-// matching terms. A non-zero code means the error is already reported.
+// loadHosts returns the Hosts matching terms. A non-zero code means the error
+// is already reported.
 func (a *app) loadHosts(terms []string) ([]model.Host, int) {
+	_, hosts, code := a.loadAndSearch(terms)
+	return hosts, code
+}
+
+// loadAndSearch returns every Host and the subset matching terms.
+func (a *app) loadAndSearch(terms []string) (all, matched []model.Host, code int) {
+	all, code = a.loadAll()
+	if code != ExitOK {
+		return nil, nil, code
+	}
+	return all, searchHosts(all, strings.Join(terms, " ")), ExitOK
+}
+
+// searchHosts is the one Search engine entry point, shared by `search`,
+// Connect and the picker.
+func searchHosts(all []model.Host, query string) []model.Host {
+	return search.Run(all, search.Parse(query))
+}
+
+// loadAll syncs on first run if the Cache is empty, then returns every merged
+// Host.
+func (a *app) loadAll() ([]model.Host, int) {
 	scopes, err := a.cache.Scopes()
 	if err != nil {
 		return nil, a.fail(err)
@@ -229,9 +254,13 @@ func (a *app) loadHosts(terms []string) ([]model.Host, int) {
 		return nil, a.fail(err)
 	}
 	stale := syncer.StaleFunc(a.cfg, scopes, a.now())
-	hosts := search.Run(merge.Hosts(obs, stale), search.Parse(strings.Join(terms, " ")))
-
-	return hosts, ExitOK
+	a.staleScopes = 0
+	for _, sc := range scopes {
+		if stale(sc.Source, sc.Scope) {
+			a.staleScopes++
+		}
+	}
+	return merge.Hosts(obs, stale), ExitOK
 }
 
 func writeTable(w io.Writer, hosts []model.Host) {
