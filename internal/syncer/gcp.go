@@ -60,15 +60,15 @@ func discoveryHash(src config.Source) string {
 // skipEnumeration reports whether a background Sync may reuse the cached
 // project Scopes of a GCP Source instead of enumerating its folders and
 // organizations, and returns those projects. It may when the last successful
-// enumeration is younger than the Source's stale threshold, was made under the
+// enumeration is younger than the given stale threshold (the Source's), was made under the
 // Source's current discovery config, and no cached project Scope has failed.
-func skipEnumeration(fresh *Freshness, c *cache.Cache, src config.Source, scopes []cache.ScopeStatus, now time.Time) (known []string, skip bool, err error) {
+func skipEnumeration(threshold time.Duration, c *cache.Cache, src config.Source, scopes []cache.ScopeStatus, now time.Time) (known []string, skip bool, err error) {
 	if src.Type != "gcp" || len(src.Folders)+len(src.Organizations) == 0 {
 		return nil, false, nil
 	}
 	at, err := c.EnumeratedAt(src.Name)
 	age := now.Sub(at) // negative after clock skew: enumerate
-	if err != nil || at.IsZero() || age < 0 || age >= fresh.threshold(src.Name) {
+	if err != nil || at.IsZero() || age < 0 || age >= threshold {
 		return nil, false, err
 	}
 	if have, err := c.EnumeratedConfig(src.Name); err != nil || have != discoveryHash(src) {
