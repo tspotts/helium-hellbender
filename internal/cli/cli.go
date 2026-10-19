@@ -57,8 +57,10 @@ type app struct {
 const usageText = `usage: sshf [--config FILE] <command>
 
 commands:
-  sync [source...]           pull Sources into the Cache
+  sync [source...]           pull Sources into the Cache (the detached auto-sync
+                             uses an internal --background flag)
   search [--json] [query]    search the Cache (never connects)
+  sources [--json]           show each Source and Scope: last sync, stale, errors
   [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
                              connect to the matching Host
 
