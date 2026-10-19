@@ -16,6 +16,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/mattn/go-isatty"
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/lock"
@@ -295,6 +296,9 @@ func (a *app) cmdSearch(args []string) int {
 		a.spawnBackgroundSync()
 	}
 	hosts := search.Run(merge.Hosts(obs, stale), search.Parse(strings.Join(terms, " ")))
+	if !asJSON {
+		defer a.warnStale(scopes, stale)
+	}
 
 	if asJSON {
 		if hosts == nil {
@@ -347,5 +351,28 @@ func (a *app) spawnBackgroundSync() {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if cmd.Start() == nil {
 		cmd.Process.Release()
+	}
+}
+
+// isTerminal reports whether w is a terminal; a variable so tests can fake it.
+var isTerminal = func(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return ok && isatty.IsTerminal(f.Fd())
+}
+
+// warnStale prints the one-line stale warning: stderr TTY only, never with
+// --json (callers skip it), and silenced by warn_stale = false.
+func (a *app) warnStale(scopes []cache.ScopeStatus, stale func(source, scope string) bool) {
+	if !a.cfg.Settings.WarnStale || !isTerminal(a.err) {
+		return
+	}
+	n := 0
+	for _, s := range scopes {
+		if stale(s.Source, s.Scope) {
+			n++
+		}
+	}
+	if n > 0 {
+		fmt.Fprintf(a.err, "sshf: warning: %d scope(s) stale, results may be outdated (run `sshf sources` for details)\n", n)
 	}
 }
