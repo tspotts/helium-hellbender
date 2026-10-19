@@ -134,7 +134,23 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 			name := src.Name
 			dueScope = func(scope string) bool { return due(name, scope) }
 		}
-		results, incomplete := fetch(src, dueScope)
+		var known []string
+		var skipEnum bool
+		if due != nil {
+			scopes, err := c.Scopes()
+			if err != nil {
+				return nil, err
+			}
+			if known, skipEnum, err = skipEnumeration(cfg, c, src, scopes, now); err != nil {
+				return nil, err
+			}
+		}
+		results, incomplete, enumerated := fetch(src, dueScope, known, skipEnum)
+		if enumerated {
+			if err := c.SetEnumeratedAt(src.Name, now); err != nil {
+				return nil, err
+			}
+		}
 		rep := Report{Source: src.Name, Scopes: len(results)}
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
@@ -180,23 +196,23 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 // fetch runs the adapter for one configured Source. incomplete means the
 // set of Scopes is not authoritative (GCP project enumeration failed), so
 // absent Scopes must not be pruned.
-func fetch(src config.Source, due model.ScopeFilter) (results []scopeResult, incomplete bool) {
+func fetch(src config.Source, due model.ScopeFilter, known []string, skipEnum bool) (results []scopeResult, incomplete, enumerated bool) {
 	switch src.Type {
 	case "gcp":
-		return fetchGCP(src, due)
+		return fetchGCP(src, due, known, skipEnum)
 	case "chef":
 		r := chef.Fetch(src.Name, chef.Options{
 			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
 			Due: due,
 		})
-		return []scopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations, Skipped: r.Skipped}}, false
+		return []scopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations, Skipped: r.Skipped}}, false, false
 	}
 	for _, r := range inventory.Fetch(src.Name, src.Paths, inventory.Options{
 		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar, Due: due,
 	}) {
 		results = append(results, scopeResult{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations, Skipped: r.Skipped})
 	}
-	return results, false
+	return results, false, false
 }
 
 // StaleFunc returns a predicate reporting whether a Scope is Stale: older
@@ -209,11 +225,7 @@ func StaleFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) fu
 	}
 	threshold := map[string]time.Duration{}
 	for _, src := range cfg.Sources {
-		d := cfg.Settings.StaleAfter.Duration
-		if src.StaleAfter.Set {
-			d = src.StaleAfter.Duration
-		}
-		threshold[src.Name] = d
+		threshold[src.Name] = staleThreshold(cfg, src)
 	}
 	return func(source, scope string) bool {
 		s, ok := idx[key{source, scope}]
@@ -225,4 +237,12 @@ func StaleFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) fu
 		}
 		return now.Sub(s.LastSuccess) > threshold[source]
 	}
+}
+
+// staleThreshold is how old a Source's data may get before it is Stale.
+func staleThreshold(cfg *config.Config, src config.Source) time.Duration {
+	if src.StaleAfter.Set {
+		return src.StaleAfter.Duration
+	}
+	return cfg.Settings.StaleAfter.Duration
 }
