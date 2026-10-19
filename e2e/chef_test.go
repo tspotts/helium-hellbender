@@ -103,6 +103,41 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	if !strings.Contains("\n"+string(b), "\n-f\n") {
 		t.Errorf("argv lacks -f filter: %q", args)
 	}
+	// knife crashes on bare attribute names: every -f entry must be key=path.
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	for i, l := range lines {
+		if l == "-f" && i+1 < len(lines) {
+			for _, part := range strings.Split(lines[i+1], ",") {
+				if !strings.Contains(part, "=") {
+					t.Errorf("-f entry %q is not key=path", part)
+				}
+			}
+		}
+	}
+}
+
+// Live knife wraps each partial-search row under an empty-string key and
+// returns null for fqdn/platform on nodes that never reported them.
+func TestChefSourceParsesLiveKnifeRowShape(t *testing.T) {
+	e := newEnv(t)
+	e.fakeKnife(`{"results":2,"rows":[
+ {"":{"name":"async-worker-red-xftf.us-central1-c.c.etsy-async-compute-prod.internal","fqdn":null,"ipaddress":"10.249.192.37","platform":null,"chef_environment":"stable","run_list":["recipe[etsy_init::default]"],"tags":[]}},
+ {"":{"name":"ubuntu-builder.c.etsy-jenkins-try-prod.internal","fqdn":null,"ipaddress":null,"platform":null,"chef_environment":"stable","run_list":[],"tags":[]}}
+]}`, 0)
+	e.chefConfig("")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	hs := e.searchJSON("async-worker")
+	if len(hs) != 1 || hs[0].Name != "async-worker-red-xftf.us-central1-c.c.etsy-async-compute-prod.internal" || hs[0].Env != "stable" {
+		t.Fatalf("hosts = %+v", hs)
+	}
+	if len(hs[0].Addresses) != 1 || hs[0].Addresses[0].Value != "10.249.192.37" {
+		t.Errorf("addresses = %+v", hs[0].Addresses)
+	}
+	if len(e.searchJSON("ubuntu-builder")) != 1 {
+		t.Error("unaddressed node dropped")
+	}
 }
 
 func TestChefNodeWithoutFqdnOrIPIsKeptUnaddressed(t *testing.T) {

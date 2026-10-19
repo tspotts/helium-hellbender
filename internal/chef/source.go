@@ -33,7 +33,8 @@ type ScopeResult struct {
 }
 
 // filter is the attribute list requested with knife's -f (partial search).
-const filter = "name,fqdn,ipaddress,platform,chef_environment,run_list,tags"
+// knife requires key=path pairs; bare attribute names crash it.
+const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,chef_environment=chef_environment,run_list=run_list,tags=tags"
 
 // Fetch runs knife and turns every node into an Observation. The Scope is the
 // Source name: one Source is one Chef server.
@@ -92,8 +93,28 @@ type node struct {
 	Tags        []string `json:"tags"`
 }
 
-type row struct {
-	Data json.RawMessage `json:"data"`
+// rowBody finds the node attributes in a knife row. Live knife wraps them
+// under an empty-string key ({"": {...}}); also accept a "data" wrapper and a
+// bare node.
+func rowBody(raw json.RawMessage) json.RawMessage {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return raw
+	}
+	if d, ok := m["data"]; ok && len(d) > 0 && d[0] == '{' {
+		return d
+	}
+	if _, ok := m["name"]; ok {
+		return raw
+	}
+	if len(m) == 1 {
+		for _, v := range m {
+			if len(v) > 0 && v[0] == '{' {
+				return v
+			}
+		}
+	}
+	return raw
 }
 
 func parse(source string, out []byte) ([]model.Observation, error) {
@@ -105,12 +126,7 @@ func parse(source string, out []byte) ([]model.Observation, error) {
 	}
 	var obs []model.Observation
 	for i, raw := range doc.Rows {
-		// Partial search wraps the attributes in "data"; accept a bare node too.
-		var r row
-		body := raw
-		if json.Unmarshal(raw, &r) == nil && len(r.Data) > 0 {
-			body = r.Data
-		}
+		body := rowBody(raw)
 		var n node
 		if err := json.Unmarshal(body, &n); err != nil {
 			return nil, fmt.Errorf("parse knife row %d: %w", i, err)
