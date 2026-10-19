@@ -139,7 +139,7 @@ func sameAsFullMerge(t *testing.T, c *Cache, step string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := merge.Hosts(obs, c.priority)
+	want := merge.Hosts(obs, c.hosts.Priority())
 	if len(got) == 0 && len(want) == 0 {
 		return
 	}

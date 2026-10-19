@@ -7,19 +7,26 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
 
+	"github.com/tspotts/helium-hellbender/internal/materialize"
 	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
 type Cache struct {
-	db       *sql.DB
-	priority []string
+	db    *sql.DB
+	hosts *materialize.Materializer
 }
+
+// queryer is a *sql.DB or *sql.Tx.
+type queryer = materialize.DB
+
+type stored = materialize.Stored
+
+type idSet = materialize.IDSet
 
 // ScopeStatus is the recorded state of one Scope.
 type ScopeStatus struct {
@@ -40,12 +47,6 @@ CREATE TABLE IF NOT EXISTS scopes (
   PRIMARY KEY (source, scope));
 CREATE TABLE IF NOT EXISTS observations (
   id INTEGER PRIMARY KEY, source TEXT NOT NULL, scope TEXT NOT NULL, data TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS hosts (id INTEGER PRIMARY KEY, data TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS host_members (host_id INTEGER NOT NULL, obs_id INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS host_members_obs ON host_members (obs_id);
-CREATE TABLE IF NOT EXISTS obs_ips (obs_id INTEGER NOT NULL, ip TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS obs_ips_obs ON obs_ips (obs_id);
-CREATE INDEX IF NOT EXISTS obs_ips_ip ON obs_ips (ip);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS observations_scope ON observations (source, scope);
 `
@@ -60,11 +61,11 @@ func Open(path string) (*Cache, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + materialize.Schema); err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Cache{db: db, priority: merge.DefaultPriority}, nil
+	return &Cache{db: db, hosts: materialize.New(merge.DefaultPriority)}, nil
 }
 
 func (c *Cache) Close() error { return c.db.Close() }
@@ -72,94 +73,14 @@ func (c *Cache) Close() error { return c.db.Close() }
 // SetPriority sets the Source priority (Source types, most preferred first)
 // used to merge Hosts. Materialized Hosts built under a different priority
 // are rebuilt on the next read.
-func (c *Cache) SetPriority(p []string) { c.priority = p }
+func (c *Cache) SetPriority(p []string) { c.hosts.SetPriority(p) }
 
-// layoutVersion changes whenever what hosts, host_members or obs_ips hold
-// changes, so Hosts stored under an older layout are rebuilt once.
-const layoutVersion = "v3"
+// Hosts returns the materialized merged Hosts. Provenance Stale flags are not
+// stored: they depend on the clock and are applied by the caller.
+func (c *Cache) Hosts() ([]model.Host, error) { return c.hosts.Hosts(c.db) }
 
-// priorityKey names the materialized state: layout plus Source priority.
-func (c *Cache) priorityKey() string { return layoutVersion + "|" + strings.Join(c.priority, ",") }
-
-type queryer interface {
-	QueryRow(query string, args ...any) *sql.Row
-	Query(query string, args ...any) (*sql.Rows, error)
-	Exec(query string, args ...any) (sql.Result, error)
-}
-
-// stored is an Observation as held in the observations table.
-type stored struct {
-	id  int64
-	obs model.Observation
-}
-
-type idSet map[int64]bool
-
-// rebuildHosts re-derives every merged Host from the stored Observations and
-// replaces the materialized Hosts. Callers run it inside the transaction that
-// changed the Observations, so readers see old or new state, never a mix.
-func (c *Cache) rebuildHosts(q queryer) error {
-	all, err := readStored(q)
-	if err != nil {
-		return err
-	}
-	for _, t := range []string{"hosts", "host_members", "obs_ips"} {
-		if _, err := q.Exec(`DELETE FROM ` + t); err != nil {
-			return err
-		}
-	}
-	for _, o := range all {
-		if err := insertLinks(q, o.id, o.obs); err != nil {
-			return err
-		}
-	}
-	if err := c.insertMerged(q, all); err != nil {
-		return err
-	}
-	_, err = q.Exec(`INSERT INTO meta (key, value) VALUES ('priority', ?)
-		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, c.priorityKey())
-	return err
-}
-
-// insertMerged merges the given Observations and stores the resulting Hosts
-// with the ids of the Observations they were built from.
-func (c *Cache) insertMerged(q queryer, from []stored) error {
-	obs := make([]model.Observation, len(from))
-	for i, s := range from {
-		obs[i] = s.obs
-	}
-	for _, m := range merge.Merge(obs, c.priority) {
-		b, err := json.Marshal(m.Host)
-		if err != nil {
-			return err
-		}
-		res, err := q.Exec(`INSERT INTO hosts (data) VALUES (?)`, string(b))
-		if err != nil {
-			return err
-		}
-		hostID, err := res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		for _, member := range m.Members {
-			if _, err := q.Exec(`INSERT INTO host_members (host_id, obs_id) VALUES (?,?)`, hostID, from[member].id); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func insertLinks(q queryer, id int64, o model.Observation) error {
-	for _, ip := range merge.LinkIPs(o) {
-		if _, err := q.Exec(`INSERT INTO obs_ips (obs_id, ip) VALUES (?,?)`, id, ip); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// insertObservation stores one Observation and its IP links.
+// insertObservation stores one Observation. Its IP links are written by the
+// materializer when the change commits.
 func insertObservation(q queryer, source, scope string, o model.Observation) (stored, error) {
 	b, err := json.Marshal(o)
 	if err != nil {
@@ -173,209 +94,37 @@ func insertObservation(q queryer, source, scope string, o model.Observation) (st
 	if err != nil {
 		return stored{}, err
 	}
-	return stored{id: id, obs: o}, insertLinks(q, id, o)
-}
-
-// removeObservations deletes the Observations with the given ids and their
-// IP links. Their Hosts are fixed up by finishChange.
-func removeObservations(q queryer, ids idSet) error {
-	for id := range ids {
-		if _, err := q.Exec(`DELETE FROM observations WHERE id=?`, id); err != nil {
-			return err
-		}
-		if _, err := q.Exec(`DELETE FROM obs_ips WHERE obs_id=?`, id); err != nil {
-			return err
-		}
-	}
-	return nil
+	return stored{ID: id, Obs: o}, nil
 }
 
 // observationIDs returns the ids of the Observations matching a WHERE clause
 // over source and scope.
 func observationIDs(q queryer, where string, args ...any) (idSet, error) {
-	return queryIDs[int64](q, `SELECT id FROM observations WHERE `+where, args...)
-}
-
-func queryIDs[T int64 | string](q queryer, query string, args ...any) (map[T]bool, error) {
-	rows, err := q.Query(query, args...)
+	rows, err := q.Query(`SELECT id FROM observations WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[T]bool{}
+	out := idSet{}
 	for rows.Next() {
-		var v T
-		if err := rows.Scan(&v); err != nil {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		out[v] = true
+		out[id] = true
 	}
 	return out, rows.Err()
 }
 
-// linkedTo returns seeds and every stored Observation linked to them through
-// shared IPs, directly or not, reading only the links involved.
-func linkedTo(q queryer, seeds idSet) (idSet, error) {
-	seen := idSet{}
-	seenIP := map[string]bool{}
-	var queue []int64
-	for id := range seeds {
-		seen[id] = true
-		queue = append(queue, id)
-	}
-	for len(queue) > 0 {
-		id := queue[0]
-		queue = queue[1:]
-		ips, err := queryIDs[string](q, `SELECT ip FROM obs_ips WHERE obs_id=?`, id)
-		if err != nil {
-			return nil, err
-		}
-		for ip := range ips {
-			if seenIP[ip] {
-				continue
-			}
-			seenIP[ip] = true
-			sharing, err := queryIDs[int64](q, `SELECT obs_id FROM obs_ips WHERE ip=?`, ip)
-			if err != nil {
-				return nil, err
-			}
-			for other := range sharing {
-				if !seen[other] {
-					seen[other] = true
-					queue = append(queue, other)
-				}
-			}
-		}
-	}
-	return seen, nil
-}
-
-// change is the state a transaction carries from before its edits to after.
-type change struct {
-	full      bool  // the materialized Hosts cannot be updated in place
-	oldLinked idSet // before the edit: the removed Observations and all linked to them
-	removed   idSet
-}
-
-// startChange runs before a transaction removes Observations. Anything linked
-// to a removed Observation may merge differently afterwards, so its old links
-// are recorded while they still exist.
-func (c *Cache) startChange(q queryer, removed idSet) (change, error) {
-	ch := change{removed: removed}
-	var have string
-	if err := q.QueryRow(`SELECT value FROM meta WHERE key='priority'`).Scan(&have); err != nil || have != c.priorityKey() {
-		ch.full = true
-		return ch, nil
-	}
-	linked, err := linkedTo(q, removed)
-	ch.oldLinked = linked
-	return ch, err
-}
-
-// finishChange brings the materialized Hosts up to date after the edits:
-// only Observations linked by shared IPs to what was removed or added are
-// re-merged, and the Hosts built from them replaced. Other Hosts stay.
-func (c *Cache) finishChange(q queryer, ch change, added []stored) error {
-	if ch.full {
-		return c.rebuildHosts(q)
-	}
-	seeds := idSet{}
-	for id := range ch.oldLinked {
-		if !ch.removed[id] {
-			seeds[id] = true
-		}
-	}
-	for _, o := range added {
-		seeds[o.id] = true
-	}
-	affected, err := linkedTo(q, seeds)
-	if err != nil {
-		return err
-	}
-
-	staleHosts := idSet{}
-	for id := range affected {
-		hosts, err := queryIDs[int64](q, `SELECT host_id FROM host_members WHERE obs_id=?`, id)
-		if err != nil {
-			return err
-		}
-		for h := range hosts {
-			staleHosts[h] = true
-		}
-	}
-	for id := range ch.removed {
-		hosts, err := queryIDs[int64](q, `SELECT host_id FROM host_members WHERE obs_id=?`, id)
-		if err != nil {
-			return err
-		}
-		for h := range hosts {
-			staleHosts[h] = true
-		}
-	}
-	for h := range staleHosts {
-		if _, err := q.Exec(`DELETE FROM hosts WHERE id=?`, h); err != nil {
-			return err
-		}
-		if _, err := q.Exec(`DELETE FROM host_members WHERE host_id=?`, h); err != nil {
+// deleteObservations deletes the Observations with the given ids. Their Hosts
+// are fixed up by the materializer.
+func deleteObservations(q queryer, ids idSet) error {
+	for id := range ids {
+		if _, err := q.Exec(`DELETE FROM observations WHERE id=?`, id); err != nil {
 			return err
 		}
 	}
-
-	toMerge := make([]stored, 0, len(affected))
-	for id := range affected {
-		var d string
-		if err := q.QueryRow(`SELECT data FROM observations WHERE id=?`, id).Scan(&d); err != nil {
-			return err
-		}
-		o := stored{id: id}
-		if err := json.Unmarshal([]byte(d), &o.obs); err != nil {
-			return err
-		}
-		toMerge = append(toMerge, o)
-	}
-	return c.insertMerged(q, toMerge)
-}
-
-// Hosts returns the materialized merged Hosts. Provenance Stale flags are
-// not stored: they depend on the clock and are applied by the caller.
-func (c *Cache) Hosts() ([]model.Host, error) {
-	var have string
-	err := c.db.QueryRow(`SELECT value FROM meta WHERE key='priority'`).Scan(&have)
-	if err != nil && err != sql.ErrNoRows || have != c.priorityKey() {
-		tx, err := c.db.Begin()
-		if err != nil {
-			return nil, err
-		}
-		defer tx.Rollback()
-		if err := c.rebuildHosts(tx); err != nil {
-			return nil, err
-		}
-		if err := tx.Commit(); err != nil {
-			return nil, err
-		}
-	}
-	rows, err := c.db.Query(`SELECT data FROM hosts ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []model.Host
-	for rows.Next() {
-		var d string
-		if err := rows.Scan(&d); err != nil {
-			return nil, err
-		}
-		var h model.Host
-		if err := json.Unmarshal([]byte(d), &h); err != nil {
-			return nil, err
-		}
-		out = append(out, h)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	merge.SortHosts(out) // incremental rebuilds store Hosts out of order
-	return out, nil
+	return nil
 }
 
 // ApplyScope records one Scope's sync outcome in a single transaction. A
@@ -421,11 +170,11 @@ func (c *Cache) ApplyScope(source string, res model.ScopeResult, now time.Time) 
 			delete(removed, id)
 		}
 	}
-	ch, err := c.startChange(tx, removed)
+	ch, err := c.hosts.Begin(tx, removed)
 	if err != nil {
 		return err
 	}
-	if err := removeObservations(tx, removed); err != nil {
+	if err := deleteObservations(tx, removed); err != nil {
 		return err
 	}
 	var added []stored
@@ -443,7 +192,7 @@ func (c *Cache) ApplyScope(source string, res model.ScopeResult, now time.Time) 
 		source, scope, status, now.Unix(), now.Unix(), errMsg, len(obs)+kept); err != nil {
 		return err
 	}
-	if err := c.finishChange(tx, ch, added); err != nil {
+	if err := c.hosts.Commit(tx, ch, added); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -477,11 +226,11 @@ func (c *Cache) PruneScopes(source string, keep []string) error {
 			removed[id] = true
 		}
 	}
-	ch, err := c.startChange(tx, removed)
+	ch, err := c.hosts.Begin(tx, removed)
 	if err != nil {
 		return err
 	}
-	if err := removeObservations(tx, removed); err != nil {
+	if err := deleteObservations(tx, removed); err != nil {
 		return err
 	}
 	for _, s := range scopes {
@@ -492,7 +241,7 @@ func (c *Cache) PruneScopes(source string, keep []string) error {
 			return err
 		}
 	}
-	if err := c.finishChange(tx, ch, nil); err != nil {
+	if err := c.hosts.Commit(tx, ch, nil); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -555,24 +304,22 @@ func (c *Cache) PruneSources(keep []string) error {
 			removed[id] = true
 		}
 	}
-	ch, err := c.startChange(tx, removed)
+	ch, err := c.hosts.Begin(tx, removed)
 	if err != nil {
 		return err
 	}
-	if err := removeObservations(tx, removed); err != nil {
+	if err := deleteObservations(tx, removed); err != nil {
 		return err
 	}
 	for src := range gone {
 		if _, err := tx.Exec(`DELETE FROM scopes WHERE source=?`, src); err != nil {
 			return err
 		}
-		for _, k := range []string{stateKey(src)} {
-			if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, k); err != nil {
-				return err
-			}
+		if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, stateKey(src)); err != nil {
+			return err
 		}
 	}
-	if err := c.finishChange(tx, ch, nil); err != nil {
+	if err := c.hosts.Commit(tx, ch, nil); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -609,7 +356,7 @@ func (c *Cache) Observations() ([]model.Observation, error) {
 	}
 	var out []model.Observation
 	for _, s := range all {
-		out = append(out, s.obs)
+		out = append(out, s.Obs)
 	}
 	return out, nil
 }
@@ -624,10 +371,10 @@ func readStored(q queryer) ([]stored, error) {
 	for rows.Next() {
 		var s stored
 		var d string
-		if err := rows.Scan(&s.id, &d); err != nil {
+		if err := rows.Scan(&s.ID, &d); err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal([]byte(d), &s.obs); err != nil {
+		if err := json.Unmarshal([]byte(d), &s.Obs); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
