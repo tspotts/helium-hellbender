@@ -28,11 +28,11 @@ var (
 	// probeSSH runs the ssh config probe (`ssh -G`).
 	probeSSH = connect.RunSSH
 	// staleFooter is the picker's footer line; empty for none.
-	staleFooter = func(a *app) string {
-		if !a.cfg.Settings.WarnStale || a.staleScopes == 0 {
+	staleFooter = func(a *app, loaded loadResult) string {
+		if !a.cfg.Settings.WarnStale || loaded.staleCount == 0 {
 			return ""
 		}
-		return fmt.Sprintf("%d scope(s) stale: results may be outdated (run sshf sync)", a.staleScopes)
+		return fmt.Sprintf("%d scope(s) stale: results may be outdated (run sshf sync)", loaded.staleCount)
 	}
 )
 
@@ -84,8 +84,9 @@ func (a *app) cmdConnect(args []string) int {
 		}
 		a.cache = c
 	}
-	a.deferStale = true
-	allHosts, hosts, code := a.loadAndSearch(terms)
+	// The stale warning waits until we know whether a picker (with its own
+	// footer) will run.
+	loaded, hosts, code := a.loadAndSearch(terms, false)
 	if code != ExitOK {
 		return code
 	}
@@ -102,9 +103,9 @@ func (a *app) cmdConnect(args []string) int {
 			writeTable(a.out, hosts)
 			return ExitMany
 		}
-		m := picker.New(func(q string) []model.Host { return searchHosts(allHosts, q) }, strings.Join(terms, " "))
+		m := picker.New(func(q string) []model.Host { return searchHosts(loaded.hosts, q) }, strings.Join(terms, " "))
 		pickerRan = true
-		m.Footer = staleFooter(a)
+		m.Footer = staleFooter(a, loaded)
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
 			fmt.Fprintln(a.err, "sshf: no host chosen")
@@ -117,7 +118,7 @@ func (a *app) cmdConnect(args []string) int {
 	}
 
 	if !pickerRan {
-		a.warnLoadedStale()
+		a.warnStale(loaded)
 	}
 
 	opts := connect.Options{

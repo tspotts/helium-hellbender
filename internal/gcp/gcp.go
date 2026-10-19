@@ -68,22 +68,9 @@ type Client struct {
 	Backoff  time.Duration // base rate-limit retry delay; 0 means 1s
 }
 
-// ScopeResult is one Scope's (one project's) outcome.
-type ScopeResult struct {
-	Scope        string
-	Status       string // model.StatusOK, StatusPartial or StatusFailed
-	Err          string
-	Observations []model.Observation
-	// UnreachableZones are zones the API could not answer for (partial
-	// success); their previously cached Observations must be retained.
-	UnreachableZones []string
-	// Skipped means the Scope was not fetched because it was not due.
-	Skipped bool
-}
-
 // Result is the outcome of one Fetch.
 type Result struct {
-	Scopes []ScopeResult
+	Scopes []model.ScopeResult
 	// Incomplete means project enumeration failed, so the set of Scopes is
 	// not authoritative and callers must not prune Scopes absent from it.
 	Incomplete bool
@@ -122,9 +109,9 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 		if err != nil {
 			res.Incomplete = true
 			enumerated = false
-			failure := ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()}
+			failure := model.ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()}
 			if opts.Due != nil && !opts.Due(parent) {
-				failure = ScopeResult{Scope: parent, Skipped: true}
+				failure = model.ScopeResult{Scope: parent, Skipped: true}
 			}
 			res.Scopes = append(res.Scopes, failure)
 		}
@@ -144,7 +131,7 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 	if workers <= 0 {
 		workers = defaultWorkers
 	}
-	results := make([]ScopeResult, len(projects))
+	results := make([]model.ScopeResult, len(projects))
 	sem := make(chan struct{}, workers)
 	var wg sync.WaitGroup
 	for i, p := range projects {
@@ -154,7 +141,7 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 			defer wg.Done()
 			defer func() { <-sem }()
 			if opts.Due != nil && !opts.Due(p) {
-				results[i] = ScopeResult{Scope: p, Skipped: true}
+				results[i] = model.ScopeResult{Scope: p, Skipped: true}
 				return
 			}
 			results[i] = fetchProject(ctx, source, p, opts, c)
@@ -288,15 +275,15 @@ type instance struct {
 	} `json:"networkInterfaces"`
 }
 
-func fetchProject(ctx context.Context, source, project string, opts Options, c *Client) ScopeResult {
-	sr := ScopeResult{Scope: project, Status: model.StatusOK}
-	failed := func(err error) ScopeResult {
-		return ScopeResult{Scope: project, Status: model.StatusFailed, Err: err.Error()}
+func fetchProject(ctx context.Context, source, project string, opts Options, c *Client) model.ScopeResult {
+	sr := model.ScopeResult{Scope: project, Status: model.StatusOK}
+	failed := func(err error) model.ScopeResult {
+		return model.ScopeResult{Scope: project, Status: model.StatusFailed, Err: err.Error()}
 	}
 	base := c.computeBase() + "/compute/v1/projects/" + url.PathEscape(project) + "/aggregated/instances"
 	token := ""
 	unreachable := map[string]bool{}
-	finish := func() ScopeResult {
+	finish := func() model.ScopeResult {
 		if len(unreachable) > 0 {
 			for z := range unreachable {
 				sr.UnreachableZones = append(sr.UnreachableZones, z)

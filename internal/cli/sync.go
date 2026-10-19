@@ -1,0 +1,106 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+
+	"github.com/tspotts/helium-hellbender/internal/lock"
+	"github.com/tspotts/helium-hellbender/internal/syncer"
+)
+
+// cmdSync runs `sshf sync [--background] [source...]`. --background is the
+// detached auto-sync: it exits silently if another sync holds the lock, only
+// syncs Stale Scopes that are not backed off, and logs to the state dir.
+func (a *app) cmdSync(args []string) int {
+	background := false
+	var names []string
+	for _, arg := range args {
+		if arg == "--background" {
+			background = true
+		} else if isFlag(arg) {
+			return a.usage(fmt.Sprintf("sync: unknown flag %q", arg))
+		} else {
+			names = append(names, arg)
+		}
+	}
+	known := map[string]bool{}
+	for _, s := range a.cfg.Sources {
+		known[s.Name] = true
+	}
+	for _, n := range names {
+		if !known[n] {
+			return a.usage(fmt.Sprintf("unknown source %q", n))
+		}
+	}
+
+	if background {
+		l, ok, err := lock.TryAcquire(lockPath())
+		if err != nil {
+			return a.fail(err)
+		}
+		if !ok {
+			return ExitOK
+		}
+		defer l.Release()
+		if err := os.MkdirAll(filepath.Dir(logPath()), 0o755); err == nil {
+			if logf, err := os.Create(logPath()); err == nil {
+				defer logf.Close()
+				a.out, a.err = logf, logf
+			}
+		}
+		reports, err := syncer.SyncDue(a.cfg, a.cache, a.now())
+		if err != nil {
+			return a.fail(err)
+		}
+		return a.printReports(a.out, reports)
+	}
+
+	l, waited, code := a.acquireForeground()
+	if l == nil {
+		return code
+	}
+	defer l.Release()
+	if waited {
+		// The sync we waited for has just filled the Cache.
+		return ExitOK
+	}
+	reports, err := syncer.Sync(a.cfg, a.cache, names, a.now())
+	if err != nil {
+		return a.fail(err)
+	}
+	return a.printReports(a.out, reports)
+}
+
+func (a *app) printReports(w io.Writer, reports []syncer.Report) int {
+	code := ExitOK
+	for _, r := range reports {
+		fmt.Fprintln(w, r.Line())
+		if !r.OK() {
+			code = ExitPartial
+		}
+	}
+	return code
+}
+
+// acquireForeground takes the sync lock, waiting (and saying so) if another
+// sync holds it. Ctrl-C while waiting returns a nil lock and exit code 130.
+func (a *app) acquireForeground() (l *lock.Lock, waited bool, code int) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	l, waited, err := lock.Acquire(ctx, lockPath(), func() {
+		fmt.Fprintln(a.err, "sshf: background sync in progress, waiting...")
+	})
+	switch {
+	case errors.Is(err, context.Canceled):
+		return nil, waited, ExitInterrupted
+	case err != nil:
+		return nil, waited, a.fail(err)
+	}
+	return l, waited, ExitOK
+}

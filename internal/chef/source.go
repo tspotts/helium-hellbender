@@ -27,24 +27,14 @@ type Options struct {
 	Due model.ScopeFilter
 }
 
-// ScopeResult is the Chef Scope's outcome (one Chef server per Source).
-type ScopeResult struct {
-	Scope        string
-	Status       string
-	Err          string
-	Observations []model.Observation
-	// Skipped means the Scope was not fetched because it was not due.
-	Skipped bool
-}
-
 // filter is the attribute list requested with knife's -f (partial search).
 // knife requires key=path pairs; bare attribute names crash it.
 const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,chef_environment=chef_environment,run_list=run_list,tags=tags"
 
 // Fetch runs knife and turns every node into an Observation. The Scope is the
 // Source name: one Source is one Chef server.
-func Fetch(source string, opts Options) ScopeResult {
-	res := ScopeResult{Scope: source, Status: model.StatusOK}
+func Fetch(source string, opts Options) model.ScopeResult {
+	res := model.ScopeResult{Scope: source, Status: model.StatusOK}
 	if opts.Due != nil && !opts.Due(source) {
 		res.Skipped = true
 		return res

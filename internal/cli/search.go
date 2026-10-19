@@ -1,0 +1,70 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/search"
+)
+
+// cmdSearch runs `sshf search [--json] [query...]`.
+func (a *app) cmdSearch(args []string) int {
+	asJSON := false
+	var terms []string
+	for _, arg := range args {
+		if arg == "--json" {
+			asJSON = true
+		} else if isFlag(arg) {
+			return a.usage(fmt.Sprintf("search: unknown flag %q", arg))
+		} else {
+			terms = append(terms, arg)
+		}
+	}
+
+	// --json output stays clean of the stale warning.
+	_, hosts, code := a.loadAndSearch(terms, !asJSON)
+	if code != ExitOK {
+		return code
+	}
+
+	if asJSON {
+		if hosts == nil {
+			hosts = []model.Host{}
+		}
+		enc := json.NewEncoder(a.out)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(hosts); err != nil {
+			return a.fail(err)
+		}
+	} else if len(hosts) > 0 {
+		writeTable(a.out, hosts)
+	}
+	if len(hosts) == 0 {
+		fmt.Fprintln(a.err, "sshf: no match")
+		return ExitNoMatch
+	}
+	return ExitOK
+}
+
+// loadAndSearch returns what loadAll loaded and the Hosts matching terms. It
+// emits the stale warning when warn is set; Connect passes false because it
+// decides later whether a picker footer replaces the warning. A non-zero code
+// means the error is already reported.
+func (a *app) loadAndSearch(terms []string, warn bool) (loaded loadResult, matched []model.Host, code int) {
+	loaded, code = a.loadAll()
+	if code != ExitOK {
+		return loadResult{}, nil, code
+	}
+	if warn {
+		a.warnStale(loaded)
+	}
+	return loaded, searchHosts(loaded.hosts, strings.Join(terms, " ")), ExitOK
+}
+
+// searchHosts is the one Search engine entry point, shared by `search`,
+// Connect and the picker.
+func searchHosts(all []model.Host, query string) []model.Host {
+	return search.Run(all, search.Parse(query))
+}
