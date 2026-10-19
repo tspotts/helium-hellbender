@@ -18,6 +18,12 @@ type Address struct {
 // Scopes it rejects without touching the network or disk.
 type ScopeFilter func(scope string) bool
 
+// ScopeKey names one Scope: its Scope name is only unique within its Source.
+type ScopeKey struct {
+	Source string
+	Scope  string
+}
+
 // Observation is one Source's record of a Host, tagged with Source and Scope.
 type Observation struct {
 	Source      string            `json:"source"`

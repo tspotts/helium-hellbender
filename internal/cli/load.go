@@ -13,7 +13,7 @@ import (
 type loadResult struct {
 	hosts  []model.Host
 	scopes []cache.ScopeStatus
-	stale  func(source, scope string) bool
+	stale  func(model.ScopeKey) bool
 	// staleCount is the number of Scopes for which stale is true.
 	staleCount int
 }
@@ -72,7 +72,7 @@ func (a *app) loadAll() (loadResult, int) {
 	markStale(merged, stale)
 	staleCount := 0
 	for _, sc := range scopes {
-		if stale(sc.Source, sc.Scope) {
+		if stale(model.ScopeKey{Source: sc.Source, Scope: sc.Scope}) {
 			staleCount++
 		}
 	}
