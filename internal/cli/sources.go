@@ -6,6 +6,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
 )
 
@@ -51,7 +52,7 @@ func (a *app) cmdSources(args []string) int {
 				continue
 			}
 			sv := scopeView{
-				Scope: s.Scope, Status: s.Status, Stale: stale(s.Source, s.Scope),
+				Scope: s.Scope, Status: s.Status, Stale: stale(model.ScopeKey{Source: s.Source, Scope: s.Scope}),
 				Hosts: s.HostCount, Error: s.Error,
 			}
 			att := s.LastAttempt

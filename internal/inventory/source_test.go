@@ -18,7 +18,7 @@ func TestFetchSkipsScopesThatAreNotDueWithoutReadingThem(t *testing.T) {
 	// fresh.ini does not exist: reading it would fail the Scope.
 	due := func(scope string) bool { return scope == stale }
 
-	got := Fetch("inv", []string{fresh, stale}, Options{Due: due})
+	got := Fetch("inv", []string{fresh, stale}, Options{}, due)
 
 	if len(got) != 2 {
 		t.Fatalf("want both Scopes reported, got %+v", got)

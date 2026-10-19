@@ -88,7 +88,7 @@ func Due(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) bool {
 	}
 	due := dueFunc(cfg, scopes, now)
 	for _, s := range scopes {
-		if due(s.Source, s.Scope) {
+		if due(model.ScopeKey{Source: s.Source, Scope: s.Scope}) {
 			return true
 		}
 	}
@@ -97,19 +97,18 @@ func Due(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) bool {
 
 // dueFunc reports whether a Scope should be synced by a background Sync.
 // Scopes not yet in the Cache are always due.
-func dueFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func(source, scope string) bool {
+func dueFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func(model.ScopeKey) bool {
 	stale := StaleFunc(cfg, scopes, now)
-	type key struct{ s, sc string }
-	idx := map[key]cache.ScopeStatus{}
+	idx := map[model.ScopeKey]cache.ScopeStatus{}
 	for _, s := range scopes {
-		idx[key{s.Source, s.Scope}] = s
+		idx[model.ScopeKey{Source: s.Source, Scope: s.Scope}] = s
 	}
-	return func(source, scope string) bool {
-		st, ok := idx[key{source, scope}]
+	return func(k model.ScopeKey) bool {
+		st, ok := idx[k]
 		if !ok {
 			return true
 		}
-		if !stale(source, scope) {
+		if !stale(k) {
 			return false
 		}
 		backedOff := st.Status != model.StatusOK && now.Sub(st.LastAttempt) < cfg.Settings.RetryAfter.Duration
@@ -119,7 +118,7 @@ func dueFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func
 
 // sync pulls the named Sources; when due is non-nil, results for Scopes it
 // rejects are not fetched by the adapters (kept as they are in the Cache).
-func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due func(source, scope string) bool) ([]Report, error) {
+func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due func(model.ScopeKey) bool) ([]Report, error) {
 	want := map[string]bool{}
 	for _, n := range names {
 		want[n] = true
@@ -132,7 +131,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 		var dueScope model.ScopeFilter
 		if due != nil {
 			name := src.Name
-			dueScope = func(scope string) bool { return due(name, scope) }
+			dueScope = func(scope string) bool { return due(model.ScopeKey{Source: name, Scope: scope}) }
 		}
 		var known []string
 		var skipEnum bool
@@ -158,7 +157,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 			for i := range res.Observations {
 				res.Observations[i].SourceType = src.Type
 			}
-			if err := c.ApplyScopeRetaining(src.Name, res.Scope, res.Status, res.Err, res.Observations, now, res.retain()); err != nil {
+			if err := c.ApplyScopeRetaining(src.Name, res.Scope, res.Status, res.Err, res.Observations, now, retain(res)); err != nil {
 				return nil, err
 			}
 			rep.Hosts += len(res.Observations)
@@ -197,7 +196,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 // fetch runs the adapter for one configured Source. incomplete means the
 // set of Scopes is not authoritative (GCP project enumeration failed), so
 // absent Scopes must not be pruned.
-func fetch(src config.Source, due model.ScopeFilter, known []string, skipEnum bool) (results []scopeResult, incomplete, enumerated bool) {
+func fetch(src config.Source, due model.ScopeFilter, known []string, skipEnum bool) (results []model.ScopeResult, incomplete, enumerated bool) {
 	switch src.Type {
 	case "gcp":
 		return fetchGCP(src, due, known, skipEnum)
@@ -206,37 +205,33 @@ func fetch(src config.Source, due model.ScopeFilter, known []string, skipEnum bo
 			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
 			Due: due,
 		})
-		return []scopeResult{{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations, Skipped: r.Skipped}}, false, false
+		return []model.ScopeResult{r}, false, false
 	}
-	for _, r := range inventory.Fetch(src.Name, src.Paths, inventory.Options{
-		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar, Due: due,
-	}) {
-		results = append(results, scopeResult{Scope: r.Scope, Status: r.Status, Err: r.Err, Observations: r.Observations, Skipped: r.Skipped})
-	}
-	return results, false, false
+	return inventory.Fetch(src.Name, src.Paths, inventory.Options{
+		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
+	}, due), false, false
 }
 
 // StaleFunc returns a predicate reporting whether a Scope is Stale: older
 // than its threshold, or its last Sync failed or was partial.
-func StaleFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func(source, scope string) bool {
-	type key struct{ s, sc string }
-	idx := map[key]cache.ScopeStatus{}
+func StaleFunc(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time) func(model.ScopeKey) bool {
+	idx := map[model.ScopeKey]cache.ScopeStatus{}
 	for _, s := range scopes {
-		idx[key{s.Source, s.Scope}] = s
+		idx[model.ScopeKey{Source: s.Source, Scope: s.Scope}] = s
 	}
 	threshold := map[string]time.Duration{}
 	for _, src := range cfg.Sources {
 		threshold[src.Name] = staleThreshold(cfg, src)
 	}
-	return func(source, scope string) bool {
-		s, ok := idx[key{source, scope}]
+	return func(k model.ScopeKey) bool {
+		s, ok := idx[k]
 		if !ok {
 			return false
 		}
 		if s.Status != model.StatusOK || s.LastSuccess.IsZero() {
 			return true
 		}
-		return now.Sub(s.LastSuccess) > threshold[source]
+		return now.Sub(s.LastSuccess) > threshold[k.Source]
 	}
 }
 
