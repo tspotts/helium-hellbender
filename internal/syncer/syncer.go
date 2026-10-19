@@ -146,11 +146,6 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 			}
 		}
 		results, incomplete, enumerated := fetch(src, dueScope, known, skipEnum)
-		if enumerated {
-			if err := c.SetEnumeratedAt(src.Name, now); err != nil {
-				return nil, err
-			}
-		}
 		rep := Report{Source: src.Name, Scopes: len(results)}
 		keep := make([]string, 0, len(results))
 		for _, res := range results {
@@ -177,6 +172,12 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, due
 			case model.StatusPartial:
 				rep.Partial++
 				rep.Errors = append(rep.Errors, res.Scope+": "+res.Err)
+			}
+		}
+		// Record the enumeration only once its results are in the Cache.
+		if enumerated {
+			if err := c.SetEnumeratedAt(src.Name, now); err != nil {
+				return nil, err
 			}
 		}
 		// Scopes that no longer exist (a glob stopped matching) are dropped.

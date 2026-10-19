@@ -67,7 +67,8 @@ func skipEnumeration(cfg *config.Config, c *cache.Cache, src config.Source, scop
 		return nil, false, nil
 	}
 	at, err := c.EnumeratedAt(src.Name)
-	if err != nil || at.IsZero() || now.Sub(at) >= staleThreshold(cfg, src) {
+	age := now.Sub(at) // negative after clock skew: enumerate
+	if err != nil || at.IsZero() || age < 0 || age >= staleThreshold(cfg, src) {
 		return nil, false, err
 	}
 	for _, s := range scopes {
