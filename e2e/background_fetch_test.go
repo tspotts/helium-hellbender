@@ -19,6 +19,13 @@ func (f *fakeGCP) resetRequests() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests = nil
+	f.v3 = nil
+}
+
+func (f *fakeGCP) v3Requested() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return strings.Join(f.v3, "\n")
 }
 
 func (f *fakeGCP) requested() string {

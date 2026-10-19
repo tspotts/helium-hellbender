@@ -31,8 +31,13 @@ type Options struct {
 	QuotaProject      string
 	// Due, when set, limits the fetch to Scopes it accepts; the others are
 	// reported as Skipped without any request. Project enumeration itself
-	// always runs: it is how the set of Scopes is known.
+	// runs unless SkipEnumeration is set: it is how the set of Scopes is known.
 	Due model.ScopeFilter
+	// SkipEnumeration replaces folder and organization enumeration with
+	// KnownProjects (the Source's cached project Scopes). The result is then
+	// Incomplete and Enumerated is false.
+	SkipEnumeration bool
+	KnownProjects   []string
 }
 
 const (
@@ -82,6 +87,9 @@ type Result struct {
 	// Incomplete means project enumeration failed, so the set of Scopes is
 	// not authoritative and callers must not prune Scopes absent from it.
 	Incomplete bool
+	// Enumerated means every folder and organization was enumerated without
+	// error, so the caller may record the time.
+	Enumerated bool
 }
 
 const defaultWorkers = 8
@@ -96,13 +104,24 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 	for _, p := range opts.Projects {
 		candidates[p] = true
 	}
+	enumerated := len(parents(opts)) > 0 && !opts.SkipEnumeration
+	if opts.SkipEnumeration {
+		res.Incomplete = true
+		for _, p := range opts.KnownProjects {
+			candidates[p] = true
+		}
+	}
 	for _, parent := range parents(opts) {
+		if opts.SkipEnumeration {
+			break
+		}
 		found, err := c.enumerate(ctx, parent, opts.QuotaProject)
 		for _, p := range found {
 			candidates[p] = true
 		}
 		if err != nil {
 			res.Incomplete = true
+			enumerated = false
 			failure := ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()}
 			if opts.Due != nil && !opts.Due(parent) {
 				failure = ScopeResult{Scope: parent, Skipped: true}
@@ -110,6 +129,8 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 			res.Scopes = append(res.Scopes, failure)
 		}
 	}
+
+	res.Enumerated = enumerated
 
 	var projects []string
 	for p := range candidates {
