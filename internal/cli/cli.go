@@ -32,6 +32,7 @@ const (
 	ExitError   = 1
 	ExitUsage   = 2
 	ExitNoMatch = 3
+	ExitMany    = 4
 	ExitPartial = 5
 
 	ExitInterrupted = 130
@@ -41,8 +42,10 @@ type app struct {
 	out, err io.Writer
 	cfg      *config.Config
 	cfgPath  string
-	cache    *cache.Cache
-	now      func() time.Time
+	// quietStale suppresses the stale warning (set for --json output).
+	quietStale bool
+	cache      *cache.Cache
+	now        func() time.Time
 }
 
 const usageText = `usage: sshf [--config FILE] <command>
@@ -50,6 +53,8 @@ const usageText = `usage: sshf [--config FILE] <command>
 commands:
   sync [source...]           pull Sources into the Cache
   search [--json] [query]    search the Cache (never connects)
+  [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
+                             connect to the matching Host
 
 flags:
   --config FILE   config file (default ~/.config/sshf/config.toml, or $SSHF_CONFIG)
@@ -63,6 +68,10 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 	var configFlag string
 	var rest []string
 	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			rest = append(rest, args[i:]...)
+			break
+		}
 		switch args[i] {
 		case "--version":
 			fmt.Fprintf(stdout, "sshf %s\n", version)
@@ -112,8 +121,10 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.cmdSync(rest[1:])
 		}
 		return a.cmdSearch(rest[1:])
+	case "connect":
+		return a.cmdConnect(rest[1:])
 	default:
-		return a.fail(fmt.Errorf("command %q is not implemented yet", rest[0]))
+		return a.cmdConnect(rest)
 	}
 }
 
@@ -248,56 +259,10 @@ func (a *app) cmdSearch(args []string) int {
 		}
 	}
 
-	scopes, err := a.cache.Scopes()
-	if err != nil {
-		return a.fail(err)
-	}
-	if len(scopes) == 0 {
-		// First run: block on a Sync so "no match" never means "not synced".
-		l, _, code := a.acquireForeground()
-		if l == nil {
-			return code
-		}
-		defer l.Release()
-		// Another sync may have filled the Cache while we waited.
-		if scopes, err = a.cache.Scopes(); err != nil {
-			return a.fail(err)
-		}
-	}
-	if len(scopes) == 0 {
-		fmt.Fprintln(a.err, "sshf: cache is empty, syncing...")
-		reports, err := syncer.Sync(a.cfg, a.cache, nil, a.now())
-		if err != nil {
-			return a.fail(err)
-		}
-		for _, r := range reports {
-			fmt.Fprintln(a.err, r.Line())
-		}
-		if scopes, err = a.cache.Scopes(); err != nil {
-			return a.fail(err)
-		}
-		synced := false
-		for _, s := range scopes {
-			if s.Status != model.StatusFailed {
-				synced = true
-			}
-		}
-		if !synced {
-			return a.fail(errors.New("nothing synced"))
-		}
-	}
-
-	obs, err := a.cache.Observations()
-	if err != nil {
-		return a.fail(err)
-	}
-	stale := syncer.StaleFunc(a.cfg, scopes, a.now())
-	if a.cfg.Settings.AutoSync && syncer.Due(a.cfg, scopes, a.now()) {
-		a.spawnBackgroundSync()
-	}
-	hosts := search.Run(merge.Hosts(obs, stale), search.Parse(strings.Join(terms, " ")))
-	if !asJSON {
-		defer a.warnStale(scopes, stale)
+	a.quietStale = asJSON
+	hosts, code := a.loadHosts(terms)
+	if code != ExitOK {
+		return code
 	}
 
 	if asJSON {
@@ -317,6 +282,64 @@ func (a *app) cmdSearch(args []string) int {
 		return ExitNoMatch
 	}
 	return ExitOK
+}
+
+// loadHosts syncs on first run if the Cache is empty, then returns the Hosts
+// matching terms. A non-zero code means the error is already reported.
+func (a *app) loadHosts(terms []string) ([]model.Host, int) {
+	scopes, err := a.cache.Scopes()
+	if err != nil {
+		return nil, a.fail(err)
+	}
+	if len(scopes) == 0 {
+		// First run: block on a Sync so "no match" never means "not synced".
+		// Wait for a running sync first; it may fill the Cache for us.
+		l, _, code := a.acquireForeground()
+		if l == nil {
+			return nil, code
+		}
+		defer l.Release()
+		if scopes, err = a.cache.Scopes(); err != nil {
+			return nil, a.fail(err)
+		}
+	}
+	if len(scopes) == 0 {
+		fmt.Fprintln(a.err, "sshf: cache is empty, syncing...")
+		reports, err := syncer.Sync(a.cfg, a.cache, nil, a.now())
+		if err != nil {
+			return nil, a.fail(err)
+		}
+		for _, r := range reports {
+			fmt.Fprintln(a.err, r.Line())
+		}
+		if scopes, err = a.cache.Scopes(); err != nil {
+			return nil, a.fail(err)
+		}
+		synced := false
+		for _, s := range scopes {
+			if s.Status != model.StatusFailed {
+				synced = true
+			}
+		}
+		if !synced {
+			return nil, a.fail(errors.New("nothing synced"))
+		}
+	}
+
+	obs, err := a.cache.Observations()
+	if err != nil {
+		return nil, a.fail(err)
+	}
+	stale := syncer.StaleFunc(a.cfg, scopes, a.now())
+	if a.cfg.Settings.AutoSync && syncer.Due(a.cfg, scopes, a.now()) {
+		a.spawnBackgroundSync()
+	}
+	if !a.quietStale {
+		a.warnStale(scopes, stale)
+	}
+	hosts := search.Run(merge.Hosts(obs, stale), search.Parse(strings.Join(terms, " ")))
+
+	return hosts, ExitOK
 }
 
 func writeTable(w io.Writer, hosts []model.Host) {
