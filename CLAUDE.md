@@ -11,3 +11,19 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Build and test
+
+- `make check` runs `go vet`, `go test -count=1 ./...` and `shellcheck`. Always use `-count=1`: the e2e tests build the binary, and Go's test cache cannot see source changes.
+- `make build` writes `./sshf`. Config lives at `~/.config/sshf/config.toml` (override with `--config` or `SSHF_CONFIG`).
+- `make smoke SSHF=/path/to/sshf` runs `scripts/smoke-live.sh` against real GCP, Chef and inventory. It needs your credentials and is never run in CI.
+
+## Coding standards
+
+See `CODING_STANDARDS.md`. Fixtures of external tools must be recordings or marked `UNVERIFIED`, and tests of commands we run must assert the argv we build.
+
+## Shell notes (macOS)
+
+- BSD `sed` rejects `\n` in `i`/`a` commands; use the editor tool or Python for multi-line edits.
+- Quoted heredocs (`<<'EOF'`) take no escapes: write plain backticks, not `\``.
+- Run `gh` from inside the repo (or pass `-R tspotts/helium-hellbender`); it infers the repo from git.
