@@ -7,9 +7,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
-	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
-	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -97,6 +95,15 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		}
 	}
 
+	adapterFor := make([]adapter, len(selected))
+	for i, src := range selected {
+		a, ok := adapters[src.Type]
+		if !ok {
+			return nil, fmt.Errorf("source %q: unknown type %q", src.Name, src.Type)
+		}
+		adapterFor[i] = a
+	}
+
 	// Plan every fetch before starting any: this is the only part that reads
 	// the Cache, and a Source's plan reads only that Source's Scopes.
 	type plan struct {
@@ -127,7 +134,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		go func() {
 			defer wg.Done()
 			f := &fetches[i]
-			f.results, f.incomplete, f.enumerated = fetch(src, plans[i].due, plans[i].known, plans[i].skipEnum)
+			*f = adapterFor[i].fetch(src, request{due: plans[i].due, known: plans[i].known, skipEnum: plans[i].skipEnum})
 		}()
 	}
 	wg.Wait()
@@ -181,23 +188,4 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		reports = append(reports, rep)
 	}
 	return reports, nil
-}
-
-// fetch runs the adapter for one configured Source. incomplete means the
-// set of Scopes is not authoritative (GCP project enumeration failed), so
-// absent Scopes must not be pruned.
-func fetch(src config.Source, due model.ScopeFilter, known []string, skipEnum bool) (results []model.ScopeResult, incomplete, enumerated bool) {
-	switch src.Type {
-	case "gcp":
-		return fetchGCP(src, due, known, skipEnum)
-	case "chef":
-		r := chef.Fetch(src.Name, chef.Options{
-			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
-			Due: due,
-		})
-		return []model.ScopeResult{r}, false, false
-	}
-	return inventory.Fetch(src.Name, src.Paths, inventory.Options{
-		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
-	}, due), false, false
 }

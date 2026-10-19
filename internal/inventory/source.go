@@ -58,7 +58,7 @@ func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) [
 			res.Status, res.Err = model.StatusFailed, err.Error()
 		default:
 			for i := range obs {
-				obs[i].Source, obs[i].SourceType, obs[i].Scope = source, "inventory", f
+				obs[i].Source, obs[i].Scope = source, f
 			}
 			res.Observations = obs
 			if len(warns) > 0 {
