@@ -10,22 +10,12 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-// ScopeResult is one Scope's outcome from a Source adapter.
-type ScopeResult struct {
-	Scope        string
-	Status       string // model.StatusOK, StatusPartial or StatusFailed
-	Err          string
-	Observations []model.Observation
-	// Skipped means the Scope was not read because it was not due.
-	Skipped bool
-}
-
 // Fetch reads every inventory file matched by paths. Each file is a Scope;
 // a missing or unreadable file fails only its own Scope. When due is set,
 // files it rejects are reported as Skipped without being read. Due is a
 // parameter rather than part of Options because Parse shares Options and has
 // no use for it.
-func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) []ScopeResult {
+func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) []model.ScopeResult {
 	var files []string
 	seen := map[string]bool{}
 	add := func(p string) {
@@ -47,9 +37,9 @@ func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) [
 		}
 	}
 
-	var out []ScopeResult
+	var out []model.ScopeResult
 	for _, f := range files {
-		res := ScopeResult{Scope: f, Status: model.StatusOK}
+		res := model.ScopeResult{Scope: f, Status: model.StatusOK}
 		if due != nil && !due(f) {
 			res.Skipped = true
 			out = append(out, res)

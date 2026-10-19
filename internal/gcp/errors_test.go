@@ -22,7 +22,7 @@ const forbiddenBody = `{"error":{"code":403,"message":"Required 'compute.instanc
 const rateLimitBody = `{"error":{"code":403,"message":"Quota exceeded for quota metric 'Read requests' and limit 'Read requests per minute'",
 "errors":[{"message":"Quota exceeded","domain":"usageLimits","reason":"rateLimitExceeded"}],"status":"PERMISSION_DENIED"}}`
 
-func fetchOne(t *testing.T, f *fakeAPI) gcp.ScopeResult {
+func fetchOne(t *testing.T, f *fakeAPI) model.ScopeResult {
 	t.Helper()
 	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{Projects: []string{"proj-a"}}, f.client())
 	return res.Scopes[0]

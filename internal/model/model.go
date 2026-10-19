@@ -24,6 +24,20 @@ type ScopeKey struct {
 	Scope  string
 }
 
+// ScopeResult is one Scope's outcome from a Source adapter.
+type ScopeResult struct {
+	Scope        string
+	Status       string // StatusOK, StatusPartial or StatusFailed
+	Err          string
+	Observations []Observation
+	// UnreachableZones are GCP zones the API could not answer for (partial
+	// success); their previously cached Observations must be retained. Other
+	// adapters leave it empty.
+	UnreachableZones []string
+	// Skipped means the Scope was not fetched because it was not due.
+	Skipped bool
+}
+
 // Observation is one Source's record of a Host, tagged with Source and Scope.
 type Observation struct {
 	Source      string            `json:"source"`
