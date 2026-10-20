@@ -85,7 +85,7 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 		contains(t, out, section)
 	}
 	notContains(t, out, "skipped")
-	contains(t, out, "results = 3 rows = 3")
+	contains(t, out, "results = 4 rows = 4")
 	contains(t, out, "web-1")
 	if !strings.Contains(strings.Join(f.requests, "\n"), "Bearer fake-adc-token /compute/v1/projects/proj-off") {
 		t.Errorf("curl sections did not reach the fake GCP server: %v", f.requests)
