@@ -9,10 +9,13 @@ import (
 	"testing"
 )
 
-const chefFixture = `{"results":3,"rows":[
- {"url":"https://chef/nodes/web1","data":{"name":"web1","fqdn":"web1.prod.example.com","ipaddress":"10.1.2.3","platform":"ubuntu","chef_environment":"prod","run_list":["role[base]","recipe[nginx]","role[web]"],"tags":["frontend","canary"]}},
+// The last row is a recording of `knife search node ... -f <filter> -F json`
+// from the live Chef server (2026-10-20): fqdn/platform null, policyfile node.
+const chefFixture = `{"results":4,"rows":[
+ {"url":"https://chef/nodes/web1","data":{"name":"web1","fqdn":"web1.prod.example.com","ipaddress":"10.1.2.3","platform":"ubuntu","chef_environment":"prod","run_list":["role[base]","recipe[nginx]","role[web]"],"tags":["frontend","canary"],"policy_name":"web","policy_group":"prod"}},
  {"url":"https://chef/nodes/bare","data":{"name":"bare-node","fqdn":null,"ipaddress":null,"platform":null,"chef_environment":"_default","run_list":[],"tags":[]}},
- {"url":"https://chef/nodes/nofields","data":{"name":"nofields","chef_environment":"lab"}}
+ {"url":"https://chef/nodes/nofields","data":{"name":"nofields","chef_environment":"lab"}},
+ {"": {"name":"devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal","fqdn":null,"ipaddress":"10.248.0.112","platform":null,"chef_environment":"stable","run_list":["recipe[etsy_init::default]","recipe[hostgroup_devdbfailover::default]"],"tags":[],"policy_name":"devdbfailover","policy_group":"stable"}}
 ]}`
 
 // fakeKnife installs a knife on PATH that records its argv and prints out.
@@ -88,6 +91,9 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 			t.Errorf("labels %q missing %q", got, want)
 		}
 	}
+	if h.Attributes["chef.policy_name"] != "web" || h.Attributes["chef.policy_group"] != "prod" {
+		t.Errorf("attributes = %+v", h.Attributes)
+	}
 	if strings.Contains(got, "nginx") {
 		t.Errorf("recipe leaked into labels: %q", got)
 	}
@@ -102,6 +108,11 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	}
 	if !strings.Contains("\n"+string(b), "\n-f\n") {
 		t.Errorf("argv lacks -f filter: %q", args)
+	}
+	for _, want := range []string{"policy_name=policy_name", "policy_group=policy_group"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("-f filter lacks %q", want)
+		}
 	}
 	// knife crashes on bare attribute names: every -f entry must be key=path.
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
@@ -226,4 +237,33 @@ func TestChefMissingKnifeBinaryFailsScope(t *testing.T) {
 		t.Fatalf("exit = %d: %+v", r.code, r)
 	}
 	contains(t, r.stdout, "chef: failed")
+}
+
+func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
+	e := newEnv(t)
+	e.fakeKnife(chefFixture, 0)
+	e.chefConfig("")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	hs := e.searchJSON("devdbfailover001a")
+	if len(hs) != 1 {
+		t.Fatalf("hosts = %+v", hs)
+	}
+	h := hs[0]
+	if h.Name != "devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal" || h.Env != "stable" || h.OS != "" {
+		t.Errorf("host = %+v", h)
+	}
+	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.248.0.112" {
+		t.Errorf("addresses = %+v", h.Addresses)
+	}
+	if got := strings.Join(h.Labels, ","); got != "chef-policy:devdbfailover" {
+		t.Errorf("labels = %q", got)
+	}
+	if h.Attributes["chef.policy_group"] != "stable" || h.Attributes["chef.unaddressed"] != "" {
+		t.Errorf("attributes = %+v", h.Attributes)
+	}
+	if len(e.searchJSON("chef-policy:devdbfailover")) != 1 {
+		t.Error("chef-policy label did not match")
+	}
 }
