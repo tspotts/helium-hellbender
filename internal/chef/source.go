@@ -29,7 +29,7 @@ type Options struct {
 
 // filter is the attribute list requested with knife's -f (partial search).
 // knife requires key=path pairs; bare attribute names crash it.
-const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,chef_environment=chef_environment,run_list=run_list,tags=tags"
+const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,chef_environment=chef_environment,run_list=run_list,tags=tags,policy_name=policy_name,policy_group=policy_group"
 
 // Fetch runs knife and turns every node into an Observation. The Scope is the
 // Source name: one Source is one Chef server.
@@ -91,6 +91,8 @@ type node struct {
 	Environment string   `json:"chef_environment"`
 	RunList     []string `json:"run_list"`
 	Tags        []string `json:"tags"`
+	PolicyName  string   `json:"policy_name"`
+	PolicyGroup string   `json:"policy_group"`
 }
 
 // rowBody finds the node attributes in a knife row. Live knife wraps them
@@ -155,6 +157,13 @@ func observe(source string, n node) model.Observation {
 	}
 	if n.FQDN == "" && n.IPAddress == "" {
 		o.Attributes["chef.unaddressed"] = "true"
+	}
+	if n.PolicyName != "" {
+		o.Attributes["chef.policy_name"] = n.PolicyName
+		o.Labels = append(o.Labels, "chef-policy:"+n.PolicyName)
+	}
+	if n.PolicyGroup != "" {
+		o.Attributes["chef.policy_group"] = n.PolicyGroup
 	}
 	for _, t := range n.Tags {
 		o.Labels = append(o.Labels, "chef-tag:"+t)
