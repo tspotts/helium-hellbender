@@ -25,12 +25,12 @@ func named(name string) model.Host {
 
 func TestSideBySideShowsTheHostDetailBesideTheHostList(t *testing.T) {
 	lines := sideLines(120, 30, named("a1.example.com"), named("a2.example.com"))
-	i := lineIndex(lines, "│  CHEF")
-	if i < 0 || !strings.HasPrefix(lines[i], "▌ a1.example.com") {
-		t.Fatalf("want the first tile row beside the Selection:\n%s", strings.Join(lines, "\n"))
+	sel := lineIndex(lines, "▌ a1.example.com")
+	if sel < 0 || !strings.Contains(lines[sel], "│ a1.example.com") {
+		t.Fatalf("want the Host header beside the Selection:\n%s", strings.Join(lines, "\n"))
 	}
-	if j := lineIndex(lines, "  a2.example.com"); j <= i-1 && j >= 0 && !strings.Contains(lines[j], "│") {
-		t.Errorf("the list should sit left of a divider:\n%s", strings.Join(lines, "\n"))
+	if i := lineIndex(lines, "│  CHEF"); i <= sel || !strings.Contains(lines[i], "│ │  CHEF") {
+		t.Fatalf("want the tiles in the right pane:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
