@@ -13,7 +13,7 @@ Meet Hank, the mascot: a hellbender who floats up out of the muck on a helium ba
 - [Quick start](#quick-start)
 - [Usage](#usage)
 - [Configuration](#configuration)
-- [Background sync with cron](#background-sync-with-cron)
+- [Scheduled background sync](#scheduled-background-sync)
 - [Troubleshooting](#troubleshooting)
 - [Known issues and limitations](#known-issues-and-limitations)
 - [Contributing](#contributing)
@@ -237,9 +237,13 @@ The Cache is disposable. Delete it and `hh sync` refills it. `HH_GCP_ENDPOINT` e
 
 `hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file or one Chef server) is Stale when its data is older than `stale_after`, its last Sync failed or was partial, or its `exclude_hosts` or Chef `query` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.
 
-## Background sync with cron
+## Scheduled background sync
 
-`hh search` and the picker read only the Cache, so a scheduled `hh sync` keeps results fresh without you waiting on one. `auto_sync = true` does something similar whenever you run `hh`; cron is for a refresh on a fixed schedule, even on days you don't run `hh`. Use either or both: they share a lock, so overlapping runs are safe.
+`hh search` and the picker read only the Cache, so a scheduled `hh sync` keeps results fresh without you waiting on one. `auto_sync = true` does something similar whenever you run `hh`; a scheduler is for a refresh on a fixed schedule, even on days you don't run `hh`. Use either or both: they share a lock, so overlapping runs are safe.
+
+Pick the scheduler for your system: [cron](#cron) (anywhere), [launchd](#macos-launchd) (macOS) or a [systemd timer](#linux-systemd-timer) (Linux). All of them run `hh sync`.
+
+### cron
 
 1. Find the absolute path of the binary: `command -v hh`.
 2. Find the directories holding `gcloud` and `knife` (`command -v gcloud knife`). Cron starts with a minimal `PATH`.
@@ -254,14 +258,101 @@ The Cache is disposable. Delete it and `hh sync` refills it. `HH_GCP_ENDPOINT` e
 
 4. Test the exact command by hand first. Run it with an empty environment to mimic cron: `env -i HOME="$HOME" PATH=/usr/bin:/bin /home/you/bin/hh sync`.
 
-Things to know:
+### macOS launchd
+
+Save this as `~/Library/LaunchAgents/com.github.tspotts.hh-sync.plist`, with your own paths. launchd does not expand `~` or `$HOME`, and starts jobs with a minimal `PATH`.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.github.tspotts.hh-sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/you/bin/hh</string>
+    <string>--config</string>
+    <string>/Users/you/.config/hh/config.toml</string>
+    <string>sync</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/you/Library/Logs/hh-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/you/Library/Logs/hh-sync.log</string>
+</dict>
+</plist>
+```
+
+Load it, and run it once to check it works:
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.github.tspotts.hh-sync.plist
+launchctl kickstart -k gui/$(id -u)/com.github.tspotts.hh-sync
+cat ~/Library/Logs/hh-sync.log
+```
+
+To stop it, run `launchctl bootout gui/$(id -u)/com.github.tspotts.hh-sync`. After editing the plist, `bootout` and `bootstrap` again. `RunAtLoad` syncs once at login; drop it if you don't want that. launchd appends to the log, so rotate or delete it now and then.
+
+### Linux systemd timer
+
+Create two user units. Put this in `~/.config/systemd/user/hh-sync.service`:
+
+```ini
+[Unit]
+Description=hh sync
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/bin/hh sync
+```
+
+and this in `~/.config/systemd/user/hh-sync.timer`:
+
+```ini
+[Unit]
+Description=Run hh sync hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target
+```
+
+`%h` is your home directory. Without `--config`, `hh` reads `~/.config/hh/config.toml`. Add the directories holding `gcloud` and `knife` to `PATH`. Then enable it:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now hh-sync.timer
+systemctl --user start hh-sync.service      # run once now to check it works
+journalctl --user -u hh-sync.service        # the sync report and any errors
+systemctl --user list-timers hh-sync.timer  # when it last and next runs
+```
+
+`Persistent=true` runs a missed sync when the machine next boots or wakes. A Scope that fails or is partial makes `hh sync` exit 5, so the unit shows as failed in `systemctl --user status hh-sync.service`. To keep timers running when you are logged out, run `loginctl enable-linger $USER`.
+
+### Notes for every scheduler
+
 
 - `hh sync` refetches every Source (or only those you name: `hh sync chef`), whether or not they are Stale. `stale_after` and `retry_after` only control the warning and `auto_sync`.
 - The log holds one line per Source, such as `chef: ok (3 scopes, 120 hosts, 4 excluded)`. Failures appear there too.
-- `hh sync` exits 5 if any Scope failed or was partial, which cron ignores. To be told, wrap the command in a small script that checks the exit code and alerts you.
+- `hh sync` exits 5 if any Scope failed or was partial, which cron ignores (systemd marks the unit failed). To be told, wrap the command in a small script that checks the exit code and alerts you.
 - If another sync is running, `hh sync` waits for it, then exits 0 without syncing again.
-- GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when cron runs. Chef Sources need knife to work non-interactively with your keys.
-- Cron runs as you, so it uses your config, your Cache and your credentials. A different user would build a separate Cache.
+- GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when the job runs. Chef Sources need knife to work non-interactively with your keys.
+- The job runs as you, so it uses your config, your Cache and your credentials. A different user would build a separate Cache.
 
 ## Troubleshooting
 
@@ -276,8 +367,8 @@ Things to know:
 | A host is missing | Run `hh sources` to see per-Scope errors. Check `exclude_hosts`, Chef `query` and GCP `include`/`exclude`. |
 | `hh sync` exits 5 | At least one Scope failed or was partial. `hh sources` shows which, and why. |
 | The stale warning keeps appearing | Run `hh sync`, set `auto_sync = true`, or raise `stale_after`. Turn the warning off with `warn_stale = false`. |
-| Background Sync seems to do nothing | For `auto_sync`, read `~/.local/state/hh/sync.log`; it is overwritten on each run. For cron, read the log you redirected to. |
-| The cron job fails but the same command works in your shell | Cron's `PATH` is minimal. Set `PATH` in the crontab so it includes `gcloud` and `knife`, and use absolute paths. |
+| Background Sync seems to do nothing | For `auto_sync`, read `~/.local/state/hh/sync.log`; it is overwritten on each run. For a scheduled job, read the log you redirected to (or `journalctl --user -u hh-sync.service`). |
+| The scheduled job fails but the same command works in your shell | Cron, launchd and systemd all start with a minimal `PATH`. Set `PATH` in the crontab, plist or unit so it includes `gcloud` and `knife`, and use absolute paths. |
 | `several matches` and exit 4 | There is no terminal for the picker. Refine the query or pipe `hh search --json`. |
 | Results look wrong or corrupt | Delete `~/.cache/hh/cache.db` and run `hh sync`. |
 
