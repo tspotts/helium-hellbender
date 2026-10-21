@@ -20,7 +20,7 @@ func pickerEnv(t *testing.T, stub func(picker.Model) (picker.Action, error)) {
 	os.WriteFile(inv, []byte("web1.example.com ansible_host=10.0.0.5\nweb2.example.com ansible_host=10.0.0.6\ndb1.example.com\n"), 0o600)
 	cfg := filepath.Join(root, "config.toml")
 	os.WriteFile(cfg, []byte("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\""+inv+"\"]\n"), 0o600)
-	t.Setenv("SSHF_CONFIG", cfg)
+	t.Setenv("HH_CONFIG", cfg)
 	var out, errb bytes.Buffer
 	if code := Run([]string{"sync"}, &out, &errb, "test"); code != 0 {
 		t.Fatalf("sync: %d %s", code, errb.String())
@@ -36,7 +36,7 @@ func connectWith(args ...string) (int, string, string) {
 	return code, out.String(), errb.String()
 }
 
-func TestBareSshfOpensPickerOverAllHosts(t *testing.T) {
+func TestBareHhOpensPickerOverAllHosts(t *testing.T) {
 	var got picker.Model
 	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
 		got = m

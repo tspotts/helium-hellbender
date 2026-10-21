@@ -84,7 +84,7 @@ func (e *env) gcpEnv(f *fakeGCP) {
 	if err := os.WriteFile(filepath.Join(bin, "gcloud"), []byte(script), 0o755); err != nil {
 		e.t.Fatal(err)
 	}
-	e.extraEnv = append(e.extraEnv, "SSHF_GCP_ENDPOINT="+f.srv.URL, "PATH="+bin+":"+os.Getenv("PATH"))
+	e.extraEnv = append(e.extraEnv, "HH_GCP_ENDPOINT="+f.srv.URL, "PATH="+bin+":"+os.Getenv("PATH"))
 }
 
 func TestGCPSyncSearchPartialAndFailureKeepOldData(t *testing.T) {

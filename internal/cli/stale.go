@@ -22,7 +22,7 @@ func (a *app) warnStale(loaded loadResult) {
 		return
 	}
 	if n := loaded.staleCount; n > 0 {
-		fmt.Fprintf(a.err, "sshf: warning: %d scope(s) stale, results may be outdated (run `sshf sources` for details)\n", n)
+		fmt.Fprintf(a.err, "hh: warning: %d scope(s) stale, results may be outdated (run `hh sources` for details)\n", n)
 	}
 }
 

@@ -34,7 +34,7 @@ func TestFailedScopeApplyLeavesTheGCPStateUnrecorded(t *testing.T) {
 		t.Fatalf("first sync: %+v", r)
 	}
 
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(e.root, "xdg-cache", "sshf", "cache.db"))
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(e.root, "xdg-cache", "hh", "cache.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

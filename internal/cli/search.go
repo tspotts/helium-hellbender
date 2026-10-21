@@ -9,7 +9,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
-// cmdSearch runs `sshf search [--json] [query...]`.
+// cmdSearch runs `hh search [--json] [query...]`.
 func (a *app) cmdSearch(args []string) int {
 	asJSON := false
 	var terms []string
@@ -42,7 +42,7 @@ func (a *app) cmdSearch(args []string) int {
 		writeTable(a.out, hosts)
 	}
 	if len(hosts) == 0 {
-		fmt.Fprintln(a.err, "sshf: no match")
+		fmt.Fprintln(a.err, "hh: no match")
 		return ExitNoMatch
 	}
 	return ExitOK

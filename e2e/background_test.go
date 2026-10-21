@@ -62,7 +62,7 @@ func TestBackgroundSyncSyncsOnlyStaleScopesAndLogs(t *testing.T) {
 	contains(t, r.stdout, "alpha ") // fresh Scope untouched
 	notContains(t, r.stdout, "alpha-new")
 
-	logFile := filepath.Join(e.root, "xdg-state", "sshf", "sync.log")
+	logFile := filepath.Join(e.root, "xdg-state", "hh", "sync.log")
 	log, err := os.ReadFile(logFile)
 	if err != nil {
 		t.Fatal(err)

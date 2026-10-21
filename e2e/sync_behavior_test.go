@@ -127,12 +127,12 @@ func TestInvalidConfigExits1(t *testing.T) {
 	contains(t, r.stderr, "bogus")
 }
 
-func TestBareSshfWithoutTTYListsAllHostsAndExits4(t *testing.T) {
+func TestBareHhWithoutTTYListsAllHostsAndExits4(t *testing.T) {
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\nbeta\n"))
 	r := e.runC()
 	if r.code != 4 {
-		t.Fatalf("bare sshf exit = %d, %+v", r.code, r)
+		t.Fatalf("bare hh exit = %d, %+v", r.code, r)
 	}
 	contains(t, r.stdout, "alpha")
 	contains(t, r.stdout, "beta")

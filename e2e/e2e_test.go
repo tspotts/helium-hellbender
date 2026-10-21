@@ -13,12 +13,12 @@ import (
 var binPath string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "sshf-bin")
+	dir, err := os.MkdirTemp("", "hh-bin")
 	if err != nil {
 		panic(err)
 	}
-	binPath = filepath.Join(dir, "sshf")
-	out, err := exec.Command("go", "build", "-tags", "sshftest", "-o", binPath, "../cmd/sshf").CombinedOutput()
+	binPath = filepath.Join(dir, "hh")
+	out, err := exec.Command("go", "build", "-tags", "hhtest", "-o", binPath, "../cmd/hh").CombinedOutput()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "build failed: %v\n%s", err, out)
 		os.Exit(1)
@@ -28,7 +28,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// env is an isolated sshf environment: temp XDG dirs and a config file.
+// env is an isolated hh environment: temp XDG dirs and a config file.
 type env struct {
 	t      *testing.T
 	root   string
@@ -101,7 +101,7 @@ func (e *env) run(args ...string) result {
 	return result{so.String(), se.String(), code}
 }
 
-// runC runs sshf with --config pointing at the env's config file.
+// runC runs hh with --config pointing at the env's config file.
 func (e *env) runC(args ...string) result {
 	e.t.Helper()
 	return e.run(append([]string{"--config", e.config}, args...)...)
@@ -123,7 +123,7 @@ func notContains(t *testing.T, got, bad string) {
 
 func TestVersion(t *testing.T) {
 	r := newEnv(t).run("--version")
-	if r.code != 0 || !strings.HasPrefix(r.stdout, "sshf ") {
+	if r.code != 0 || !strings.HasPrefix(r.stdout, "hh ") {
 		t.Fatalf("got %+v", r)
 	}
 }

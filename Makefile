@@ -1,7 +1,7 @@
 .PHONY: build vet test lint check smoke
 
 build:
-	CGO_ENABLED=0 go build -o sshf ./cmd/sshf
+	CGO_ENABLED=0 go build -o hh ./cmd/hh
 
 vet:
 	go vet ./...
@@ -16,6 +16,6 @@ lint:
 
 check: vet test lint
 
-# Opt-in, uses real credentials: make smoke SSHF=/path/to/sshf
+# Opt-in, uses real credentials: make smoke HH=/path/to/hh
 smoke: build
-	SSHF_LIVE=1 scripts/smoke-live.sh $(or $(SSHF),./sshf)
+	HH_LIVE=1 scripts/smoke-live.sh $(or $(HH),./hh)
