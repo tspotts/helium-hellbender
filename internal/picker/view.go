@@ -162,7 +162,7 @@ func (m Model) detail(h model.Host, width, height int, field func(prefix, value 
 	if len(h.Aliases) > 0 {
 		lines[0] += dimStyle.Render("  aka " + strings.Join(h.Aliases, ", "))
 	}
-	lines = append(lines, dimStyle.Render("★ shown for the Host  · overridden by a higher-priority Source"))
+	lines = append(lines, dimStyle.Render("★ value this Host uses  · value another Source overrode"))
 	maxRows := height - 14
 	if maxRows < 3 {
 		maxRows = 3
