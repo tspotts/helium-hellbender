@@ -336,6 +336,40 @@ func TestChangingExcludeHostsMakesTheSourcesScopesDue(t *testing.T) {
 	}
 }
 
+func TestChangingChefQueryMakesTheSourcesScopesDue(t *testing.T) {
+	fa := &fakeAdapter{results: []model.ScopeResult{{Scope: "s1", Status: model.StatusOK, Observations: obsNamed("a")}}}
+	withAdapter(t, fa)
+	cfg := &config.Config{
+		Settings: config.Settings{StaleAfter: config.Duration{Duration: 12 * time.Hour, Set: true}},
+		Sources:  []config.Source{{Name: "fk", Type: "fake", Query: "name:*.etsy-mysql-*"}},
+	}
+	c := openCache(t)
+	t0 := time.Unix(1_700_000_000, 0)
+	if _, err := Sync(cfg, c, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SyncDue(cfg, c, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if fa.got.due("s1") {
+		t.Fatal("Scope is Due although neither time nor config changed")
+	}
+
+	cfg.Sources[0].Query = "name:*.etsy-redis-*"
+	if _, err := SyncDue(cfg, c, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if !fa.got.due("s1") {
+		t.Fatal("Scope is not Due after query changed")
+	}
+	if _, err := SyncDue(cfg, c, t0.Add(3*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if fa.got.due("s1") {
+		t.Fatal("Scope is still Due after the new query was applied")
+	}
+}
+
 func TestReorderingExcludeHostsDoesNotMakeScopesDue(t *testing.T) {
 	fa := &fakeAdapter{results: []model.ScopeResult{{Scope: "s1", Status: model.StatusOK, Observations: obsNamed("a")}}}
 	withAdapter(t, fa)

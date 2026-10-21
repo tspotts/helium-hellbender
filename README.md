@@ -25,8 +25,25 @@ exclude_hosts = ["^test-", '\.sandbox\.']
 - The pattern is matched against the name that Source reports for the host, not the merged Host's FQDN. An inventory file may list short names.
 - The list applies to its own Source only. A host excluded from Chef still appears if another Source reports it; to hide it everywhere, add the pattern to each Source.
 - `hh sync` reports the number dropped: `chef: ok (3 scopes, 120 hosts, 4 excluded)`.
-- Editing the list makes that Source's Scopes Stale, so the next background Sync (or `hh sync`) applies it.
+- Editing the list, or a Chef Source's `query`, makes that Source's Scopes Stale, so the next background Sync (or `hh sync`) applies it.
 - This is separate from a `gcp` Source's `exclude`, which takes globs on project IDs.
+
+## Narrowing a Chef Source
+
+`exclude_hosts` drops nodes after `knife` has fetched them all. To fetch fewer, set `query` on a Chef Source: a [Chef search](https://docs.chef.io/infra_language/search/) query, default `*:*`, passed to `knife search node`. The Chef server evaluates it, so a narrow query also makes Sync faster.
+
+```toml
+[[source]]
+name = "chef"
+type = "chef"
+query = "name:*.etsy-mysql-* OR name:*.etsy-redis-*"
+```
+
+- Chef search is Lucene syntax, not regex: `*` and `?` wildcards (a leading `*` is allowed), `AND`, `OR`, `NOT`, and parentheses.
+- Match on `name:`, the node name, which is the FQDN on GCP nodes. `fqdn:` can match nothing on nodes that report no `fqdn` attribute (seen on policyfile nodes).
+- Other useful fields: `chef_environment:prod`, `role:web`.
+- Test a query before syncing: `knife search node '<query>' -i` prints how many nodes match.
+- `query` and `exclude_hosts` combine: the query picks what is fetched, then `exclude_hosts` drops from that.
 
 ## License
 

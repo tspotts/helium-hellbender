@@ -262,17 +262,26 @@ func (ex exclusion) matches(name string) bool {
 	return false
 }
 
-// exclusionFingerprint identifies a Source's Exclusion. The list is a set, so
-// order carries no meaning. No patterns gives "", which is also what a Source
-// with no recorded fingerprint reads as: Sources without an Exclusion never
-// look changed.
+// exclusionFingerprint identifies what filters a Source's data: its Exclusion
+// and, for Chef, its search query. The Exclusion list is a set, so order
+// carries no meaning. Nothing configured gives "", which is also what a Source
+// with no recorded fingerprint reads as: unfiltered Sources never look
+// changed. A Source with no query hashes the list alone, as it always has, so
+// adding this field does not invalidate existing caches.
 func exclusionFingerprint(src config.Source) string {
-	if len(src.ExcludeHosts) == 0 {
+	if len(src.ExcludeHosts) == 0 && src.Query == "" {
 		return ""
 	}
 	l := append([]string{}, src.ExcludeHosts...)
 	sort.Strings(l)
-	b, _ := json.Marshal(l)
+	var v any = l
+	if src.Query != "" {
+		v = struct {
+			Exclude []string `json:"exclude"`
+			Query   string   `json:"query"`
+		}{l, src.Query}
+	}
+	b, _ := json.Marshal(v)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
