@@ -354,3 +354,57 @@ func TestCompleteDoesNotWriteToTheCache(t *testing.T) {
 		t.Error("__complete changed the Cache files")
 	}
 }
+
+// Drives the real zsh script against the real binary. compdef and compadd are
+// stubbed, because they only exist inside a live completion widget; the stub
+// prints what the script would have offered.
+func TestZshCompletionScriptOffersNamesFromTheCache(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("zsh"); err != nil {
+		t.Skip("zsh not installed")
+	}
+	e := seedCompletionEnv(t)
+	script := e.writeFile("hh.zsh", e.run("completion", "zsh").stdout)
+	complete := func(words ...string) []string {
+		t.Helper()
+		quoted := make([]string, len(words))
+		for i, w := range words {
+			quoted[i] = fmt.Sprintf("%q", w)
+		}
+		cmd := exec.Command("zsh", "-fc", fmt.Sprintf(
+			`compdef() { : }
+compadd() { if [[ $1 == -a ]]; then print -rl -- ${(P)2}; else print -rl -- "$@"; fi }
+source %q
+words=(%s); CURRENT=${#words}; _hh`,
+			script, strings.Join(quoted, " ")))
+		cmd.Env = []string{
+			"HOME=" + e.root,
+			"PATH=" + filepath.Dir(binPath) + ":" + os.Getenv("PATH"),
+			"XDG_CACHE_HOME=" + filepath.Join(e.root, "xdg-cache"),
+			"XDG_STATE_HOME=" + filepath.Join(e.root, "xdg-state"),
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", words, err, out)
+		}
+		return lines(string(out))
+	}
+	join := func(l []string) string { return strings.Join(l, " ") }
+
+	if got := join(complete("hh", "--config", e.config, "sync", "")); got != "inv inv2" {
+		t.Errorf("sync sources = %q", got)
+	}
+	if got := join(complete("hh", "--config", e.config, "connect", "web1")); got != "web1 web1.corp.example.com" {
+		t.Errorf("connect hosts = %q", got) // zsh narrows by prefix itself, so the cur word is only a hint
+	}
+	got := join(complete("hh", "--config", e.config, ""))
+	for _, want := range []string{"sync", "clear-cache", "completion", "db1", "web1"} {
+		contains(t, got, want)
+	}
+	if got := join(complete("hh", "--config", e.config, "clear-cache", "")); got != "" {
+		t.Errorf("after clear-cache = %q", got)
+	}
+	if got := join(complete("hh", "sync", "-")); got != "--config" {
+		t.Errorf("sync flags = %q", got)
+	}
+}
