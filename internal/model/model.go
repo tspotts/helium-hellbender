@@ -1,6 +1,8 @@
 // Package model holds the domain types shared by Sources, Cache, merge and search.
 package model
 
+import "time"
+
 // Address kinds, in the vocabulary of the address preference list.
 const (
 	KindAnsibleHost = "ansible_host"
@@ -34,6 +36,9 @@ type ScopeResult struct {
 	// success); their previously cached Observations must be retained. Other
 	// adapters leave it empty.
 	UnreachableZones []string
+	// Duration is how long the adapter spent fetching this Scope (its Sync
+	// duration), whatever the outcome. Writing to the Cache is not included.
+	Duration time.Duration
 }
 
 // Fetched is what an adapter reports for one Source: the Scopes it fetched,

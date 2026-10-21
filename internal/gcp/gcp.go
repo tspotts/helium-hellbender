@@ -104,7 +104,9 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 		if opts.SkipEnumeration {
 			break
 		}
+		start := time.Now()
 		found, err := c.enumerate(ctx, parent, opts.QuotaProject)
+		took := time.Since(start)
 		for _, p := range found {
 			candidates[p] = true
 		}
@@ -113,7 +115,7 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 			enumerated = false
 			res.Exists = append(res.Exists, parent)
 			if opts.Due == nil || opts.Due(parent) {
-				res.Scopes = append(res.Scopes, model.ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error()})
+				res.Scopes = append(res.Scopes, model.ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error(), Duration: took})
 			}
 		}
 	}
@@ -147,7 +149,9 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 				return
 			}
 			fetchedAt[i] = true
+			start := time.Now()
 			results[i] = fetchProject(ctx, source, p, opts, c)
+			results[i].Duration = time.Since(start)
 		}()
 	}
 	wg.Wait()

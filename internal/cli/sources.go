@@ -17,16 +17,20 @@ type scopeView struct {
 	Hosts       int        `json:"hosts"`
 	LastAttempt *time.Time `json:"last_attempt"`
 	LastSync    *time.Time `json:"last_sync"` // last success; null if never
-	Error       string     `json:"error,omitempty"`
+	// LastDurationMS is the Sync duration of the last attempt; null if unknown.
+	LastDurationMS *int64 `json:"last_duration_ms"`
+	Error          string `json:"error,omitempty"`
 }
 
 type sourceView struct {
-	Name     string      `json:"name"`
-	Type     string      `json:"type"`
-	Stale    bool        `json:"stale"`
-	Hosts    int         `json:"hosts"`
-	LastSync *time.Time  `json:"last_sync"` // oldest last success across Scopes
-	Scopes   []scopeView `json:"scopes"`
+	Name     string     `json:"name"`
+	Type     string     `json:"type"`
+	Stale    bool       `json:"stale"`
+	Hosts    int        `json:"hosts"`
+	LastSync *time.Time `json:"last_sync"` // oldest last success across Scopes
+	// LastDurationMS is the sum of its Scopes' Sync durations; null when none is known.
+	LastDurationMS *int64      `json:"last_duration_ms"`
+	Scopes         []scopeView `json:"scopes"`
 }
 
 // cmdSources runs `sshf sources [--json]`. It only reads the Cache.
@@ -55,6 +59,15 @@ func (a *app) cmdSources(args []string) int {
 				Scope: s.Scope, Status: s.Status, Stale: fresh.ScopeStale(model.ScopeKey{Source: s.Source, Scope: s.Scope}),
 				Hosts: s.HostCount, Error: s.Error,
 			}
+			if s.SyncDuration != nil {
+				ms := s.SyncDuration.Milliseconds()
+				sv.LastDurationMS = &ms
+				total := ms
+				if v.LastDurationMS != nil {
+					total += *v.LastDurationMS
+				}
+				v.LastDurationMS = &total
+			}
 			att := s.LastAttempt
 			sv.LastAttempt = &att
 			if !s.LastSuccess.IsZero() {
@@ -81,15 +94,20 @@ func (a *app) cmdSources(args []string) int {
 	}
 
 	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "SOURCE\tTYPE\tSCOPE\tLAST-SYNC\tSTALE\tHOSTS\tLAST-ERROR")
+	fmt.Fprintln(tw, "SOURCE\tTYPE\tSCOPE\tLAST-SYNC\tDURATION\tSTALE\tHOSTS\tLAST-ERROR")
 	for _, v := range views {
 		if len(v.Scopes) == 0 {
-			fmt.Fprintf(tw, "%s\t%s\t-\tnever\t-\t0\t-\n", v.Name, v.Type)
+			fmt.Fprintf(tw, "%s\t%s\t-\tnever\t-\t-\t0\t-\n", v.Name, v.Type)
 		}
 		for _, s := range v.Scopes {
 			last := "never"
 			if s.LastSync != nil {
 				last = s.LastSync.Local().Format("2006-01-02 15:04")
+			}
+			dur := "-"
+			if s.LastDurationMS != nil {
+				d := time.Duration(*s.LastDurationMS) * time.Millisecond
+				dur = formatSyncDuration(&d)
 			}
 			isStale := "no"
 			if s.Stale {
@@ -99,9 +117,28 @@ func (a *app) cmdSources(args []string) int {
 			if msg == "" {
 				msg = "-"
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%s\n", v.Name, v.Type, s.Scope, last, isStale, s.Hosts, msg)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\n", v.Name, v.Type, s.Scope, last, dur, isStale, s.Hosts, msg)
 		}
 	}
 	tw.Flush()
 	return ExitOK
+}
+
+// formatSyncDuration renders a Sync duration for the table: whole
+// milliseconds under a second, tenths of a second under a minute, then
+// minutes and seconds. nil (unknown) is "-".
+func formatSyncDuration(d *time.Duration) string {
+	if d == nil {
+		return "-"
+	}
+	ms := d.Milliseconds()
+	switch {
+	case ms < 1000:
+		return fmt.Sprintf("%dms", ms)
+	case ms < 59_950:
+		return fmt.Sprintf("%.1fs", float64(ms)/1000)
+	default:
+		secs := (ms + 500) / 1000
+		return fmt.Sprintf("%dm%02ds", secs/60, secs%60)
+	}
 }
