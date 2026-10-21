@@ -258,7 +258,7 @@ Things to know:
 
 - `hh sync` refetches every Source (or only those you name: `hh sync chef`), whether or not they are Stale. `stale_after` and `retry_after` only control the warning and `auto_sync`.
 - The log holds one line per Source, such as `chef: ok (3 scopes, 120 hosts, 4 excluded)`. Failures appear there too.
-- `hh sync` exits 5 if any Scope failed or was partial, which cron ignores. To be told, add your own check on the exit code, for example `hh sync || mail -s "hh sync failed" you@example.com < log`.
+- `hh sync` exits 5 if any Scope failed or was partial, which cron ignores. To be told, wrap the command in a small script that checks the exit code and alerts you.
 - If another sync is running, `hh sync` waits for it, then exits 0 without syncing again.
 - GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when cron runs. Chef Sources need knife to work non-interactively with your keys.
 - Cron runs as you, so it uses your config, your Cache and your credentials. A different user would build a separate Cache.
