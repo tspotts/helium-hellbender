@@ -96,13 +96,12 @@ func (a *app) cmdComplete(words []string) int {
 	return ExitOK
 }
 
-func (a *app) loadConfigQuietly(path string) bool {
-	cfg, err := config.Load(path)
-	if err != nil {
-		return false
+// loadConfigQuietly sets a.cfg when the config loads and leaves it nil
+// otherwise, without reporting anything.
+func (a *app) loadConfigQuietly(path string) {
+	if cfg, err := config.Load(path); err == nil {
+		a.cfg, a.cfgPath = cfg, path
 	}
-	a.cfg, a.cfgPath = cfg, path
-	return true
 }
 
 func (a *app) sourceNames() []string {

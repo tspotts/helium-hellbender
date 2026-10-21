@@ -11,11 +11,11 @@ import (
 // WAL/SHM files, so every Scope is Due again. It needs no config and does not
 // Sync: the next Sync or background Sync refills the Cache.
 func (a *app) cmdClearCache(args []string) int {
-	for _, arg := range args {
-		if isFlag(arg) {
-			return a.usage(fmt.Sprintf("clear-cache: unknown flag %q", arg))
+	if len(args) > 0 {
+		if isFlag(args[0]) {
+			return a.usage(fmt.Sprintf("clear-cache: unknown flag %q", args[0]))
 		}
-		return a.usage(fmt.Sprintf("clear-cache: unexpected argument %q", arg))
+		return a.usage(fmt.Sprintf("clear-cache: unexpected argument %q", args[0]))
 	}
 
 	l, _, code := a.acquireForeground()
