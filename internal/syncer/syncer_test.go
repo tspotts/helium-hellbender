@@ -3,6 +3,7 @@ package syncer
 import (
 	"database/sql"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -229,5 +230,69 @@ func TestSyncDoesNotRecordStateWhenApplyFails(t *testing.T) {
 	}
 	if got, _ := c.SourceState("fk"); got != "old" {
 		t.Errorf("state = %q after a failed apply, want it unchanged (old)", got)
+	}
+}
+
+func obsNamed(names ...string) []model.Observation {
+	var out []model.Observation
+	for _, n := range names {
+		out = append(out, model.Observation{Source: "fk", Scope: "s1", Name: n})
+	}
+	return out
+}
+
+func TestSyncDropsObservationsMatchingExcludeHosts(t *testing.T) {
+	withAdapter(t, &fakeAdapter{results: []model.ScopeResult{{
+		Scope: "s1", Status: model.StatusOK,
+		Observations: obsNamed("web1.corp.example", "TEST-db.corp.example", "api.Sandbox.example", "keep.corp.example"),
+	}}})
+	cfg := &config.Config{Sources: []config.Source{{
+		Name: "fk", Type: "fake", ExcludeHosts: []string{"^test-", `\.sandbox\.`},
+	}}}
+	c := openCache(t)
+
+	reps, err := Sync(cfg, c, nil, time.Unix(1_700_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reps[0].Hosts != 2 || reps[0].Excluded != 2 {
+		t.Errorf("Hosts, Excluded = %d, %d; want 2, 2", reps[0].Hosts, reps[0].Excluded)
+	}
+	obs, err := c.Observations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, o := range obs {
+		got = append(got, o.Name)
+	}
+	sort.Strings(got)
+	if strings.Join(got, ",") != "keep.corp.example,web1.corp.example" {
+		t.Errorf("cached names = %v", got)
+	}
+}
+
+func TestSyncWithoutExcludeHostsKeepsEveryObservation(t *testing.T) {
+	withAdapter(t, &fakeAdapter{results: []model.ScopeResult{{
+		Scope: "s1", Status: model.StatusOK, Observations: obsNamed("a", "b"),
+	}}})
+	cfg := &config.Config{Sources: []config.Source{{Name: "fk", Type: "fake"}}}
+	reps, err := Sync(cfg, openCache(t), nil, time.Unix(1_700_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reps[0].Hosts != 2 || reps[0].Excluded != 0 {
+		t.Errorf("Hosts, Excluded = %d, %d; want 2, 0", reps[0].Hosts, reps[0].Excluded)
+	}
+}
+
+func TestReportLineShowsExcludedCountOnlyWhenNonZero(t *testing.T) {
+	r := Report{Source: "fk", Scopes: 1, Hosts: 2}
+	if got, want := r.Line(), "fk: ok (1 scopes, 2 hosts)"; got != want {
+		t.Errorf("Line = %q, want %q", got, want)
+	}
+	r.Excluded = 3
+	if got, want := r.Line(), "fk: ok (1 scopes, 2 hosts, 3 excluded)"; got != want {
+		t.Errorf("Line = %q, want %q", got, want)
 	}
 }
