@@ -62,7 +62,7 @@ _Avoid_: Latency, elapsed time
 
 ## Picker UI
 
-What the user sees in the interactive screen, top to bottom: the Query line with its Match count, the Host list, then the Host detail (Host header, Legend, Source tiles, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
+What the user sees in the interactive screen: the Query line with its Match count, the Host list, the Host detail (Host header, Legend, Source tiles, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. The Host detail sits below the Host list or beside it, depending on the Layout. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
 
 **Picker**:
 The full-screen interactive screen where the user searches for and chooses a Host.
@@ -93,8 +93,20 @@ _Avoid_: Host selector, results, matches
 The Host-list entry that is highlighted, drawn with a marker at its left. Moving it is _selecting_ a Host. Pressing Enter on it is _choosing_ that Host, which starts Connect. Selecting never connects.
 _Avoid_: Selected host (as a noun for the entry), current item
 
+**Layout**:
+How the Picker places the Host detail relative to the Host list. The user chooses it in config: stacked, side-by-side, or auto, which picks side-by-side when the terminal is wide enough and stacked otherwise.
+_Avoid_: View mode, orientation
+
+**Stacked layout**:
+The Layout with the Host detail below the Host list. It is also what a side-by-side Layout falls back to when the terminal is too narrow, frame by frame.
+_Avoid_: Vertical layout, default layout
+
+**Side-by-side layout**:
+The Layout with the Host list on the left and the Host detail in a pane on the right, from about 100 columns up. The Host list then keeps the full height; the Source tiles flow in Tile strips within the right pane.
+_Avoid_: Split view, two-pane, horizontal layout
+
 **Host detail**:
-Everything below the Host list that describes the Selection: the Host header, the Legend and the Source tiles.
+Everything, below or beside the Host list, that describes the Selection: the Host header, the Legend and the Source tiles.
 _Avoid_: Details pane, metadata, preview
 
 **Host header**:
