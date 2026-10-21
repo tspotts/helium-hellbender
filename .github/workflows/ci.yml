@@ -1,9 +1,19 @@
 name: CI
 
+# Docs-only changes skip CI. No code or test may read these files: if one
+# starts to, remove its entry here.
 on:
   push:
     branches: [main, "integration/**"]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - LICENSE
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - LICENSE
 
 permissions:
   contents: read
