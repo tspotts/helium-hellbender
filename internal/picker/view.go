@@ -376,6 +376,7 @@ func clip(s string, width int) string {
 // character under the caret, or one blank past the end) is always inside it.
 // The caret is a reverse-video cell while CaretOn.
 func (m Model) queryWindow(room int) string {
+	m.clampCaret()
 	r := append([]rune(m.Query), ' ')
 	if room < 1 {
 		room = 1
