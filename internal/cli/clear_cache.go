@@ -1,10 +1,9 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
+
+	"github.com/tspotts/helium-hellbender/internal/cache"
 )
 
 // cmdClearCache runs `hh clear-cache`. It deletes the Cache database and its
@@ -24,15 +23,9 @@ func (a *app) cmdClearCache(args []string) int {
 	}
 	defer l.Release()
 
-	removed := false
-	for _, suffix := range []string{"", "-wal", "-shm"} {
-		err := os.Remove(cachePath() + suffix)
-		switch {
-		case err == nil:
-			removed = true
-		case !errors.Is(err, fs.ErrNotExist):
-			return a.fail(err)
-		}
+	removed, err := cache.Remove(cachePath())
+	if err != nil {
+		return a.fail(err)
 	}
 	if !removed {
 		fmt.Fprintln(a.out, "No Cache to clear.")

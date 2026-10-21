@@ -59,12 +59,9 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 	var configFlag string
 	var rest []string
 	for i := 0; i < len(args); i++ {
-		if args[i] == "--" {
-			rest = append(rest, args[i:]...)
-			break
-		}
-		if args[i] == "__complete" {
-			// hidden: the words being completed follow verbatim
+		if args[i] == "--" || args[i] == "__complete" {
+			// "--" is ssh passthrough; the hidden __complete is followed by
+			// the words being completed. Neither is inspected here.
 			rest = append(rest, args[i:]...)
 			break
 		}
@@ -86,20 +83,20 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		}
 	}
 
-	// Commands that work without a config file.
-	if len(rest) > 0 && rest[0] == "clear-cache" {
-		return a.cmdClearCache(rest[1:])
-	}
-
-	if len(rest) > 0 && rest[0] == "completion" {
-		return a.cmdCompletion(rest[1:])
-	}
-
 	path := config.DefaultPath(configFlag)
-	if len(rest) > 0 && rest[0] == "__complete" {
-		a.loadConfigQuietly(path) // no config: Source and Host names are just empty
-		return a.cmdComplete(rest[1:])
+	if len(rest) > 0 {
+		// Commands that work without a config file.
+		switch rest[0] {
+		case "clear-cache":
+			return a.cmdClearCache(rest[1:])
+		case "completion":
+			return a.cmdCompletion(rest[1:])
+		case "__complete":
+			a.loadConfigQuietly(path) // no config: Source and Host names are just empty
+			return a.cmdComplete(rest[1:])
+		}
 	}
+
 	cfg, err := config.Load(path)
 	if errors.Is(err, config.ErrNotFound) {
 		fmt.Fprintf(stderr, "hh: no config file found at %s\nCreate one, for example:\n\n%s", path, config.Example)
