@@ -1,0 +1,82 @@
+package picker
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
+)
+
+// manyFieldsHost has several Sources, each with many attributes.
+func manyFieldsHost() model.Host {
+	h := tiledHost()
+	for i := range h.Sources {
+		attrs := map[string]string{}
+		for j := 0; j < 30; j++ {
+			attrs[fmt.Sprintf("%s.attr%02d", h.Sources[i].Source, j)] = "value-" + strings.Repeat("x", 10*j%40)
+		}
+		h.Sources[i].Attributes = attrs
+	}
+	h.Sources = append(h.Sources, model.Provenance{Source: "inv", SourceType: "inventory", Scope: "s",
+		Attributes: map[string]string{"inv.a": "1"}})
+	return h
+}
+
+func longAliasHost() model.Host {
+	h := tiledHost()
+	for i := 0; i < 40; i++ {
+		h.Aliases = append(h.Aliases, fmt.Sprintf("alias-%02d.example.com", i))
+	}
+	return h
+}
+
+func TestViewNeverExceedsHeightAndKeepsTheTopAndKeyHints(t *testing.T) {
+	hosts := map[string]model.Host{"many fields": manyFieldsHost(), "long aliases": longAliasHost(), "tiled": tiledHost()}
+	for name, h := range hosts {
+		for _, footer := range []string{"", "stale: gcp"} {
+			for _, width := range []int{20, 40, 80, 100, 160} {
+				for height := 1; height <= 50; height++ {
+					m := New(fixedHosts(h, h, h, h, h), "x")
+					m.Footer = footer
+					out := strings.TrimRight(m.View(width, height), "\n")
+					lines := strings.Split(out, "\n")
+					if len(lines) > height {
+						t.Fatalf("%s footer=%q w=%d h=%d: %d lines", name, footer, width, height, len(lines))
+					}
+					if height >= 3 { // query, match count and key hints
+						if !strings.HasPrefix(strip(lines[0]), "❯ ") ||
+							!strings.Contains(out, "5/5") || !strings.Contains(out, "enter: connect") {
+							t.Fatalf("%s footer=%q w=%d h=%d: lost query, count or hints:\n%s", name, footer, width, height, strip(out))
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestViewKeepsTheSelectionInTheListWhenSpaceIsTight(t *testing.T) {
+	var hs []model.Host
+	for i := 0; i < 20; i++ {
+		hs = append(hs, model.Host{Name: fmt.Sprintf("h%02d.example.com", i)})
+	}
+	m := New(fixedHosts(hs...), "")
+	m.Cursor = 15
+	for height := 4; height <= 12; height++ {
+		if v := strip(m.View(80, height)); !strings.Contains(v, "▌ h15.example.com") {
+			t.Fatalf("h=%d: selection missing:\n%s", height, v)
+		}
+	}
+}
+
+func TestViewGivesUpTileRowsBeforeTheHostList(t *testing.T) {
+	m := New(fixedHosts(manyFieldsHost(), manyFieldsHost(), manyFieldsHost(), manyFieldsHost()), "")
+	v := strip(m.View(100, 24))
+	if !strings.Contains(v, "more fields") {
+		t.Errorf("want the overflow line:\n%s", v)
+	}
+	if rows := strings.Count(v, "example.com\n"); rows < listMinRows {
+		t.Errorf("list shrank below its preference:\n%s", v)
+	}
+}
