@@ -549,9 +549,10 @@ func TestViewWindowAlwaysContainsTheCaret(t *testing.T) {
 		if under == "<none>" || under == "" {
 			t.Fatalf("back %d: caret not drawn", back)
 		}
-		if got := len([]rune(before)) + 1; got > 20 {
+		if got := len([]rune(strip(strings.Split(m.View(20, 24), "\n")[0]))); got > 20 {
 			t.Errorf("back %d: prompt line is %d cells wide", back, got)
 		}
+		_ = before
 		want := " "
 		if back > 0 {
 			want = string([]rune(q)[len(q)-back])
