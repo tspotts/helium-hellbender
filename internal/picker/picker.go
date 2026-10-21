@@ -86,6 +86,12 @@ func (m *Model) refresh() {
 	}
 }
 
+// clampCaret is the one place an out-of-range Caret is corrected: below 0
+// acts as 0, beyond the end of Query acts as the end.
+func (m *Model) clampCaret() {
+	m.Caret = min(max(m.Caret, 0), utf8.RuneCountInString(m.Query))
+}
+
 func (m *Model) setQuery(q string, caret int) {
 	m.Query, m.Caret = q, caret
 	m.refresh()
@@ -129,6 +135,7 @@ func (m Model) wordEnd() int {
 
 // Update applies a key press and returns the new model and any action.
 func (m Model) Update(k Key) (Model, Action) {
+	m.clampCaret()
 	switch k.Kind {
 	case KeyRune:
 		ch := k.Rune
