@@ -60,7 +60,7 @@ func (m *Materializer) Priority() []string { return m.priority }
 
 // layoutVersion changes whenever what hosts, host_members or obs_ips hold
 // changes, so Hosts stored under an older layout are rebuilt once.
-const layoutVersion = "v3"
+const layoutVersion = "v4"
 
 // priorityKey names the materialized state: layout plus Source priority.
 func (m *Materializer) priorityKey() string {
