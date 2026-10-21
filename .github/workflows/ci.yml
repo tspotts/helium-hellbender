@@ -32,18 +32,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: shellcheck scripts/*.sh
-
-  goreleaser:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # The test job builds natively on linux/amd64 and darwin/arm64; cover the
+      # other two release targets. The full snapshot release only runs on tags.
+      - name: Cross-compile remaining release targets
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/sshf
+          GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/sshf
       - uses: goreleaser/goreleaser-action@v6
         with:
-          distribution: goreleaser
           version: "~> v2"
-          args: release --snapshot --clean
+          args: check
