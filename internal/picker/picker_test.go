@@ -270,6 +270,26 @@ func TestKeyFromMsg(t *testing.T) {
 		{tea.KeyMsg{Type: tea.KeyCtrlN}, Key{Kind: KeyDown}, true},
 		{tea.KeyMsg{Type: tea.KeyEsc}, Key{Kind: KeyEsc}, true},
 		{tea.KeyMsg{Type: tea.KeyCtrlC}, Key{Kind: KeyCtrlC}, true},
+		{tea.KeyMsg{Type: tea.KeyLeft}, Key{Kind: KeyLeft}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlB}, Key{Kind: KeyLeft}, true},
+		{tea.KeyMsg{Type: tea.KeyRight}, Key{Kind: KeyRight}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlF}, Key{Kind: KeyRight}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlA}, Key{Kind: KeyHome}, true},
+		{tea.KeyMsg{Type: tea.KeyHome}, Key{Kind: KeyHome}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlE}, Key{Kind: KeyEnd}, true},
+		{tea.KeyMsg{Type: tea.KeyEnd}, Key{Kind: KeyEnd}, true},
+		{tea.KeyMsg{Type: tea.KeyDelete}, Key{Kind: KeyDelete}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlD}, Key{Kind: KeyDelete}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlW}, Key{Kind: KeyDeleteWord}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlU}, Key{Kind: KeyDeleteToStart}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlK}, Key{Kind: KeyDeleteToEnd}, true},
+		{tea.KeyMsg{Type: tea.KeyLeft, Alt: true}, Key{Kind: KeyWordLeft}, true},
+		{tea.KeyMsg{Type: tea.KeyRight, Alt: true}, Key{Kind: KeyWordRight}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlLeft}, Key{Kind: KeyWordLeft}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlRight}, Key{Kind: KeyWordRight}, true},
+		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b"), Alt: true}, Key{Kind: KeyWordLeft}, true},
+		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f"), Alt: true}, Key{Kind: KeyWordRight}, true},
+		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x"), Alt: true}, Key{}, false},
 		{tea.KeyMsg{Type: tea.KeyTab}, Key{}, false},
 	} {
 		got, ok := keyFromMsg(c.msg)
@@ -360,5 +380,184 @@ func TestViewDrawsLabelsInTheirOwnSubTile(t *testing.T) {
 	}
 	if !in {
 		t.Errorf("labels are not inside a nested box:\n%s", v)
+	}
+}
+
+func press(m Model, kinds ...KeyKind) Model {
+	for _, k := range kinds {
+		m, _ = m.Update(Key{Kind: k})
+	}
+	return m
+}
+
+func TestQueryOpensWithCaretAtItsEnd(t *testing.T) {
+	if got := New(engine, "wéb").Caret; got != 3 {
+		t.Errorf("caret %d, want 3", got)
+	}
+}
+
+func TestLeftRightMoveCaretAndStopAtEdges(t *testing.T) {
+	m := New(engine, "ab")
+	m = press(m, KeyRight)
+	if m.Caret != 2 {
+		t.Errorf("right at end: caret %d", m.Caret)
+	}
+	m = press(m, KeyLeft)
+	if m.Caret != 1 {
+		t.Errorf("left: caret %d", m.Caret)
+	}
+	m = press(m, KeyLeft, KeyLeft, KeyLeft)
+	if m.Caret != 0 {
+		t.Errorf("left at start: caret %d", m.Caret)
+	}
+	if got := press(New(engine, ""), KeyLeft, KeyRight, KeyDelete, KeyBackspace); got.Caret != 0 || got.Query != "" {
+		t.Errorf("empty query: %q at %d", got.Query, got.Caret)
+	}
+}
+
+func TestHomeAndEndJumpToTheEdges(t *testing.T) {
+	m := press(New(engine, "web1"), KeyHome)
+	if m.Caret != 0 {
+		t.Errorf("home: caret %d", m.Caret)
+	}
+	if m = press(m, KeyEnd); m.Caret != 4 {
+		t.Errorf("end: caret %d", m.Caret)
+	}
+}
+
+func TestTypingInsertsAtCaretAndRefilters(t *testing.T) {
+	m := press(New(engine, "web"), KeyLeft, KeyLeft, KeyLeft)
+	m = typeString(m, "d")
+	if m.Query != "dweb" || m.Caret != 1 {
+		t.Errorf("got %q at %d", m.Query, m.Caret)
+	}
+	if !reflect.DeepEqual(names(m.Matches), names(engine("dweb"))) {
+		t.Errorf("matches %v", names(m.Matches))
+	}
+	m = press(New(engine, "wb"), KeyLeft)
+	if m = typeString(m, "é"); m.Query != "wéb" || m.Caret != 2 {
+		t.Errorf("multi-byte insert: %q at %d", m.Query, m.Caret)
+	}
+}
+
+func TestBackspaceAndDeleteWorkAtCaret(t *testing.T) {
+	m := press(New(engine, "wéeb"), KeyLeft, KeyLeft, KeyBackspace)
+	if m.Query != "web" || m.Caret != 1 {
+		t.Errorf("backspace: %q at %d", m.Query, m.Caret)
+	}
+	if m = press(m, KeyDelete); m.Query != "wb" || m.Caret != 1 {
+		t.Errorf("delete: %q at %d", m.Query, m.Caret)
+	}
+	if m = press(m, KeyEnd, KeyDelete); m.Query != "wb" {
+		t.Errorf("delete at end: %q", m.Query)
+	}
+	if m = press(m, KeyHome, KeyBackspace); m.Query != "wb" || m.Caret != 0 {
+		t.Errorf("backspace at start: %q at %d", m.Query, m.Caret)
+	}
+	if got := press(New(engine, "prod"), KeyHome, KeyDelete); !reflect.DeepEqual(names(got.Matches), names(engine("rod"))) {
+		t.Errorf("matches not refreshed: %v", names(got.Matches))
+	}
+}
+
+func TestLineAndWordDeletions(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		query string
+		back  int // Left presses before the edit
+		key   KeyKind
+		want  string
+		caret int
+	}{
+		{"ctrl-w drops the word before the caret", "env:prod web", 0, KeyDeleteWord, "env:prod ", 9},
+		{"ctrl-w skips spaces first", "web  ", 0, KeyDeleteWord, "", 0},
+		{"ctrl-w mid-word keeps the rest", "web1 db", 1, KeyDeleteWord, "web1 b", 5},
+		{"ctrl-w at start does nothing", "web", 3, KeyDeleteWord, "web", 0},
+		{"ctrl-u clears before the caret", "web db", 2, KeyDeleteToStart, "db", 0},
+		{"ctrl-k clears after the caret", "web db", 2, KeyDeleteToEnd, "web ", 4},
+	} {
+		m := New(engine, c.query)
+		for i := 0; i < c.back; i++ {
+			m = press(m, KeyLeft)
+		}
+		m = press(m, c.key)
+		if m.Query != c.want || m.Caret != c.caret {
+			t.Errorf("%s: got %q at %d, want %q at %d", c.name, m.Query, m.Caret, c.want, c.caret)
+		}
+		if !reflect.DeepEqual(names(m.Matches), names(engine(c.want))) {
+			t.Errorf("%s: matches not refreshed", c.name)
+		}
+	}
+}
+
+func TestWordMovesStopAtWordEdges(t *testing.T) {
+	m := New(engine, "env:prod  web")
+	for _, want := range []int{10, 0, 0} {
+		if m = press(m, KeyWordLeft); m.Caret != want {
+			t.Errorf("word left: caret %d, want %d", m.Caret, want)
+		}
+	}
+	for _, want := range []int{8, 13, 13} {
+		if m = press(m, KeyWordRight); m.Caret != want {
+			t.Errorf("word right: caret %d, want %d", m.Caret, want)
+		}
+	}
+}
+
+func TestUpDownStillMoveTheSelectionNotTheCaret(t *testing.T) {
+	m := press(New(engine, "example"), KeyHome, KeyDown)
+	if m.Cursor != 1 || m.Caret != 0 {
+		t.Errorf("cursor %d caret %d", m.Cursor, m.Caret)
+	}
+}
+
+// caretLine renders the prompt line with the caret on and returns the text
+// before and under the caret cell (the reverse-video cell).
+func caretLine(m Model, width int) (before, under string) {
+	m.CaretOn = true
+	line := strings.Split(m.View(width, 24), "\n")[0]
+	rev := lipgloss.NewStyle().Reverse(true).Render("X")
+	open := rev[:strings.Index(rev, "X")]
+	i := strings.Index(line, open)
+	if i < 0 {
+		return strip(line), "<none>"
+	}
+	rest := line[i+len(open):]
+	j := strings.Index(rest, rev[strings.Index(rev, "X")+1:])
+	return strip(line[:i]), rest[:j]
+}
+
+func TestViewDrawsCaretOnTheCharacterItIsOn(t *testing.T) {
+	m := press(New(engine, "web"), KeyLeft, KeyLeft)
+	before, under := caretLine(m, 80)
+	if before != "❯ w" || under != "e" {
+		t.Errorf("before %q under %q", before, under)
+	}
+	m = press(New(engine, "wéb"), KeyEnd)
+	if before, under = caretLine(m, 80); before != "❯ wéb" || under != " " {
+		t.Errorf("at end: before %q under %q", before, under)
+	}
+}
+
+func TestViewWindowAlwaysContainsTheCaret(t *testing.T) {
+	q := "abcdefghijklmnopqrstuvwxyz0123456789"
+	for _, back := range []int{0, 5, 36} {
+		m := New(engine, q)
+		for i := 0; i < back; i++ {
+			m = press(m, KeyLeft)
+		}
+		before, under := caretLine(m, 20)
+		if under == "<none>" || under == "" {
+			t.Fatalf("back %d: caret not drawn", back)
+		}
+		if got := len([]rune(before)) + 1; got > 20 {
+			t.Errorf("back %d: prompt line is %d cells wide", back, got)
+		}
+		want := " "
+		if back > 0 {
+			want = string([]rune(q)[len(q)-back])
+		}
+		if under != want {
+			t.Errorf("back %d: caret over %q, want %q", back, under, want)
+		}
 	}
 }
