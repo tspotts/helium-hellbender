@@ -445,9 +445,19 @@ func classify(status int, body []byte) (rateLimited bool, err error) {
 	return false, fmt.Errorf("HTTP %d: %s", status, msg)
 }
 
+// fqdn is the instance's internal DNS name, <name>.<zone>.c.<project>.internal;
+// the short name when the API gave no zone.
+func fqdn(in instance, project string) string {
+	zone := lastSegment(in.Zone)
+	if zone == "" {
+		return in.Name
+	}
+	return fmt.Sprintf("%s.%s.c.%s.internal", in.Name, zone, project)
+}
+
 func observe(source, project string, in instance, opts Options) model.Observation {
 	o := model.Observation{
-		Source: source, Scope: project, Project: project, Name: in.Name,
+		Source: source, Scope: project, Project: project, Name: fqdn(in, project),
 		Attributes: map[string]string{
 			"project":      project,
 			"zone":         lastSegment(in.Zone),

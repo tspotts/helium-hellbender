@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
@@ -235,4 +236,58 @@ func filterMatches(h model.Host, key, value string) bool {
 		}
 	}
 	return false
+}
+
+// Highlight marks, per rune of text, the characters the query's fuzzy terms
+// matched. A term marks its first substring occurrence; failing that, and only
+// when subsequence is true, the first greedy subsequence match, as Run scores
+// it. Key:value filters mark nothing.
+func (q Query) Highlight(text string, subsequence bool) []bool {
+	rs := []rune(text)
+	lower := make([]rune, len(rs))
+	for i, r := range rs {
+		lower[i] = unicode.ToLower(r)
+	}
+	marks := make([]bool, len(rs))
+	for _, t := range q.terms {
+		tr := []rune(t)
+		if at := indexRunes(lower, tr); at >= 0 {
+			for i := range tr {
+				marks[at+i] = true
+			}
+			continue
+		}
+		if !subsequence {
+			continue
+		}
+		var hit []int
+		for j, i := 0, 0; j < len(lower) && i < len(tr); j++ {
+			if lower[j] == tr[i] {
+				hit = append(hit, j)
+				i++
+			}
+		}
+		if len(hit) == len(tr) {
+			for _, j := range hit {
+				marks[j] = true
+			}
+		}
+	}
+	return marks
+}
+
+func indexRunes(hay, needle []rune) int {
+	for i := 0; i+len(needle) <= len(hay); i++ {
+		match := true
+		for j, r := range needle {
+			if hay[i+j] != r {
+				match = false
+				break
+			}
+		}
+		if match {
+			return i
+		}
+	}
+	return -1
 }

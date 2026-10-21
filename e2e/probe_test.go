@@ -47,7 +47,7 @@ func TestProbeMatchPassesNameAndDefersUserAndPort(t *testing.T) {
 func TestProbeWithoutMatchKeepsAddressUserAndPort(t *testing.T) {
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, nil, "--dry-run", "web2")
-	if r.stdout != "ssh -p 2222 -l admin 10.0.0.6\n" {
+	if r.stdout != "ssh -p 2222 -l admin web2.example.com\n" {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -81,7 +81,7 @@ func TestProbeSSHConfigFalseDisablesProbing(t *testing.T) {
 	}
 	e.gconf("web2.example.com", "user alice\n")
 	r := e.runSSH(bin, []string{"FAKE_SSH_PROBE_FAIL=boom"}, "--dry-run", "web2")
-	if r.code != 0 || r.stdout != "ssh -p 2222 -l admin 10.0.0.6\n" {
+	if r.code != 0 || r.stdout != "ssh -p 2222 -l admin web2.example.com\n" {
 		t.Fatalf("got %+v", r)
 	}
 	if n := e.probeCount(); n != 0 {

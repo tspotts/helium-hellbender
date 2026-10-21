@@ -8,6 +8,10 @@ A single-user CLI that aggregates host and server metadata from several sources 
 A server the admin can ssh to: the merge of every Observation that refers to the same machine, with a display name, aliases, addresses and metadata.
 _Avoid_: Server, node, machine, system
 
+**FQDN**:
+A Host's fully qualified domain name, used as its display name when any Source knows one. A name from Chef or an inventory outranks one a Source derives itself, such as GCP's internal DNS name. Connect prefers it over the Host's IP addresses.
+_Avoid_: Hostname, display name
+
 **Source**:
 An external place that knows about hosts (GCP, Ansible inventory, Chef, a text file).
 _Avoid_: Provider, backend, inventory

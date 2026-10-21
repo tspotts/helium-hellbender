@@ -73,10 +73,10 @@ func TestCursorMovesAndClamps(t *testing.T) {
 	}
 }
 
-func TestEnterChoosesHostWithDefaultAddress(t *testing.T) {
+func TestEnterChoosesSelectedHost(t *testing.T) {
 	m := New(engine, "web1")
 	_, act := m.Update(Key{Kind: KeyEnter})
-	if act.Kind != ActionChoose || act.Host.Name != "web1.example.com" || act.Addr != "" {
+	if act.Kind != ActionChoose || act.Host.Name != "web1.example.com" {
 		t.Errorf("got %+v", act)
 	}
 }
@@ -89,44 +89,11 @@ func TestEnterWithNoMatchesDoesNothing(t *testing.T) {
 	}
 }
 
-func TestTabCyclesAddressForSelectedHost(t *testing.T) {
-	m := New(engine, "web1")
-	var got []string
-	for i := 0; i < 5; i++ {
-		_, act := m.Update(Key{Kind: KeyEnter})
-		got = append(got, act.Addr)
-		m, _ = m.Update(Key{Kind: KeyTab})
-	}
-	// default, internal, external, name, then back to default. The name option
-	// hands Connect the "name" kind (not the literal FQDN) so ssh config
-	// handling still applies.
-	want := []string{"", "10.0.0.5", "192.0.2.5", "name", ""}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %q want %q", got, want)
-	}
-}
-
-func TestAddressChoiceIsPerHostAndSurvivesFiltering(t *testing.T) {
-	m := New(engine, "web1")
-	m, _ = m.Update(Key{Kind: KeyTab})
-	m = typeString(m, ".")
-	m, _ = m.Update(Key{Kind: KeyBackspace})
-	_, act := m.Update(Key{Kind: KeyEnter})
-	if act.Addr != "10.0.0.5" {
-		t.Errorf("got %q", act.Addr)
-	}
-	m = New(engine, "web2")
-	_, act = m.Update(Key{Kind: KeyEnter})
-	if act.Addr != "" {
-		t.Errorf("other host leaked %q", act.Addr)
-	}
-}
-
 func TestViewShowsLinesPreviewAndFooter(t *testing.T) {
 	m := New(engine, "web1")
 	m.Footer = "1 scope is stale"
-	v := m.View(100, 20)
-	for _, s := range []string{"web1.example.com", "10.0.0.5", "192.0.2.5", "prod", "1 scope is stale", "> web1"} {
+	v := strings.NewReplacer(hlOn, "", hlOff, "").Replace(m.View(100, 20))
+	for _, s := range []string{"> web1.example.com", "10.0.0.5", "192.0.2.5", "prod", "1 scope is stale"} {
 		if !strings.Contains(v, s) {
 			t.Errorf("view missing %q:\n%s", s, v)
 		}
@@ -148,17 +115,59 @@ func TestViewPreviewListsSourcesLabelsAliases(t *testing.T) {
 	}
 }
 
-func TestViewMarksSelectedAddress(t *testing.T) {
-	m, _ := New(engine, "web1").Update(Key{Kind: KeyTab})
+func TestViewListRowsShowOnlyTheFQDN(t *testing.T) {
+	m := New(engine, "")
+	m.Cursor = 2 // keep the preview off the first rows
+	rows := strings.Split(m.View(100, 20), "\n")[2:5]
+	for _, r := range rows {
+		for _, s := range []string{"10.0.0", "prod", "dev"} {
+			if strings.Contains(r, s) {
+				t.Errorf("row %q shows %q", r, s)
+			}
+		}
+	}
+}
+
+func TestViewPreviewListsAddressesAndPolicy(t *testing.T) {
+	h := hosts[0]
+	h.Attributes = map[string]string{"chef.policy_group": "stable", "chef.policy_name": "webserver"}
+	m := New(func(string) []model.Host { return []model.Host{h} }, "")
 	v := m.View(100, 20)
-	if !strings.Contains(v, "> internal 10.0.0.5") {
-		t.Errorf("selected address not marked:\n%s", v)
+	for _, s := range []string{"environment: prod", "policy group: stable", "policy name:  webserver",
+		"internal 10.0.0.5", "external 192.0.2.5"} {
+		if !strings.Contains(v, s) {
+			t.Errorf("view missing %q:\n%s", s, v)
+		}
+	}
+	if strings.Contains(v, "tab:") {
+		t.Errorf("tab hint remains:\n%s", v)
+	}
+}
+
+func TestViewHighlightsMatchesInListAndPreview(t *testing.T) {
+	h := model.Host{Name: "web1.example.com", Aliases: []string{"web1"}}
+	m := New(func(string) []model.Host { return []model.Host{h} }, "wb1")
+	v := m.View(100, 20)
+	// subsequence match on the name, in the list row and again in the preview
+	want := hlOn + "w" + hlOff + "e" + hlOn + "b1" + hlOff + ".example.com"
+	if strings.Count(v, want) < 2 {
+		t.Errorf("name not highlighted in list and preview:\n%q", v)
+	}
+	if strings.Contains(New(func(string) []model.Host { return []model.Host{h} }, "").View(100, 20), hlOn) {
+		t.Error("empty query must not highlight")
+	}
+}
+
+func TestHighlightNeverCutsEscapeSequences(t *testing.T) {
+	got := highlight("abcdef", []bool{true, true, true, true, true, true}, 4)
+	if got != hlOn+"abc"+hlOff+"~" {
+		t.Errorf("got %q", got)
 	}
 }
 
 func TestDecodeKeys(t *testing.T) {
-	got := DecodeKeys([]byte("a\x7f\t\r\x1b[A\x1b[B\x03\x1b"))
-	want := []Key{{Kind: KeyRune, Rune: 'a'}, {Kind: KeyBackspace}, {Kind: KeyTab}, {Kind: KeyEnter},
+	got := DecodeKeys([]byte("a\x7f\r\x1b[A\x1b[B\x03\x1b"))
+	want := []Key{{Kind: KeyRune, Rune: 'a'}, {Kind: KeyBackspace}, {Kind: KeyEnter},
 		{Kind: KeyUp}, {Kind: KeyDown}, {Kind: KeyCtrlC}, {Kind: KeyEsc}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)

@@ -86,7 +86,7 @@ func connectEnv(t *testing.T) (*env, string, string) {
 func TestDryRunSingleMatchPrintsSSHCommand(t *testing.T) {
 	e, bin, argv := connectEnv(t)
 	r := e.runSSH(bin, nil, "--dry-run", "web1")
-	if r.code != 0 || r.stdout != "ssh 10.0.0.5\n" {
+	if r.code != 0 || r.stdout != "ssh web1.example.com\n" {
 		t.Fatalf("got %+v", r)
 	}
 	if _, err := os.Stat(argv); err == nil {
@@ -97,7 +97,7 @@ func TestDryRunSingleMatchPrintsSSHCommand(t *testing.T) {
 func TestDryRunUsesInventoryUserAndPort(t *testing.T) {
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, nil, "--dry-run", "web2")
-	if r.stdout != "ssh -p 2222 -l admin 10.0.0.6\n" {
+	if r.stdout != "ssh -p 2222 -l admin web2.example.com\n" {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -105,7 +105,7 @@ func TestDryRunUsesInventoryUserAndPort(t *testing.T) {
 func TestConnectSubcommandIsEquivalent(t *testing.T) {
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, nil, "connect", "--dry-run", "web1")
-	if r.code != 0 || r.stdout != "ssh 10.0.0.5\n" {
+	if r.code != 0 || r.stdout != "ssh web1.example.com\n" {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -117,7 +117,7 @@ func TestConnectExecsSSHAndPassesExitCode(t *testing.T) {
 		t.Fatalf("exit = %d, %+v", r.code, r)
 	}
 	b, _ := os.ReadFile(argv)
-	if got := strings.Fields(string(b)); strings.Join(got, " ") != "10.0.0.5 -L 80:x:80 uptime" {
+	if got := strings.Fields(string(b)); strings.Join(got, " ") != "web1.example.com -L 80:x:80 uptime" {
 		t.Errorf("argv = %q", got)
 	}
 }
@@ -177,14 +177,14 @@ func TestPassthroughOverridesUserAndPort(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"plain args kept after target", []string{"--", "-A", "ls", "-l"}, "ssh -p 2222 -l admin 10.0.0.6 -A ls -l\n"},
-		{"-l", []string{"--", "-l", "root"}, "ssh -p 2222 10.0.0.6 -l root\n"},
-		{"-lroot", []string{"--", "-lroot"}, "ssh -p 2222 10.0.0.6 -lroot\n"},
-		{"-p", []string{"--", "-p", "22"}, "ssh -l admin 10.0.0.6 -p 22\n"},
-		{"-o User=", []string{"--", "-o", "User=root"}, "ssh -p 2222 10.0.0.6 -o User=root\n"},
-		{"-oPort=", []string{"--", "-oPort=22"}, "ssh -l admin 10.0.0.6 -oPort=22\n"},
-		{"-o port space", []string{"--", "-o", "port 22"}, "ssh -l admin 10.0.0.6 -o 'port 22'\n"},
-		{"-i value not mistaken", []string{"--", "-i", "key", "-p", "9"}, "ssh -l admin 10.0.0.6 -i key -p 9\n"},
+		{"plain args kept after target", []string{"--", "-A", "ls", "-l"}, "ssh -p 2222 -l admin web2.example.com -A ls -l\n"},
+		{"-l", []string{"--", "-l", "root"}, "ssh -p 2222 web2.example.com -l root\n"},
+		{"-lroot", []string{"--", "-lroot"}, "ssh -p 2222 web2.example.com -lroot\n"},
+		{"-p", []string{"--", "-p", "22"}, "ssh -l admin web2.example.com -p 22\n"},
+		{"-o User=", []string{"--", "-o", "User=root"}, "ssh -p 2222 web2.example.com -o User=root\n"},
+		{"-oPort=", []string{"--", "-oPort=22"}, "ssh -l admin web2.example.com -oPort=22\n"},
+		{"-o port space", []string{"--", "-o", "port 22"}, "ssh -l admin web2.example.com -o 'port 22'\n"},
+		{"-i value not mistaken", []string{"--", "-i", "key", "-p", "9"}, "ssh -l admin web2.example.com -i key -p 9\n"},
 	}
 	for _, c := range cases {
 		r := e.runSSH(bin, nil, append([]string{"--dry-run", "web2"}, c.args...)...)
@@ -197,7 +197,7 @@ func TestPassthroughOverridesUserAndPort(t *testing.T) {
 func TestUserAtQueryPrefixWins(t *testing.T) {
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, nil, "--dry-run", "root@web2")
-	if r.stdout != "ssh -p 2222 root@10.0.0.6\n" {
+	if r.stdout != "ssh -p 2222 root@web2.example.com\n" {
 		t.Fatalf("got %+v", r)
 	}
 }
