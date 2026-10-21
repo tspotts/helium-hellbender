@@ -25,8 +25,8 @@ The local store of Hosts that search reads. Search never queries a Source direct
 _Avoid_: Database, index, inventory
 
 **Search**:
-Finding Hosts in the Cache by free-text query over names, addresses and metadata.
-_Avoid_: Lookup, query, find
+Finding Hosts in the Cache by matching a Query against names, addresses and metadata.
+_Avoid_: Lookup, find
 
 **Connect**:
 Starting an ssh session to a chosen Host.
@@ -55,3 +55,87 @@ _Avoid_: Partition, namespace, shard
 **Sync duration**:
 How long a Scope's most recent fetch took, whether it succeeded, partly succeeded or failed. It covers the Source fetch only, not writing to the Cache. A Scope that a Sync did not fetch keeps its previous Sync duration.
 _Avoid_: Latency, elapsed time
+
+## Picker UI
+
+What the user sees in the interactive screen, top to bottom: the Query line with its Match count, the Host list, then the Host detail (Host header, Legend, Source tiles, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
+
+**Picker**:
+The full-screen interactive screen where the user searches for and chooses a Host.
+_Avoid_: Selector, TUI, finder
+
+**Query line**:
+The single line at the top of the Picker where the user types, made of a prompt, the Query and the Caret.
+_Avoid_: Text input, search box, prompt
+
+**Query**:
+The text the user has typed into the Query line. The Picker runs a Search with it on every edit.
+_Avoid_: Search string, input
+
+**Caret**:
+The blinking block after the Query that marks where the next edit lands.
+_Avoid_: Cursor, insertion point
+
+**Match count**:
+The "shown/total" figure under the Query line: how many Hosts match the Query.
+_Avoid_: Result count, hit count
+
+**Host list**:
+The scrolling list of Hosts that match the Query, one FQDN per line.
+_Avoid_: Host selector, results, matches
+
+**Selection**:
+The Host-list entry that is highlighted, drawn with a marker at its left. Moving it is _selecting_ a Host. Pressing Enter on it is _choosing_ that Host, which starts Connect. Selecting never connects.
+_Avoid_: Selected host (as a noun for the entry), current item
+
+**Host detail**:
+Everything below the Host list that describes the Selection: the Host header, the Legend and the Source tiles.
+_Avoid_: Details pane, metadata, preview
+
+**Host header**:
+The first line of the Host detail: the Selection's FQDN, followed by its aliases.
+_Avoid_: Title, heading
+
+**Legend**:
+The line under the Host header that explains the star and the dot (see Winning value).
+_Avoid_: Key, help text
+
+**Source tile**:
+One bordered card for each Source that observed the Selection, showing that Source's Observation. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
+_Avoid_: Metadata tile, provenance tile, card, panel
+
+**Tile badge**:
+The first line of a Source tile: the Source's type in capitals, tinted by type. A STALE mark follows it when the tile's Scope is Stale, and the tile's border turns grey.
+_Avoid_: Tag, label, type chip
+
+**Tile title**:
+The "Source / Scope" line under the Tile badge.
+_Avoid_: Tile header, tile name
+
+**Tile row**:
+One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
+_Avoid_: Line, entry, property
+
+**Winning value**:
+A Tile row marked with a star: the Host uses this Source's value. An **overridden value** is marked with a dot: another Source's value won. Together they show which Source each of the Host's merged values came from.
+_Avoid_: Active value, primary, shadowed value
+
+**Labels group**:
+A Source tile's labels, drawn as their own bordered block nested inside the tile, wrapped over as many lines as needed and broken only between labels. It is the one Tile row that is not a single field and value.
+_Avoid_: Sub-tile, tag list, labels row
+
+**Highlight**:
+Bold underlined emphasis on the characters that matched the Query, in the Host list, the Host header and the Source tiles.
+_Avoid_: Match marking, bolding
+
+**Overflow line**:
+A dim line that says some content did not fit: "+N more sources" under the tiles when the terminal is too narrow for every Source tile, and "+N more fields" at the bottom of a tile whose rows are cut.
+_Avoid_: Truncation notice, "more" line
+
+**Footer**:
+The warning line above the Key hints, such as the notice that cached data is Stale. It is absent when there is nothing to warn about.
+_Avoid_: Status bar, banner, warning bar
+
+**Key hints**:
+The last line of the Picker, listing the keys to choose a Host (Connect) and to cancel.
+_Avoid_: Status bar, help line, shortcuts
