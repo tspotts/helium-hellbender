@@ -57,6 +57,21 @@ type Action struct {
 	Host model.Host
 }
 
+// Layout is how the Picker arranges the Host list and the Host detail.
+type Layout int
+
+const (
+	// LayoutStacked puts the Host detail below the Host list.
+	LayoutStacked Layout = iota
+	// LayoutSideBySide puts the Host detail in a pane right of the Host list,
+	// at any terminal width.
+	LayoutSideBySide
+	// LayoutAuto is LayoutSideBySide when the terminal is at least
+	// sideBySideMinWidth wide and LayoutStacked when narrower, decided on every
+	// frame.
+	LayoutAuto
+)
+
 // Model is the picker state.
 type Model struct {
 	Query   string
@@ -65,6 +80,7 @@ type Model struct {
 	Cursor  int
 	Footer  string // e.g. the stale warning; empty for none
 	CaretOn bool   // draw the query's caret; the driver blinks it
+	Layout  Layout
 
 	search SearchFunc
 }
