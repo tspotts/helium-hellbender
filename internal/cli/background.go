@@ -6,7 +6,7 @@ import (
 	"syscall"
 )
 
-// spawnBackgroundSync starts a detached `sshf sync --background`. It is
+// spawnBackgroundSync starts a detached `hh sync --background`. It is
 // best-effort and never waits: the caller answers from the current Cache.
 func (a *app) spawnBackgroundSync() {
 	exe, err := os.Executable()

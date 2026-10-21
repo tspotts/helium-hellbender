@@ -51,7 +51,7 @@ func TestStaleWarningOnTTYOnly(t *testing.T) {
 	if n := strings.Count(se, "stale"); n != 1 || strings.Count(se, "\n") != 1 {
 		t.Errorf("want exactly one warning line, got %q", se)
 	}
-	if !strings.HasPrefix(se, "sshf: warning:") {
+	if !strings.HasPrefix(se, "hh: warning:") {
 		t.Errorf("warning = %q", se)
 	}
 

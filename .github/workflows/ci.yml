@@ -25,7 +25,7 @@ jobs:
       - run: go vet ./...
       - run: go test -count=1 ./...
       - name: Build
-        run: go build ./cmd/sshf
+        run: go build ./cmd/hh
 
   lint:
     runs-on: ubuntu-latest
@@ -41,8 +41,8 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: |
-          GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/sshf
-          GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/sshf
+          GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/hh
+          GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/hh
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"

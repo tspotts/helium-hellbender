@@ -18,7 +18,7 @@ import (
 var ErrNotFound = errors.New("no config file")
 
 // Example is the minimal config printed when none exists.
-const Example = `# sshf config (default: ~/.config/sshf/config.toml)
+const Example = `# hh config (default: ~/.config/hh/config.toml)
 [[source]]
 name = "static"
 type = "inventory"
@@ -91,12 +91,12 @@ func (d *Duration) UnmarshalText(b []byte) error {
 	return nil
 }
 
-// DefaultPath resolves the config path: flag, then SSHF_CONFIG, then XDG.
+// DefaultPath resolves the config path: flag, then HH_CONFIG, then XDG.
 func DefaultPath(flagValue string) string {
 	if flagValue != "" {
 		return flagValue
 	}
-	if v := os.Getenv("SSHF_CONFIG"); v != "" {
+	if v := os.Getenv("HH_CONFIG"); v != "" {
 		return v
 	}
 	base := os.Getenv("XDG_CONFIG_HOME")
@@ -104,7 +104,7 @@ func DefaultPath(flagValue string) string {
 		home, _ := os.UserHomeDir()
 		base = filepath.Join(home, ".config")
 	}
-	return filepath.Join(base, "sshf", "config.toml")
+	return filepath.Join(base, "hh", "config.toml")
 }
 
 // Load reads and validates the config at path.

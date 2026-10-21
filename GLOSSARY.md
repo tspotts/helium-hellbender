@@ -1,6 +1,6 @@
 # Host Finder
 
-A single-user CLI that aggregates host and server metadata from several sources into a local cache, so a Linux sysadmin can search for a host and ssh to it without knowing its FQDN.
+A single-user CLI (the `hh` binary) that aggregates host and server metadata from several sources into a local cache, so a Linux sysadmin can search for a host and ssh to it without knowing its FQDN.
 
 ## Language
 

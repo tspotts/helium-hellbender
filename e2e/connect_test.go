@@ -45,7 +45,7 @@ exit ${FAKE_SSH_EXIT:-0}
 	return binDir, argvFile
 }
 
-// runSSH runs sshf with a fake ssh first on PATH.
+// runSSH runs hh with a fake ssh first on PATH.
 func (e *env) runSSH(binDir string, extraEnv []string, args ...string) result {
 	e.t.Helper()
 	cmd := exec.Command(binPath, append([]string{"--config", e.config}, args...)...)

@@ -32,13 +32,13 @@ var (
 		if !a.cfg.Settings.WarnStale || loaded.staleCount == 0 {
 			return ""
 		}
-		return fmt.Sprintf("%d scope(s) stale: results may be outdated (run sshf sync)", loaded.staleCount)
+		return fmt.Sprintf("%d scope(s) stale: results may be outdated (run hh sync)", loaded.staleCount)
 	}
 )
 
 var userAtQuery = regexp.MustCompile(`^([^@\s:]+)@(\S.*)$`)
 
-// cmdConnect runs `sshf [connect] [query...] [--addr A] [--dry-run] [-- ssh-args...]`.
+// cmdConnect runs `hh [connect] [query...] [--addr A] [--dry-run] [-- ssh-args...]`.
 func (a *app) cmdConnect(args []string) int {
 	var terms, passthrough []string
 	var addr string
@@ -91,7 +91,7 @@ func (a *app) cmdConnect(args []string) int {
 		return code
 	}
 	if len(hosts) == 0 {
-		fmt.Fprintln(a.err, "sshf: no match")
+		fmt.Fprintln(a.err, "hh: no match")
 		return ExitNoMatch
 	}
 
@@ -99,7 +99,7 @@ func (a *app) cmdConnect(args []string) int {
 	pickerRan := false
 	if len(hosts) > 1 {
 		if !isTTY() {
-			fmt.Fprintf(a.err, "sshf: %d hosts match; refine the query\n", len(hosts))
+			fmt.Fprintf(a.err, "hh: %d hosts match; refine the query\n", len(hosts))
 			writeTable(a.out, hosts)
 			return ExitMany
 		}
@@ -108,7 +108,7 @@ func (a *app) cmdConnect(args []string) int {
 		m.Footer = staleFooter(a, loaded)
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
-			fmt.Fprintln(a.err, "sshf: no host chosen")
+			fmt.Fprintln(a.err, "hh: no host chosen")
 			return ExitError
 		}
 		host = act.Host

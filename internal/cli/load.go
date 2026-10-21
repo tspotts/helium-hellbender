@@ -39,7 +39,7 @@ func (a *app) loadAll() (loadResult, int) {
 		}
 	}
 	if len(scopes) == 0 {
-		fmt.Fprintln(a.err, "sshf: cache is empty, syncing...")
+		fmt.Fprintln(a.err, "hh: cache is empty, syncing...")
 		reports, err := syncer.Sync(a.cfg, a.cache, nil, a.now())
 		if err != nil {
 			return loadResult{}, a.fail(err)
