@@ -37,6 +37,9 @@ type ScopeStatus struct {
 	LastSuccess time.Time // zero if never succeeded
 	Error       string
 	HostCount   int
+	// SyncDuration is how long the last attempt's fetch took; nil when unknown
+	// (the Scope was last attempted before durations were recorded).
+	SyncDuration *time.Duration
 }
 
 const schema = `
@@ -44,6 +47,7 @@ CREATE TABLE IF NOT EXISTS scopes (
   source TEXT NOT NULL, scope TEXT NOT NULL,
   status TEXT NOT NULL, last_attempt INTEGER NOT NULL, last_success INTEGER NOT NULL DEFAULT 0,
   error TEXT NOT NULL DEFAULT '', host_count INTEGER NOT NULL DEFAULT 0,
+  last_duration_ms INTEGER,
   PRIMARY KEY (source, scope));
 CREATE TABLE IF NOT EXISTS observations (
   id INTEGER PRIMARY KEY, source TEXT NOT NULL, scope TEXT NOT NULL, data TEXT NOT NULL);
@@ -62,6 +66,10 @@ func Open(path string) (*Cache, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(schema + materialize.Schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := addDurationColumn(db); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -127,6 +135,32 @@ func deleteObservations(q queryer, ids idSet) error {
 	return nil
 }
 
+// addDurationColumn migrates a cache created before Sync durations were
+// recorded. Its Scopes keep a NULL duration (unknown) until their next Sync.
+func addDurationColumn(db *sql.DB) error {
+	rows, err := db.Query(`SELECT name FROM pragma_table_info('scopes')`)
+	if err != nil {
+		return err
+	}
+	has := false
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return err
+		}
+		has = has || name == "last_duration_ms"
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if has {
+		return nil
+	}
+	_, err = db.Exec(`ALTER TABLE scopes ADD COLUMN last_duration_ms INTEGER`)
+	return err
+}
+
 // ApplyScope records one Scope's sync outcome in a single transaction. A
 // failed outcome keeps the old Observations; ok and partial replace them.
 // A partial outcome keeps the previously stored Observations in its
@@ -134,6 +168,7 @@ func deleteObservations(q queryer, ids idSet) error {
 func (c *Cache) ApplyScope(source string, res model.ScopeResult, now time.Time) error {
 	scope, status, errMsg, obs := res.Scope, res.Status, res.Err, res.Observations
 	retain := retention(res)
+	durMS := res.Duration.Milliseconds()
 	tx, err := c.db.Begin()
 	if err != nil {
 		return err
@@ -141,14 +176,14 @@ func (c *Cache) ApplyScope(source string, res model.ScopeResult, now time.Time) 
 	defer tx.Rollback()
 
 	if status == model.StatusFailed {
-		res, err := tx.Exec(`UPDATE scopes SET status=?, last_attempt=?, error=? WHERE source=? AND scope=?`,
-			status, now.Unix(), errMsg, source, scope)
+		res, err := tx.Exec(`UPDATE scopes SET status=?, last_attempt=?, error=?, last_duration_ms=? WHERE source=? AND scope=?`,
+			status, now.Unix(), errMsg, durMS, source, scope)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			if _, err := tx.Exec(`INSERT INTO scopes (source, scope, status, last_attempt, error) VALUES (?,?,?,?,?)`,
-				source, scope, status, now.Unix(), errMsg); err != nil {
+			if _, err := tx.Exec(`INSERT INTO scopes (source, scope, status, last_attempt, error, last_duration_ms) VALUES (?,?,?,?,?,?)`,
+				source, scope, status, now.Unix(), errMsg, durMS); err != nil {
 				return err
 			}
 		}
@@ -185,11 +220,12 @@ func (c *Cache) ApplyScope(source string, res model.ScopeResult, now time.Time) 
 		}
 		added = append(added, st)
 	}
-	if _, err := tx.Exec(`INSERT INTO scopes (source, scope, status, last_attempt, last_success, error, host_count)
-		VALUES (?,?,?,?,?,?,?)
+	if _, err := tx.Exec(`INSERT INTO scopes (source, scope, status, last_attempt, last_success, error, host_count, last_duration_ms)
+		VALUES (?,?,?,?,?,?,?,?)
 		ON CONFLICT(source, scope) DO UPDATE SET status=excluded.status, last_attempt=excluded.last_attempt,
-		  last_success=excluded.last_success, error=excluded.error, host_count=excluded.host_count`,
-		source, scope, status, now.Unix(), now.Unix(), errMsg, len(obs)+kept); err != nil {
+		  last_success=excluded.last_success, error=excluded.error, host_count=excluded.host_count,
+		  last_duration_ms=excluded.last_duration_ms`,
+		source, scope, status, now.Unix(), now.Unix(), errMsg, len(obs)+kept, durMS); err != nil {
 		return err
 	}
 	if err := c.hosts.Commit(tx, ch, added); err != nil {
@@ -327,7 +363,7 @@ func (c *Cache) PruneSources(keep []string) error {
 
 // Scopes lists every Scope's status ordered by source then scope.
 func (c *Cache) Scopes() ([]ScopeStatus, error) {
-	rows, err := c.db.Query(`SELECT source, scope, status, last_attempt, last_success, error, host_count FROM scopes ORDER BY source, scope`)
+	rows, err := c.db.Query(`SELECT source, scope, status, last_attempt, last_success, error, host_count, last_duration_ms FROM scopes ORDER BY source, scope`)
 	if err != nil {
 		return nil, err
 	}
@@ -336,8 +372,13 @@ func (c *Cache) Scopes() ([]ScopeStatus, error) {
 	for rows.Next() {
 		var s ScopeStatus
 		var att, suc int64
-		if err := rows.Scan(&s.Source, &s.Scope, &s.Status, &att, &suc, &s.Error, &s.HostCount); err != nil {
+		var durMS sql.NullInt64
+		if err := rows.Scan(&s.Source, &s.Scope, &s.Status, &att, &suc, &s.Error, &s.HostCount, &durMS); err != nil {
 			return nil, err
+		}
+		if durMS.Valid {
+			d := time.Duration(durMS.Int64) * time.Millisecond
+			s.SyncDuration = &d
 		}
 		s.LastAttempt = time.Unix(att, 0)
 		if suc != 0 {

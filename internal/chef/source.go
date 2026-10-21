@@ -39,7 +39,9 @@ func Fetch(source string, opts Options) model.Fetched {
 		return out
 	}
 	res := model.ScopeResult{Scope: source, Status: model.StatusOK}
+	start := time.Now()
 	obs, err := run(source, opts)
+	res.Duration = time.Since(start)
 	if err != nil {
 		res.Status, res.Err = model.StatusFailed, err.Error()
 	} else {

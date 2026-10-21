@@ -34,7 +34,7 @@ func TestSourcesTableAndJSON(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	lines := strings.Split(strings.TrimSpace(r.stdout), "\n")
-	if got := strings.Join(strings.Fields(lines[0]), " "); got != "SOURCE TYPE SCOPE LAST-SYNC STALE HOSTS LAST-ERROR" {
+	if got := strings.Join(strings.Fields(lines[0]), " "); got != "SOURCE TYPE SCOPE LAST-SYNC DURATION STALE HOSTS LAST-ERROR" {
 		t.Errorf("header = %q", got)
 	}
 	var okRow, badRow string
@@ -47,8 +47,8 @@ func TestSourcesTableAndJSON(t *testing.T) {
 		}
 	}
 	f := strings.Fields(okRow)
-	// LAST-SYNC is two fields (date, time).
-	if len(f) != 8 || f[0] != "inv" || f[1] != "inventory" || f[5] != "no" || f[6] != "2" || f[7] != "-" {
+	// LAST-SYNC is two fields (date, time); DURATION is one, e.g. "0ms".
+	if len(f) != 9 || f[0] != "inv" || f[1] != "inventory" || !strings.HasSuffix(f[5], "s") || f[6] != "no" || f[7] != "2" || f[8] != "-" {
 		t.Errorf("ok row = %q", okRow)
 	}
 	contains(t, badRow, "never")
@@ -68,6 +68,8 @@ func TestSourcesTableAndJSON(t *testing.T) {
 			Hosts    int     `json:"hosts"`
 			Error    string  `json:"error"`
 			LastSync *string `json:"last_sync"`
+			// LastDurationMS is the last attempt's fetch time.
+			LastDurationMS *int64 `json:"last_duration_ms"`
 		} `json:"scopes"`
 	}
 	if err := json.Unmarshal([]byte(r.stdout), &out); err != nil {
@@ -79,11 +81,11 @@ func TestSourcesTableAndJSON(t *testing.T) {
 	for _, s := range out[0].Scopes {
 		switch s.Scope {
 		case a:
-			if s.Status != "ok" || s.Stale || s.Hosts != 2 || s.LastSync == nil {
+			if s.Status != "ok" || s.Stale || s.Hosts != 2 || s.LastSync == nil || s.LastDurationMS == nil {
 				t.Errorf("ok scope = %+v", s)
 			}
 		case missing:
-			if s.Status != "failed" || !s.Stale || s.LastSync != nil || s.Error == "" {
+			if s.Status != "failed" || !s.Stale || s.LastSync != nil || s.Error == "" || s.LastDurationMS == nil {
 				t.Errorf("failed scope = %+v", s)
 			}
 		default:
