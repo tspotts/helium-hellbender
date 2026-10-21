@@ -104,7 +104,9 @@ func TestCompletionScriptsCoverUsageText(t *testing.T) {
 	}
 	want = append(want, "connect") // the usage text shows it as the optional "[connect]"
 	for _, m := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(usage, -1) {
-		want = append(want, m)
+		if m != "--background" { // internal flag, deliberately not offered
+			want = append(want, m)
+		}
 	}
 	if len(want) < 8 {
 		t.Fatalf("parsed too little from usage: %v", want)
@@ -233,4 +235,51 @@ func TestCompleteNeverSyncsOrWarnsAboutStaleData(t *testing.T) {
 func TestCompleteIsNotListedInUsage(t *testing.T) {
 	t.Parallel()
 	notContains(t, newEnv(t).run("--help").stdout, "__complete")
+}
+
+// Drives the real bash script against the real binary, so the argv the script
+// builds for `hh --config FILE __complete words...` is exercised end to end.
+func TestBashCompletionScriptOffersNamesFromTheCache(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not installed")
+	}
+	e := seedCompletionEnv(t)
+	script := e.writeFile("hh.bash", e.run("completion", "bash").stdout)
+	complete := func(words ...string) []string {
+		t.Helper()
+		quoted := make([]string, len(words))
+		for i, w := range words {
+			quoted[i] = fmt.Sprintf("%q", w)
+		}
+		cmd := exec.Command("bash", "-c", fmt.Sprintf(
+			`source %q; COMP_WORDS=(%s); COMP_CWORD=$((${#COMP_WORDS[@]}-1)); _hh_complete; printf '%%s\n' "${COMPREPLY[@]}"`,
+			script, strings.Join(quoted, " ")))
+		cmd.Env = []string{
+			"HOME=" + e.root,
+			"PATH=" + filepath.Dir(binPath) + ":" + os.Getenv("PATH"),
+			"XDG_CACHE_HOME=" + filepath.Join(e.root, "xdg-cache"),
+			"XDG_STATE_HOME=" + filepath.Join(e.root, "xdg-state"),
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", words, err, out)
+		}
+		return lines(string(out))
+	}
+	join := func(l []string) string { return strings.Join(l, " ") }
+
+	if got := join(complete("hh", "--config", e.config, "sync", "")); got != "inv inv2" {
+		t.Errorf("sync sources = %q", got)
+	}
+	if got := join(complete("hh", "--config", e.config, "connect", "web1")); got != "web1 web1.corp.example.com" {
+		t.Errorf("connect hosts = %q", got)
+	}
+	if got := join(complete("hh", "--config", e.config, "s")); got != "sync search sources" {
+		t.Errorf("first word = %q", got)
+	}
+	if got := join(complete("hh", "--config", e.config, "clear-cache", "")); got != "" {
+		t.Errorf("after clear-cache = %q", got)
+	}
+	notContains(t, join(complete("hh", "sync", "--")), "--background")
 }

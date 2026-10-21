@@ -37,7 +37,7 @@ _hh_complete() {
 	if [[ $cur == -* ]]; then
 		case $sub in
 		"") flags="--config --version --help" ;;
-		sync) flags="--background --config" ;;
+		sync) flags="--config" ;;
 		search) flags="--json --config" ;;
 		sources) flags="--json --config" ;;
 		clear-cache | completion) flags="--config" ;;
