@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
@@ -93,7 +93,7 @@ func sourceTiles(h model.Host) []tile {
 		sort.Strings(keys)
 		for _, k := range keys {
 			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k], Won: !claimed[k]})
-				claimed[k] = true
+			claimed[k] = true
 		}
 		out = append(out, t)
 	}
@@ -195,7 +195,7 @@ func (m Model) detail(h model.Host, width, budget int, field func(prefix, value 
 	}
 	header := boldStyle.Render(field("", h.Name, true))
 	if len(h.Aliases) > 0 {
-		if room := width - utf8.RuneCountInString(h.Name); room > 0 {
+		if room := width - ansi.StringWidth(h.Name); room > 0 {
 			header += dimStyle.Render(clip("  aka "+strings.Join(h.Aliases, ", "), room))
 		}
 	}
@@ -314,16 +314,16 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 		return append([]string{mark + " " + dimStyle.Render(labelsField)}, strings.Split(box, "\n")...)
 	}
 	label := strings.TrimPrefix(r.Field, t.Source+".")
-	if utf8.RuneCountInString(label)+1+utf8.RuneCountInString(r.Value) <= inner-2 {
+	if ansi.StringWidth(label)+1+ansi.StringWidth(r.Value) <= inner-2 {
 		return []string{mark + " " + dimStyle.Render(label) + " " + hl(r.Value, inner-2)}
 	}
 	return []string{mark + " " + dimStyle.Render(clip(label, inner-2)), "  " + hl(r.Value, inner-2)}
 }
 
-// hlFunc returns value clipped to room runes with the query's matches marked.
+// hlFunc returns value clipped to room cells with the query's matches marked.
 type hlFunc func(value string, room int) string
 
-// labelLines lays labels out one per line, each clipped to room runes.
+// labelLines lays labels out one per line, each clipped to room cells.
 func labelLines(labels []string, room int, hl hlFunc) []string {
 	lines := make([]string, len(labels))
 	for i, l := range labels {
@@ -332,17 +332,35 @@ func labelLines(labels []string, room int, hl hlFunc) []string {
 	return lines
 }
 
-// highlight returns s clipped to width runes (with a trailing "~" when cut),
+// runeCells is the terminal cells r takes: 2 for CJK and emoji, 0 for
+// combining marks, otherwise 1.
+func runeCells(r rune) int { return ansi.StringWidth(string(r)) }
+
+// fitRunes is how many leading runes of rs fit in room cells. A double-width
+// rune that does not fit in the remaining room is left out whole.
+func fitRunes(rs []rune, room int) int {
+	used := 0
+	for i, r := range rs {
+		if used += runeCells(r); used > room {
+			return i
+		}
+	}
+	return len(rs)
+}
+
+// highlight returns s clipped to width cells (with a trailing "~" when cut),
 // with the runes marked in marks drawn in hlStyle. Clipping happens before
-// styling so an escape sequence is never cut.
+// styling so an escape sequence is never cut, and never splits a double-width
+// character.
 func highlight(s string, marks []bool, width int) string {
 	rs := []rune(s)
 	cut := false
-	if len(rs) > width {
+	if ansi.StringWidth(s) > width {
 		if width <= 0 {
 			return ""
 		}
-		rs, marks, cut = rs[:width-1], marks[:width-1], true
+		n := fitRunes(rs, width-1)
+		rs, marks, cut = rs[:n], marks[:n], true
 	}
 	var b strings.Builder
 	for i := 0; i < len(rs); {
@@ -363,15 +381,16 @@ func highlight(s string, marks []bool, width int) string {
 	return b.String()
 }
 
+// clip returns s in at most width cells, ending in "~" when cut.
 func clip(s string, width int) string {
 	if width < 1 {
 		return ""
 	}
-	if utf8.RuneCountInString(s) <= width {
+	if ansi.StringWidth(s) <= width {
 		return s
 	}
 	r := []rune(s)
-	return string(r[:width-1]) + "~"
+	return string(r[:fitRunes(r, width-1)]) + "~"
 }
 
 // queryWindow draws the query in room cells, scrolled so the caret cell (the
@@ -383,11 +402,18 @@ func (m Model) queryWindow(room int) string {
 	if room < 1 {
 		room = 1
 	}
-	start := 0
-	if m.Caret >= room {
-		start = m.Caret - room + 1
+	// Scroll left only as far as the caret cell needs, then fill the right.
+	start := m.Caret
+	used := runeCells(r[m.Caret])
+	for start > 0 && used+runeCells(r[start-1]) <= room {
+		start--
+		used += runeCells(r[start])
 	}
-	end := min(start+room, len(r))
+	end := m.Caret + 1
+	for end < len(r) && used+runeCells(r[end]) <= room {
+		used += runeCells(r[end])
+		end++
+	}
 	under := string(r[m.Caret])
 	if m.CaretOn {
 		under = lipgloss.NewStyle().Reverse(true).Render(under)
