@@ -118,7 +118,7 @@ func tiledHost() model.Host {
 		Labels:     []string{"team=storage", "cluster=db"},
 		Attributes: map[string]string{"gcp.zone": "us-central1-a"}}
 	return model.Host{Name: "x.example.com", Environment: "prod",
-		Attributes: map[string]string{"chef.policy_group": "stable", "gcp.zone": "us-central1-a"},
+		Attributes: map[string]string{"chef.policy_group": "stable", "chef.last_run": "4m ago", "gcp.zone": "us-central1-a"},
 		Sources:    []model.Provenance{chef, gcp},
 		Observed: map[string][]model.Observed{
 			"environment": {{Value: "prod", Provenance: chef}, {Value: "production", Provenance: gcp}},
@@ -136,7 +136,7 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 	}
 	want0 := []tileRow{
 		{Field: "environment", Value: "prod", Won: true},
-		{Field: "chef.last_run", Value: "4m ago", Won: false}, // chef.last_run is not on the merged Host
+		{Field: "chef.last_run", Value: "4m ago", Won: true},
 		{Field: "chef.policy_group", Value: "stable", Won: true},
 	}
 	if !reflect.DeepEqual(tiles[0].Rows, want0) {
@@ -235,9 +235,9 @@ func TestViewDrawsOneTilePerSource(t *testing.T) {
 
 func TestViewMarksValuesTheHostShows(t *testing.T) {
 	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
-	// the legend, then chef: env, policy_group; gcp: os, address, labels, zone
-	if strings.Count(v, "★") != 7 {
-		t.Errorf("want 7 stars:\n%s", v)
+	// the legend, then chef: env, last_run, policy_group; gcp: os, address, labels, zone
+	if strings.Count(v, "★") != 8 {
+		t.Errorf("want 8 stars:\n%s", v)
 	}
 }
 
