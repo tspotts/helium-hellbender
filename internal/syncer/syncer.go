@@ -3,6 +3,7 @@ package syncer
 
 import (
 	"fmt"
+	"regexp"
 	stdsync "sync"
 	"time"
 
@@ -18,7 +19,10 @@ type Report struct {
 	Failed  int
 	Partial int
 	Hosts   int
-	Errors  []string // "<scope>: <message>" for each failed or partial Scope
+	// Excluded counts the Observations the Source's Exclusion dropped; Hosts
+	// counts only those kept.
+	Excluded int
+	Errors   []string // "<scope>: <message>" for each failed or partial Scope
 	// Warnings are "<scope>: <message>" for Scopes that synced ok with caveats.
 	Warnings []string
 }
@@ -38,7 +42,11 @@ func (r Report) Line() string {
 	case !r.OK():
 		state = "partial"
 	}
-	s := fmt.Sprintf("%s: %s (%d scopes, %d hosts)", r.Source, state, r.Scopes, r.Hosts)
+	excluded := ""
+	if r.Excluded > 0 {
+		excluded = fmt.Sprintf(", %d excluded", r.Excluded)
+	}
+	s := fmt.Sprintf("%s: %s (%d scopes, %d hosts%s)", r.Source, state, r.Scopes, r.Hosts, excluded)
 	for _, e := range r.Errors {
 		s += "\n  " + e
 	}
@@ -151,7 +159,14 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 	for i, src := range selected {
 		f := fetches[i]
 		rep := Report{Source: src.Name, Scopes: len(f.Results)}
+		exclusion, err := compileExclusion(src)
+		if err != nil {
+			return nil, err
+		}
 		for _, res := range f.Results {
+			var dropped int
+			res.Observations, dropped = exclusion.apply(res.Observations)
+			rep.Excluded += dropped
 			// The Source type ranks Observations when merging Hosts.
 			for i := range res.Observations {
 				res.Observations[i].SourceType = src.Type
@@ -190,4 +205,47 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		reports = append(reports, rep)
 	}
 	return reports, nil
+}
+
+// exclusion is a Source's compiled Exclusion.
+type exclusion []*regexp.Regexp
+
+// compileExclusion compiles src.ExcludeHosts as case-insensitive, unanchored
+// regexes. Load already rejects a bad pattern; this covers a Config built
+// without it.
+func compileExclusion(src config.Source) (exclusion, error) {
+	var ex exclusion
+	for _, pat := range src.ExcludeHosts {
+		re, err := regexp.Compile("(?i)" + pat)
+		if err != nil {
+			return nil, fmt.Errorf("source %q: exclude_hosts: bad regex %q: %w", src.Name, pat, err)
+		}
+		ex = append(ex, re)
+	}
+	return ex, nil
+}
+
+// apply returns the Observations whose name matches no pattern, and how many
+// it dropped.
+func (ex exclusion) apply(obs []model.Observation) (kept []model.Observation, dropped int) {
+	if len(ex) == 0 {
+		return obs, 0
+	}
+	for _, o := range obs {
+		if ex.matches(o.Name) {
+			dropped++
+			continue
+		}
+		kept = append(kept, o)
+	}
+	return kept, dropped
+}
+
+func (ex exclusion) matches(name string) bool {
+	for _, re := range ex {
+		if re.MatchString(name) {
+			return true
+		}
+	}
+	return false
 }
