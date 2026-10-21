@@ -71,6 +71,12 @@ func sourceTiles(h model.Host) []tile {
 				}
 			}
 		}
+		for _, a := range p.Addresses {
+			t.Rows = append(t.Rows, tileRow{a.Kind, a.Value, true})
+		}
+		for _, l := range p.Labels {
+			t.Rows = append(t.Rows, tileRow{"label", l, true})
+		}
 		keys := make([]string, 0, len(p.Attributes))
 		for k := range p.Attributes {
 			keys = append(keys, k)
@@ -156,16 +162,6 @@ func (m Model) detail(h model.Host, width, height int, field func(prefix, value 
 	if len(h.Aliases) > 0 {
 		lines[0] += dimStyle.Render("  aka " + strings.Join(h.Aliases, ", "))
 	}
-	var addrs []string
-	for _, a := range h.Addresses {
-		addrs = append(addrs, a.Kind+" "+a.Value)
-	}
-	if len(addrs) > 0 {
-		lines = append(lines, dimStyle.Render(clip(strings.Join(addrs, "  "), width)))
-	}
-	if len(h.Labels) > 0 {
-		lines = append(lines, dimStyle.Render(clip("labels "+strings.Join(h.Labels, ", "), width)))
-	}
 	lines = append(lines, dimStyle.Render("★ shown for the Host  · overridden by a higher-priority Source"))
 	maxRows := height - 14
 	if maxRows < 3 {
@@ -229,7 +225,11 @@ func renderTile(t tile, w, maxRows int) string {
 			mark = winStyle.Render("★")
 		}
 		label := strings.TrimPrefix(r.Field, t.Source+".")
-		lines = append(lines, mark+" "+dimStyle.Render(clip(label, inner-2))+"\n  "+clip(r.Value, inner-2))
+		if utf8.RuneCountInString(label)+1+utf8.RuneCountInString(r.Value) <= inner-2 {
+			lines = append(lines, mark+" "+dimStyle.Render(label)+" "+r.Value)
+		} else {
+			lines = append(lines, mark+" "+dimStyle.Render(clip(label, inner-2))+"\n  "+clip(r.Value, inner-2))
+		}
 	}
 	if extra > 0 {
 		lines = append(lines, dimStyle.Render(fmt.Sprintf("+%d more fields", extra)))

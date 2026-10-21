@@ -420,7 +420,8 @@ func build(obs []model.Observation, members []int, rank map[string]int) model.Ho
 		return a.Name < b.Name
 	})
 	prov := func(o model.Observation) model.Provenance {
-		return model.Provenance{Source: o.Source, SourceType: o.SourceType, Scope: o.Scope, Name: o.Name, Attributes: o.Attributes}
+		return model.Provenance{Source: o.Source, SourceType: o.SourceType, Scope: o.Scope, Name: o.Name,
+			Addresses: o.Addresses, Labels: o.Labels, Attributes: o.Attributes}
 	}
 	for _, o := range byPriority {
 		h.Sources = append(h.Sources, prov(o))
