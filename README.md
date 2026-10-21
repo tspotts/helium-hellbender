@@ -1,16 +1,192 @@
+<p align="center">
+  <img src="docs/assets/mascot.svg" alt="Hank, the helium-hellbender mascot: a hellbender floating on a helium balloon" width="160">
+</p>
+
 # helium-hellbender
 
-`hh` (Host Finder) searches hosts from GCP, Chef and Ansible inventories in a local cache and starts ssh to the one you pick. Build it with `make build`; config lives at `~/.config/hh/config.toml` (override with `--config` or `HH_CONFIG`). See [docs/ui.md](docs/ui.md) for the picker layout.
+`hh` searches hosts from GCP, Chef and Ansible inventories in a local cache and starts ssh to the one you pick. Type a few letters of a name, an IP or a label, and `hh` finds the host without you needing to know its FQDN.
 
-## Name clashes
+Meet Hank, the mascot: a hellbender who floats up out of the muck on a helium balloon, and finds your hosts for you.
 
-HSTR (the shell-history tool) suggests `alias hh=hstr`, which would shadow this binary. If you use HSTR, run `unalias hh` or call this binary by path.
+- [Prerequisites](#prerequisites)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [Configuration](#configuration)
+- [Troubleshooting](#troubleshooting)
+- [Known issues and limitations](#known-issues-and-limitations)
+- [Contributing](#contributing)
+- [License](#license)
 
-## Upgrading from `sshf`
+## Prerequisites
 
-The binary was called `sshf`. Move your config once: `mv ~/.config/sshf ~/.config/hh`. The environment variables are now `HH_CONFIG` and `HH_GCP_ENDPOINT` (test builds only). The cache moved from `~/.cache/sshf` to `~/.cache/hh`; it is rebuilt by `hh sync`, so there is nothing to move.
+`hh` runs on macOS and Linux (amd64 and arm64). Windows is not supported.
 
-## Excluding hosts
+| You need | When |
+| --- | --- |
+| `ssh` on your `PATH` | Always. `hh` hands the connection to it. |
+| `gcloud` | Only for `gcp` Sources. `hh` runs `gcloud auth application-default print-access-token` once per Sync and stores no credentials. |
+| `knife` | Only for `chef` Sources. Chef authentication, profile and config are knife's own. |
+| Go (version in `go.mod`) | Only to build from source. No C toolchain is needed. |
+
+## Install
+
+### Build from source
+
+```sh
+git clone https://github.com/tspotts/helium-hellbender.git
+cd helium-hellbender
+make build        # writes ./hh
+```
+
+Move `./hh` somewhere on your `PATH`, for example `mv hh ~/.local/bin/`.
+
+### Prebuilt binaries
+
+Tagging `v*` publishes tar.gz archives for darwin and linux (amd64 and arm64) to [GitHub Releases](https://github.com/tspotts/helium-hellbender/releases), named `hh_<version>_<os>_<arch>.tar.gz`. No release has been published yet, so build from source for now.
+
+## Quick start
+
+1. Create `~/.config/hh/config.toml` with at least one Source:
+
+   ```toml
+   [[source]]
+   name = "chef"
+   type = "chef"
+   ```
+
+   If the file is missing, `hh` prints its path and an example config, then exits.
+
+2. For GCP Sources, authenticate once: `gcloud auth application-default login`.
+
+3. Run `hh`. The first run has an empty Cache, so it syncs first (`hh: cache is empty, syncing...`) and then opens the picker.
+
+## Usage
+
+```sh
+hh                         # open the picker over every host
+hh web prod                # search; connect straight away if one host matches
+hh admin@web prod          # same, connecting as user "admin"
+hh web -- -A -L 8080:localhost:80   # everything after -- goes to ssh untouched
+hh connect web prod        # "connect" is optional
+
+hh search web              # print matches as a table, never connects
+hh search --json env:prod  # machine-readable output
+hh sync                    # pull every Source into the Cache
+hh sync chef               # pull only the named Source(s)
+hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
+hh --version
+```
+
+### Queries
+
+A query is split on whitespace. Every term must match (fuzzy match against names, addresses and metadata). A term shaped like `key:value`, such as `env:prod`, filters on that field. Results are ranked best first.
+
+### Connecting
+
+- With one match, `hh` connects. With several, it opens the picker if stdin and stderr are terminals; otherwise it prints the table and exits 4.
+- `--dry-run` prints the ssh command instead of running it.
+- `--addr KIND|ADDRESS` chooses the address: `ansible_host`, `internal`, `external`, `name`, or a literal address.
+- By default an FQDN beats any IP. Set `address_preference` to change that.
+- `hh` runs `ssh -G` to see whether your ssh config has a block for the host. If it does, `hh` connects by plain name and leaves the user and port to ssh. Disable this with `probe_ssh_config = false`.
+
+### Picker keys
+
+| Key | Action |
+| --- | --- |
+| Type, Backspace, Delete | Edit the query; the search re-runs on every edit |
+| Up / Down, Ctrl-P / Ctrl-N | Move the selection |
+| Enter | Connect to the selected host |
+| Esc, Ctrl-C | Cancel (exit 1) |
+| Ctrl-W | Delete the previous term |
+| Ctrl-U / Ctrl-K | Delete to the start / end of the line |
+| Left / Right, Home / End | Move the caret (Ctrl-B/F and Ctrl-A/E also work) |
+| Alt-B / Alt-F | Move by word |
+
+See [docs/ui.md](docs/ui.md) for the layout.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | OK |
+| 1 | Error, missing or invalid config, or the picker was cancelled |
+| 2 | Usage error |
+| 3 | No match |
+| 4 | Several matches and no terminal to choose on |
+| 5 | `hh sync` finished but a Scope failed or was partial |
+| 130 | Interrupted while waiting for another sync |
+
+## Configuration
+
+The config lives at `~/.config/hh/config.toml`. Override the location with `--config FILE` or `HH_CONFIG`; the flag wins. `XDG_CONFIG_HOME` is honoured. Unknown keys are an error. Durations are Go strings such as `"12h"`.
+
+```toml
+[settings]
+auto_sync = true
+stale_after = "12h"
+
+[[source]]
+name = "gcp"
+type = "gcp"
+projects = ["my-project"]
+
+[[source]]
+name = "chef"
+type = "chef"
+query = "chef_environment:prod"
+exclude_hosts = ["^test-"]
+
+[[source]]
+name = "ansible"
+type = "inventory"
+paths = ["~/ansible/inventories/*.ini"]
+```
+
+### `[settings]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `auto_sync` | `false` | When true, `hh` starts a detached background Sync whenever a Scope is due. |
+| `stale_after` | `"12h"` | How old a Scope's data may get before it is Stale. |
+| `retry_after` | `"1h"` | Backoff before retrying a Scope whose last Sync failed. |
+| `warn_stale` | `true` | Warn on a terminal when cached data is Stale. |
+| `source_priority` | `["inventory", "chef", "gcp"]` | Which Source wins when Sources disagree about a value. |
+| `address_preference` | unset | Order of `ansible_host`, `internal`, `external`, `name`. Unset means an FQDN first, then that order. |
+| `probe_ssh_config` | `true` | Check your ssh config before choosing user and port. |
+
+### `[[source]]`
+
+Every Source takes `name` (required, unique), `type` (`inventory`, `gcp` or `chef`), an optional `stale_after` override and an optional `exclude_hosts`.
+
+**`inventory`** reads Ansible INI files. `ansible_host`, `ansible_user`, `ansible_port`, group vars and children are honoured.
+
+| Key | Meaning |
+| --- | --- |
+| `paths` | Required. List of file globs; `~` is expanded. |
+| `environment_var`, `os_var` | Host vars to read as the environment and the OS. |
+
+**`gcp`** lists Compute instances. Set at least one of `projects`, `folders` or `organizations`; folders and organizations are walked recursively.
+
+| Key | Meaning |
+| --- | --- |
+| `projects`, `folders`, `organizations` | Where to look. |
+| `include`, `exclude` | Globs on project IDs. `exclude` applies after `include`. |
+| `quota_project` | Project to bill API calls to. |
+| `workers` | Parallel fetches. Default 8. |
+| `environment_labels` | Labels read as the environment. Default `["env", "environment"]`. |
+| `os_label` | Label read as the OS. |
+
+**`chef`** runs `knife search node`. Every key is optional.
+
+| Key | Meaning |
+| --- | --- |
+| `query` | Chef search query. Default `*:*`. See [Narrowing a Chef Source](#narrowing-a-chef-source). |
+| `profile` | Passed to knife as `--profile`. |
+| `config` | Passed to knife as `--config`. |
+| `knife` | The knife binary. Default `knife`. |
+
+### Excluding hosts
 
 Any `[[source]]` may set `exclude_hosts`, a list of regexes. During Sync, an Observation whose name matches one is dropped and never reaches the Cache.
 
@@ -28,7 +204,7 @@ exclude_hosts = ["^test-", '\.sandbox\.']
 - Editing the list, or a Chef Source's `query`, makes that Source's Scopes Stale, so the next background Sync (or `hh sync`) applies it.
 - This is separate from a `gcp` Source's `exclude`, which takes globs on project IDs.
 
-## Narrowing a Chef Source
+### Narrowing a Chef Source
 
 `exclude_hosts` drops nodes after `knife` has fetched them all. To fetch fewer, set `query` on a Chef Source: a [Chef search](https://docs.chef.io/infra_language/search/) query, default `*:*`, passed to `knife search node`. The Chef server evaluates it, so a narrow query also makes Sync faster.
 
@@ -45,6 +221,68 @@ query = "name:*.etsy-mysql-* OR name:*.etsy-redis-*"
 - Surrounding whitespace is ignored, so a TOML multi-line string (`query = """` ... `"""`) works. Chef itself rejects it, so `hh` trims it.
 - Test a query before syncing: `knife search node '<query>' -i` prints how many nodes match.
 - `query` and `exclude_hosts` combine: the query picks what is fetched, then `exclude_hosts` drops from that.
+
+### Files and environment
+
+| What | Default | Override |
+| --- | --- | --- |
+| Config | `~/.config/hh/config.toml` | `--config`, `HH_CONFIG`, `XDG_CONFIG_HOME` |
+| Cache (SQLite) | `~/.cache/hh/cache.db` | `XDG_CACHE_HOME` |
+| Background sync log | `~/.local/state/hh/sync.log` | `XDG_STATE_HOME` |
+
+The Cache is disposable. Delete it and `hh sync` refills it. `HH_GCP_ENDPOINT` exists only in test builds; the shipped binary ignores it.
+
+### How syncing works
+
+`hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file or one Chef server) is Stale when its data is older than `stale_after`, its last Sync failed or was partial, or its `exclude_hosts` or Chef `query` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| `hh` prints a path and an example config, then exits | Create the config file it names. |
+| `hh` runs a different program | Run `type hh`. An alias, or another `hh` earlier on your `PATH`, is shadowing it. Remove the alias or call the binary by its path. |
+| `ssh not found in PATH` | Install OpenSSH, or fix your `PATH`. |
+| GCP Sync fails with an authentication error | Run `gcloud auth application-default login`. |
+| Chef Sync fails or finds nothing | Run the same `knife search node '<query>' -i` yourself. `profile`, `config` and credentials are knife's. Use `name:` rather than `fqdn:` in queries. |
+| `unknown config keys: ...` | A key is misspelled, or belongs to a different Source `type`. |
+| A host is missing | Run `hh sources` to see per-Scope errors. Check `exclude_hosts`, Chef `query` and GCP `include`/`exclude`. |
+| `hh sync` exits 5 | At least one Scope failed or was partial. `hh sources` shows which, and why. |
+| The stale warning keeps appearing | Run `hh sync`, set `auto_sync = true`, or raise `stale_after`. Turn the warning off with `warn_stale = false`. |
+| Background Sync seems to do nothing | Read `~/.local/state/hh/sync.log`; it is overwritten on each run. |
+| `several matches` and exit 4 | There is no terminal for the picker. Refine the query or pipe `hh search --json`. |
+| Results look wrong or corrupt | Delete `~/.cache/hh/cache.db` and run `hh sync`. |
+
+## Known issues and limitations
+
+- **No shell completion yet.** It is designed (see [ADR 0001](docs/adr/0001-hand-written-shell-completion.md)) and tracked in [#100](https://github.com/tspotts/helium-hellbender/issues/100).
+- **No Windows support.** `hh` replaces itself with ssh and uses file locks that are Unix only.
+- **No packaged install.** There is no Homebrew tap or install script, and no release has been tagged.
+- **Only three Source types:** `gcp`, `chef` and `inventory` (Ansible INI files).
+- **Chef `fqdn:` queries can match nothing** on nodes that report no `fqdn` attribute, such as policyfile nodes. Use `name:`.
+- **Some test fixtures are guesses.** Chef's empty result and GCP 403 bodies are marked `UNVERIFIED` in the e2e tests until they are replaced by recordings.
+
+Found something else? [Open an issue](https://github.com/tspotts/helium-hellbender/issues).
+
+## Contributing
+
+1. Open or pick an issue. Triage labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`.
+2. Branch from `main` with a topic name such as `docs/...` or `ci/...`, and use conventional commit prefixes (`feat:`, `fix:`, `docs:`, `ci:`).
+3. Write the failing test first, then the fix.
+4. Run `make check`. It runs `go vet`, `go test -count=1 ./...` and `shellcheck`. Always use `-count=1`: the e2e tests build the binary, and Go's test cache cannot see source changes.
+5. Open a PR. CI runs on Ubuntu and macOS and skips markdown-only changes.
+
+House rules, from [CODING_STANDARDS.md](CODING_STANDARDS.md):
+
+- Use the terms in [GLOSSARY.md](GLOSSARY.md) (Host, Source, Scope, Sync, Cache, Stale) and avoid the words it says to avoid.
+- Test external behaviour at the outermost edge: a fake HTTP server for GCP, and fake `knife`, `ssh` and `gcloud` on `PATH`.
+- Tests of commands we run must assert the argv we build.
+- Fixtures of external tools are recordings, or marked `UNVERIFIED`.
+- Test-only hooks live behind the `hhtest` build tag, never in the shipped binary.
+
+`make smoke HH=/path/to/hh` runs `scripts/smoke-live.sh` against real GCP, Chef and inventory. It needs your credentials and is opt-in; CI runs the same script only against fakes.
+
+Design decisions are recorded in [docs/adr/](docs/adr/).
 
 ## License
 
