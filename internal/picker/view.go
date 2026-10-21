@@ -70,6 +70,7 @@ var scalarFields = []string{"environment", "os", "ssh_user", "ssh_port"}
 // then its attributes in key order.
 func sourceTiles(h model.Host) []tile {
 	var out []tile
+	claimed := map[string]bool{} // attribute keys a higher-priority Source already reports
 	for _, p := range h.Sources {
 		t := tile{Source: p.Source, Type: p.SourceType, Scope: p.Scope, Stale: p.Stale}
 		for _, f := range scalarFields {
@@ -91,7 +92,8 @@ func sourceTiles(h model.Host) []tile {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k], Won: h.Attributes[k] == p.Attributes[k]})
+			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k], Won: !claimed[k]})
+				claimed[k] = true
 		}
 		out = append(out, t)
 	}

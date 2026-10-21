@@ -148,7 +148,7 @@ func tiledHost() model.Host {
 		Labels:     []string{"team=storage", "cluster=db"},
 		Attributes: map[string]string{"gcp.zone": "us-central1-a"}}
 	return model.Host{Name: "x.example.com", Environment: "prod",
-		Attributes: map[string]string{"chef.policy_group": "stable", "gcp.zone": "us-central1-a"},
+		Attributes: map[string]string{"chef.policy_group": "stable", "chef.last_run": "4m ago", "gcp.zone": "us-central1-a"},
 		Sources:    []model.Provenance{chef, gcp},
 		Observed: map[string][]model.Observed{
 			"environment": {{Value: "prod", Provenance: chef}, {Value: "production", Provenance: gcp}},
@@ -166,7 +166,7 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 	}
 	want0 := []tileRow{
 		{Field: "environment", Value: "prod", Won: true},
-		{Field: "chef.last_run", Value: "4m ago", Won: false}, // chef.last_run is not on the merged Host
+		{Field: "chef.last_run", Value: "4m ago", Won: true},
 		{Field: "chef.policy_group", Value: "stable", Won: true},
 	}
 	if !reflect.DeepEqual(tiles[0].Rows, want0) {
@@ -181,6 +181,42 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
 		t.Errorf("gcp rows %+v", tiles[1].Rows)
+	}
+}
+
+// attrHost has Sources s0, s1, ... in priority order, each reporting the given
+// attributes; the Host's attributes take the highest-priority Source's value.
+func attrHost(attrs ...map[string]string) model.Host {
+	h := model.Host{Name: "x.example.com", Attributes: map[string]string{}}
+	for i, a := range attrs {
+		h.Sources = append(h.Sources, model.Provenance{Source: "s" + string(rune('0'+i)), Scope: "sc", Attributes: a})
+		for k, v := range a {
+			if _, ok := h.Attributes[k]; !ok {
+				h.Attributes[k] = v
+			}
+		}
+	}
+	return h
+}
+
+func TestSourceTilesStarOnlyTheHighestPrioritySourceForAnAttribute(t *testing.T) {
+	cases := []struct {
+		name         string
+		attrs        []map[string]string
+		want0, want1 []tileRow
+	}{
+		{"equal values", []map[string]string{{"k": "v"}, {"k": "v"}},
+			[]tileRow{{Field: "k", Value: "v", Won: true}}, []tileRow{{Field: "k", Value: "v", Won: false}}},
+		{"different values", []map[string]string{{"k": "a"}, {"k": "b"}},
+			[]tileRow{{Field: "k", Value: "a", Won: true}}, []tileRow{{Field: "k", Value: "b", Won: false}}},
+		{"only lower priority reports", []map[string]string{{}, {"k": "v"}},
+			nil, []tileRow{{Field: "k", Value: "v", Won: true}}},
+	}
+	for _, c := range cases {
+		tiles := sourceTiles(attrHost(c.attrs...))
+		if !reflect.DeepEqual(tiles[0].Rows, c.want0) || !reflect.DeepEqual(tiles[1].Rows, c.want1) {
+			t.Errorf("%s: rows %+v / %+v", c.name, tiles[0].Rows, tiles[1].Rows)
+		}
 	}
 }
 
@@ -229,9 +265,9 @@ func TestViewDrawsOneTilePerSource(t *testing.T) {
 
 func TestViewMarksValuesTheHostShows(t *testing.T) {
 	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
-	// the legend, then chef: env, policy_group; gcp: os, address, labels, zone
-	if strings.Count(v, "★") != 7 {
-		t.Errorf("want 7 stars:\n%s", v)
+	// the legend, then chef: env, last_run, policy_group; gcp: os, address, labels, zone
+	if strings.Count(v, "★") != 8 {
+		t.Errorf("want 8 stars:\n%s", v)
 	}
 }
 
