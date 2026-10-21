@@ -71,6 +71,18 @@ func TestMergedHostFields(t *testing.T) {
 			t.Errorf("per-Source attributes lost: %+v", h.Sources[1])
 		}
 	})
+	t.Run("sources keep their own addresses and labels", func(t *testing.T) {
+		gcpSrc := h.Sources[2]
+		if want := []model.Address{addr(model.KindInternal, "10.0.0.1"), addr(model.KindExternal, "34.1.1.1")}; !reflect.DeepEqual(gcpSrc.Addresses, want) {
+			t.Errorf("gcp addresses = %v", gcpSrc.Addresses)
+		}
+		if want := []string{"env=production", "team=web"}; !reflect.DeepEqual(gcpSrc.Labels, want) {
+			t.Errorf("gcp labels = %v", gcpSrc.Labels)
+		}
+		if want := []string{"group:web"}; !reflect.DeepEqual(h.Sources[0].Labels, want) {
+			t.Errorf("inventory labels = %v", h.Sources[0].Labels)
+		}
+	})
 	t.Run("addresses ordered by kind: ansible_host, internal, external", func(t *testing.T) {
 		want := []model.Address{addr(model.KindAnsibleHost, "34.1.1.1"), addr(model.KindInternal, "10.0.0.1"), addr(model.KindExternal, "34.1.1.1")}
 		if !reflect.DeepEqual(h.Addresses, want) {

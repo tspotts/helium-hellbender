@@ -1,13 +1,26 @@
 package picker
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
+
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
 )
+
+// TestMain forces colour so style assertions see real escape sequences even
+// though the tests run without a TTY.
+func TestMain(m *testing.M) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	os.Exit(m.Run())
+}
 
 var hosts = []model.Host{
 	{Name: "web1.example.com", Environment: "prod", Addresses: []model.Address{
@@ -89,11 +102,63 @@ func TestEnterWithNoMatchesDoesNothing(t *testing.T) {
 	}
 }
 
-func TestViewShowsLinesPreviewAndFooter(t *testing.T) {
+func strip(s string) string { return ansi.Strip(s) }
+
+func fixedHosts(hs ...model.Host) SearchFunc {
+	return func(string) []model.Host { return hs }
+}
+
+// tiledHost is a Host two Sources disagree about: chef wins environment.
+func tiledHost() model.Host {
+	chef := model.Provenance{Source: "chef", SourceType: "chef", Scope: "chef.example.com",
+		Attributes: map[string]string{"chef.policy_group": "stable", "chef.last_run": "4m ago"}}
+	gcp := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Stale: true,
+		Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
+		Labels:     []string{"team=storage", "cluster=db"},
+		Attributes: map[string]string{"gcp.zone": "us-central1-a"}}
+	return model.Host{Name: "x.example.com", Environment: "prod",
+		Attributes: map[string]string{"chef.policy_group": "stable", "gcp.zone": "us-central1-a"},
+		Sources:    []model.Provenance{chef, gcp},
+		Observed: map[string][]model.Observed{
+			"environment": {{Value: "prod", Provenance: chef}, {Value: "production", Provenance: gcp}},
+			"os":          {{Value: "debian-12", Provenance: gcp}},
+		}}
+}
+
+func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
+	tiles := sourceTiles(tiledHost())
+	if len(tiles) != 2 || tiles[0].Source != "chef" || tiles[1].Source != "gcp" {
+		t.Fatalf("tiles %+v", tiles)
+	}
+	if !tiles[1].Stale || tiles[0].Stale {
+		t.Errorf("stale flags %v %v", tiles[0].Stale, tiles[1].Stale)
+	}
+	want0 := []tileRow{
+		{"environment", "prod", true},
+		{"chef.last_run", "4m ago", false}, // chef.last_run is not on the merged Host
+		{"chef.policy_group", "stable", true},
+	}
+	if !reflect.DeepEqual(tiles[0].Rows, want0) {
+		t.Errorf("chef rows %+v", tiles[0].Rows)
+	}
+	want1 := []tileRow{
+		{"environment", "production", false}, // overridden by chef
+		{"os", "debian-12", true},
+		{"internal", "10.0.0.9", true},               // addresses and labels of every Source are on the Host
+		{"labels", "team=storage, cluster=db", true}, // one grouped row
+
+		{"gcp.zone", "us-central1-a", true},
+	}
+	if !reflect.DeepEqual(tiles[1].Rows, want1) {
+		t.Errorf("gcp rows %+v", tiles[1].Rows)
+	}
+}
+
+func TestViewShowsListAndFooter(t *testing.T) {
 	m := New(engine, "web1")
 	m.Footer = "1 scope is stale"
-	v := strings.NewReplacer(hlOn, "", hlOff, "").Replace(m.View(100, 20))
-	for _, s := range []string{"> web1.example.com", "10.0.0.5", "192.0.2.5", "prod", "1 scope is stale"} {
+	v := strip(m.View(100, 24))
+	for _, s := range []string{"web1.example.com", "web1", "1 scope is stale"} {
 		if !strings.Contains(v, s) {
 			t.Errorf("view missing %q:\n%s", s, v)
 		}
@@ -103,22 +168,63 @@ func TestViewShowsLinesPreviewAndFooter(t *testing.T) {
 	}
 }
 
-func TestViewPreviewListsSourcesLabelsAliases(t *testing.T) {
-	h := model.Host{Name: "x.example.com", Aliases: []string{"x"}, Labels: []string{"group:web"},
-		Sources: []model.Provenance{{Source: "gcp", Scope: "proj", Stale: true}}}
-	m := New(func(string) []model.Host { return []model.Host{h} }, "")
-	v := m.View(100, 20)
-	for _, s := range []string{"gcp", "proj", "stale", "group:web", "x"} {
+func TestViewKeepsAddressesAndLabelsInsideTheirTile(t *testing.T) {
+	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
+	above, tiles, _ := strings.Cut(v, "╭")
+	for _, s := range []string{"10.0.0.9", "team=storage"} {
+		if strings.Contains(above, s) {
+			t.Errorf("%q leaks above the tiles:\n%s", s, v)
+		}
+		if !strings.Contains(tiles, s) {
+			t.Errorf("tiles miss %q:\n%s", s, v)
+		}
+	}
+}
+
+func TestViewDrawsOneTilePerSource(t *testing.T) {
+	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
+	for _, s := range []string{"chef", "chef.example.com", "gcp", "proj", "STALE",
+		"stable", "4m ago", "us-central1-a", "debian-12", "production"} {
 		if !strings.Contains(v, s) {
 			t.Errorf("view missing %q:\n%s", s, v)
+		}
+	}
+	if strings.Count(v, "STALE") != 1 {
+		t.Errorf("only the stale Source's tile is badged:\n%s", v)
+	}
+	if strings.Count(v, "╭") != 3 { // two Source tiles plus gcp's labels sub-tile
+		t.Errorf("want two tiles and a sub-tile:\n%s", v)
+	}
+}
+
+func TestViewMarksValuesTheHostShows(t *testing.T) {
+	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
+	// the legend, then chef: env, policy_group; gcp: os, address, labels, zone
+	if strings.Count(v, "★") != 7 {
+		t.Errorf("want 7 stars:\n%s", v)
+	}
+}
+
+func TestViewSummarisesTilesThatDoNotFit(t *testing.T) {
+	h := model.Host{Name: "x.example.com"}
+	for _, n := range []string{"a", "b", "c", "d", "e"} {
+		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: "s" + n})
+	}
+	v := strip(New(fixedHosts(h), "").View(80, 30))
+	if !strings.Contains(v, "more") {
+		t.Errorf("no overflow note:\n%s", v)
+	}
+	for _, line := range strings.Split(v, "\n") {
+		if w := ansi.StringWidth(line); w > 80 {
+			t.Errorf("line is %d wide: %q", w, line)
 		}
 	}
 }
 
 func TestViewListRowsShowOnlyTheFQDN(t *testing.T) {
 	m := New(engine, "")
-	m.Cursor = 2 // keep the preview off the first rows
-	rows := strings.Split(m.View(100, 20), "\n")[2:5]
+	m.Cursor = 2 // keep the header off the first rows
+	rows := strings.Split(strip(m.View(100, 24)), "\n")[2:5]
 	for _, r := range rows {
 		for _, s := range []string{"10.0.0", "prod", "dev"} {
 			if strings.Contains(r, s) {
@@ -128,49 +234,48 @@ func TestViewListRowsShowOnlyTheFQDN(t *testing.T) {
 	}
 }
 
-func TestViewPreviewListsAddressesAndPolicy(t *testing.T) {
-	h := hosts[0]
-	h.Attributes = map[string]string{"chef.policy_group": "stable", "chef.policy_name": "webserver"}
-	m := New(func(string) []model.Host { return []model.Host{h} }, "")
-	v := m.View(100, 20)
-	for _, s := range []string{"environment: prod", "policy group: stable", "policy name:  webserver",
-		"internal 10.0.0.5", "external 192.0.2.5"} {
-		if !strings.Contains(v, s) {
-			t.Errorf("view missing %q:\n%s", s, v)
-		}
-	}
-	if strings.Contains(v, "tab:") {
-		t.Errorf("tab hint remains:\n%s", v)
-	}
-}
-
-func TestViewHighlightsMatchesInListAndPreview(t *testing.T) {
+func TestViewHighlightsMatchesInListAndHeader(t *testing.T) {
 	h := model.Host{Name: "web1.example.com", Aliases: []string{"web1"}}
-	m := New(func(string) []model.Host { return []model.Host{h} }, "wb1")
-	v := m.View(100, 20)
-	// subsequence match on the name, in the list row and again in the preview
-	want := hlOn + "w" + hlOff + "e" + hlOn + "b1" + hlOff + ".example.com"
+	v := New(fixedHosts(h), "wb1").View(100, 24)
+	// subsequence match on the name, in the list row and again in the header
+	want := hlStyle.Render("w") + "e" + hlStyle.Render("b1") + ".example.com"
 	if strings.Count(v, want) < 2 {
-		t.Errorf("name not highlighted in list and preview:\n%q", v)
+		t.Errorf("name not highlighted in list and header:\n%q", v)
 	}
-	if strings.Contains(New(func(string) []model.Host { return []model.Host{h} }, "").View(100, 20), hlOn) {
+	if strings.Contains(New(fixedHosts(h), "").View(100, 24), hlStyle.Render("w")) {
 		t.Error("empty query must not highlight")
 	}
 }
 
-func TestHighlightNeverCutsEscapeSequences(t *testing.T) {
+func TestHighlightClipsBeforeStyling(t *testing.T) {
 	got := highlight("abcdef", []bool{true, true, true, true, true, true}, 4)
-	if got != hlOn+"abc"+hlOff+"~" {
+	if got != hlStyle.Render("abc")+"~" {
 		t.Errorf("got %q", got)
 	}
 }
 
-func TestDecodeKeys(t *testing.T) {
-	got := DecodeKeys([]byte("a\x7f\r\x1b[A\x1b[B\x03\x1b"))
-	want := []Key{{Kind: KeyRune, Rune: 'a'}, {Kind: KeyBackspace}, {Kind: KeyEnter},
-		{Kind: KeyUp}, {Kind: KeyDown}, {Kind: KeyCtrlC}, {Kind: KeyEsc}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v", got)
+func TestKeyFromMsg(t *testing.T) {
+	for _, c := range []struct {
+		msg  tea.KeyMsg
+		want Key
+		ok   bool
+	}{
+		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")}, Key{Kind: KeyRune, Rune: 'a'}, true},
+		{tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" ")}, Key{Kind: KeyRune, Rune: ' '}, true},
+		{tea.KeyMsg{Type: tea.KeyBackspace}, Key{Kind: KeyBackspace}, true},
+		{tea.KeyMsg{Type: tea.KeyEnter}, Key{Kind: KeyEnter}, true},
+		{tea.KeyMsg{Type: tea.KeyUp}, Key{Kind: KeyUp}, true},
+		{tea.KeyMsg{Type: tea.KeyDown}, Key{Kind: KeyDown}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlP}, Key{Kind: KeyUp}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlN}, Key{Kind: KeyDown}, true},
+		{tea.KeyMsg{Type: tea.KeyEsc}, Key{Kind: KeyEsc}, true},
+		{tea.KeyMsg{Type: tea.KeyCtrlC}, Key{Kind: KeyCtrlC}, true},
+		{tea.KeyMsg{Type: tea.KeyTab}, Key{}, false},
+	} {
+		got, ok := keyFromMsg(c.msg)
+		if ok != c.ok || got != c.want {
+			t.Errorf("%v: got %+v %v", c.msg, got, ok)
+		}
 	}
 }
 
@@ -180,5 +285,80 @@ func TestEscAndCtrlCCancel(t *testing.T) {
 		if act.Kind != ActionCancel {
 			t.Errorf("%v: %+v", k, act)
 		}
+	}
+}
+
+func TestViewGroupsLabelsUnderOneHeading(t *testing.T) {
+	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj",
+		Labels: []string{"cluster=countercache", "cost_center=syseng", "team=storage"}}
+	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g, {Source: "chef", SourceType: "chef", Scope: "c"}}}
+	v := strip(New(fixedHosts(h), "").View(60, 40))
+	if strings.Count(v, "labels") != 1 || strings.Contains(v, "label ") {
+		t.Errorf("want one 'labels' heading:\n%s", v)
+	}
+	for _, l := range g.Labels {
+		if !strings.Contains(v, l) { // wrapped between labels, never inside one
+			t.Errorf("label %q cut or missing:\n%s", l, v)
+		}
+	}
+	if strings.Contains(v, "~") {
+		t.Errorf("a label was clipped:\n%s", v)
+	}
+}
+
+func TestViewHighlightsMatchesInTiles(t *testing.T) {
+	v := New(fixedHosts(tiledHost()), "stable").View(120, 30)
+	if !strings.Contains(v, hlStyle.Render("stable")) {
+		t.Errorf("tile value not highlighted:\n%q", v)
+	}
+	v = New(fixedHosts(tiledHost()), "storage").View(120, 30)
+	if !strings.Contains(v, "team="+hlStyle.Render("storage")) {
+		t.Errorf("label not highlighted:\n%q", v)
+	}
+}
+
+func TestViewDrawsABlockCaretOnlyWhileItBlinksOn(t *testing.T) {
+	caret := lipgloss.NewStyle().Reverse(true).Render(" ")
+	m := New(engine, "web")
+	if strings.Contains(m.View(100, 24), caret) {
+		t.Error("caret drawn while off")
+	}
+	m.CaretOn = true
+	if !strings.Contains(strings.Split(m.View(100, 24), "\n")[0], caret) {
+		t.Error("caret missing from the prompt line while on")
+	}
+}
+
+func TestCaretBlinksOnTickAndShowsAfterAKeyPress(t *testing.T) {
+	p := &program{m: New(engine, ""), w: 80, h: 24}
+	p.m.CaretOn = true
+	p.Update(blinkMsg{})
+	if p.m.CaretOn {
+		t.Error("tick should turn the caret off")
+	}
+	p.Update(blinkMsg{})
+	if !p.m.CaretOn {
+		t.Error("tick should turn the caret back on")
+	}
+	p.m.CaretOn = false
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("w")})
+	if !p.m.CaretOn {
+		t.Error("typing should show the caret")
+	}
+}
+
+func TestViewDrawsLabelsInTheirOwnSubTile(t *testing.T) {
+	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
+	if got := strings.Count(v, "╭"); got != 3 { // chef, gcp, and gcp's labels
+		t.Errorf("want 3 boxes, got %d:\n%s", got, v)
+	}
+	var in bool
+	for _, line := range strings.Split(v, "\n") {
+		if strings.Contains(line, "team=storage") {
+			in = strings.Count(line, "│") >= 4 // outer tile edge plus the sub-tile's own edges
+		}
+	}
+	if !in {
+		t.Errorf("labels are not inside a nested box:\n%s", v)
 	}
 }

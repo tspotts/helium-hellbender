@@ -1,68 +1,95 @@
 package picker
 
 import (
-	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // Run drives m on the terminal: it reads keys from in (a TTY), draws to out
 // (a TTY) and returns when the user chooses a Host or cancels. It is a thin
-// shell around Model; it is not covered by tests (no pty tests in v1).
+// bubbletea shell around Model; it is not covered by tests (no pty tests).
 func Run(m Model, in *os.File, out io.Writer) (Action, error) {
-	restore, err := rawMode(in)
+	m.CaretOn = true
+	final, err := tea.NewProgram(&program{m: m, w: 80, h: 24},
+		tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
 	if err != nil {
-		return Action{}, err
+		return Action{Kind: ActionCancel}, err
 	}
-	defer restore()
-	fmt.Fprint(out, "\x1b[?1049h") // alternate screen
-	defer fmt.Fprint(out, "\x1b[?1049l")
+	return final.(*program).act, nil
+}
 
-	buf := make([]byte, 64)
-	for {
-		w, h := termSize(in)
-		fmt.Fprint(out, "\x1b[H\x1b[2J", strings.ReplaceAll(m.View(w, h), "\n", "\r\n"))
-		n, err := in.Read(buf)
-		if err != nil {
-			return Action{Kind: ActionCancel}, err
+// keyFromMsg maps a bubbletea key press to the picker's Key. Keys the picker
+// does not use report false.
+func keyFromMsg(k tea.KeyMsg) (Key, bool) {
+	switch k.Type {
+	case tea.KeyRunes, tea.KeySpace:
+		if k.Alt || len(k.Runes) == 0 {
+			return Key{}, false
 		}
-		for _, k := range DecodeKeys(buf[:n]) {
+		return Key{Kind: KeyRune, Rune: k.Runes[0]}, true
+	case tea.KeyBackspace:
+		return Key{Kind: KeyBackspace}, true
+	case tea.KeyEnter:
+		return Key{Kind: KeyEnter}, true
+	case tea.KeyUp, tea.KeyCtrlP:
+		return Key{Kind: KeyUp}, true
+	case tea.KeyDown, tea.KeyCtrlN:
+		return Key{Kind: KeyDown}, true
+	case tea.KeyEsc:
+		return Key{Kind: KeyEsc}, true
+	case tea.KeyCtrlC:
+		return Key{Kind: KeyCtrlC}, true
+	}
+	return Key{}, false
+}
+
+// program adapts Model to tea.Model.
+type program struct {
+	m    Model
+	w, h int
+	act  Action
+}
+
+// blinkMsg toggles the query's caret.
+type blinkMsg struct{}
+
+const blinkEvery = 530 * time.Millisecond
+
+func blink() tea.Cmd { return tea.Tick(blinkEvery, func(time.Time) tea.Msg { return blinkMsg{} }) }
+
+func (p *program) Init() tea.Cmd { return blink() }
+
+func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case blinkMsg:
+		p.m.CaretOn = !p.m.CaretOn
+		return p, blink()
+	case tea.WindowSizeMsg:
+		p.w, p.h = msg.Width, msg.Height
+	case tea.KeyMsg:
+		p.m.CaretOn = true // a key press shows the caret
+		keys := []Key{}
+		if msg.Type == tea.KeyRunes && !msg.Alt { // a paste arrives as several runes
+			for _, r := range msg.Runes {
+				keys = append(keys, Key{Kind: KeyRune, Rune: r})
+			}
+		} else if k, ok := keyFromMsg(msg); ok {
+			keys = append(keys, k)
+		}
+		for _, k := range keys {
 			var act Action
-			m, act = m.Update(k)
+			p.m, act = p.m.Update(k)
 			if act.Kind != ActionNone {
-				return act, nil
+				p.act = act
+				return p, tea.Quit
 			}
 		}
 	}
+	return p, nil
 }
 
-func stty(in *os.File, args ...string) (string, error) {
-	cmd := exec.Command("stty", args...)
-	cmd.Stdin = in
-	b, err := cmd.Output()
-	return strings.TrimSpace(string(b)), err
-}
-
-func rawMode(in *os.File) (func(), error) {
-	saved, err := stty(in, "-g")
-	if err != nil {
-		return nil, fmt.Errorf("stty: %w", err)
-	}
-	if _, err := stty(in, "raw", "-echo"); err != nil {
-		return nil, fmt.Errorf("stty raw: %w", err)
-	}
-	return func() { stty(in, saved) }, nil
-}
-
-func termSize(in *os.File) (w, h int) {
-	w, h = 80, 24
-	if s, err := stty(in, "size"); err == nil {
-		var rows, cols int
-		if _, err := fmt.Sscanf(s, "%d %d", &rows, &cols); err == nil && rows > 0 && cols > 0 {
-			w, h = cols, rows
-		}
-	}
-	return w, h
-}
+func (p *program) View() string { return strings.TrimRight(p.m.View(p.w, p.h), "\n") }
