@@ -16,18 +16,24 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │                                                   ← blank separator
  │ web-01.prod.example.com  aka web-01, w1           ← Host detail: Host header (FQDN + aliases)
  │ ★ value this Host uses  · value another Source overrode   ← Legend
- │ ╭───────────────────────╮ ╭───────────────────────╮
- │ │ GCP                   │ │ CHEF  STALE           │       ← Source tiles, one per Source/Scope
- │ │ gcp / my-project      │ │ chef / chef.example   │       ←   Tile badge, Tile title
- │ │                       │ │                       │
- │ │ ★ os linux            │ │ · os ubuntu           │       ←   Tile rows: ★ Winning value,
- │ │ ★ internal 10.0.0.4   │ │ ★ environment prod    │       ←   · overridden value
- │ │ ★ labels              │ │ +2 more fields        │       ←   Overflow line (rows cut)
- │ │ ╭───────────────────╮ │ ╰───────────────────────╯
- │ │ │ role:web          │ │                                 ← Labels group (nested box)
- │ │ ╰───────────────────╯ │
- │ ╰───────────────────────╯
- │ +1 more sources                                   ← Overflow line (tiles cut)
+ │ ╭─────────────────────────╮ ╭──────────────────────────╮
+ │ │  CHEF                   │ │  GCP  STALE              │  ← Tile strip: Source tiles, one per Source/Scope
+ │ │ chef / chef.example.com │ │ gcp / proj               │  ←   Tile badge, Tile title
+ │ │                         │ │                          │
+ │ │ ★ environment prod      │ │ · environment production │  ←   Tile rows: ★ Winning value,
+ │ │ ★ last_run 4m ago       │ │ ★ os debian-12           │  ←   · overridden value
+ │ │ ★ policy_group stable   │ │ ★ labels                 │
+ │ │                         │ │ ╭──────────────────────╮ │  ←   Labels group (nested box)
+ │ │                         │ │ │ team=storage         │ │
+ │ │                         │ │ ╰──────────────────────╯ │
+ │ ╰─────────────────────────╯ ╰──────────────────────────╯  ←   tiles in a strip share a height
+ │ ╭─────────────╮
+ │ │  INVENTORY  │                                           ← next Tile strip: tiles that did not fit across
+ │ │ inv / s     │
+ │ │             │
+ │ │ ★ a 1       │
+ │ ╰─────────────╯
+ │ +1 more sources                                   ← Overflow line (no room for another strip)
  │ 1 scope(s) stale: results may be outdated (run hh sync)  ← Footer (only when there is a warning)
  │ enter: connect  esc: cancel                       ← Key hints
  └───────────────────────────────────────────────────────────────────────────────┘
@@ -44,7 +50,7 @@ When the terminal is short, content is dropped in this order. The Query line, Ma
 3. Legend, then the rest of the Host detail
 4. Host list rows, down to the Selection (the list prefers 3 rows)
 
-Tiles are at least 26 columns wide, and tiles that do not fit the width are summarised rather than squeezed.
+Each tile is as wide as its content needs (badge, title, rows, Labels group, plus border and padding), left-aligned, and capped at about half the width (never below 20 columns, so a tile stays readable in a narrow pane); past the cap, values wrap under the field name and are then clipped. Tiles that do not fit across flow into a further Tile strip below, in the same order, so the highest-priority Source stays leftmost. Tiles in a strip share a height. The first strip gets the height it needs and never shrinks for a later one; a later strip is drawn only if it fits at the minimum tile height in what remains, otherwise "+N more sources" is shown. A line is kept back for that note whenever tiles would be left out, even if it costs the last strip a row; only when the first strip is already at the minimum height is the note left out.
 
 ## Keys
 

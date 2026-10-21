@@ -274,10 +274,12 @@ func TestViewMarksValuesTheHostShows(t *testing.T) {
 func TestViewSummarisesTilesThatDoNotFit(t *testing.T) {
 	h := model.Host{Name: "x.example.com"}
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
-		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: "s" + n})
+		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: strings.Repeat("s", 30) + n})
 	}
-	v := strip(New(fixedHosts(h), "").View(80, 30))
-	if !strings.Contains(v, "more") {
+	// Each tile is capped at about half the width, so two fit per strip; the
+	// 12 lines of tile budget hold two strips of 5 and leave a line for the note.
+	v := strip(New(fixedHosts(h), "").View(80, 20))
+	if !strings.Contains(v, "+1 more sources") {
 		t.Errorf("no overflow note:\n%s", v)
 	}
 	for _, line := range strings.Split(v, "\n") {
