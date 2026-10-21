@@ -5,13 +5,15 @@ package connect
 
 import (
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-// DefaultPreference is the address_preference default.
+// DefaultPreference is the address_preference default for a Host without an
+// FQDN; with one, Resolve connects to the FQDN unless address_preference is set.
 var DefaultPreference = []string{
 	model.KindAnsibleHost, model.KindInternal, model.KindExternal, model.KindName,
 }
@@ -54,13 +56,19 @@ func Resolve(h model.Host, o Options) (Command, error) {
 		c.Target = o.Addr
 	default:
 		pref := o.Preference
-		if len(pref) == 0 {
-			pref = DefaultPreference
-		}
-		for _, k := range pref {
-			if t, ok := addressOfKind(h, k); ok {
-				c.Target = t
-				break
+		switch {
+		case len(pref) == 0 && IsFQDN(h.Name):
+			// No configured preference: a fully qualified name beats any IP.
+			c.Target = h.Name
+		default:
+			if len(pref) == 0 {
+				pref = DefaultPreference
+			}
+			for _, k := range pref {
+				if t, ok := addressOfKind(h, k); ok {
+					c.Target = t
+					break
+				}
 			}
 		}
 		if c.Target == "" {
@@ -100,6 +108,16 @@ func Resolve(h model.Host, o Options) (Command, error) {
 		c.Port = h.SSHPort
 	}
 	return c, nil
+}
+
+// IsFQDN reports whether name is a dotted host name rather than a short name
+// or an IP address.
+func IsFQDN(name string) bool {
+	if !strings.Contains(name, ".") {
+		return false
+	}
+	_, err := netip.ParseAddr(strings.Trim(name, "[]"))
+	return err != nil
 }
 
 func addressOfKind(h model.Host, kind string) (string, bool) {
