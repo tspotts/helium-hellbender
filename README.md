@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/mascot.svg" alt="Hank, the helium-hellbender mascot: a hellbender floating on a helium balloon" width="160">
+  <img src="docs/assets/mascot.svg" alt="Hank, the helium-hellbender mascot: a happy purple hellbender peeking out of a terminal, tethered to a glowing helium star" width="160">
 </p>
 
 # helium-hellbender
