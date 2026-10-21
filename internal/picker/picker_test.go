@@ -154,6 +154,42 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 	}
 }
 
+// attrHost has Sources s0, s1, ... in priority order, each reporting the given
+// attributes; the Host's attributes take the highest-priority Source's value.
+func attrHost(attrs ...map[string]string) model.Host {
+	h := model.Host{Name: "x.example.com", Attributes: map[string]string{}}
+	for i, a := range attrs {
+		h.Sources = append(h.Sources, model.Provenance{Source: "s" + string(rune('0'+i)), Scope: "sc", Attributes: a})
+		for k, v := range a {
+			if _, ok := h.Attributes[k]; !ok {
+				h.Attributes[k] = v
+			}
+		}
+	}
+	return h
+}
+
+func TestSourceTilesStarOnlyTheHighestPrioritySourceForAnAttribute(t *testing.T) {
+	cases := []struct {
+		name         string
+		attrs        []map[string]string
+		want0, want1 []tileRow
+	}{
+		{"equal values", []map[string]string{{"k": "v"}, {"k": "v"}},
+			[]tileRow{{Field: "k", Value: "v", Won: true}}, []tileRow{{Field: "k", Value: "v", Won: false}}},
+		{"different values", []map[string]string{{"k": "a"}, {"k": "b"}},
+			[]tileRow{{Field: "k", Value: "a", Won: true}}, []tileRow{{Field: "k", Value: "b", Won: false}}},
+		{"only lower priority reports", []map[string]string{{}, {"k": "v"}},
+			nil, []tileRow{{Field: "k", Value: "v", Won: true}}},
+	}
+	for _, c := range cases {
+		tiles := sourceTiles(attrHost(c.attrs...))
+		if !reflect.DeepEqual(tiles[0].Rows, c.want0) || !reflect.DeepEqual(tiles[1].Rows, c.want1) {
+			t.Errorf("%s: rows %+v / %+v", c.name, tiles[0].Rows, tiles[1].Rows)
+		}
+	}
+}
+
 func TestViewShowsListAndFooter(t *testing.T) {
 	m := New(engine, "web1")
 	m.Footer = "1 scope is stale"
