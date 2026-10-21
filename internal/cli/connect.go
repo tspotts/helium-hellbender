@@ -112,9 +112,6 @@ func (a *app) cmdConnect(args []string) int {
 			return ExitError
 		}
 		host = act.Host
-		if addr == "" { // an explicit --addr still wins over the picker's cycle
-			addr = act.Addr
-		}
 	}
 
 	if !pickerRan {

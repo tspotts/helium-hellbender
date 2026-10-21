@@ -17,8 +17,41 @@ func gcpHost() model.Host {
 	}
 }
 
-func TestDefaultPreferencePicksInternalBeforeExternal(t *testing.T) {
-	c, err := Resolve(gcpHost(), Options{})
+func shortHost() model.Host {
+	h := gcpHost()
+	h.Name = "web1"
+	return h
+}
+
+func TestFQDNBeatsEveryIPByDefault(t *testing.T) {
+	h := gcpHost()
+	h.Addresses = append(h.Addresses, model.Address{Kind: model.KindAnsibleHost, Value: "192.168.0.9"})
+	c, err := Resolve(h, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.Argv(), " "); got != "ssh web1.c.proj.internal" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestConfiguredPreferenceBeatsFQDN(t *testing.T) {
+	c, _ := Resolve(gcpHost(), Options{Preference: []string{"internal"}})
+	if c.Target != "10.1.1.1" {
+		t.Errorf("target = %q", c.Target)
+	}
+}
+
+func TestIPNameIsNotAnFQDN(t *testing.T) {
+	for name, want := range map[string]bool{"web1.example.com": true, "web1": false, "10.0.0.5": false, "": false} {
+		if IsFQDN(name) != want {
+			t.Errorf("IsFQDN(%q) = %v", name, !want)
+		}
+	}
+}
+
+func TestDefaultPreferencePicksInternalBeforeExternalWithoutFQDN(t *testing.T) {
+	c, err := Resolve(shortHost(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,8 +60,8 @@ func TestDefaultPreferencePicksInternalBeforeExternal(t *testing.T) {
 	}
 }
 
-func TestAnsibleHostBeatsInternalByDefault(t *testing.T) {
-	h := gcpHost()
+func TestAnsibleHostBeatsInternalWithoutFQDN(t *testing.T) {
+	h := shortHost()
 	h.Addresses = append(h.Addresses, model.Address{Kind: model.KindAnsibleHost, Value: "192.168.0.9"})
 	c, _ := Resolve(h, Options{})
 	if c.Target != "192.168.0.9" {

@@ -75,12 +75,11 @@ func TestSeveralMatchesOpenPickerWithSameResultsAsSearch(t *testing.T) {
 	}
 }
 
-func TestPickerAddressChoiceFeedsConnect(t *testing.T) {
+func TestPickerChoiceConnectsByFQDN(t *testing.T) {
 	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
 		for _, h := range m.Matches {
 			if h.Name == "web1.example.com" {
-				// as if the user pressed tab to the name address
-				return picker.Action{Kind: picker.ActionChoose, Host: h, Addr: "name"}, nil
+				return picker.Action{Kind: picker.ActionChoose, Host: h}, nil
 			}
 		}
 		return picker.Action{Kind: picker.ActionCancel}, nil
@@ -89,13 +88,10 @@ func TestPickerAddressChoiceFeedsConnect(t *testing.T) {
 	if code != 0 || out != "ssh web1.example.com\n" {
 		t.Fatalf("%d %q %s", code, out, errs)
 	}
-	// and without an override the default preference (ansible_host) applies
-	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
-		return picker.Action{Kind: picker.ActionChoose, Host: m.Matches[0]}, nil
-	})
-	_, out, _ = connectWith("--dry-run", "web")
-	if out != "ssh 10.0.0.5\n" {
-		t.Errorf("default address: %q", out)
+	// an explicit --addr still wins over the FQDN default
+	code, out, errs = connectWith("--dry-run", "example", "--addr", "ansible_host")
+	if code != 0 || out != "ssh 10.0.0.5\n" {
+		t.Fatalf("%d %q %s", code, out, errs)
 	}
 }
 
@@ -142,31 +138,6 @@ func fakeProbe(t *testing.T, matchName string) *[]string {
 	return &probed
 }
 
-func TestPickerNameChoiceStillProbesSSHConfig(t *testing.T) {
-	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
-		for _, h := range m.Matches {
-			if h.Name == "web1.example.com" {
-				m, _ = m.Update(picker.Key{Kind: picker.KeyTab}) // internal... cycle to the name option
-				for m.SelectedAddr() != "name" {
-					m, _ = m.Update(picker.Key{Kind: picker.KeyTab})
-				}
-				_, act := m.Update(picker.Key{Kind: picker.KeyEnter})
-				act.Host = h
-				return act, nil
-			}
-		}
-		return picker.Action{Kind: picker.ActionCancel}, nil
-	})
-	probed := fakeProbe(t, "")
-	code, _, errs := connectWith("--dry-run", "example")
-	if code != 0 {
-		t.Fatalf("%d %s", code, errs)
-	}
-	if len(*probed) == 0 {
-		t.Error("choosing the name option must still probe ssh config")
-	}
-}
-
 func TestPickerDefaultChoiceBehavesAsNoOverride(t *testing.T) {
 	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
 		return picker.Action{Kind: picker.ActionChoose, Host: m.Matches[0]}, nil
@@ -178,37 +149,20 @@ func TestPickerDefaultChoiceBehavesAsNoOverride(t *testing.T) {
 	}
 }
 
-func TestPickerIPChoiceSkipsProbe(t *testing.T) {
-	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
-		return picker.Action{Kind: picker.ActionChoose, Host: m.Matches[0], Addr: "10.0.0.5"}, nil
-	})
-	probed := fakeProbe(t, "")
-	code, out, errs := connectWith("--dry-run", "web")
-	if code != 0 || out != "ssh 10.0.0.5\n" {
-		t.Fatalf("%d %q %s", code, out, errs)
-	}
-	if len(*probed) != 0 {
-		t.Errorf("a concrete IP must skip the probe, probed %v", *probed)
-	}
-}
-
 // Spec #13: only connecting by name probes ssh config. No --addr and
 // --addr name probe; a kind (internal|external|ansible_host) or a literal
-// address (IP or hostname) skips the probe. The picker's choice reaches
-// Connect through the same Addr option as --addr.
+// address (IP or hostname) skips the probe. The picker has no address choice,
+// so it probes like no --addr.
 func TestConnectProbesOnlyWhenConnectingByName(t *testing.T) {
 	cases := []struct {
 		name      string
-		pickAddr  string   // picker outcome; used when pick is true
 		pick      bool     // reach Connect through the picker
 		args      []string // typed forms, after the query
 		wantProbe bool
 		wantOut   string
 	}{
-		{name: "picker default", pick: true, wantProbe: true, wantOut: "ssh 10.0.0.5\n"},
-		{name: "picker name", pick: true, pickAddr: "name", wantProbe: true, wantOut: "ssh web1.example.com\n"},
-		{name: "picker cycled IP", pick: true, pickAddr: "10.0.0.5", wantProbe: false, wantOut: "ssh 10.0.0.5\n"},
-		{name: "typed no addr", wantProbe: true, wantOut: "ssh 10.0.0.5\n"},
+		{name: "picker", pick: true, wantProbe: true, wantOut: "ssh web1.example.com\n"},
+		{name: "typed no addr", wantProbe: true, wantOut: "ssh web1.example.com\n"},
 		{name: "typed name", args: []string{"--addr", "name"}, wantProbe: true, wantOut: "ssh web1.example.com\n"},
 		{name: "typed kind", args: []string{"--addr", "ansible_host"}, wantProbe: false, wantOut: "ssh 10.0.0.5\n"},
 		{name: "typed IP", args: []string{"--addr", "192.0.2.7"}, wantProbe: false, wantOut: "ssh 192.0.2.7\n"},
@@ -223,7 +177,7 @@ func TestConnectProbesOnlyWhenConnectingByName(t *testing.T) {
 				}
 				for _, h := range m.Matches {
 					if h.Name == "web1.example.com" {
-						return picker.Action{Kind: picker.ActionChoose, Host: h, Addr: tc.pickAddr}, nil
+						return picker.Action{Kind: picker.ActionChoose, Host: h}, nil
 					}
 				}
 				return picker.Action{Kind: picker.ActionCancel}, nil
