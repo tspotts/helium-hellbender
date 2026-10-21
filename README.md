@@ -13,6 +13,7 @@ Meet Hank, the mascot: a hellbender who floats up out of the muck on a helium ba
 - [Quick start](#quick-start)
 - [Usage](#usage)
 - [Configuration](#configuration)
+- [Background sync with cron](#background-sync-with-cron)
 - [Troubleshooting](#troubleshooting)
 - [Known issues and limitations](#known-issues-and-limitations)
 - [Contributing](#contributing)
@@ -236,6 +237,32 @@ The Cache is disposable. Delete it and `hh sync` refills it. `HH_GCP_ENDPOINT` e
 
 `hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file or one Chef server) is Stale when its data is older than `stale_after`, its last Sync failed or was partial, or its `exclude_hosts` or Chef `query` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.
 
+## Background sync with cron
+
+`hh search` and the picker read only the Cache, so a scheduled `hh sync` keeps results fresh without you waiting on one. `auto_sync = true` does something similar whenever you run `hh`; cron is for a refresh on a fixed schedule, even on days you don't run `hh`. Use either or both: they share a lock, so overlapping runs are safe.
+
+1. Find the absolute path of the binary: `command -v hh`.
+2. Find the directories holding `gcloud` and `knife` (`command -v gcloud knife`). Cron starts with a minimal `PATH`.
+3. Edit your crontab with `crontab -e`:
+
+   ```cron
+   PATH=/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin
+   15 * * * * /home/you/bin/hh --config /home/you/.config/hh/config.toml sync > /home/you/.local/state/hh/cron-sync.log 2>&1
+   ```
+
+   This runs `hh sync` at 15 minutes past every hour. Adjust `PATH` to include the directories from step 2, and use absolute paths: cron does not expand `~`. Create the log's directory first (`mkdir -p ~/.local/state/hh`). `>` overwrites the log each run, so it never grows.
+
+4. Test the exact command by hand first. Run it with an empty environment to mimic cron: `env -i HOME="$HOME" PATH=/usr/bin:/bin /home/you/bin/hh sync`.
+
+Things to know:
+
+- `hh sync` refetches every Source (or only those you name: `hh sync chef`), whether or not they are Stale. `stale_after` and `retry_after` only control the warning and `auto_sync`.
+- The log holds one line per Source, such as `chef: ok (3 scopes, 120 hosts, 4 excluded)`. Failures appear there too.
+- `hh sync` exits 5 if any Scope failed or was partial, which cron ignores. To be told, add your own check on the exit code, for example `hh sync || mail -s "hh sync failed" you@example.com < log`.
+- If another sync is running, `hh sync` waits for it, then exits 0 without syncing again.
+- GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when cron runs. Chef Sources need knife to work non-interactively with your keys.
+- Cron runs as you, so it uses your config, your Cache and your credentials. A different user would build a separate Cache.
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -249,7 +276,8 @@ The Cache is disposable. Delete it and `hh sync` refills it. `HH_GCP_ENDPOINT` e
 | A host is missing | Run `hh sources` to see per-Scope errors. Check `exclude_hosts`, Chef `query` and GCP `include`/`exclude`. |
 | `hh sync` exits 5 | At least one Scope failed or was partial. `hh sources` shows which, and why. |
 | The stale warning keeps appearing | Run `hh sync`, set `auto_sync = true`, or raise `stale_after`. Turn the warning off with `warn_stale = false`. |
-| Background Sync seems to do nothing | Read `~/.local/state/hh/sync.log`; it is overwritten on each run. |
+| Background Sync seems to do nothing | For `auto_sync`, read `~/.local/state/hh/sync.log`; it is overwritten on each run. For cron, read the log you redirected to. |
+| The cron job fails but the same command works in your shell | Cron's `PATH` is minimal. Set `PATH` in the crontab so it includes `gcloud` and `knife`, and use absolute paths. |
 | `several matches` and exit 4 | There is no terminal for the picker. Refine the query or pipe `hh search --json`. |
 | Results look wrong or corrupt | Delete `~/.cache/hh/cache.db` and run `hh sync`. |
 
