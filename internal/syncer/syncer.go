@@ -2,7 +2,12 @@
 package syncer
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"regexp"
+	"sort"
 	stdsync "sync"
 	"time"
 
@@ -18,7 +23,10 @@ type Report struct {
 	Failed  int
 	Partial int
 	Hosts   int
-	Errors  []string // "<scope>: <message>" for each failed or partial Scope
+	// Excluded counts the Observations the Source's Exclusion dropped; Hosts
+	// counts only those kept.
+	Excluded int
+	Errors   []string // "<scope>: <message>" for each failed or partial Scope
 	// Warnings are "<scope>: <message>" for Scopes that synced ok with caveats.
 	Warnings []string
 }
@@ -38,7 +46,11 @@ func (r Report) Line() string {
 	case !r.OK():
 		state = "partial"
 	}
-	s := fmt.Sprintf("%s: %s (%d scopes, %d hosts)", r.Source, state, r.Scopes, r.Hosts)
+	excluded := ""
+	if r.Excluded > 0 {
+		excluded = fmt.Sprintf(", %d excluded", r.Excluded)
+	}
+	s := fmt.Sprintf("%s: %s (%d scopes, %d hosts%s)", r.Source, state, r.Scopes, r.Hosts, excluded)
 	for _, e := range r.Errors {
 		s += "\n  " + e
 	}
@@ -56,11 +68,11 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 // SyncDue is the background Sync: it syncs only Scopes that are Stale and
 // not backed off after a recent failure (see Freshness.ScopeDue).
 func SyncDue(cfg *config.Config, c *cache.Cache, now time.Time) ([]Report, error) {
-	scopes, err := c.Scopes()
+	fresh, err := LoadFreshness(cfg, c, now)
 	if err != nil {
 		return nil, err
 	}
-	return sync(cfg, c, nil, now, NewFreshness(cfg, scopes, now))
+	return sync(cfg, c, nil, now, fresh)
 }
 
 // PruneRemoved drops the cached data of Sources no longer in the config.
@@ -151,7 +163,14 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 	for i, src := range selected {
 		f := fetches[i]
 		rep := Report{Source: src.Name, Scopes: len(f.Results)}
+		exclusion, err := compileExclusion(src)
+		if err != nil {
+			return nil, err
+		}
 		for _, res := range f.Results {
+			var dropped int
+			res.Observations, dropped = exclusion.apply(res.Observations)
+			rep.Excluded += dropped
 			// The Source type ranks Observations when merging Hosts.
 			for i := range res.Observations {
 				res.Observations[i].SourceType = src.Type
@@ -178,6 +197,14 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 				return nil, err
 			}
 		}
+		// Remember which Exclusion the Source's data now reflects, so a later
+		// change to the list makes its Scopes Stale. A Scope that failed keeps
+		// the old fingerprint: its data may predate the new list.
+		if rep.OK() && rep.Scopes > 0 {
+			if err := c.SetSourceExclusion(src.Name, exclusionFingerprint(src)); err != nil {
+				return nil, err
+			}
+		}
 		// Scopes that no longer exist (a glob stopped matching) are dropped.
 		if f.Authoritative {
 			if err := c.PruneScopes(src.Name, f.Exists); err != nil {
@@ -190,4 +217,78 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		reports = append(reports, rep)
 	}
 	return reports, nil
+}
+
+// exclusion is a Source's compiled Exclusion.
+type exclusion []*regexp.Regexp
+
+// compileExclusion compiles src.ExcludeHosts as case-insensitive, unanchored
+// regexes. Load already rejects a bad pattern; this covers a Config built
+// without it.
+func compileExclusion(src config.Source) (exclusion, error) {
+	var ex exclusion
+	for _, pat := range src.ExcludeHosts {
+		re, err := regexp.Compile("(?i)" + pat)
+		if err != nil {
+			return nil, fmt.Errorf("source %q: exclude_hosts: bad regex %q: %w", src.Name, pat, err)
+		}
+		ex = append(ex, re)
+	}
+	return ex, nil
+}
+
+// apply returns the Observations whose name matches no pattern, and how many
+// it dropped.
+func (ex exclusion) apply(obs []model.Observation) (kept []model.Observation, dropped int) {
+	if len(ex) == 0 {
+		return obs, 0
+	}
+	for _, o := range obs {
+		if ex.matches(o.Name) {
+			dropped++
+			continue
+		}
+		kept = append(kept, o)
+	}
+	return kept, dropped
+}
+
+func (ex exclusion) matches(name string) bool {
+	for _, re := range ex {
+		if re.MatchString(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// exclusionFingerprint identifies a Source's Exclusion. The list is a set, so
+// order carries no meaning. No patterns gives "", which is also what a Source
+// with no recorded fingerprint reads as: Sources without an Exclusion never
+// look changed.
+func exclusionFingerprint(src config.Source) string {
+	if len(src.ExcludeHosts) == 0 {
+		return ""
+	}
+	l := append([]string{}, src.ExcludeHosts...)
+	sort.Strings(l)
+	b, _ := json.Marshal(l)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// ExclusionChanges names the configured Sources whose Exclusion differs from
+// the one their cached data was synced under.
+func ExclusionChanges(cfg *config.Config, c *cache.Cache) (map[string]bool, error) {
+	changed := map[string]bool{}
+	for _, src := range cfg.Sources {
+		recorded, err := c.SourceExclusion(src.Name)
+		if err != nil {
+			return nil, err
+		}
+		if recorded != exclusionFingerprint(src) {
+			changed[src.Name] = true
+		}
+	}
+	return changed, nil
 }
