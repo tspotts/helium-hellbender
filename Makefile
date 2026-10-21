@@ -1,4 +1,4 @@
-.PHONY: build vet test lint check smoke
+.PHONY: build vet test lint check cross hooks smoke
 
 build:
 	CGO_ENABLED=0 go build -o hh ./cmd/hh
@@ -12,10 +12,22 @@ test:
 	go test -count=1 ./...
 
 lint:
-	shellcheck scripts/*.sh
+	shellcheck scripts/*.sh scripts/hooks/*
 	shellcheck -s bash internal/cli/completion/hh.bash
 
 check: vet test lint
+
+# What CI's cross-compile and goreleaser jobs covered. Needs goreleaser.
+cross:
+	@command -v goreleaser >/dev/null || { echo "goreleaser not found: brew install goreleaser" >&2; exit 1; }
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/hh
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /dev/null ./cmd/hh
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/hh
+	goreleaser check
+
+# Opt-in: run make check and make cross before every push.
+hooks:
+	git config core.hooksPath scripts/hooks
 
 # Opt-in, uses real credentials: make smoke HH=/path/to/hh
 smoke: build

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Local stand-in for CI while GitHub Actions is disabled. Install with
+# `make hooks`; bypass with `git push --no-verify`.
+set -euo pipefail
+
+zero=0000000000000000000000000000000000000000
+docs_only='\.md$|^docs/|^LICENSE$'
+run=0
+
+while read -r _ local_sha _ remote_sha; do
+	[ "$local_sha" = "$zero" ] && continue # branch deletion
+	base=$remote_sha
+	if [ "$base" = "$zero" ]; then
+		base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
+	fi
+	# An unknown base (new repo, remote commit not fetched) means run everything.
+	if [ -z "$base" ] || ! files=$(git diff --name-only "$base" "$local_sha" 2>/dev/null) ||
+		printf '%s\n' "$files" | grep -qvE "$docs_only"; then
+		run=1
+	fi
+done
+
+if [ "$run" = 0 ]; then
+	echo "pre-push: markdown/docs-only, skipping checks"
+	exit 0
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+make check
+make cross
