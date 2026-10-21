@@ -6,7 +6,7 @@
 
 `hh` searches hosts from GCP, Chef and Ansible inventories in a local cache and starts ssh to the one you pick. Type a few letters of a name, an IP or a label, and `hh` finds the host without you needing to know its FQDN.
 
-Meet Hank, the mascot: a hellbender who floats up out of the muck on a helium balloon, and finds your hosts for you.
+Meet Hank, the mascot: a hellbender who peeks out of your terminal, tethered to a helium star, ready to find your hosts.
 
 - [Prerequisites](#prerequisites)
 - [Install](#install)
