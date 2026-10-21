@@ -2,8 +2,11 @@ package picker
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
@@ -11,14 +14,79 @@ import (
 
 // Matched characters are drawn bold and underlined, which survives terminals
 // and themes where colour does not.
-const (
-	hlOn  = "\x1b[1;4m"
-	hlOff = "\x1b[22;24m"
+var hlStyle = lipgloss.NewStyle().Bold(true).Underline(true)
+
+var (
+	dimStyle   = lipgloss.NewStyle().Faint(true)
+	boldStyle  = lipgloss.NewStyle().Bold(true)
+	accent     = lipgloss.NewStyle().Foreground(lipgloss.Color("#C792EA")).Bold(true)
+	winStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFD866")).Bold(true)
+	staleStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF6B6B")).Bold(true)
 )
 
+// sourceColors tints a Source's tile by its type; other types are grey.
+var sourceColors = map[string]lipgloss.Color{
+	"gcp": "#4285F4", "chef": "#F18B21", "inventory": "#3FB950",
+}
+
+func sourceColor(typ string) lipgloss.Color {
+	if c, ok := sourceColors[typ]; ok {
+		return c
+	}
+	return "#888888"
+}
+
+const (
+	tileMinWidth = 26
+	tileGap      = 1
+	listMinRows  = 3
+)
+
+// tileRow is one value a Source reports. Won marks the value the merged Host
+// shows, as opposed to one a higher-priority Source overrode.
+type tileRow struct {
+	Field, Value string
+	Won          bool
+}
+
+// tile is everything one Source (Scope) says about a Host.
+type tile struct {
+	Source, Type, Scope string
+	Stale               bool
+	Rows                []tileRow
+}
+
+var scalarFields = []string{"environment", "os", "ssh_user", "ssh_port"}
+
+// sourceTiles returns one tile per Source of h: its scalar Observations first,
+// then its attributes in key order.
+func sourceTiles(h model.Host) []tile {
+	var out []tile
+	for _, p := range h.Sources {
+		t := tile{Source: p.Source, Type: p.SourceType, Scope: p.Scope, Stale: p.Stale}
+		for _, f := range scalarFields {
+			for i, o := range h.Observed[f] {
+				if o.Provenance.Source == p.Source && o.Provenance.Scope == p.Scope {
+					t.Rows = append(t.Rows, tileRow{f, o.Value, i == 0})
+				}
+			}
+		}
+		keys := make([]string, 0, len(p.Attributes))
+		for k := range p.Attributes {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			t.Rows = append(t.Rows, tileRow{k, p.Attributes[k], h.Attributes[k] == p.Attributes[k]})
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
 // View renders the picker for a terminal of the given size, using "\n" line
-// breaks: the query prompt, one line per Host, a preview pane for the
-// highlighted Host, and the footer.
+// breaks: the query prompt, one line per Host, the highlighted Host's header
+// and one provenance tile per Source, and the footer.
 func (m Model) View(width, height int) string {
 	if width < 20 {
 		width = 20
@@ -28,21 +96,30 @@ func (m Model) View(width, height int) string {
 	}
 	q := search.Parse(m.Query)
 	var b strings.Builder
-	line := func(s string) { b.WriteString(clip(s, width) + "\n") }
-	// field writes prefix plus value with the query's matches in value marked,
+	line := func(s string) { b.WriteString(s + "\n") }
+	// field is prefix plus value with the query's matches in value marked,
 	// clipped to the width as a whole.
-	field := func(prefix, value string, subsequence bool) {
-		room := width - utf8.RuneCountInString(prefix)
+	field := func(prefix, value string, subsequence bool) string {
+		room := width - lipgloss.Width(prefix)
 		if room < 0 {
 			room = 0
 		}
-		b.WriteString(clip(prefix, width) + highlight(value, q.Highlight(value, subsequence), room) + "\n")
+		return prefix + highlight(value, q.Highlight(value, subsequence), room)
 	}
 
-	line("> " + m.Query)
-	line(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches)))
+	h, selected := m.Selected()
+	var detail []string
+	if selected {
+		detail = m.detail(h, width, height, field)
+	}
 
-	listRows := (height - 4) / 2
+	line(accent.Render("❯ ") + clip(m.Query, width-2))
+	line(dimStyle.Render(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))))
+
+	listRows := height - 2 - len(detail) - 2 - m.footerLines()
+	if listRows < listMinRows {
+		listRows = listMinRows
+	}
 	start := 0
 	if m.Cursor >= listRows {
 		start = m.Cursor - listRows + 1
@@ -50,79 +127,124 @@ func (m Model) View(width, height int) string {
 	for i := start; i < len(m.Matches) && i < start+listRows; i++ {
 		marker := "  "
 		if i == m.Cursor {
-			marker = "> "
+			marker = accent.Render("▌ ")
 		}
-		field(marker, m.Matches[i].Name, true)
+		line(field(marker, m.Matches[i].Name, true))
 	}
 
-	line(strings.Repeat("-", width))
-	if h, ok := m.Selected(); ok {
-		m.preview(h, field)
+	b.WriteString("\n")
+	for _, l := range detail {
+		line(l)
 	}
-
 	if m.Footer != "" {
-		line(m.Footer)
+		line(clip(m.Footer, width))
 	}
-	line("enter: connect  esc: cancel")
+	line(dimStyle.Render("enter: connect  esc: cancel"))
 	return b.String()
 }
 
-// preview writes the detail lines for h through field.
-func (m Model) preview(h model.Host, field func(prefix, value string, subsequence bool)) {
-	field("", h.Name, true)
-	if len(h.Aliases) > 0 {
-		field("aliases:     ", strings.Join(h.Aliases, ", "), true)
+func (m Model) footerLines() int {
+	if m.Footer == "" {
+		return 0
 	}
-	env := h.Environment
-	if env == "" {
-		env = "-"
-	}
-	field("environment: ", env, false)
-	if v := attribute(h, "chef.policy_group"); v != "" {
-		field("policy group: ", v, false)
-	}
-	if v := attribute(h, "chef.policy_name"); v != "" {
-		field("policy name:  ", v, false)
-	}
-	if h.OS != "" {
-		field("os:          ", h.OS, false)
-	}
-	var srcs []string
-	for _, s := range h.Sources {
-		t := s.Source + "/" + s.Scope
-		if s.Stale {
-			t += " (stale)"
-		}
-		srcs = append(srcs, t)
-	}
-	field("sources:     ", strings.Join(srcs, ", "), false)
-	if len(h.Labels) > 0 {
-		field("labels:      ", strings.Join(h.Labels, ", "), false)
-	}
-	if len(h.Addresses) > 0 {
-		field("addresses:", "", false)
-		for _, a := range h.Addresses {
-			field("  "+a.Kind+" ", a.Value, false)
-		}
-	}
+	return 1
 }
 
-// attribute is the Host's value for key: the merged one, else any Source's.
-func attribute(h model.Host, key string) string {
-	if v := h.Attributes[key]; v != "" {
-		return v
+// detail is the header and tiles for h, as lines.
+func (m Model) detail(h model.Host, width, height int, field func(prefix, value string, subsequence bool) string) []string {
+	lines := []string{boldStyle.Render(field("", h.Name, true))}
+	if len(h.Aliases) > 0 {
+		lines[0] += dimStyle.Render("  aka " + strings.Join(h.Aliases, ", "))
 	}
-	for _, s := range h.Sources {
-		if v := s.Attributes[key]; v != "" {
-			return v
+	var addrs []string
+	for _, a := range h.Addresses {
+		addrs = append(addrs, a.Kind+" "+a.Value)
+	}
+	if len(addrs) > 0 {
+		lines = append(lines, dimStyle.Render(clip(strings.Join(addrs, "  "), width)))
+	}
+	if len(h.Labels) > 0 {
+		lines = append(lines, dimStyle.Render(clip("labels "+strings.Join(h.Labels, ", "), width)))
+	}
+	lines = append(lines, dimStyle.Render("★ shown for the Host  · overridden by a higher-priority Source"))
+	maxRows := height - 14
+	if maxRows < 3 {
+		maxRows = 3
+	}
+	return append(lines, strings.Split(renderTiles(sourceTiles(h), width, maxRows), "\n")...)
+}
+
+// renderTiles lays the tiles side by side. Tiles that do not fit in width are
+// summarised in a trailing line rather than squeezed below tileMinWidth.
+func renderTiles(tiles []tile, width, maxRows int) string {
+	if len(tiles) == 0 {
+		return dimStyle.Render("no sources")
+	}
+	fit := (width + tileGap) / (tileMinWidth + tileGap)
+	if fit < 1 {
+		fit = 1
+	}
+	shown := tiles
+	if len(shown) > fit {
+		shown = shown[:fit]
+	}
+	w := (width - tileGap*(len(shown)-1)) / len(shown)
+	cards := make([]string, 0, 2*len(shown))
+	for i, t := range shown {
+		if i > 0 {
+			cards = append(cards, strings.Repeat(" ", tileGap))
 		}
+		cards = append(cards, renderTile(t, w, maxRows))
 	}
-	return ""
+	out := lipgloss.JoinHorizontal(lipgloss.Top, cards...)
+	if n := len(tiles) - len(shown); n > 0 {
+		out += "\n" + dimStyle.Render(fmt.Sprintf("+%d more sources", n))
+	}
+	return out
+}
+
+func renderTile(t tile, w, maxRows int) string {
+	inner := w - 4 // border and padding
+	typ := t.Type
+	if typ == "" {
+		typ = t.Source
+	}
+	badge := lipgloss.NewStyle().Foreground(lipgloss.Color("#1a1a1a")).Background(sourceColor(t.Type)).
+		Bold(true).Padding(0, 1).Render(strings.ToUpper(clip(typ, inner-2)))
+	if t.Stale {
+		badge += " " + staleStyle.Render("STALE")
+	}
+	lines := []string{badge}
+	title := t.Source + " / " + t.Scope
+	lines = append(lines, dimStyle.Render(clip(title, inner)), "")
+	rows := t.Rows
+	extra := 0
+	if len(rows) > maxRows {
+		extra = len(rows) - (maxRows - 1)
+		rows = rows[:maxRows-1]
+	}
+	for _, r := range rows {
+		mark := dimStyle.Render("·")
+		if r.Won {
+			mark = winStyle.Render("★")
+		}
+		label := strings.TrimPrefix(r.Field, t.Source+".")
+		lines = append(lines, mark+" "+dimStyle.Render(clip(label, inner-2))+"\n  "+clip(r.Value, inner-2))
+	}
+	if extra > 0 {
+		lines = append(lines, dimStyle.Render(fmt.Sprintf("+%d more fields", extra)))
+	}
+	border := sourceColor(t.Type)
+	if t.Stale {
+		border = "#6b6b6b"
+	}
+	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(border).
+		Padding(0, 1).Width(w - 2).Render(strings.Join(lines, "\n"))
 }
 
 // highlight returns s clipped to width runes (with a trailing "~" when cut),
-// with the runes marked in marks wrapped in the highlight style. Clipping
-// happens before styling so an escape sequence is never cut.
+// with the runes marked in marks drawn in hlStyle. Clipping happens before
+// styling so an escape sequence is never cut.
 func highlight(s string, marks []bool, width int) string {
 	rs := []rune(s)
 	cut := false
@@ -133,20 +255,17 @@ func highlight(s string, marks []bool, width int) string {
 		rs, marks, cut = rs[:width-1], marks[:width-1], true
 	}
 	var b strings.Builder
-	on := false
-	for i, r := range rs {
-		if marks[i] != on {
-			if marks[i] {
-				b.WriteString(hlOn)
-			} else {
-				b.WriteString(hlOff)
-			}
-			on = marks[i]
+	for i := 0; i < len(rs); {
+		j := i
+		for j < len(rs) && marks[j] == marks[i] {
+			j++
 		}
-		b.WriteRune(r)
-	}
-	if on {
-		b.WriteString(hlOff)
+		if marks[i] {
+			b.WriteString(hlStyle.Render(string(rs[i:j])))
+		} else {
+			b.WriteString(string(rs[i:j]))
+		}
+		i = j
 	}
 	if cut {
 		b.WriteString("~")
@@ -155,6 +274,9 @@ func highlight(s string, marks []bool, width int) string {
 }
 
 func clip(s string, width int) string {
+	if width < 1 {
+		return ""
+	}
 	if utf8.RuneCountInString(s) <= width {
 		return s
 	}

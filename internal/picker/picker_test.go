@@ -191,8 +191,8 @@ func TestViewDrawsOneTilePerSource(t *testing.T) {
 
 func TestViewMarksValuesTheHostShows(t *testing.T) {
 	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
-	if strings.Count(v, "★") != 4 { // chef: env, policy_group; gcp: os, zone
-		t.Errorf("want 4 stars:\n%s", v)
+	if strings.Count(v, "★") != 5 { // the legend, then chef: env, policy_group; gcp: os, zone
+		t.Errorf("want 5 stars:\n%s", v)
 	}
 }
 
