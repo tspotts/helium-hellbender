@@ -32,6 +32,10 @@ _Avoid_: Lookup, find
 Starting an ssh session to a chosen Host.
 _Avoid_: Login, jump
 
+**Completion**:
+The shell offering subcommands, flags, Source names or Host names when the user presses TAB. Host names come from the Cache only, so Completion never causes a Sync.
+_Avoid_: Autocomplete, suggestions
+
 **Stale**:
 A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion (or, for Chef, search query) has changed since it was synced.
 _Avoid_: Expired, outdated
