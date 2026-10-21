@@ -161,7 +161,7 @@ func Parse(r io.Reader, opts Options) (obs []model.Observation, warnings []strin
 		o := model.Observation{Name: n, Attributes: map[string]string{}}
 		for g := range h.groups {
 			if g != "ungrouped" && g != "all" {
-				o.Labels = append(o.Labels, "group:"+g)
+				o.Labels = append(o.Labels, model.Label("group", g))
 			}
 		}
 		sort.Strings(o.Labels)

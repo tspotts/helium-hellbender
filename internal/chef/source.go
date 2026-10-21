@@ -162,17 +162,17 @@ func observe(source string, n node) model.Observation {
 	}
 	if n.PolicyName != "" {
 		o.Attributes["chef.policy_name"] = n.PolicyName
-		o.Labels = append(o.Labels, "chef-policy:"+n.PolicyName)
+		o.Labels = append(o.Labels, model.Label("chef-policy", n.PolicyName))
 	}
 	if n.PolicyGroup != "" {
 		o.Attributes["chef.policy_group"] = n.PolicyGroup
 	}
 	for _, t := range n.Tags {
-		o.Labels = append(o.Labels, "chef-tag:"+t)
+		o.Labels = append(o.Labels, model.Label("chef-tag", t))
 	}
 	for _, item := range n.RunList {
 		if strings.HasPrefix(item, "role[") && strings.HasSuffix(item, "]") {
-			o.Labels = append(o.Labels, "chef-role:"+item[len("role["):len(item)-1])
+			o.Labels = append(o.Labels, model.Label("chef-role", item[len("role["):len(item)-1]))
 		}
 	}
 	sort.Strings(o.Labels)
