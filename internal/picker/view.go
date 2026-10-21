@@ -126,7 +126,7 @@ func (m Model) View(width, height int) string {
 		accent.Render("❯ ") + m.queryWindow(width-2),
 		dimStyle.Render(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))),
 	}
-	tail := []string{dimStyle.Render("enter: connect  esc: cancel")}
+	tail := []string{dimStyle.Render(clip("enter: connect  esc: cancel", width))}
 	if m.Footer != "" && height >= 4 {
 		tail = append([]string{clip(m.Footer, width)}, tail...)
 	}
@@ -197,7 +197,7 @@ func (m Model) detail(h model.Host, width, budget int, field func(prefix, value 
 			header += dimStyle.Render(clip("  aka "+strings.Join(h.Aliases, ", "), room))
 		}
 	}
-	legend := dimStyle.Render("★ value this Host uses  · value another Source overrode")
+	legend := dimStyle.Render(clip("★ value this Host uses  · value another Source overrode", width))
 	tiles := sourceTiles(h)
 	if t := renderTiles(tiles, width, budget-2, hl); t != "" {
 		return append([]string{header, legend}, strings.Split(t, "\n")...)
