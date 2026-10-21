@@ -79,6 +79,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 }
 
 func TestForegroundSyncWaitsForLockThenReturns(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
 	release := e.holdLock()
@@ -106,6 +107,7 @@ func TestForegroundSyncWaitsForLockThenReturns(t *testing.T) {
 }
 
 func TestFirstRunSearchWaitsForRunningSyncThenSyncsIfStillEmpty(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
 	release := e.holdLock()
@@ -126,6 +128,7 @@ func TestFirstRunSearchWaitsForRunningSyncThenSyncsIfStillEmpty(t *testing.T) {
 }
 
 func TestBackgroundSyncExitsSilentlyWhenLockHeld(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
 	release := e.holdLock()
@@ -146,6 +149,7 @@ func TestBackgroundSyncExitsSilentlyWhenLockHeld(t *testing.T) {
 }
 
 func TestCtrlCWhileWaitingForLockExitsCleanly(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
 	release := e.holdLock()

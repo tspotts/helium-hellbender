@@ -84,6 +84,7 @@ func connectEnv(t *testing.T) (*env, string, string) {
 }
 
 func TestDryRunSingleMatchPrintsSSHCommand(t *testing.T) {
+	t.Parallel()
 	e, bin, argv := connectEnv(t)
 	r := e.runSSH(bin, nil, "--dry-run", "web1")
 	if r.code != 0 || r.stdout != "ssh web1.example.com\n" {
@@ -95,6 +96,7 @@ func TestDryRunSingleMatchPrintsSSHCommand(t *testing.T) {
 }
 
 func TestDryRunUsesInventoryUserAndPort(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, nil, "--dry-run", "web2")
 	if r.stdout != "ssh -p 2222 -l admin web2.example.com\n" {
@@ -103,6 +105,7 @@ func TestDryRunUsesInventoryUserAndPort(t *testing.T) {
 }
 
 func TestConnectSubcommandIsEquivalent(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, nil, "connect", "--dry-run", "web1")
 	if r.code != 0 || r.stdout != "ssh web1.example.com\n" {
@@ -111,6 +114,7 @@ func TestConnectSubcommandIsEquivalent(t *testing.T) {
 }
 
 func TestConnectExecsSSHAndPassesExitCode(t *testing.T) {
+	t.Parallel()
 	e, bin, argv := connectEnv(t)
 	r := e.runSSH(bin, []string{"FAKE_SSH_EXIT=42"}, "web1", "--", "-L", "80:x:80", "uptime")
 	if r.code != 42 {
@@ -123,6 +127,7 @@ func TestConnectExecsSSHAndPassesExitCode(t *testing.T) {
 }
 
 func TestConnectExitZeroOnSuccess(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	if r := e.runSSH(bin, nil, "web1"); r.code != 0 {
 		t.Fatalf("got %+v", r)
@@ -130,6 +135,7 @@ func TestConnectExitZeroOnSuccess(t *testing.T) {
 }
 
 func TestNoMatchExits3(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, nil, "--dry-run", "nonesuch")
 	if r.code != 3 {
@@ -139,6 +145,7 @@ func TestNoMatchExits3(t *testing.T) {
 }
 
 func TestSeveralMatchesWithoutTTYPrintsMatchesAndExits4(t *testing.T) {
+	t.Parallel()
 	e, bin, argv := connectEnv(t)
 	r := e.runSSH(bin, nil, "web")
 	if r.code != 4 {
@@ -152,6 +159,7 @@ func TestSeveralMatchesWithoutTTYPrintsMatchesAndExits4(t *testing.T) {
 }
 
 func TestAddrOverride(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	cases := map[string]string{
 		"192.0.2.9": "ssh 192.0.2.9\n",
@@ -171,6 +179,7 @@ func TestAddrOverride(t *testing.T) {
 }
 
 func TestPassthroughOverridesUserAndPort(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	cases := []struct {
 		name string
@@ -195,6 +204,7 @@ func TestPassthroughOverridesUserAndPort(t *testing.T) {
 }
 
 func TestUserAtQueryPrefixWins(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, nil, "--dry-run", "root@web2")
 	if r.stdout != "ssh -p 2222 root@web2.example.com\n" {
@@ -203,6 +213,7 @@ func TestUserAtQueryPrefixWins(t *testing.T) {
 }
 
 func TestIPOnlyHostConnectsToItsIP(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("inv.ini", "192.0.2.50\n"))
 	bin, _ := e.fakeSSH()
@@ -213,6 +224,7 @@ func TestIPOnlyHostConnectsToItsIP(t *testing.T) {
 }
 
 func TestAddressPreferenceSetting(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[settings]\naddress_preference = [\"name\", \"ansible_host\"]\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
 		e.writeFile("inv.ini", connectInv) + "\"]\n")

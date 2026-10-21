@@ -38,6 +38,7 @@ func searchMerged(t *testing.T, e *env, args ...string) []mergedHost {
 }
 
 func TestSameMachineInTwoScopesIsOneHostWithProvenance(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("inv/a.ini", "web1 ansible_host=203.0.113.5 ansible_user=admin env=live\n")
 	b := e.writeFile("inv/b.ini", "web1.corp.example.com ansible_host=203.0.113.5 env=prod\n[other]\ndb1 ansible_host=198.51.100.7\n")
@@ -81,6 +82,7 @@ func TestSameMachineInTwoScopesIsOneHostWithProvenance(t *testing.T) {
 }
 
 func TestMergeAcrossSourceTypesFollowsPriority(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ priority, wantEnv string }{
 		{"", "live"}, // default: inventory > chef
 		{`source_priority = ["chef", "inventory"]`, "prod"},
@@ -110,6 +112,7 @@ func TestMergeAcrossSourceTypesFollowsPriority(t *testing.T) {
 }
 
 func TestSourcePrioritySettingValidatedAndApplied(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[settings]\nsource_priority = [\"inventory\", \"nope\"]\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"/x\"]\n")
 	r := e.runC("sync")
