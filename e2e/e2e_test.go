@@ -122,6 +122,7 @@ func notContains(t *testing.T, got, bad string) {
 }
 
 func TestVersion(t *testing.T) {
+	t.Parallel()
 	r := newEnv(t).run("--version")
 	if r.code != 0 || !strings.HasPrefix(r.stdout, "hh ") {
 		t.Fatalf("got %+v", r)
@@ -129,6 +130,7 @@ func TestVersion(t *testing.T) {
 }
 
 func TestNoConfigPrintsExampleAndExits1WithoutWritingFiles(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.run("search", "x")
 	if r.code != 1 {

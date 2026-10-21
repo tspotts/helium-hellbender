@@ -60,6 +60,7 @@ projects = ["proj-a"]
 }
 
 func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.extraEnv = []string{
@@ -93,6 +94,7 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 }
 
 func TestSmokeLiveRefusesWithoutOptIn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	out, code := smokeRun(t, e, newFakeGCP(t))
 	if code != 2 {
@@ -102,6 +104,7 @@ func TestSmokeLiveRefusesWithoutOptIn(t *testing.T) {
 }
 
 func TestFakeKnifeRejectsBareFilterNames(t *testing.T) {
+	t.Parallel()
 	out, err := exec.Command("testdata/smokebin/knife", "search", "node", "*:*", "-F", "json", "-f", "name,fqdn").CombinedOutput()
 	if err == nil {
 		t.Fatalf("fake knife accepted bare -f names:\n%s", out)

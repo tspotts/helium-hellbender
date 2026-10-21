@@ -17,6 +17,7 @@ func fixture(t *testing.T, name string) string {
 }
 
 func TestSyncThenSearchAnsibleDocsInventory(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	p := e.writeFile("inv/docs.ini", fixture(t, "ansible_docs.ini"))
 	e.inventoryConfig(p)
@@ -72,6 +73,7 @@ func toStrings(v any) []string {
 }
 
 func TestInventoryUserPortAndIPOnlyEntries(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	p := e.writeFile("inv/list.ini", "10.1.2.3\n[db]\ndb1 ansible_host=10.0.0.5 ansible_user=dba ansible_port=2222 env=prod\ndb2:2200\n[::1]:2022\n")
 	e.inventoryConfig(p)

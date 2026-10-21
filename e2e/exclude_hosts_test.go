@@ -12,6 +12,7 @@ func (e *env) excludeConfig(path, patterns string) {
 }
 
 func TestExcludeHostsKeepsMatchingHostsOutOfTheCache(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	p := e.writeFile("inv/hosts.ini", "[all]\nweb1.corp.example\nTEST-db.corp.example\napi.sandbox.example\nkeep.corp.example\n")
 	e.excludeConfig(p, `"^test-", '\.sandbox\.'`)
@@ -30,6 +31,7 @@ func TestExcludeHostsKeepsMatchingHostsOutOfTheCache(t *testing.T) {
 }
 
 func TestSyncOutputOmitsExcludedCountWithoutExclusion(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("inv/hosts.ini", "a.example\n"))
 	r := e.runC("sync")
@@ -38,6 +40,7 @@ func TestSyncOutputOmitsExcludedCountWithoutExclusion(t *testing.T) {
 }
 
 func TestEditingExcludeHostsMakesSourcesStaleUntilNextSync(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	p := e.writeFile("inv/hosts.ini", "a.example\nb.example\n")
 	e.excludeConfig(p, `"^a"`)
@@ -77,6 +80,7 @@ func TestEditingExcludeHostsMakesSourcesStaleUntilNextSync(t *testing.T) {
 }
 
 func TestInvalidExcludeHostsRegexIsAConfigError(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.excludeConfig(e.writeFile("inv/hosts.ini", "a.example\n"), `"(unclosed"`)
 	r := e.runC("sync")

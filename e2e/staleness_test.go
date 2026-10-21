@@ -7,6 +7,7 @@ import (
 )
 
 func TestSkippedBadLinesAreAWarningNotStale(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n[broken\nbeta\n"))
 	r := e.runC("sync")
@@ -23,6 +24,7 @@ func TestSkippedBadLinesAreAWarningNotStale(t *testing.T) {
 }
 
 func TestSourcesTableAndJSON(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha1\nalpha2\n")
 	missing := e.root + "/missing.ini"
@@ -95,6 +97,7 @@ func TestSourcesTableAndJSON(t *testing.T) {
 }
 
 func TestSourcesBeforeAnySyncIsReadOnly(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
 	r := e.runC("sources")
@@ -112,6 +115,7 @@ func TestSourcesBeforeAnySyncIsReadOnly(t *testing.T) {
 // A Source removed from the config must not linger in the Cache: the TOML
 // file is the single place Sources are defined.
 func TestRemovedSourceDisappearsFromSearchAndSources(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha1 ansible_host=10.0.0.1\n")
 	b := e.writeFile("b.ini", "beta1 ansible_host=10.0.0.2\n")

@@ -33,6 +33,7 @@ func folderConfig(settings, extra string) string {
 }
 
 func TestBackgroundSyncSkipsEnumerationWhileLastEnumerationIsFresh(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -57,6 +58,7 @@ func TestBackgroundSyncSkipsEnumerationWhileLastEnumerationIsFresh(t *testing.T)
 }
 
 func TestBackgroundSyncEnumeratesOnceLastEnumerationIsOlderThanSourceStaleAfter(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -80,6 +82,7 @@ func TestBackgroundSyncEnumeratesOnceLastEnumerationIsOlderThanSourceStaleAfter(
 }
 
 func TestExplicitSyncEnumeratesEveryTimeAndRefreshesTheTimestamp(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -103,6 +106,7 @@ func TestExplicitSyncEnumeratesEveryTimeAndRefreshesTheTimestamp(t *testing.T) {
 }
 
 func TestFailedProjectScopeForcesEnumerationAndDeletedProjectIsPruned(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -126,6 +130,7 @@ func TestFailedProjectScopeForcesEnumerationAndDeletedProjectIsPruned(t *testing
 }
 
 func TestPartialEnumerationFailureLeavesTheTimestampUnchanged(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -148,6 +153,7 @@ func TestPartialEnumerationFailureLeavesTheTimestampUnchanged(t *testing.T) {
 }
 
 func TestSkippedEnumerationKeepsCachedProjectsAndMergesEditedProjects(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -179,6 +185,7 @@ func TestSkippedEnumerationKeepsCachedProjectsAndMergesEditedProjects(t *testing
 }
 
 func TestEditingDiscoveryConfigForcesBackgroundEnumeration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, extra string
 		want        []string
