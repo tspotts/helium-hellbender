@@ -4,7 +4,7 @@
 # `hh __complete`, which reads only the Cache.
 _hh_complete() {
 	local cur=${COMP_WORDS[COMP_CWORD]} prev=""
-	local cfg="" sub="" skip=0 i w flags="" cands=""
+	local cfg="" cfgargs=() sub="" skip=0 i w flags="" cands=""
 	local subcommands=$'sync\nsearch\nsources\nconnect\nclear-cache\ncompletion'
 	COMPREPLY=()
 	((COMP_CWORD > 0)) && prev=${COMP_WORDS[COMP_CWORD - 1]}
@@ -59,11 +59,8 @@ _hh_complete() {
 
 	[[ -z $sub ]] && cands=$subcommands
 	cfg=${cfg/#\~/$HOME}
-	if [[ -n $cfg ]]; then
-		cands+=$'\n'$("${COMP_WORDS[0]}" --config "$cfg" __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
-	else
-		cands+=$'\n'$("${COMP_WORDS[0]}" __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
-	fi
+	[[ -n $cfg ]] && cfgargs=(--config "$cfg")
+	cands+=$'\n'$("${COMP_WORDS[0]}" ${cfgargs[@]+"${cfgargs[@]}"} __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
 	local IFS=$'\n'
 	# shellcheck disable=SC2207
 	COMPREPLY=($(compgen -W "$cands" -- "$cur"))

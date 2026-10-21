@@ -95,7 +95,7 @@ func TestClearCacheWaitsForRunningSyncLock(t *testing.T) {
 
 	_, so, se, done := e.start("clear-cache")
 	waitFor(t, "waiting message", func() bool { return se.String() != "" })
-	contains(t, se.String(), "background sync in progress")
+	contains(t, se.String(), "sync in progress")
 	if _, err := os.Stat(e.cacheFiles()[0]); err != nil {
 		t.Fatalf("cache removed while the lock was held: %v", err)
 	}

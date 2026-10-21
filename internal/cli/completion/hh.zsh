@@ -5,7 +5,7 @@
 _hh() {
 	local cur=$words[CURRENT] prev=$words[CURRENT-1]
 	local cfg="" sub="" skip=0 i w
-	local -a flags cands
+	local -a flags cands cfgargs
 	local -a subcommands=(sync search sources connect clear-cache completion)
 
 	if [[ $prev == --config ]]; then
@@ -55,11 +55,8 @@ _hh() {
 
 	[[ -z $sub ]] && cands=($subcommands)
 	cfg=${cfg/#\~/$HOME}
-	if [[ -n $cfg ]]; then
-		cands+=(${(f)"$($words[1] --config $cfg __complete "${(@)words[2,CURRENT]}" 2>/dev/null)"})
-	else
-		cands+=(${(f)"$($words[1] __complete "${(@)words[2,CURRENT]}" 2>/dev/null)"})
-	fi
+	[[ -n $cfg ]] && cfgargs=(--config $cfg)
+	cands+=(${(f)"$($words[1] $cfgargs __complete "${(@)words[2,CURRENT]}" 2>/dev/null)"})
 	compadd -a cands
 }
 

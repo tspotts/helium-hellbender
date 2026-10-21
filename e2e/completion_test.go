@@ -82,11 +82,10 @@ func TestCompletionScriptsParse(t *testing.T) {
 
 // The scripts hard-code subcommands and flags, so they must name everything
 // the usage text names.
-func TestCompletionScriptsCoverUsageText(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	usage := e.run("--help").stdout
-	var want []string
+// usageSubcommands lists the subcommand words in the usage text's commands
+// section. The bare "[connect]" form is not a word of its own.
+func usageSubcommands(usage string) []string {
+	var subs []string
 	inCommands := false
 	for _, l := range lines(usage) {
 		if strings.HasPrefix(l, "commands:") {
@@ -98,10 +97,18 @@ func TestCompletionScriptsCoverUsageText(t *testing.T) {
 		}
 		if inCommands && strings.HasPrefix(l, "  ") && !strings.HasPrefix(l, "   ") {
 			if w := strings.Fields(l)[0]; !strings.HasPrefix(w, "[") {
-				want = append(want, w)
+				subs = append(subs, w)
 			}
 		}
 	}
+	return subs
+}
+
+func TestCompletionScriptsCoverUsageText(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	usage := e.run("--help").stdout
+	want := usageSubcommands(usage)
 	want = append(want, "connect") // the usage text shows it as the optional "[connect]"
 	for _, m := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(usage, -1) {
 		if m != "--background" { // internal flag, deliberately not offered
@@ -282,4 +289,68 @@ func TestBashCompletionScriptOffersNamesFromTheCache(t *testing.T) {
 		t.Errorf("after clear-cache = %q", got)
 	}
 	notContains(t, join(complete("hh", "sync", "--")), "--background")
+}
+
+// Every subcommand in the usage text needs a decision in __complete: a
+// subcommand missing here would silently offer Host names.
+func TestCompleteHasARuleForEverySubcommandInUsage(t *testing.T) {
+	t.Parallel()
+	e := seedCompletionEnv(t)
+	want := map[string]string{
+		"sync":        "inv inv2",
+		"search":      "db1 web1 web1.corp.example.com",
+		"connect":     "db1 web1 web1.corp.example.com",
+		"sources":     "",
+		"clear-cache": "",
+		"completion":  "",
+	}
+	subs := usageSubcommands(e.run("--help").stdout)
+	if len(subs) < 5 {
+		t.Fatalf("parsed too little from usage: %v", subs)
+	}
+	for _, sub := range subs {
+		exp, ok := want[sub]
+		if !ok {
+			t.Errorf("subcommand %q is in the usage text: decide what __complete offers after it, then add it here", sub)
+			continue
+		}
+		if got := strings.Join(lines(e.runC("__complete", sub, "").stdout), " "); got != exp {
+			t.Errorf("__complete %s -> %q, want %q", sub, got, exp)
+		}
+	}
+}
+
+func readCacheFiles(t *testing.T, e *env) string {
+	t.Helper()
+	var b strings.Builder
+	for _, f := range e.cacheFiles()[:2] { // cache.db and its WAL; the SHM is scratch
+		data, err := os.ReadFile(f)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&b, "%s:%x\n", filepath.Base(f), data)
+	}
+	return b.String()
+}
+
+// Completion must not write to the Cache, even when a Sync would rebuild the
+// merged Hosts because the Source priority changed.
+func TestCompleteDoesNotWriteToTheCache(t *testing.T) {
+	t.Parallel()
+	e := seedCompletionEnv(t)
+	cfg, err := os.ReadFile(e.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.writeConfig("[settings]\nsource_priority = [\"gcp\", \"chef\", \"inventory\"]\n\n" + string(cfg))
+
+	before := readCacheFiles(t, e)
+	for _, words := range [][]string{{""}, {"sync", ""}, {"connect", "web"}} {
+		if r := e.runC(append([]string{"__complete"}, words...)...); r.code != 0 || r.stderr != "" {
+			t.Fatalf("%v: %+v", words, r)
+		}
+	}
+	if after := readCacheFiles(t, e); after != before {
+		t.Error("__complete changed the Cache files")
+	}
 }

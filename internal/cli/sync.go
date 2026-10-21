@@ -94,7 +94,7 @@ func (a *app) acquireForeground() (l *lock.Lock, waited bool, code int) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	l, waited, err := lock.Acquire(ctx, lockPath(), func() {
-		fmt.Fprintln(a.err, "hh: background sync in progress, waiting...")
+		fmt.Fprintln(a.err, "hh: sync in progress, waiting...")
 	})
 	switch {
 	case errors.Is(err, context.Canceled):

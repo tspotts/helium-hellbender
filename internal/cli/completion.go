@@ -3,7 +3,6 @@ package cli
 import (
 	_ "embed"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
@@ -72,12 +71,14 @@ func (a *app) cmdComplete(words []string) int {
 	}
 
 	var names []string
+	capped := false
 	switch sub {
 	case "sources", "clear-cache", "completion", "__complete":
 	case "sync":
 		names = a.sourceNames()
 	default: // first word, connect, search, or a bare Query
 		names = a.hostNames()
+		capped = true
 	}
 
 	var out []string
@@ -87,7 +88,7 @@ func (a *app) cmdComplete(words []string) int {
 		}
 	}
 	sort.Strings(out)
-	if sub != "sync" && len(out) > maxHostCandidates {
+	if capped && len(out) > maxHostCandidates {
 		out = out[:maxHostCandidates]
 	}
 	for _, n := range out {
@@ -115,34 +116,12 @@ func (a *app) sourceNames() []string {
 	return names
 }
 
-// hostNames returns every Host name and alias in the Cache. It does not
-// create the Cache when there is none.
+// hostNames returns every Host name and alias in the Cache, or nothing when
+// there is none or it cannot be read.
 func (a *app) hostNames() []string {
-	if a.cfg == nil {
-		return nil
-	}
-	if _, err := os.Stat(cachePath()); err != nil {
-		return nil
-	}
-	c, err := cache.Open(cachePath())
+	names, err := cache.HostNames(cachePath())
 	if err != nil {
 		return nil
-	}
-	defer c.Close()
-	c.SetPriority(a.cfg.Settings.SourcePriority)
-	hosts, err := c.Hosts()
-	if err != nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	var names []string
-	for _, h := range hosts {
-		for _, n := range append([]string{h.Name}, h.Aliases...) {
-			if n != "" && !seen[n] {
-				seen[n] = true
-				names = append(names, n)
-			}
-		}
 	}
 	return names
 }

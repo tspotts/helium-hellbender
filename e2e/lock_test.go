@@ -86,7 +86,7 @@ func TestForegroundSyncWaitsForLockThenReturns(t *testing.T) {
 
 	_, so, se, done := e.start("sync")
 	waitFor(t, "waiting message", func() bool { return se.String() != "" })
-	contains(t, se.String(), "background sync in progress")
+	contains(t, se.String(), "sync in progress")
 
 	select {
 	case err := <-done:
@@ -114,7 +114,7 @@ func TestFirstRunSearchWaitsForRunningSyncThenSyncsIfStillEmpty(t *testing.T) {
 
 	_, so, se, done := e.start("search", "alpha")
 	waitFor(t, "waiting message", func() bool { return se.String() != "" })
-	contains(t, se.String(), "background sync in progress")
+	contains(t, se.String(), "sync in progress")
 	release()
 	select {
 	case err := <-done:

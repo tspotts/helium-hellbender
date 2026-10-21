@@ -484,3 +484,58 @@ func retention(r model.ScopeResult) func(model.Observation) bool {
 	}
 	return func(o model.Observation) bool { return zones[o.Attributes["zone"]] }
 }
+
+// HostNames returns every Host name and alias stored in the Cache at path. It
+// only reads: it never creates the file, runs the schema or a migration, or
+// rebuilds the materialized Hosts, so it is safe to call on every TAB. It
+// returns an error when the Cache is missing or unreadable.
+func HostNames(path string) ([]string, error) {
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=rw&_pragma=busy_timeout(10000)")
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	rows, err := db.Query(`SELECT data FROM hosts`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	var names []string
+	add := func(n string) {
+		if n != "" && !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return nil, err
+		}
+		var h model.Host
+		if err := json.Unmarshal([]byte(d), &h); err != nil {
+			return nil, err
+		}
+		add(h.Name)
+		for _, alias := range h.Aliases {
+			add(alias)
+		}
+	}
+	return names, rows.Err()
+}
+
+// Remove deletes the Cache database at path and its WAL and SHM files. It
+// reports whether any of them existed.
+func Remove(path string) (removed bool, err error) {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		switch err := os.Remove(path + suffix); {
+		case err == nil:
+			removed = true
+		case !errors.Is(err, os.ErrNotExist):
+			return removed, err
+		}
+	}
+	return removed, nil
+}
