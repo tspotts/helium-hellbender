@@ -42,6 +42,7 @@ query = "name:*.etsy-mysql-* OR name:*.etsy-redis-*"
 - Chef search is Lucene syntax, not regex: `*` and `?` wildcards (a leading `*` is allowed), `AND`, `OR`, `NOT`, and parentheses.
 - Match on `name:`, the node name, which is the FQDN on GCP nodes. `fqdn:` can match nothing on nodes that report no `fqdn` attribute (seen on policyfile nodes).
 - Other useful fields: `chef_environment:prod`, `role:web`.
+- Surrounding whitespace is ignored, so a TOML multi-line string (`query = """` ... `"""`) works. Chef itself rejects it, so `hh` trims it.
 - Test a query before syncing: `knife search node '<query>' -i` prints how many nodes match.
 - `query` and `exclude_hosts` combine: the query picks what is fetched, then `exclude_hosts` drops from that.
 
