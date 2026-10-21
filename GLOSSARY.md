@@ -44,6 +44,10 @@ _Avoid_: Pending, expired
 One Source's record of a Host, tagged with its Source and Scope. Observations are the Cache's source of truth; Hosts are derived from them.
 _Avoid_: Record, entry, row
 
+**Exclusion**:
+A Source's list of name patterns. An Observation whose name matches one is dropped during Sync and never reaches the Cache. It applies to that Source only, so the Host can still appear through another Source's Observation.
+_Avoid_: Filter, blacklist, ignore list
+
 **Scope**:
 The unit a Sync replaces or retains as a whole: one GCP project, one inventory file, or one Chef server. Each Scope has its own status.
 _Avoid_: Partition, namespace, shard

@@ -49,3 +49,25 @@ func TestAddressPreferenceValuesAreValidated(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestExcludeHostsIsValidOnEverySourceType(t *testing.T) {
+	cfg, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\nexclude_hosts=[\"^test-\"]\n"+
+		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nexclude_hosts=[\"\\\\.sandbox\\\\.\"]\n"+
+		"[[source]]\nname=\"c\"\ntype=\"chef\"\nexclude_hosts=[\"a\", \"b\"]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{{"^test-"}, {`\.sandbox\.`}, {"a", "b"}}
+	for i, s := range cfg.Sources {
+		if strings.Join(s.ExcludeHosts, "|") != strings.Join(want[i], "|") {
+			t.Errorf("source %q: ExcludeHosts = %q, want %q", s.Name, s.ExcludeHosts, want[i])
+		}
+	}
+}
+
+func TestExcludeHostsRejectsInvalidRegex(t *testing.T) {
+	_, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\nexclude_hosts=[\"ok\", \"(unclosed\"]\n")
+	if err == nil || !strings.Contains(err.Error(), `source "i"`) || !strings.Contains(err.Error(), "exclude_hosts") || !strings.Contains(err.Error(), "(unclosed") {
+		t.Errorf("err = %v", err)
+	}
+}
