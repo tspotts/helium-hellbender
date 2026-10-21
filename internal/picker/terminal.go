@@ -81,6 +81,21 @@ func keyFromMsg(k tea.KeyMsg) (Key, bool) {
 	return Key{}, false
 }
 
+// keysFromMsg maps a bubbletea key message to the Keys the picker applies, in
+// order. A paste arrives as one message of several runes and yields one Key
+// per rune; a key the picker does not use yields none.
+func keysFromMsg(msg tea.KeyMsg) []Key {
+	keys := []Key{}
+	if msg.Type == tea.KeyRunes && !msg.Alt {
+		for _, r := range msg.Runes {
+			keys = append(keys, Key{Kind: KeyRune, Rune: r})
+		}
+	} else if k, ok := keyFromMsg(msg); ok {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
 // program adapts Model to tea.Model.
 type program struct {
 	m    Model
@@ -106,15 +121,7 @@ func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		p.w, p.h = msg.Width, msg.Height
 	case tea.KeyMsg:
 		p.m.CaretOn = true // a key press shows the caret
-		keys := []Key{}
-		if msg.Type == tea.KeyRunes && !msg.Alt { // a paste arrives as several runes
-			for _, r := range msg.Runes {
-				keys = append(keys, Key{Kind: KeyRune, Rune: r})
-			}
-		} else if k, ok := keyFromMsg(msg); ok {
-			keys = append(keys, k)
-		}
-		for _, k := range keys {
+		for _, k := range keysFromMsg(msg) {
 			var act Action
 			p.m, act = p.m.Update(k)
 			if act.Kind != ActionNone {
