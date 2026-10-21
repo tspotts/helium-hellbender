@@ -71,3 +71,23 @@ func TestExcludeHostsRejectsInvalidRegex(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestPickerLayoutDefaultsToStackedAndAcceptsItsThreeValues(t *testing.T) {
+	cfg, err := load(t, "")
+	if err != nil || cfg.Settings.PickerLayout != "stacked" {
+		t.Fatalf("default = %q, %v", cfg.Settings.PickerLayout, err)
+	}
+	for _, v := range []string{"stacked", "side-by-side", "auto"} {
+		cfg, err := load(t, "[settings]\npicker_layout=\""+v+"\"\n")
+		if err != nil || cfg.Settings.PickerLayout != v {
+			t.Errorf("%s: got %q, %v", v, cfg.Settings.PickerLayout, err)
+		}
+	}
+}
+
+func TestPickerLayoutRejectsUnknownValue(t *testing.T) {
+	_, err := load(t, "[settings]\npicker_layout=\"sideways\"\n")
+	if err == nil || !strings.Contains(err.Error(), "picker_layout") || !strings.Contains(err.Error(), `"sideways"`) {
+		t.Errorf("err = %v", err)
+	}
+}
