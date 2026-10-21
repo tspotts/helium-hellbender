@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -134,20 +135,19 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 		t.Errorf("stale flags %v %v", tiles[0].Stale, tiles[1].Stale)
 	}
 	want0 := []tileRow{
-		{"environment", "prod", true},
-		{"chef.last_run", "4m ago", false}, // chef.last_run is not on the merged Host
-		{"chef.policy_group", "stable", true},
+		{Field: "environment", Value: "prod", Won: true},
+		{Field: "chef.last_run", Value: "4m ago", Won: false}, // chef.last_run is not on the merged Host
+		{Field: "chef.policy_group", Value: "stable", Won: true},
 	}
 	if !reflect.DeepEqual(tiles[0].Rows, want0) {
 		t.Errorf("chef rows %+v", tiles[0].Rows)
 	}
 	want1 := []tileRow{
-		{"environment", "production", false}, // overridden by chef
-		{"os", "debian-12", true},
-		{"internal", "10.0.0.9", true},               // addresses and labels of every Source are on the Host
-		{"labels", "team=storage, cluster=db", true}, // one grouped row
-
-		{"gcp.zone", "us-central1-a", true},
+		{Field: "environment", Value: "production", Won: false}, // overridden by chef
+		{Field: "os", Value: "debian-12", Won: true},
+		{Field: "internal", Value: "10.0.0.9", Won: true},                            // addresses and labels of every Source are on the Host
+		{Field: "labels", Values: []string{"team=storage", "cluster=db"}, Won: true}, // one grouped row, one value per label
+		{Field: "gcp.zone", Value: "us-central1-a", Won: true},
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
 		t.Errorf("gcp rows %+v", tiles[1].Rows)
@@ -380,6 +380,56 @@ func TestViewDrawsLabelsInTheirOwnSubTile(t *testing.T) {
 	}
 	if !in {
 		t.Errorf("labels are not inside a nested box:\n%s", v)
+	}
+}
+
+func TestViewListsEachLabelOnItsOwnLine(t *testing.T) {
+	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj",
+		Labels: []string{"a=1", "b=2", "c=3"}}
+	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g}}
+	v := strip(New(fixedHosts(h), "").View(100, 40))
+	for _, l := range g.Labels {
+		n := 0
+		for _, line := range strings.Split(v, "\n") {
+			if strings.Contains(line, l) {
+				n++
+				for _, other := range g.Labels {
+					if other != l && strings.Contains(line, other) {
+						t.Errorf("labels %q and %q share a line:\n%s", l, other, v)
+					}
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("label %q on %d lines:\n%s", l, n, v)
+		}
+	}
+	if strings.Contains(v, "a=1,") {
+		t.Errorf("labels are still comma-joined:\n%s", v)
+	}
+}
+
+func TestViewShowsNoLabelsSectionWithoutLabels(t *testing.T) {
+	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj"}
+	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g}}
+	v := strip(New(fixedHosts(h), "").View(100, 40))
+	if strings.Contains(v, "labels") || strings.Count(v, "╭") != 1 {
+		t.Errorf("empty labels section drawn:\n%s", v)
+	}
+}
+
+func TestViewClipsALongLabelInsteadOfBreakingTheTile(t *testing.T) {
+	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj",
+		Labels: []string{"k=" + strings.Repeat("v", 80)}}
+	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g}}
+	v := strip(New(fixedHosts(h), "").View(50, 30))
+	for _, line := range strings.Split(v, "\n") {
+		if strings.Contains(line, "│") && utf8.RuneCountInString(line) > 50 { // tile lines; the legend is not ours
+			t.Errorf("line wider than the terminal: %q", line)
+		}
+	}
+	if !strings.Contains(v, "~") {
+		t.Errorf("long label not clipped:\n%s", v)
 	}
 }
 

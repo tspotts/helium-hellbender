@@ -119,3 +119,6 @@ const (
 	StatusPartial = "partial"
 	StatusFailed  = "failed"
 )
+
+// Label formats one label as key=value, the only form Sources emit.
+func Label(key, value string) string { return key + "=" + value }

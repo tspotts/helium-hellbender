@@ -487,7 +487,7 @@ func observe(source, project string, in instance, opts Options) model.Observatio
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		o.Labels = append(o.Labels, k+"="+in.Labels[k])
+		o.Labels = append(o.Labels, model.Label(k, in.Labels[k]))
 	}
 	for _, k := range opts.EnvironmentLabels {
 		if v := in.Labels[k]; v != "" {

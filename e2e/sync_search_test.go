@@ -58,9 +58,9 @@ func TestSyncThenSearchAnsibleDocsInventory(t *testing.T) {
 		t.Fatalf("hosts = %v", hosts)
 	}
 	labels := strings.Join(toStrings(hosts[0]["labels"]), ",")
-	contains(t, labels, "group:atlanta")
-	contains(t, labels, "group:raleigh")
-	notContains(t, labels, "group:all")
+	contains(t, labels, "group=atlanta")
+	contains(t, labels, "group=raleigh")
+	notContains(t, labels, "group=all")
 }
 
 func toStrings(v any) []string {
