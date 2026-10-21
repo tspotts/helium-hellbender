@@ -41,8 +41,13 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: |
-          GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/hh
-          GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/hh
+          GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/hh &
+          darwin=$!
+          GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/hh &
+          linux=$!
+          # wait on each pid so a failed build fails the step
+          wait "$darwin"
+          wait "$linux"
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
