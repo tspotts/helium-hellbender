@@ -188,6 +188,22 @@ func TestChefOptionsPassedToKnife(t *testing.T) {
 	}
 }
 
+func TestChefQueryIsTrimmedBeforeKnife(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	argv := e.fakeKnife(chefFixture, 0)
+	// A TOML multi-line string leaves a leading space and a trailing newline.
+	e.chefConfig("query = \"\"\"\n  name:*.a-* OR name:*.b-*\n\"\"\"\n")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	b, _ := os.ReadFile(argv)
+	lines := strings.Split(string(b), "\n")
+	if len(lines) < 5 || strings.Join(lines[:5], "|") != "search|node|name:*.a-* OR name:*.b-*|-F|json" {
+		t.Errorf("argv = %q", lines)
+	}
+}
+
 func TestChefCustomKnifeBinary(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
