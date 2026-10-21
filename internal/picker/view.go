@@ -37,8 +37,10 @@ func sourceColor(typ string) lipgloss.Color {
 }
 
 const (
-	tileMinWidth = 26
-	tileGap      = 1
+	tileGap = 1
+	// tileCapFloor keeps the half-width cap from squeezing tiles to nothing in a
+	// narrow pane. It is a limit on the cap, not a minimum tile width.
+	tileCapFloor = 20
 	listMinRows  = 3 // preferred Host list rows; given up last, and only down to the Selection
 	// tileMinHeight is the smallest tile worth drawing: border, badge, title,
 	// blank line and one line for the "+N more fields" Overflow line.
@@ -210,10 +212,13 @@ func (m Model) detail(h model.Host, width, budget int, field func(prefix, value 
 	return []string{header}
 }
 
-// renderTiles lays the tiles side by side in at most budget lines, or returns
-// "" when not even one tile fits. Tiles that do not fit in width are
-// summarised in a trailing line (when there is a line for it) rather than
-// squeezed below tileMinWidth.
+// renderTiles lays the tiles out in Tile strips of at most budget lines, or
+// returns "" when not even one tile fits. Each tile is as wide as its content
+// needs, up to a cap; tiles that do not fit across continue in a further strip
+// below, in the same order. The first strip gets the height it needs and never
+// shrinks for a later one; a later strip is drawn only if it fits at
+// tileMinHeight in what remains. Tiles left out are summarised in a trailing
+// line (when there is a line for it).
 func renderTiles(tiles []tile, width, budget int, hl hlFunc) string {
 	if len(tiles) == 0 {
 		if budget < 1 {
@@ -221,42 +226,117 @@ func renderTiles(tiles []tile, width, budget int, hl hlFunc) string {
 		}
 		return dimStyle.Render("no sources")
 	}
-	fit := (width + tileGap) / (tileMinWidth + tileGap)
-	if fit < 1 {
-		fit = 1
+	widths := make([]int, len(tiles))
+	for i, t := range tiles {
+		widths[i] = min(tileWidth(t, hl), tileCap(width))
 	}
-	shown := tiles
-	if len(shown) > fit {
-		shown = shown[:fit]
+	// Pack greedily into strips of tile indexes.
+	var strips [][]int
+	used := 0
+	for i, w := range widths {
+		if len(strips) == 0 || used+tileGap+w > width {
+			strips = append(strips, nil)
+			used = -tileGap
+		}
+		strips[len(strips)-1] = append(strips[len(strips)-1], i)
+		used += tileGap + w
 	}
-	n := len(tiles) - len(shown)
-	tileBudget := budget
-	if n > 0 && budget-1 >= tileMinHeight {
-		tileBudget--
-	} else {
-		n = 0
+
+	var heights []int
+	remaining := budget
+	for si, strip := range strips {
+		avail := remaining
+		if si > 0 && si < len(strips)-1 {
+			avail-- // keep a line for the Overflow line
+		}
+		if avail < tileMinHeight {
+			break
+		}
+		need := 0
+		for _, i := range strip {
+			need = max(need, tileHeight(tiles[i], widths[i], hl))
+		}
+		h := min(need, avail)
+		heights = append(heights, h)
+		remaining -= h
 	}
-	if tileBudget < tileMinHeight {
+	if len(heights) == 0 {
 		return ""
 	}
-	w := (width - tileGap*(len(shown)-1)) / len(shown)
-	cards := make([]string, 0, 2*len(shown))
-	for i, t := range shown {
-		if i > 0 {
-			cards = append(cards, strings.Repeat(" ", tileGap))
+	drawn := 0
+	for _, strip := range strips[:len(heights)] {
+		drawn += len(strip)
+	}
+	hidden := len(tiles) - drawn
+	if hidden > 0 && remaining < 1 {
+		// No line left for the Overflow line: take it from the last strip, or
+		// leave it out when that strip is already at its minimum.
+		if last := len(heights) - 1; heights[last]-1 >= tileMinHeight {
+			heights[last]--
+		} else {
+			hidden = 0
 		}
-		cards = append(cards, renderTile(t, w, tileBudget, hl))
 	}
-	out := lipgloss.JoinHorizontal(lipgloss.Top, cards...)
-	if n > 0 {
-		out += "\n" + dimStyle.Render(fmt.Sprintf("+%d more sources", n))
+
+	var out []string
+	for si, h := range heights {
+		cards := make([]string, 0, 2*len(strips[si]))
+		for k, i := range strips[si] {
+			if k > 0 {
+				cards = append(cards, strings.Repeat(" ", tileGap))
+			}
+			cards = append(cards, renderTile(tiles[i], widths[i], h, h, hl))
+		}
+		out = append(out, lipgloss.JoinHorizontal(lipgloss.Top, cards...))
 	}
-	return out
+	if hidden > 0 {
+		out = append(out, dimStyle.Render(fmt.Sprintf("+%d more sources", hidden)))
+	}
+	return strings.Join(out, "\n")
+}
+
+// tileCap is the widest a tile may be: about half the width, but never so
+// narrow that a tile is unreadable.
+func tileCap(width int) int {
+	return min(width, max((width-tileGap)/2, tileCapFloor))
+}
+
+// tileWidth is the width tile t needs to show all its content on one line
+// each: the widest of its badge (with STALE), title, rows and Labels group,
+// plus border and padding.
+func tileWidth(t tile, hl hlFunc) int {
+	typ := t.Type
+	if typ == "" {
+		typ = t.Source
+	}
+	inner := ansi.StringWidth(strings.ToUpper(typ)) + 2
+	if t.Stale {
+		inner += 1 + ansi.StringWidth("STALE")
+	}
+	inner = max(inner, ansi.StringWidth(t.Source+" / "+t.Scope))
+	for _, r := range t.Rows {
+		if r.Field == labelsField {
+			inner = max(inner, 2+ansi.StringWidth(labelsField))
+			for _, l := range r.Values {
+				inner = max(inner, ansi.StringWidth(l)+4) // nested box: border and padding
+			}
+			continue
+		}
+		label := strings.TrimPrefix(r.Field, t.Source+".")
+		inner = max(inner, 2+ansi.StringWidth(label)+1+ansi.StringWidth(r.Value))
+	}
+	return inner + 4
+}
+
+// tileHeight is the lines tile t takes at width w with no height limit.
+func tileHeight(t tile, w int, hl hlFunc) int {
+	return strings.Count(renderTile(t, w, 1<<20, 0, hl), "\n") + 1
 }
 
 // renderTile draws one Source's tile in at most budget lines (at least
-// tileMinHeight), ending in an Overflow line when rows are left out.
-func renderTile(t tile, w, budget int, hl hlFunc) string {
+// tileMinHeight), ending in an Overflow line when rows are left out. It is
+// padded with blank lines to pad lines, so tiles in one strip share a height.
+func renderTile(t tile, w, budget, pad int, hl hlFunc) string {
 	inner := w - 4 // border and padding
 	typ := t.Type
 	if typ == "" {
@@ -297,7 +377,7 @@ func renderTile(t tile, w, budget int, hl hlFunc) string {
 		border = "#6b6b6b"
 	}
 	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(border).
-		Padding(0, 1).Width(w - 2).Render(strings.Join(lines, "\n"))
+		Padding(0, 1).Width(w - 2).Height(pad - 2).Render(strings.Join(lines, "\n"))
 }
 
 // rowLines is the lines one row of tile t takes, in a tile of inner width.

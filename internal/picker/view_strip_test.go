@@ -44,11 +44,11 @@ func TestTilesAreAsWideAsTheirContentAndLeftAligned(t *testing.T) {
 func TestTilesThatDoNotFitAcrossFlowIntoALaterStrip(t *testing.T) {
 	// chef (27) + gcp (28) + gaps fill 56 of 60 cells; inventory (15) does not fit.
 	lines := viewLines(inventoryHost(), 60, 60)
-	chef, gcp, inv := lineIndex(lines, "│ CHEF"), lineIndex(lines, "│ GCP"), lineIndex(lines, "│ INVENTORY")
+	chef, gcp, inv := lineIndex(lines, "│  CHEF"), lineIndex(lines, "│  GCP"), lineIndex(lines, "│  INVENTORY")
 	if chef < 0 || chef != gcp {
 		t.Fatalf("chef and gcp should share the first strip:\n%s", strings.Join(lines, "\n"))
 	}
-	if inv <= chef || !strings.HasPrefix(lines[inv], "│ INVENTORY") {
+	if inv <= chef || !strings.HasPrefix(lines[inv], "│  INVENTORY") {
 		t.Fatalf("inventory should lead a strip below:\n%s", strings.Join(lines, "\n"))
 	}
 	if strings.Contains(strings.Join(lines, "\n"), "more sources") {
