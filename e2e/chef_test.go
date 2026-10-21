@@ -86,7 +86,7 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 		t.Errorf("addresses = %+v", h.Addresses)
 	}
 	got := strings.Join(h.Labels, ",")
-	for _, want := range []string{"chef-tag:frontend", "chef-tag:canary", "chef-role:base", "chef-role:web"} {
+	for _, want := range []string{"chef-tag=frontend", "chef-tag=canary", "chef-role=base", "chef-role=web"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("labels %q missing %q", got, want)
 		}
@@ -97,8 +97,8 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	if strings.Contains(got, "nginx") {
 		t.Errorf("recipe leaked into labels: %q", got)
 	}
-	if len(e.searchJSON("chef-role:web")) != 1 {
-		t.Error("chef-role:web did not match")
+	if len(e.searchJSON("chef-role=web")) != 1 {
+		t.Error("chef-role=web did not match")
 	}
 
 	b, _ := os.ReadFile(argv)
@@ -257,13 +257,13 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.248.0.112" {
 		t.Errorf("addresses = %+v", h.Addresses)
 	}
-	if got := strings.Join(h.Labels, ","); got != "chef-policy:devdbfailover" {
+	if got := strings.Join(h.Labels, ","); got != "chef-policy=devdbfailover" {
 		t.Errorf("labels = %q", got)
 	}
 	if h.Attributes["chef.policy_group"] != "stable" || h.Attributes["chef.unaddressed"] != "" {
 		t.Errorf("attributes = %+v", h.Attributes)
 	}
-	if len(e.searchJSON("chef-policy:devdbfailover")) != 1 {
+	if len(e.searchJSON("chef-policy=devdbfailover")) != 1 {
 		t.Error("chef-policy label did not match")
 	}
 }

@@ -19,7 +19,7 @@ func fixedHosts() []model.Host {
 		{
 			Name: "web1.corp.example.com", Aliases: []string{"web1", "web1.example.com"},
 			Addresses:   []model.Address{{Kind: model.KindAnsibleHost, Value: "34.1.1.1"}, {Kind: model.KindInternal, Value: "10.0.0.1"}},
-			Labels:      []string{"chef-tag:web", "group:web", "team=web"},
+			Labels:      []string{"chef-tag=web", "group=web", "team=web"},
 			Environment: "live", OS: "ubuntu", SSHUser: "admin", SSHPort: 2222,
 			Sources: []model.Provenance{
 				{Source: "inv", SourceType: "inventory", Name: "web1.example.com"},
@@ -35,7 +35,7 @@ func fixedHosts() []model.Host {
 		},
 		{
 			Name: "db1", Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
-			Labels: []string{"group:db"}, Environment: "prod",
+			Labels: []string{"group=db"}, Environment: "prod",
 			Sources:  []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "db1"}},
 			Observed: map[string][]model.Observed{"environment": {obs("environment", "prod", "inv")}},
 		},
