@@ -13,6 +13,7 @@ test:
 
 lint:
 	shellcheck scripts/*.sh
+	shellcheck -s bash internal/cli/completion/hh.bash
 
 check: vet test lint
 
