@@ -113,6 +113,8 @@ func tiledHost() model.Host {
 	chef := model.Provenance{Source: "chef", SourceType: "chef", Scope: "chef.example.com",
 		Attributes: map[string]string{"chef.policy_group": "stable", "chef.last_run": "4m ago"}}
 	gcp := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Stale: true,
+		Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
+		Labels:     []string{"team=storage"},
 		Attributes: map[string]string{"gcp.zone": "us-central1-a"}}
 	return model.Host{Name: "x.example.com", Environment: "prod",
 		Attributes: map[string]string{"chef.policy_group": "stable", "gcp.zone": "us-central1-a"},
@@ -142,6 +144,8 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 	want1 := []tileRow{
 		{"environment", "production", false}, // overridden by chef
 		{"os", "debian-12", true},
+		{"internal", "10.0.0.9", true}, // addresses and labels of every Source are on the Host
+		{"label", "team=storage", true},
 		{"gcp.zone", "us-central1-a", true},
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
@@ -163,12 +167,15 @@ func TestViewShowsListAndFooter(t *testing.T) {
 	}
 }
 
-func TestViewHeaderShowsAddresses(t *testing.T) {
-	m := New(engine, "web1")
-	v := strip(m.View(100, 24))
-	for _, s := range []string{"internal 10.0.0.5", "external 192.0.2.5"} {
-		if !strings.Contains(v, s) {
-			t.Errorf("view missing %q:\n%s", s, v)
+func TestViewKeepsAddressesAndLabelsInsideTheirTile(t *testing.T) {
+	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
+	above, tiles, _ := strings.Cut(v, "╭")
+	for _, s := range []string{"10.0.0.9", "team=storage"} {
+		if strings.Contains(above, s) {
+			t.Errorf("%q leaks above the tiles:\n%s", s, v)
+		}
+		if !strings.Contains(tiles, s) {
+			t.Errorf("tiles miss %q:\n%s", s, v)
 		}
 	}
 }
@@ -191,8 +198,9 @@ func TestViewDrawsOneTilePerSource(t *testing.T) {
 
 func TestViewMarksValuesTheHostShows(t *testing.T) {
 	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
-	if strings.Count(v, "★") != 5 { // the legend, then chef: env, policy_group; gcp: os, zone
-		t.Errorf("want 5 stars:\n%s", v)
+	// the legend, then chef: env, policy_group; gcp: os, address, label, zone
+	if strings.Count(v, "★") != 7 {
+		t.Errorf("want 7 stars:\n%s", v)
 	}
 }
 
