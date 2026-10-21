@@ -166,6 +166,7 @@ paths = ["~/ansible/inventories/*.ini"]
 | `source_priority` | `["inventory", "chef", "gcp"]` | Which Source wins when Sources disagree about a value. |
 | `address_preference` | unset | Order of `ansible_host`, `internal`, `external`, `name`. Unset means an FQDN first, then that order. |
 | `probe_ssh_config` | `true` | Check your ssh config before choosing user and port. |
+| `picker_layout` | `"stacked"` | Picker Layout: `"stacked"` puts the Host detail below the Host list. `"side-by-side"` puts it in a pane to the right when the terminal is at least 100 columns wide, and stacks it when narrower. `"auto"` is the same as `"side-by-side"`. See [docs/ui.md](docs/ui.md). |
 
 ### `[[source]]`
 
