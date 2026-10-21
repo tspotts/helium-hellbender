@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   test:
+    # Keep the name stable: the matrix keys beyond os would otherwise be added to it.
+    name: test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
