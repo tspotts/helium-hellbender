@@ -42,7 +42,14 @@ const (
 	// tileCapFloor keeps the half-width cap from squeezing tiles to nothing in a
 	// narrow pane. It is a limit on the cap, not a minimum tile width.
 	tileCapFloor = 20
-	listMinRows  = 3 // preferred Host list rows; given up last, and only down to the Selection
+	// sideBySideMinWidth is the narrowest terminal LayoutAuto draws side by
+	// side; narrower ones are drawn stacked.
+	sideBySideMinWidth = 100
+	// listPaneMinWidth is the narrowest the Host list pane gets, and listPaneGap
+	// the cells between it and the Host detail pane (space, divider, space).
+	listPaneMinWidth = 20
+	listPaneGap      = 3
+	listMinRows      = 3 // preferred Host list rows; given up last, and only down to the Selection
 	// tileMinHeight is the smallest tile worth drawing: border, badge, title,
 	// blank line and one line for the "+N more fields" Overflow line.
 	tileMinHeight = 6
@@ -142,6 +149,9 @@ func (m Model) View(width, height int) string {
 		tail = nil
 	}
 	room := height - len(head) - len(tail)
+	if m.Layout == LayoutSideBySide || (m.Layout == LayoutAuto && width >= sideBySideMinWidth) {
+		return m.sideBySide(q, width, room, head, tail)
+	}
 
 	// The list keeps its preferred rows (at least the Selection) and the
 	// detail gets what is left.
@@ -156,18 +166,7 @@ func (m Model) View(width, height int) string {
 		listRows = room - 1 - len(detail)
 	}
 
-	var body []string
-	start := 0
-	if m.Cursor >= listRows {
-		start = m.Cursor - listRows + 1
-	}
-	for i := start; i < len(m.Matches) && i < start+listRows; i++ {
-		marker := "  "
-		if i == m.Cursor {
-			marker = accent.Render("▌ ")
-		}
-		body = append(body, field(marker, m.Matches[i].Name, true))
-	}
+	body := m.hostRows(field, listRows)
 	if len(detail) > 0 || len(body) < room {
 		body = append(body, "")
 	}
@@ -183,6 +182,70 @@ func (m Model) View(width, height int) string {
 	}
 	for _, l := range body {
 		b.WriteString(l + "\n")
+	}
+	for _, l := range tail {
+		b.WriteString(l + "\n")
+	}
+	return b.String()
+}
+
+// hostRows is the Host list rows that fit in rows lines, scrolled so the
+// Selection is the last row once it would fall below them. field draws one
+// row's text.
+func (m Model) hostRows(field func(prefix, value string, subsequence bool) string, rows int) []string {
+	var out []string
+	start := 0
+	if m.Cursor >= rows {
+		start = m.Cursor - rows + 1
+	}
+	for i := start; i < len(m.Matches) && i < start+rows; i++ {
+		marker := "  "
+		if i == m.Cursor {
+			marker = accent.Render("▌ ")
+		}
+		out = append(out, field(marker, m.Matches[i].Name, true))
+	}
+	return out
+}
+
+// sideBySide draws the side-by-side Layout in room body lines: the Host list
+// on the left, sized to the longest Host name (but at most about 40% of the
+// width), and the Host detail in the pane to its right. The list gets the full
+// height.
+func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) string {
+	longest := 0
+	for _, h := range m.Matches {
+		longest = max(longest, ansi.StringWidth(h.Name))
+	}
+	listW := min(max(longest+2, listPaneMinWidth), width*2/5)
+	paneW := width - listW - listPaneGap
+	fieldIn := func(w int) func(prefix, value string, subsequence bool) string {
+		return func(prefix, value string, subsequence bool) string {
+			return prefix + highlight(value, q.Highlight(value, subsequence), max(w-lipgloss.Width(prefix), 0))
+		}
+	}
+	list := m.hostRows(fieldIn(listW), room)
+	var detail []string
+	if h, ok := m.Selected(); ok {
+		hl := func(value string, room int) string { return highlight(value, q.Highlight(value, false), room) }
+		detail = m.detail(h, paneW, room, fieldIn(paneW), hl)
+	}
+	rows := min(max(len(list), len(detail)), room)
+	divider := " " + dimStyle.Render("│") + " "
+
+	var b strings.Builder
+	for _, l := range head {
+		b.WriteString(l + "\n")
+	}
+	for i := 0; i < rows; i++ {
+		left, right := "", ""
+		if i < len(list) {
+			left = list[i]
+		}
+		if i < len(detail) {
+			right = ansi.Truncate(detail[i], paneW, "") // a narrow pane can be narrower than a line
+		}
+		b.WriteString(left + strings.Repeat(" ", max(listW-lipgloss.Width(left), 0)) + divider + right + "\n")
 	}
 	for _, l := range tail {
 		b.WriteString(l + "\n")

@@ -2,6 +2,31 @@
 
 Labels use the terms in [GLOSSARY.md](../GLOSSARY.md#picker-ui). Layout comes from `internal/picker/view.go`.
 
+## Layouts
+
+The `picker_layout` setting picks the Layout. There is no flag and no toggle key.
+
+| `picker_layout` | Layout |
+| --- | --- |
+| `"stacked"` (default) | Stacked layout: the Host detail below the Host list, as drawn below. |
+| `"side-by-side"` | Side-by-side layout at any width. In a narrow terminal the panes are cramped and tiles are clipped. |
+| `"auto"` | Side-by-side layout when the terminal is at least 100 columns wide; Stacked layout when narrower. |
+
+With `"auto"` the width is checked on every frame, so resizing the window switches between the two. The side-by-side Layout puts the Host list on the left, as wide as the longest Host name needs (at least 20 columns, at most about 40% of the width), then a divider, then the Host detail pane. The Host list gets the full height, and the Tile strips flow within the pane using the pane's width.
+
+```
+ │ ❯ web prod█
+ │   3/3
+ │ ▌ web-01.prod.example.com │ web-01.prod.example.com  aka web-01, w1
+ │   web-02.prod.example.com │ ★ value this Host uses  · value another Source overrode
+ │   web-03.prod.example.com │ ╭─────────────────────────╮ ╭──────────────────────────╮
+ │                           │ │  CHEF                   │ │  GCP  STALE              │
+ │                           │ ╰─────────────────────────╯ ╰──────────────────────────╯
+ │ enter: connect  esc: cancel
+```
+
+The rest of this page describes the Stacked layout; the side-by-side Layout shows the same parts.
+
 ## Layout
 
 The Picker appears only when a Query matches more than one Host and stdin is a terminal. One match connects directly; no match exits with "no match". Without a terminal, a table is printed instead.
@@ -43,7 +68,7 @@ Source tile colour follows the Source type (GCP blue, Chef orange, inventory gre
 
 ## Space priority
 
-When the terminal is short, content is dropped in this order. The Query line, Match count, Key hints and Selection always stay.
+In the side-by-side Layout the Host list is not squeezed by the Host detail, so the last item below does not apply: the list uses every line between the Query line and the Footer. When the terminal is short, content is dropped in this order. The Query line, Match count, Key hints and Selection always stay.
 
 1. Tile rows (cut, with "+N more fields")
 2. Tiles (cut, with "+N more sources")
