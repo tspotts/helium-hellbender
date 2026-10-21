@@ -19,6 +19,7 @@ func (e *env) settingsConfig(settings string, paths ...string) {
 }
 
 func TestBackgroundSyncSkipsRecentlyFailedScopeButExplicitSyncTries(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha\n")
 	e.inventoryConfig(a)
@@ -44,6 +45,7 @@ func TestBackgroundSyncSkipsRecentlyFailedScopeButExplicitSyncTries(t *testing.T
 }
 
 func TestBackgroundSyncSyncsOnlyStaleScopesAndLogs(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha\n")
 	b := e.writeFile("b.ini", "beta\n")
@@ -78,6 +80,7 @@ func TestBackgroundSyncSyncsOnlyStaleScopesAndLogs(t *testing.T) {
 }
 
 func TestAutoSyncAnswersFromCacheThenSyncsInBackground(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha\n")
 	e.settingsConfig("auto_sync = true\nstale_after = \"1s\"", a)
@@ -95,6 +98,7 @@ func TestAutoSyncAnswersFromCacheThenSyncsInBackground(t *testing.T) {
 }
 
 func TestNoAutoSyncByDefault(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha\n")
 	e.settingsConfig("stale_after = \"1s\"", a)
@@ -107,6 +111,7 @@ func TestNoAutoSyncByDefault(t *testing.T) {
 }
 
 func TestAutoSyncPicksUpSourceAddedAfterFirstSync(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha\n")
 	b := e.writeFile("b.ini", "bravo\n")

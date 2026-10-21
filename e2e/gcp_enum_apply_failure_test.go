@@ -24,6 +24,7 @@ func metaValue(t *testing.T, db *sql.DB, key string) string {
 // real SQLite trigger, so this test is intentionally coupled to the Cache
 // schema (the scopes table and the meta keys); nothing ships in the binary.
 func TestFailedScopeApplyLeavesTheGCPStateUnrecorded(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)

@@ -8,6 +8,7 @@ import (
 )
 
 func TestFailedFileKeepsOldDataAndIsStaleWhileGoodFileUpdates(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha1\nalpha2\n")
 	b := e.writeFile("b.ini", "beta1\n")
@@ -52,6 +53,7 @@ func TestFailedFileKeepsOldDataAndIsStaleWhileGoodFileUpdates(t *testing.T) {
 }
 
 func TestSyncAllFilesFailedExits5(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.root + "/missing.ini")
 	r := e.runC("sync")
@@ -62,6 +64,7 @@ func TestSyncAllFilesFailedExits5(t *testing.T) {
 }
 
 func TestSyncNamedSourceOnly(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha\n")
 	b := e.writeFile("b.ini", "beta\n")
@@ -80,6 +83,7 @@ func TestSyncNamedSourceOnly(t *testing.T) {
 }
 
 func TestFirstRunSearchBlocksOnSync(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
 	r := e.runC("search", "alpha")
@@ -91,6 +95,7 @@ func TestFirstRunSearchBlocksOnSync(t *testing.T) {
 }
 
 func TestFirstRunWithNothingSyncedExits1(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.root + "/missing.ini")
 	r := e.runC("search", "x")
@@ -100,6 +105,7 @@ func TestFirstRunWithNothingSyncedExits1(t *testing.T) {
 }
 
 func TestSearchNoMatchExits3(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
 	e.runC("sync")
@@ -118,6 +124,7 @@ func TestSearchNoMatchExits3(t *testing.T) {
 }
 
 func TestInvalidConfigExits1(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[settings]\nbogus = 1\n")
 	r := e.runC("sync")
@@ -128,6 +135,7 @@ func TestInvalidConfigExits1(t *testing.T) {
 }
 
 func TestBareHhWithoutTTYListsAllHostsAndExits4(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\nbeta\n"))
 	r := e.runC()
@@ -139,6 +147,7 @@ func TestBareHhWithoutTTYListsAllHostsAndExits4(t *testing.T) {
 }
 
 func TestSearchTableColumns(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\nenvironment_var = \"env\"\npaths = [\"" +
 		e.writeFile("a.ini", "web1 ansible_host=10.0.0.1 env=prod\n") + "\"]\n")
@@ -157,6 +166,7 @@ func TestSearchTableColumns(t *testing.T) {
 }
 
 func TestSearchFiltersMatchKeyValue(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\nenvironment_var = \"env\"\npaths = [\"" +
 		e.writeFile("a.ini", "web1 env=prod\nweb2 env=staging\n[db]\ndb1 env=prod\n") + "\"]\n")
@@ -177,6 +187,7 @@ func TestSearchFiltersMatchKeyValue(t *testing.T) {
 }
 
 func TestSearchJSONShapeAndNoWarningLine(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "web1 ansible_host=10.0.0.1\n")
 	e.inventoryConfig(a)
@@ -206,6 +217,7 @@ func TestSearchJSONShapeAndNoWarningLine(t *testing.T) {
 }
 
 func TestVanishedFileScopeIsDroppedWhenGlobStopsMatching(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("inv/a.ini", "alpha\n")
 	e.writeFile("inv/b.ini", "beta\n")

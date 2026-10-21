@@ -3,6 +3,7 @@ package e2e
 import "testing"
 
 func TestUnknownFlagsExitUsage(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
 	e.runC("sync")
@@ -23,6 +24,7 @@ func TestUnknownFlagsExitUsage(t *testing.T) {
 }
 
 func TestArgsAfterDoubleDashArePassthroughNotFlags(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
 	r := e.runC("alpha", "--dry-run", "--", "-A", "ls", "--bogus")
@@ -33,6 +35,7 @@ func TestArgsAfterDoubleDashArePassthroughNotFlags(t *testing.T) {
 }
 
 func TestHelpListsAllCommands(t *testing.T) {
+	t.Parallel()
 	r := newEnv(t).run("--help")
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
