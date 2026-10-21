@@ -607,15 +607,71 @@ func TestLineAndWordDeletions(t *testing.T) {
 
 func TestWordMovesStopAtWordEdges(t *testing.T) {
 	m := New(engine, "env:prod  web")
-	for _, want := range []int{10, 0, 0} {
+	for _, want := range []int{10, 4, 0, 0} {
 		if m = press(m, KeyWordLeft); m.Caret != want {
 			t.Errorf("word left: caret %d, want %d", m.Caret, want)
 		}
 	}
-	for _, want := range []int{8, 13, 13} {
+	for _, want := range []int{3, 8, 13, 13} {
 		if m = press(m, KeyWordRight); m.Caret != want {
 			t.Errorf("word right: caret %d, want %d", m.Caret, want)
 		}
+	}
+}
+
+func TestWordMovesStepThroughPunctuation(t *testing.T) {
+	const q = "chef-role=web env:prod"
+	m := New(engine, q)
+	for _, want := range []int{18, 14, 10, 5, 0, 0} {
+		if m = press(m, KeyWordLeft); m.Caret != want {
+			t.Errorf("word left: caret %d, want %d", m.Caret, want)
+		}
+	}
+	for _, want := range []int{4, 9, 13, 17, 22, 22} {
+		if m = press(m, KeyWordRight); m.Caret != want {
+			t.Errorf("word right: caret %d, want %d", m.Caret, want)
+		}
+	}
+}
+
+func TestWordMovesCountNonASCIILettersAndDigits(t *testing.T) {
+	m := press(New(engine, "café 2é"), KeyWordLeft)
+	if m.Caret != 5 {
+		t.Errorf("word left over 2é: caret %d, want 5", m.Caret)
+	}
+	if m = press(m, KeyWordLeft); m.Caret != 0 {
+		t.Errorf("word left over café: caret %d, want 0", m.Caret)
+	}
+	if m = press(m, KeyWordRight); m.Caret != 4 {
+		t.Errorf("word right over café: caret %d, want 4", m.Caret)
+	}
+}
+
+func TestWordMovesSurviveEdgePunctuationAndSpaces(t *testing.T) {
+	for _, q := range []string{"", "   ", ":::", "::a::", "  a--b  "} {
+		m := New(engine, q)
+		for i := 0; i < 8; i++ {
+			m = press(m, KeyWordLeft)
+		}
+		if m.Caret != 0 {
+			t.Errorf("%q: word left ended at %d, want 0", q, m.Caret)
+		}
+		for i := 0; i < 8; i++ {
+			m = press(m, KeyWordRight)
+		}
+		if want := len([]rune(q)); m.Caret != want {
+			t.Errorf("%q: word right ended at %d, want %d", q, m.Caret, want)
+		}
+	}
+}
+
+func TestCtrlWDeletesWholeTermsOnePressAtATime(t *testing.T) {
+	m := press(New(engine, "chef-role=web env:prod"), KeyDeleteWord)
+	if m.Query != "chef-role=web " {
+		t.Errorf("first ctrl-w: %q", m.Query)
+	}
+	if m = press(m, KeyDeleteWord); m.Query != "" {
+		t.Errorf("second ctrl-w: %q", m.Query)
 	}
 }
 

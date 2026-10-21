@@ -29,7 +29,7 @@ const (
 	KeyHome
 	KeyEnd
 	KeyDelete
-	KeyDeleteWord    // the word before the caret
+	KeyDeleteWord    // the term before the caret
 	KeyDeleteToStart // from the caret back to the start of the query
 	KeyDeleteToEnd   // from the caret to the end of the query
 	KeyWordLeft
@@ -108,27 +108,43 @@ func (m *Model) deleteRange(from, to int) {
 	m.setQuery(string(r[:from])+string(r[to:]), from)
 }
 
-// wordStart is where the word before the caret begins: spaces are skipped,
-// then the run of non-space characters.
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// wordStart is where the word before the caret begins, for the word moves:
+// non-word characters are skipped, then the run of letters and digits.
 func (m Model) wordStart() int {
+	r, i := []rune(m.Query), m.Caret
+	for i > 0 && !isWordRune(r[i-1]) {
+		i--
+	}
+	for i > 0 && isWordRune(r[i-1]) {
+		i--
+	}
+	return i
+}
+
+// wordEnd is where the word after the caret ends, for the word moves.
+func (m Model) wordEnd() int {
+	r, i := []rune(m.Query), m.Caret
+	for i < len(r) && !isWordRune(r[i]) {
+		i++
+	}
+	for i < len(r) && isWordRune(r[i]) {
+		i++
+	}
+	return i
+}
+
+// termStart is where the whitespace-delimited term before the caret begins,
+// for Ctrl-W: spaces are skipped, then the run of non-space characters, so
+// one press removes a whole key:value filter.
+func (m Model) termStart() int {
 	r, i := []rune(m.Query), m.Caret
 	for i > 0 && unicode.IsSpace(r[i-1]) {
 		i--
 	}
 	for i > 0 && !unicode.IsSpace(r[i-1]) {
 		i--
-	}
-	return i
-}
-
-// wordEnd is where the word after the caret ends.
-func (m Model) wordEnd() int {
-	r, i := []rune(m.Query), m.Caret
-	for i < len(r) && unicode.IsSpace(r[i]) {
-		i++
-	}
-	for i < len(r) && !unicode.IsSpace(r[i]) {
-		i++
 	}
 	return i
 }
@@ -152,7 +168,7 @@ func (m Model) Update(k Key) (Model, Action) {
 	case KeyDelete:
 		m.deleteRange(m.Caret, m.Caret+1)
 	case KeyDeleteWord:
-		m.deleteRange(m.wordStart(), m.Caret)
+		m.deleteRange(m.termStart(), m.Caret)
 	case KeyDeleteToStart:
 		m.deleteRange(0, m.Caret)
 	case KeyDeleteToEnd:
