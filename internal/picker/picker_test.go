@@ -346,3 +346,19 @@ func TestCaretBlinksOnTickAndShowsAfterAKeyPress(t *testing.T) {
 		t.Error("typing should show the caret")
 	}
 }
+
+func TestViewDrawsLabelsInTheirOwnSubTile(t *testing.T) {
+	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
+	if got := strings.Count(v, "╭"); got != 3 { // chef, gcp, and gcp's labels
+		t.Errorf("want 3 boxes, got %d:\n%s", got, v)
+	}
+	var in bool
+	for _, line := range strings.Split(v, "\n") {
+		if strings.Contains(line, "team=storage") {
+			in = strings.Count(line, "│") >= 4 // outer tile edge plus the sub-tile's own edges
+		}
+	}
+	if !in {
+		t.Errorf("labels are not inside a nested box:\n%s", v)
+	}
+}
