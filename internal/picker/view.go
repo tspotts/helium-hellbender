@@ -234,10 +234,11 @@ func renderTile(t tile, w, maxRows int, hl hlFunc) string {
 			mark = winStyle.Render("★")
 		}
 		if r.Field == labelsField {
-			lines = append(lines, mark+" "+dimStyle.Render(labelsField))
-			for _, l := range wrapLabels(strings.Split(r.Value, ", "), inner-2, hl) {
-				lines = append(lines, "  "+l)
-			}
+			// a nested box: the border and padding take 4 of the tile's inner width
+			box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#555555")).
+				Padding(0, 1).Width(inner - 2).
+				Render(strings.Join(wrapLabels(strings.Split(r.Value, ", "), inner-4, hl), "\n"))
+			lines = append(lines, mark+" "+dimStyle.Render(labelsField), box)
 			continue
 		}
 		label := strings.TrimPrefix(r.Field, t.Source+".")

@@ -192,8 +192,8 @@ func TestViewDrawsOneTilePerSource(t *testing.T) {
 	if strings.Count(v, "STALE") != 1 {
 		t.Errorf("only the stale Source's tile is badged:\n%s", v)
 	}
-	if strings.Count(v, "╭") != 2 {
-		t.Errorf("want two tiles:\n%s", v)
+	if strings.Count(v, "╭") != 3 { // two Source tiles plus gcp's labels sub-tile
+		t.Errorf("want two tiles and a sub-tile:\n%s", v)
 	}
 }
 
