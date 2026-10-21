@@ -47,6 +47,7 @@ const (
 type tileRow struct {
 	Field, Value string
 	Won          bool
+	Values       []string // the labels row only: one entry per label, in order
 }
 
 // tile is everything one Source (Scope) says about a Host.
@@ -56,8 +57,8 @@ type tile struct {
 	Rows                []tileRow
 }
 
-// labelsField is the Field of a tile's one grouped row of labels, whose Value
-// is the labels joined by ", ".
+// labelsField is the Field of a tile's one grouped row of labels, whose Values
+// are the labels.
 const labelsField = "labels"
 
 var scalarFields = []string{"environment", "os", "ssh_user", "ssh_port"}
@@ -71,15 +72,15 @@ func sourceTiles(h model.Host) []tile {
 		for _, f := range scalarFields {
 			for i, o := range h.Observed[f] {
 				if o.Provenance.Source == p.Source && o.Provenance.Scope == p.Scope {
-					t.Rows = append(t.Rows, tileRow{f, o.Value, i == 0})
+					t.Rows = append(t.Rows, tileRow{Field: f, Value: o.Value, Won: i == 0})
 				}
 			}
 		}
 		for _, a := range p.Addresses {
-			t.Rows = append(t.Rows, tileRow{a.Kind, a.Value, true})
+			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value, Won: true})
 		}
 		if len(p.Labels) > 0 {
-			t.Rows = append(t.Rows, tileRow{labelsField, strings.Join(p.Labels, ", "), true})
+			t.Rows = append(t.Rows, tileRow{Field: labelsField, Values: p.Labels, Won: true})
 		}
 		keys := make([]string, 0, len(p.Attributes))
 		for k := range p.Attributes {
@@ -87,7 +88,7 @@ func sourceTiles(h model.Host) []tile {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			t.Rows = append(t.Rows, tileRow{k, p.Attributes[k], h.Attributes[k] == p.Attributes[k]})
+			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k], Won: h.Attributes[k] == p.Attributes[k]})
 		}
 		out = append(out, t)
 	}
@@ -237,7 +238,7 @@ func renderTile(t tile, w, maxRows int, hl hlFunc) string {
 			// a nested box: the border and padding take 4 of the tile's inner width
 			box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#555555")).
 				Padding(0, 1).Width(inner - 2).
-				Render(strings.Join(wrapLabels(strings.Split(r.Value, ", "), inner-4, hl), "\n"))
+				Render(strings.Join(labelLines(r.Values, inner-4, hl), "\n"))
 			lines = append(lines, mark+" "+dimStyle.Render(labelsField), box)
 			continue
 		}
@@ -262,29 +263,11 @@ func renderTile(t tile, w, maxRows int, hl hlFunc) string {
 // hlFunc returns value clipped to room runes with the query's matches marked.
 type hlFunc func(value string, room int) string
 
-// wrapLabels lays labels out comma-separated over as many lines of at most
-// room runes as needed, breaking only between labels.
-func wrapLabels(labels []string, room int, hl hlFunc) []string {
-	var lines []string
-	cur, curW := "", 0
+// labelLines lays labels out one per line, each clipped to room runes.
+func labelLines(labels []string, room int, hl hlFunc) []string {
+	lines := make([]string, len(labels))
 	for i, l := range labels {
-		sep := ""
-		if i < len(labels)-1 {
-			sep = ","
-		}
-		piece := hl(l, room-len(sep)) + sep
-		w := lipgloss.Width(piece)
-		if cur != "" && curW+1+w > room {
-			lines = append(lines, cur)
-			cur, curW = "", 0
-		}
-		if cur != "" {
-			cur, curW = cur+" ", curW+1
-		}
-		cur, curW = cur+piece, curW+w
-	}
-	if cur != "" {
-		lines = append(lines, cur)
+		lines[i] = hl(l, room)
 	}
 	return lines
 }
