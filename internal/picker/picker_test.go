@@ -114,7 +114,7 @@ func tiledHost() model.Host {
 		Attributes: map[string]string{"chef.policy_group": "stable", "chef.last_run": "4m ago"}}
 	gcp := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Stale: true,
 		Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
-		Labels:     []string{"team=storage"},
+		Labels:     []string{"team=storage", "cluster=db"},
 		Attributes: map[string]string{"gcp.zone": "us-central1-a"}}
 	return model.Host{Name: "x.example.com", Environment: "prod",
 		Attributes: map[string]string{"chef.policy_group": "stable", "gcp.zone": "us-central1-a"},
@@ -145,7 +145,8 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 		{"environment", "production", false}, // overridden by chef
 		{"os", "debian-12", true},
 		{"internal", "10.0.0.9", true}, // addresses and labels of every Source are on the Host
-		{"label", "team=storage", true},
+		{"labels", "team=storage, cluster=db", true}, // one grouped row
+
 		{"gcp.zone", "us-central1-a", true},
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
@@ -198,7 +199,7 @@ func TestViewDrawsOneTilePerSource(t *testing.T) {
 
 func TestViewMarksValuesTheHostShows(t *testing.T) {
 	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
-	// the legend, then chef: env, policy_group; gcp: os, address, label, zone
+	// the legend, then chef: env, policy_group; gcp: os, address, labels, zone
 	if strings.Count(v, "★") != 7 {
 		t.Errorf("want 7 stars:\n%s", v)
 	}
@@ -284,5 +285,64 @@ func TestEscAndCtrlCCancel(t *testing.T) {
 		if act.Kind != ActionCancel {
 			t.Errorf("%v: %+v", k, act)
 		}
+	}
+}
+
+func TestViewGroupsLabelsUnderOneHeading(t *testing.T) {
+	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj",
+		Labels: []string{"cluster=countercache", "cost_center=syseng", "team=storage"}}
+	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g, {Source: "chef", SourceType: "chef", Scope: "c"}}}
+	v := strip(New(fixedHosts(h), "").View(60, 40))
+	if strings.Count(v, "labels") != 1 || strings.Contains(v, "label ") {
+		t.Errorf("want one 'labels' heading:\n%s", v)
+	}
+	for _, l := range g.Labels {
+		if !strings.Contains(v, l) { // wrapped between labels, never inside one
+			t.Errorf("label %q cut or missing:\n%s", l, v)
+		}
+	}
+	if strings.Contains(v, "~") {
+		t.Errorf("a label was clipped:\n%s", v)
+	}
+}
+
+func TestViewHighlightsMatchesInTiles(t *testing.T) {
+	v := New(fixedHosts(tiledHost()), "stable").View(120, 30)
+	if !strings.Contains(v, hlStyle.Render("stable")) {
+		t.Errorf("tile value not highlighted:\n%q", v)
+	}
+	v = New(fixedHosts(tiledHost()), "storage").View(120, 30)
+	if !strings.Contains(v, "team="+hlStyle.Render("storage")) {
+		t.Errorf("label not highlighted:\n%q", v)
+	}
+}
+
+func TestViewDrawsABlockCaretOnlyWhileItBlinksOn(t *testing.T) {
+	caret := lipgloss.NewStyle().Reverse(true).Render(" ")
+	m := New(engine, "web")
+	if strings.Contains(m.View(100, 24), caret) {
+		t.Error("caret drawn while off")
+	}
+	m.CaretOn = true
+	if !strings.Contains(strings.Split(m.View(100, 24), "\n")[0], caret) {
+		t.Error("caret missing from the prompt line while on")
+	}
+}
+
+func TestCaretBlinksOnTickAndShowsAfterAKeyPress(t *testing.T) {
+	p := &program{m: New(engine, ""), w: 80, h: 24}
+	p.m.CaretOn = true
+	p.Update(blinkMsg{})
+	if p.m.CaretOn {
+		t.Error("tick should turn the caret off")
+	}
+	p.Update(blinkMsg{})
+	if !p.m.CaretOn {
+		t.Error("tick should turn the caret back on")
+	}
+	p.m.CaretOn = false
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("w")})
+	if !p.m.CaretOn {
+		t.Error("typing should show the caret")
 	}
 }
