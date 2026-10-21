@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -12,6 +13,7 @@ import (
 // (a TTY) and returns when the user chooses a Host or cancels. It is a thin
 // bubbletea shell around Model; it is not covered by tests (no pty tests).
 func Run(m Model, in *os.File, out io.Writer) (Action, error) {
+	m.CaretOn = true
 	final, err := tea.NewProgram(&program{m: m, w: 80, h: 24},
 		tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
 	if err != nil {
@@ -52,13 +54,24 @@ type program struct {
 	act  Action
 }
 
-func (p *program) Init() tea.Cmd { return nil }
+// blinkMsg toggles the query's caret.
+type blinkMsg struct{}
+
+const blinkEvery = 530 * time.Millisecond
+
+func blink() tea.Cmd { return tea.Tick(blinkEvery, func(time.Time) tea.Msg { return blinkMsg{} }) }
+
+func (p *program) Init() tea.Cmd { return blink() }
 
 func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case blinkMsg:
+		p.m.CaretOn = !p.m.CaretOn
+		return p, blink()
 	case tea.WindowSizeMsg:
 		p.w, p.h = msg.Width, msg.Height
 	case tea.KeyMsg:
+		p.m.CaretOn = true // a key press shows the caret
 		keys := []Key{}
 		if msg.Type == tea.KeyRunes && !msg.Alt { // a paste arrives as several runes
 			for _, r := range msg.Runes {

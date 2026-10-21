@@ -56,6 +56,10 @@ type tile struct {
 	Rows                []tileRow
 }
 
+// labelsField is the Field of a tile's one grouped row of labels, whose Value
+// is the labels joined by ", ".
+const labelsField = "labels"
+
 var scalarFields = []string{"environment", "os", "ssh_user", "ssh_port"}
 
 // sourceTiles returns one tile per Source of h: its scalar Observations first,
@@ -74,8 +78,8 @@ func sourceTiles(h model.Host) []tile {
 		for _, a := range p.Addresses {
 			t.Rows = append(t.Rows, tileRow{a.Kind, a.Value, true})
 		}
-		for _, l := range p.Labels {
-			t.Rows = append(t.Rows, tileRow{"label", l, true})
+		if len(p.Labels) > 0 {
+			t.Rows = append(t.Rows, tileRow{labelsField, strings.Join(p.Labels, ", "), true})
 		}
 		keys := make([]string, 0, len(p.Attributes))
 		for k := range p.Attributes {
@@ -116,10 +120,15 @@ func (m Model) View(width, height int) string {
 	h, selected := m.Selected()
 	var detail []string
 	if selected {
-		detail = m.detail(h, width, height, field)
+		hl := func(value string, room int) string { return highlight(value, q.Highlight(value, false), room) }
+		detail = m.detail(h, width, height, field, hl)
 	}
 
-	line(accent.Render("❯ ") + clip(m.Query, width-2))
+	caret := " "
+	if m.CaretOn {
+		caret = lipgloss.NewStyle().Reverse(true).Render(" ")
+	}
+	line(accent.Render("❯ ") + clip(m.Query, width-3) + caret)
 	line(dimStyle.Render(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))))
 
 	listRows := height - 2 - len(detail) - 2 - m.footerLines()
@@ -157,7 +166,7 @@ func (m Model) footerLines() int {
 }
 
 // detail is the header and tiles for h, as lines.
-func (m Model) detail(h model.Host, width, height int, field func(prefix, value string, subsequence bool) string) []string {
+func (m Model) detail(h model.Host, width, height int, field func(prefix, value string, subsequence bool) string, hl hlFunc) []string {
 	lines := []string{boldStyle.Render(field("", h.Name, true))}
 	if len(h.Aliases) > 0 {
 		lines[0] += dimStyle.Render("  aka " + strings.Join(h.Aliases, ", "))
@@ -167,12 +176,12 @@ func (m Model) detail(h model.Host, width, height int, field func(prefix, value 
 	if maxRows < 3 {
 		maxRows = 3
 	}
-	return append(lines, strings.Split(renderTiles(sourceTiles(h), width, maxRows), "\n")...)
+	return append(lines, strings.Split(renderTiles(sourceTiles(h), width, maxRows, hl), "\n")...)
 }
 
 // renderTiles lays the tiles side by side. Tiles that do not fit in width are
 // summarised in a trailing line rather than squeezed below tileMinWidth.
-func renderTiles(tiles []tile, width, maxRows int) string {
+func renderTiles(tiles []tile, width, maxRows int, hl hlFunc) string {
 	if len(tiles) == 0 {
 		return dimStyle.Render("no sources")
 	}
@@ -190,7 +199,7 @@ func renderTiles(tiles []tile, width, maxRows int) string {
 		if i > 0 {
 			cards = append(cards, strings.Repeat(" ", tileGap))
 		}
-		cards = append(cards, renderTile(t, w, maxRows))
+		cards = append(cards, renderTile(t, w, maxRows, hl))
 	}
 	out := lipgloss.JoinHorizontal(lipgloss.Top, cards...)
 	if n := len(tiles) - len(shown); n > 0 {
@@ -199,7 +208,7 @@ func renderTiles(tiles []tile, width, maxRows int) string {
 	return out
 }
 
-func renderTile(t tile, w, maxRows int) string {
+func renderTile(t tile, w, maxRows int, hl hlFunc) string {
 	inner := w - 4 // border and padding
 	typ := t.Type
 	if typ == "" {
@@ -224,11 +233,18 @@ func renderTile(t tile, w, maxRows int) string {
 		if r.Won {
 			mark = winStyle.Render("★")
 		}
+		if r.Field == labelsField {
+			lines = append(lines, mark+" "+dimStyle.Render(labelsField))
+			for _, l := range wrapLabels(strings.Split(r.Value, ", "), inner-2, hl) {
+				lines = append(lines, "  "+l)
+			}
+			continue
+		}
 		label := strings.TrimPrefix(r.Field, t.Source+".")
 		if utf8.RuneCountInString(label)+1+utf8.RuneCountInString(r.Value) <= inner-2 {
-			lines = append(lines, mark+" "+dimStyle.Render(label)+" "+r.Value)
+			lines = append(lines, mark+" "+dimStyle.Render(label)+" "+hl(r.Value, inner-2))
 		} else {
-			lines = append(lines, mark+" "+dimStyle.Render(clip(label, inner-2))+"\n  "+clip(r.Value, inner-2))
+			lines = append(lines, mark+" "+dimStyle.Render(clip(label, inner-2))+"\n  "+hl(r.Value, inner-2))
 		}
 	}
 	if extra > 0 {
@@ -240,6 +256,36 @@ func renderTile(t tile, w, maxRows int) string {
 	}
 	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(border).
 		Padding(0, 1).Width(w - 2).Render(strings.Join(lines, "\n"))
+}
+
+// hlFunc returns value clipped to room runes with the query's matches marked.
+type hlFunc func(value string, room int) string
+
+// wrapLabels lays labels out comma-separated over as many lines of at most
+// room runes as needed, breaking only between labels.
+func wrapLabels(labels []string, room int, hl hlFunc) []string {
+	var lines []string
+	cur, curW := "", 0
+	for i, l := range labels {
+		sep := ""
+		if i < len(labels)-1 {
+			sep = ","
+		}
+		piece := hl(l, room-len(sep)) + sep
+		w := lipgloss.Width(piece)
+		if cur != "" && curW+1+w > room {
+			lines = append(lines, cur)
+			cur, curW = "", 0
+		}
+		if cur != "" {
+			cur, curW = cur+" ", curW+1
+		}
+		cur, curW = cur+piece, curW+w
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return lines
 }
 
 // highlight returns s clipped to width runes (with a trailing "~" when cut),
