@@ -131,8 +131,15 @@ func (m Model) wordEnd() int {
 func (m Model) Update(k Key) (Model, Action) {
 	switch k.Kind {
 	case KeyRune:
+		ch := k.Rune
+		switch {
+		case ch == '\n' || ch == '\r' || ch == '\t':
+			ch = ' '
+		case unicode.IsControl(ch):
+			return m, Action{}
+		}
 		r := []rune(m.Query)
-		m.setQuery(string(r[:m.Caret])+string(k.Rune)+string(r[m.Caret:]), m.Caret+1)
+		m.setQuery(string(r[:m.Caret])+string(ch)+string(r[m.Caret:]), m.Caret+1)
 	case KeyBackspace:
 		m.deleteRange(m.Caret-1, m.Caret)
 	case KeyDelete:
