@@ -15,11 +15,11 @@ func mergedPair() []model.Observation {
 	g.Labels = []string{"env=production", "team=web"}
 	c := chef("Web1.Corp.Example.com.", "10.0.0.1")
 	c.Environment, c.OS = "prod", "ubuntu"
-	c.Labels = []string{"chef-tag:web", "role:web"}
+	c.Labels = []string{"chef-tag=web", "role=web"}
 	c.Attributes = map[string]string{"run_list": "role[web]"}
 	i := inv("web1.example.com", addr(model.KindAnsibleHost, "34.1.1.1"))
 	i.Environment, i.SSHUser, i.SSHPort = "live", "admin", 2222
-	i.Labels = []string{"group:web"}
+	i.Labels = []string{"group=web"}
 	return []model.Observation{g, c, i}
 }
 
@@ -54,7 +54,7 @@ func TestMergedHostFields(t *testing.T) {
 		}
 	})
 	t.Run("labels are one sorted set", func(t *testing.T) {
-		want := []string{"chef-tag:web", "env=production", "group:web", "role:web", "team=web"}
+		want := []string{"chef-tag=web", "env=production", "group=web", "role=web", "team=web"}
 		if !reflect.DeepEqual(h.Labels, want) {
 			t.Errorf("labels = %v", h.Labels)
 		}
@@ -79,7 +79,7 @@ func TestMergedHostFields(t *testing.T) {
 		if want := []string{"env=production", "team=web"}; !reflect.DeepEqual(gcpSrc.Labels, want) {
 			t.Errorf("gcp labels = %v", gcpSrc.Labels)
 		}
-		if want := []string{"group:web"}; !reflect.DeepEqual(h.Sources[0].Labels, want) {
+		if want := []string{"group=web"}; !reflect.DeepEqual(h.Sources[0].Labels, want) {
 			t.Errorf("inventory labels = %v", h.Sources[0].Labels)
 		}
 	})
