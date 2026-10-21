@@ -14,7 +14,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/syncer"
 )
 
-// cmdSync runs `sshf sync [--background] [source...]`. --background is the
+// cmdSync runs `hh sync [--background] [source...]`. --background is the
 // detached auto-sync: it exits silently if another sync holds the lock, only
 // syncs Stale Scopes that are not backed off, and logs to the state dir.
 func (a *app) cmdSync(args []string) int {
@@ -94,7 +94,7 @@ func (a *app) acquireForeground() (l *lock.Lock, waited bool, code int) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	l, waited, err := lock.Acquire(ctx, lockPath(), func() {
-		fmt.Fprintln(a.err, "sshf: background sync in progress, waiting...")
+		fmt.Fprintln(a.err, "hh: background sync in progress, waiting...")
 	})
 	switch {
 	case errors.Is(err, context.Canceled):

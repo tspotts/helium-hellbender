@@ -9,7 +9,7 @@ import (
 )
 
 // smokeRun runs scripts/smoke-live.sh with fake knife, gcloud and curl first
-// on PATH and the fake GCP server behind the curl shim and sshf.
+// on PATH and the fake GCP server behind the curl shim and hh.
 func smokeRun(t *testing.T, e *env, f *fakeGCP, extra ...string) (string, int) {
 	t.Helper()
 	realCurl, err := exec.LookPath("curl")
@@ -46,8 +46,8 @@ projects = ["proj-a"]
 		"PATH=" + bin + ":" + os.Getenv("PATH"),
 		"REAL_CURL=" + realCurl,
 		"FAKE_KNIFE_OUT=" + knifeOut,
-		"SSHF_GCP_ENDPOINT=" + f.srv.URL,
-		"SSHF_CONFIG=" + e.config,
+		"HH_GCP_ENDPOINT=" + f.srv.URL,
+		"HH_CONFIG=" + e.config,
 	}, e.extraEnv...)
 	out, err := cmd.CombinedOutput()
 	code := 0
@@ -63,11 +63,11 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.extraEnv = []string{
-		"SSHF_LIVE=1",
-		"SSHF_LIVE_GCP_PROJECT=proj-a",
-		"SSHF_LIVE_GCP_DISABLED_PROJECT=proj-off",
-		"SSHF_LIVE_GCP_FOLDER=123",
-		"SSHF_LIVE_GCP_QUOTA_PROJECT=quota-p",
+		"HH_LIVE=1",
+		"HH_LIVE_GCP_PROJECT=proj-a",
+		"HH_LIVE_GCP_DISABLED_PROJECT=proj-off",
+		"HH_LIVE_GCP_FOLDER=123",
+		"HH_LIVE_GCP_QUOTA_PROJECT=quota-p",
 	}
 	out, code := smokeRun(t, e, f)
 	if code != 0 {
@@ -77,10 +77,10 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 		"== version", "== sync", "== sources", "== search (JSON)",
 		"== gcp: ADC token via gcloud", "== gcp: aggregatedList shape",
 		"== gcp: disabled-API 403 body", "== gcp: quota project",
-		"== gcp: Resource Manager v3", "== gcp: sshf sync against a scratch config",
+		"== gcp: Resource Manager v3", "== gcp: hh sync against a scratch config",
 		"== chef: raw knife partial-search JSON shape", "== chef: row count",
 		"== chef: nodes with unset", "== chef: tags and run_list shapes",
-		"== chef: sshf view of Chef Hosts", "== done",
+		"== chef: hh view of Chef Hosts", "== done",
 	} {
 		contains(t, out, section)
 	}
@@ -98,7 +98,7 @@ func TestSmokeLiveRefusesWithoutOptIn(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("exit = %d, want 2:\n%s", code, out)
 	}
-	contains(t, out, "SSHF_LIVE=1 is not set")
+	contains(t, out, "HH_LIVE=1 is not set")
 }
 
 func TestFakeKnifeRejectsBareFilterNames(t *testing.T) {

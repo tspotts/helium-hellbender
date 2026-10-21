@@ -41,7 +41,7 @@ type sshConfigMatch struct {
 }
 
 // probeArgv builds `ssh -G ... target` with the same user@host and
-// passthrough that Connect will use. sshf's own -l/-p are left out: they would
+// passthrough that Connect will use. hh's own -l/-p are left out: they would
 // beat the config and hide the very blocks being detected.
 func probeArgv(target, queryUser string, passthrough []string) []string {
 	argv := []string{"ssh", "-G"}
@@ -61,7 +61,7 @@ func probeSSHConfig(probe ProbeFunc, name, queryUser string, passthrough []strin
 	if _, err := rand.Read(rnd[:]); err != nil {
 		return sshConfigMatch{}, err
 	}
-	other := "sshfprobe" + hex.EncodeToString(rnd[:])
+	other := "hhprobe" + hex.EncodeToString(rnd[:])
 
 	named, err := probe(probeArgv(name, queryUser, passthrough))
 	if err != nil {

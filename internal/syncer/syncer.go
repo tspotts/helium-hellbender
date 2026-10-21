@@ -37,7 +37,7 @@ func (r Report) OK() bool { return r.Failed == 0 && r.Partial == 0 }
 // AllFailed reports whether no Scope of the Source synced.
 func (r Report) AllFailed() bool { return r.Scopes > 0 && r.Failed == r.Scopes }
 
-// Line is the one-line summary printed by `sshf sync`.
+// Line is the one-line summary printed by `hh sync`.
 func (r Report) Line() string {
 	state := "ok"
 	switch {

@@ -11,8 +11,8 @@ import (
 )
 
 // NewClient returns a Client authenticated with the user's gcloud Application
-// Default Credentials. In binaries built with -tags sshftest (the end-to-end
-// tests), SSHF_GCP_ENDPOINT replaces both API hosts; see endpoint_sshftest.go.
+// Default Credentials. In binaries built with -tags hhtest (the end-to-end
+// tests), HH_GCP_ENDPOINT replaces both API hosts; see endpoint_hhtest.go.
 func NewClient() *Client {
 	return &Client{
 		HTTP:     &http.Client{Timeout: 60 * time.Second},
@@ -22,7 +22,7 @@ func NewClient() *Client {
 }
 
 // adcToken shells out to gcloud once and reuses the token for the whole
-// Sync (tokens live about an hour). sshf stores no credentials.
+// Sync (tokens live about an hour). hh stores no credentials.
 func adcToken() func(context.Context) (string, error) {
 	var (
 		mu  sync.Mutex

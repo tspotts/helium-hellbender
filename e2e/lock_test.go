@@ -32,7 +32,7 @@ func (s *syncBuffer) String() string {
 // func releases it.
 func (e *env) holdLock() (release func()) {
 	e.t.Helper()
-	dir := filepath.Join(e.root, "xdg-cache", "sshf")
+	dir := filepath.Join(e.root, "xdg-cache", "hh")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		e.t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func (e *env) holdLock() (release func()) {
 	return func() { f.Close() }
 }
 
-// start launches sshf without waiting for it.
+// start launches hh without waiting for it.
 func (e *env) start(args ...string) (*exec.Cmd, *syncBuffer, *syncBuffer, chan error) {
 	e.t.Helper()
 	cmd := exec.Command(binPath, append([]string{"--config", e.config}, args...)...)

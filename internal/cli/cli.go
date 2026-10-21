@@ -1,4 +1,4 @@
-// Package cli implements the sshf command line.
+// Package cli implements the hh command line.
 package cli
 
 import (
@@ -35,7 +35,7 @@ type app struct {
 	now      func() time.Time
 }
 
-const usageText = `usage: sshf [--config FILE] <command>
+const usageText = `usage: hh [--config FILE] <command>
 
 commands:
   sync [source...]           pull Sources into the Cache (the detached auto-sync
@@ -46,11 +46,11 @@ commands:
                              connect to the matching Host
 
 flags:
-  --config FILE   config file (default ~/.config/sshf/config.toml, or $SSHF_CONFIG)
+  --config FILE   config file (default ~/.config/hh/config.toml, or $HH_CONFIG)
   --version       print version
 `
 
-// Run executes sshf with args (excluding argv[0]) and returns the exit code.
+// Run executes hh with args (excluding argv[0]) and returns the exit code.
 func Run(args []string, stdout, stderr io.Writer, version string) int {
 	a := &app{out: stdout, err: stderr, now: time.Now}
 
@@ -63,7 +63,7 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		}
 		switch args[i] {
 		case "--version":
-			fmt.Fprintf(stdout, "sshf %s\n", version)
+			fmt.Fprintf(stdout, "hh %s\n", version)
 			return ExitOK
 		case "--help", "-h":
 			fmt.Fprint(stdout, usageText)
@@ -82,18 +82,18 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 	path := config.DefaultPath(configFlag)
 	cfg, err := config.Load(path)
 	if errors.Is(err, config.ErrNotFound) {
-		fmt.Fprintf(stderr, "sshf: no config file found at %s\nCreate one, for example:\n\n%s", path, config.Example)
+		fmt.Fprintf(stderr, "hh: no config file found at %s\nCreate one, for example:\n\n%s", path, config.Example)
 		return ExitError
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "sshf: %v\n", err)
+		fmt.Fprintf(stderr, "hh: %v\n", err)
 		return ExitError
 	}
 	a.cfg = cfg
 	a.cfgPath = path
 
 	if len(rest) == 0 {
-		// bare sshf: the picker over all Hosts
+		// bare hh: the picker over all Hosts
 		return a.cmdConnect(nil)
 	}
 	switch rest[0] {
@@ -128,7 +128,7 @@ func cachePath() string {
 		home, _ := os.UserHomeDir()
 		base = filepath.Join(home, ".cache")
 	}
-	return filepath.Join(base, "sshf", "cache.db")
+	return filepath.Join(base, "hh", "cache.db")
 }
 
 func lockPath() string { return filepath.Join(filepath.Dir(cachePath()), "sync.lock") }
@@ -139,7 +139,7 @@ func logPath() string {
 		home, _ := os.UserHomeDir()
 		base = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(base, "sshf", "sync.log")
+	return filepath.Join(base, "hh", "sync.log")
 }
 
 // isFlag reports whether arg looks like a flag. Unknown flags are bad usage
@@ -147,11 +147,11 @@ func logPath() string {
 func isFlag(arg string) bool { return len(arg) > 1 && strings.HasPrefix(arg, "-") }
 
 func (a *app) usage(msg string) int {
-	fmt.Fprintf(a.err, "sshf: %s\n", msg)
+	fmt.Fprintf(a.err, "hh: %s\n", msg)
 	return ExitUsage
 }
 
 func (a *app) fail(err error) int {
-	fmt.Fprintf(a.err, "sshf: %v\n", err)
+	fmt.Fprintf(a.err, "hh: %v\n", err)
 	return ExitError
 }

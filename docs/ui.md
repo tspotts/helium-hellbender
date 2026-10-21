@@ -28,7 +28,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │ │ ╰───────────────────╯ │
  │ ╰───────────────────────╯
  │ +1 more sources                                   ← Overflow line (tiles cut)
- │ 1 scope(s) stale: results may be outdated (run sshf sync)  ← Footer (only when there is a warning)
+ │ 1 scope(s) stale: results may be outdated (run hh sync)  ← Footer (only when there is a warning)
  │ enter: connect  esc: cancel                       ← Key hints
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -64,7 +64,7 @@ Tiles are at least 26 columns wide, and tiles that do not fit the width are summ
 
 ```mermaid
 flowchart TD
-    A["sshf [query...]"] --> B[Search the Cache]
+    A["hh [query...]"] --> B[Search the Cache]
     B -->|no match| X1[exit: no match]
     B -->|one match| E
     B -->|several, no terminal| X2[print table, exit: refine the query]
