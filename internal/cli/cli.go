@@ -42,6 +42,7 @@ commands:
                              uses an internal --background flag)
   search [--json] [query]    search the Cache (never connects)
   sources [--json]           show each Source and Scope: last sync, stale, errors
+  clear-cache                delete the Cache (the next sync refills it)
   [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
                              connect to the matching Host
 
@@ -77,6 +78,11 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		default:
 			rest = append(rest, args[i])
 		}
+	}
+
+	// Commands that work without a config file.
+	if len(rest) > 0 && rest[0] == "clear-cache" {
+		return a.cmdClearCache(rest[1:])
 	}
 
 	path := config.DefaultPath(configFlag)

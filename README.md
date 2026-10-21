@@ -74,6 +74,7 @@ hh search --json env:prod  # machine-readable output
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
+hh clear-cache             # delete the Cache; the next sync refills it
 hh --version
 ```
 
@@ -229,7 +230,7 @@ query = "name:*.etsy-mysql-* OR name:*.etsy-redis-*"
 | Cache (SQLite) | `~/.cache/hh/cache.db` | `XDG_CACHE_HOME` |
 | Background sync log | `~/.local/state/hh/sync.log` | `XDG_STATE_HOME` |
 
-The Cache is disposable. Delete it and `hh sync` refills it. `HH_GCP_ENDPOINT` exists only in test builds; the shipped binary ignores it.
+The Cache is disposable. `hh clear-cache` deletes it and `hh sync` refills it. `HH_GCP_ENDPOINT` exists only in test builds; the shipped binary ignores it.
 
 ### How syncing works
 
@@ -368,7 +369,7 @@ systemctl --user list-timers hh-sync.timer  # when it last and next runs
 | Background Sync seems to do nothing | For `auto_sync`, read `~/.local/state/hh/sync.log`; it is overwritten on each run. For a scheduled job, read the log you redirected to (or `journalctl --user -u hh-sync.service`). |
 | The scheduled job fails but the same command works in your shell | Cron, launchd and systemd all start with a minimal `PATH`. Set `PATH` in the crontab, plist or unit so it includes `gcloud` and `knife`, and use absolute paths. |
 | `several matches` and exit 4 | There is no terminal for the picker. Refine the query or pipe `hh search --json`. |
-| Results look wrong or corrupt | Delete `~/.cache/hh/cache.db` and run `hh sync`. |
+| Results look wrong or corrupt | Run `hh clear-cache`, then `hh sync`. |
 
 ## Known issues and limitations
 
