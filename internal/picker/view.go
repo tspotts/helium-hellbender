@@ -125,11 +125,7 @@ func (m Model) View(width, height int) string {
 		detail = m.detail(h, width, height, field, hl)
 	}
 
-	caret := " "
-	if m.CaretOn {
-		caret = lipgloss.NewStyle().Reverse(true).Render(" ")
-	}
-	line(accent.Render("❯ ") + clip(m.Query, width-3) + caret)
+	line(accent.Render("❯ ") + m.queryWindow(width-2))
 	line(dimStyle.Render(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))))
 
 	listRows := height - 2 - len(detail) - 2 - m.footerLines()
@@ -312,4 +308,24 @@ func clip(s string, width int) string {
 	}
 	r := []rune(s)
 	return string(r[:width-1]) + "~"
+}
+
+// queryWindow draws the query in room cells, scrolled so the caret cell (the
+// character under the caret, or one blank past the end) is always inside it.
+// The caret is a reverse-video cell while CaretOn.
+func (m Model) queryWindow(room int) string {
+	r := append([]rune(m.Query), ' ')
+	if room < 1 {
+		room = 1
+	}
+	start := 0
+	if m.Caret >= room {
+		start = m.Caret - room + 1
+	}
+	end := min(start+room, len(r))
+	under := string(r[m.Caret])
+	if m.CaretOn {
+		under = lipgloss.NewStyle().Reverse(true).Render(under)
+	}
+	return string(r[start:m.Caret]) + under + string(r[m.Caret+1:end])
 }
