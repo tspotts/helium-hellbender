@@ -47,6 +47,36 @@ func typeString(m Model, s string) Model {
 	return m
 }
 
+func TestPastedNewlineBecomesASpaceAndCaretFollowsIt(t *testing.T) {
+	m := typeString(New(engine, ""), "web1\nweb2")
+	if m.Query != "web1 web2" || m.Caret != 9 {
+		t.Fatalf("Query=%q Caret=%d", m.Query, m.Caret)
+	}
+}
+
+func TestTabAndCarriageReturnBecomeASpace(t *testing.T) {
+	m := typeString(New(engine, ""), "a\tb\rc")
+	if m.Query != "a b c" || m.Caret != 5 {
+		t.Fatalf("Query=%q Caret=%d", m.Query, m.Caret)
+	}
+}
+
+func TestOtherControlCharactersAreDropped(t *testing.T) {
+	m := typeString(New(engine, "ab"), "\x1b\x00")
+	if m.Query != "ab" || m.Caret != 2 {
+		t.Fatalf("Query=%q Caret=%d", m.Query, m.Caret)
+	}
+}
+
+func TestPasteInTheMiddleInsertsAtCaretAndLeavesCaretAfterIt(t *testing.T) {
+	m := New(engine, "ad")
+	m.Caret = 1
+	m = typeString(m, "b\x1b\nc")
+	if m.Query != "ab cd" || m.Caret != 4 {
+		t.Fatalf("Query=%q Caret=%d", m.Query, m.Caret)
+	}
+}
+
 func TestTypingFiltersWithSameEngineAsSearch(t *testing.T) {
 	m := New(engine, "")
 	if len(m.Matches) != 3 {
