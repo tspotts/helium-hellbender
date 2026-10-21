@@ -286,6 +286,29 @@ func (c *Cache) PruneScopes(source string, keep []string) error {
 // stateKey is the meta key holding a Source's opaque adapter state.
 func stateKey(source string) string { return "state:" + source }
 
+// exclusionKey is the meta key holding the fingerprint of the Exclusion a
+// Source's cached data was synced under.
+func exclusionKey(source string) string { return "exclusion:" + source }
+
+// SourceExclusion returns the Exclusion fingerprint recorded for source; empty
+// when none was.
+func (c *Cache) SourceExclusion(source string) (string, error) {
+	var v string
+	err := c.db.QueryRow(`SELECT value FROM meta WHERE key=?`, exclusionKey(source)).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+// SetSourceExclusion records the Exclusion fingerprint source's data was
+// synced under, replacing any earlier one. The Cache never interprets it.
+func (c *Cache) SetSourceExclusion(source, fingerprint string) error {
+	_, err := c.db.Exec(`INSERT INTO meta (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, exclusionKey(source), fingerprint)
+	return err
+}
+
 // SourceState returns the opaque state an adapter recorded for source; empty
 // when none was.
 func (c *Cache) SourceState(source string) (string, error) {
@@ -351,7 +374,7 @@ func (c *Cache) PruneSources(keep []string) error {
 		if _, err := tx.Exec(`DELETE FROM scopes WHERE source=?`, src); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, stateKey(src)); err != nil {
+		if _, err := tx.Exec(`DELETE FROM meta WHERE key IN (?, ?)`, stateKey(src), exclusionKey(src)); err != nil {
 			return err
 		}
 	}

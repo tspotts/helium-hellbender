@@ -65,7 +65,10 @@ func (a *app) loadAll() (loadResult, int) {
 	if err != nil {
 		return loadResult{}, a.fail(err)
 	}
-	fresh := syncer.NewFreshness(a.cfg, scopes, a.now())
+	fresh, err := syncer.LoadFreshness(a.cfg, a.cache, a.now())
+	if err != nil {
+		return loadResult{}, a.fail(err)
+	}
 	if a.cfg.Settings.AutoSync && fresh.BackgroundWork() {
 		a.spawnBackgroundSync()
 	}
