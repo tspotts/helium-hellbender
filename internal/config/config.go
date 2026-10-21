@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -47,6 +48,10 @@ type Source struct {
 	Paths          []string `toml:"paths"`
 	EnvironmentVar string   `toml:"environment_var"`
 	OSVar          string   `toml:"os_var"`
+	// ExcludeHosts is the Source's Exclusion: case-insensitive, unanchored
+	// regexes; an Observation whose name matches one is dropped during Sync.
+	// Valid on every Source type.
+	ExcludeHosts []string `toml:"exclude_hosts"`
 
 	// gcp
 	Projects          []string `toml:"projects"`
@@ -155,6 +160,11 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("%s: duplicate source name %q", path, s.Name)
 		}
 		seen[s.Name] = true
+		for _, pat := range s.ExcludeHosts {
+			if _, err := regexp.Compile("(?i)" + pat); err != nil {
+				return nil, fmt.Errorf("%s: source %q: exclude_hosts: bad regex %q: %w", path, s.Name, pat, err)
+			}
+		}
 		if bad := foreignKeys(s); len(bad) > 0 {
 			return nil, fmt.Errorf("%s: source %q: %s not valid for type %q", path, s.Name, strings.Join(bad, ", "), s.Type)
 		}

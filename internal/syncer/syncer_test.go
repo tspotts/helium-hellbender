@@ -3,6 +3,7 @@ package syncer
 import (
 	"database/sql"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -229,5 +230,158 @@ func TestSyncDoesNotRecordStateWhenApplyFails(t *testing.T) {
 	}
 	if got, _ := c.SourceState("fk"); got != "old" {
 		t.Errorf("state = %q after a failed apply, want it unchanged (old)", got)
+	}
+}
+
+func obsNamed(names ...string) []model.Observation {
+	var out []model.Observation
+	for _, n := range names {
+		out = append(out, model.Observation{Source: "fk", Scope: "s1", Name: n})
+	}
+	return out
+}
+
+func TestSyncDropsObservationsMatchingExcludeHosts(t *testing.T) {
+	withAdapter(t, &fakeAdapter{results: []model.ScopeResult{{
+		Scope: "s1", Status: model.StatusOK,
+		Observations: obsNamed("web1.corp.example", "TEST-db.corp.example", "api.Sandbox.example", "keep.corp.example"),
+	}}})
+	cfg := &config.Config{Sources: []config.Source{{
+		Name: "fk", Type: "fake", ExcludeHosts: []string{"^test-", `\.sandbox\.`},
+	}}}
+	c := openCache(t)
+
+	reps, err := Sync(cfg, c, nil, time.Unix(1_700_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reps[0].Hosts != 2 || reps[0].Excluded != 2 {
+		t.Errorf("Hosts, Excluded = %d, %d; want 2, 2", reps[0].Hosts, reps[0].Excluded)
+	}
+	obs, err := c.Observations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, o := range obs {
+		got = append(got, o.Name)
+	}
+	sort.Strings(got)
+	if strings.Join(got, ",") != "keep.corp.example,web1.corp.example" {
+		t.Errorf("cached names = %v", got)
+	}
+}
+
+func TestSyncWithoutExcludeHostsKeepsEveryObservation(t *testing.T) {
+	withAdapter(t, &fakeAdapter{results: []model.ScopeResult{{
+		Scope: "s1", Status: model.StatusOK, Observations: obsNamed("a", "b"),
+	}}})
+	cfg := &config.Config{Sources: []config.Source{{Name: "fk", Type: "fake"}}}
+	reps, err := Sync(cfg, openCache(t), nil, time.Unix(1_700_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reps[0].Hosts != 2 || reps[0].Excluded != 0 {
+		t.Errorf("Hosts, Excluded = %d, %d; want 2, 0", reps[0].Hosts, reps[0].Excluded)
+	}
+}
+
+func TestReportLineShowsExcludedCountOnlyWhenNonZero(t *testing.T) {
+	r := Report{Source: "fk", Scopes: 1, Hosts: 2}
+	if got, want := r.Line(), "fk: ok (1 scopes, 2 hosts)"; got != want {
+		t.Errorf("Line = %q, want %q", got, want)
+	}
+	r.Excluded = 3
+	if got, want := r.Line(), "fk: ok (1 scopes, 2 hosts, 3 excluded)"; got != want {
+		t.Errorf("Line = %q, want %q", got, want)
+	}
+}
+
+func TestChangingExcludeHostsMakesTheSourcesScopesDue(t *testing.T) {
+	fa := &fakeAdapter{results: []model.ScopeResult{{
+		Scope: "s1", Status: model.StatusOK, Observations: obsNamed("a", "b"),
+	}}}
+	withAdapter(t, fa)
+	cfg := &config.Config{
+		Settings: config.Settings{StaleAfter: config.Duration{Duration: 12 * time.Hour, Set: true}},
+		Sources:  []config.Source{{Name: "fk", Type: "fake", ExcludeHosts: []string{"^a$"}}},
+	}
+	c := openCache(t)
+	t0 := time.Unix(1_700_000_000, 0)
+	if _, err := Sync(cfg, c, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	key := model.ScopeKey{Source: "fk", Scope: "s1"}
+
+	if _, err := SyncDue(cfg, c, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if fa.got.due(key.Scope) {
+		t.Fatal("Scope is Due although neither time nor config changed")
+	}
+
+	cfg.Sources[0].ExcludeHosts = []string{"^b$"}
+	if _, err := SyncDue(cfg, c, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if !fa.got.due(key.Scope) {
+		t.Fatal("Scope is not Due after exclude_hosts changed")
+	}
+	// The Sync that applied the new list records it: nothing is Due again.
+	if _, err := SyncDue(cfg, c, t0.Add(3*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if fa.got.due(key.Scope) {
+		t.Fatal("Scope is still Due after the new exclude_hosts was applied")
+	}
+}
+
+func TestReorderingExcludeHostsDoesNotMakeScopesDue(t *testing.T) {
+	fa := &fakeAdapter{results: []model.ScopeResult{{Scope: "s1", Status: model.StatusOK, Observations: obsNamed("a")}}}
+	withAdapter(t, fa)
+	cfg := &config.Config{
+		Settings: config.Settings{StaleAfter: config.Duration{Duration: 12 * time.Hour, Set: true}},
+		Sources:  []config.Source{{Name: "fk", Type: "fake", ExcludeHosts: []string{"x", "y"}}},
+	}
+	c := openCache(t)
+	t0 := time.Unix(1_700_000_000, 0)
+	if _, err := Sync(cfg, c, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Sources[0].ExcludeHosts = []string{"y", "x"}
+	if _, err := SyncDue(cfg, c, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if fa.got.due("s1") {
+		t.Fatal("reordering exclude_hosts made the Scope Due")
+	}
+}
+
+func TestChangedExcludeHostsMakesCachedScopesStale(t *testing.T) {
+	withAdapter(t, &fakeAdapter{results: []model.ScopeResult{{Scope: "s1", Status: model.StatusOK, Observations: obsNamed("a")}}})
+	cfg := &config.Config{
+		Settings: config.Settings{StaleAfter: config.Duration{Duration: 12 * time.Hour, Set: true}},
+		Sources:  []config.Source{{Name: "fk", Type: "fake"}},
+	}
+	c := openCache(t)
+	t0 := time.Unix(1_700_000_000, 0)
+	if _, err := Sync(cfg, c, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	fresh := func() *Freshness {
+		f, err := LoadFreshness(cfg, c, t0.Add(time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	key := model.ScopeKey{Source: "fk", Scope: "s1"}
+	if fresh().ScopeStale(key) {
+		t.Fatal("Scope is Stale before the config changed")
+	}
+	cfg.Sources[0].ExcludeHosts = []string{"a"}
+	f := fresh()
+	if !f.ScopeStale(key) || !f.BackgroundWork() {
+		t.Fatal("changed exclude_hosts should make the Scope Stale and give a background Sync work")
 	}
 }
