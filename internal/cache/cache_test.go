@@ -2,6 +2,7 @@ package cache
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"path/filepath"
@@ -456,4 +457,39 @@ INSERT INTO scopes (source, scope, status, last_attempt, last_success) VALUES ('
 		t.Fatal(err)
 	}
 	c2.Close()
+}
+
+func TestHostsStoredBeforeSourcesKeptAddressesAndLabelsAreRebuiltOnRead(t *testing.T) {
+	c, _ := open(t)
+	o := ob("gcp", "gcp", "proj", "web1", "", ip("10.0.0.1"))
+	o.Labels = []string{"team=web"}
+	if err := c.ApplyScope("gcp", model.ScopeResult{Scope: "proj", Status: model.StatusOK, Observations: []model.Observation{o}}, now); err != nil {
+		t.Fatal(err)
+	}
+	// Recreate a cache written when Provenance carried no addresses or labels.
+	var d string
+	if err := c.db.QueryRow(`SELECT data FROM hosts`).Scan(&d); err != nil {
+		t.Fatal(err)
+	}
+	var h model.Host
+	if err := json.Unmarshal([]byte(d), &h); err != nil {
+		t.Fatal(err)
+	}
+	h.Sources[0].Addresses, h.Sources[0].Labels = nil, nil
+	old, _ := json.Marshal(h)
+	for _, q := range []struct{ sql, arg string }{
+		{`UPDATE hosts SET data=?`, string(old)},
+		{`UPDATE meta SET value=? WHERE key='priority'`, "v3|inventory,chef,gcp"},
+	} {
+		if _, err := c.db.Exec(q.sql, q.arg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hs, err := c.Hosts()
+	if err != nil || len(hs) != 1 {
+		t.Fatalf("hosts %v, %v", hs, err)
+	}
+	if got := hs[0].Sources[0].Labels; !eq(got, []string{"team=web"}) {
+		t.Errorf("per-Source labels = %v", got)
+	}
 }

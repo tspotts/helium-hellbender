@@ -69,11 +69,14 @@ type Observation struct {
 
 // Provenance records which Observation a Host field came from.
 type Provenance struct {
-	Source     string            `json:"source"`
-	SourceType string            `json:"source_type,omitempty"`
-	Scope      string            `json:"scope"`
-	Name       string            `json:"name"`
-	Stale      bool              `json:"stale"`
+	Source     string `json:"source"`
+	SourceType string `json:"source_type,omitempty"`
+	Scope      string `json:"scope"`
+	Name       string `json:"name"`
+	Stale      bool   `json:"stale"`
+	// Addresses and Labels are this Source's own; the Host's are their union.
+	Addresses  []Address         `json:"addresses,omitempty"`
+	Labels     []string          `json:"labels,omitempty"`
 	Attributes map[string]string `json:"attributes,omitempty"`
 }
 

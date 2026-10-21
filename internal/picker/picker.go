@@ -48,6 +48,7 @@ type Model struct {
 	Matches []model.Host
 	Cursor  int
 	Footer  string // e.g. the stale warning; empty for none
+	CaretOn bool   // draw the query's caret; the driver blinks it
 
 	search SearchFunc
 }
