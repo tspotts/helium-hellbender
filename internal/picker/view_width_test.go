@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -30,6 +31,20 @@ func TestViewKeepsLegendAndKeyHintsWhenTheyFit(t *testing.T) {
 	for _, want := range []string{"★ value this Host uses  · value another Source overrode", "enter: connect  esc: cancel"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+func TestNoTileIsWiderThanAboutHalfTheWidth(t *testing.T) {
+	tops := regexp.MustCompile(`╭─*╮`)
+	for width := 20; width <= 160; width++ {
+		limit := max((width-tileGap)/2, tileCapFloor) // the floor keeps tiles readable in a narrow pane
+		for _, line := range viewLines(manyFieldsHost(), width, 60) {
+			for _, top := range tops.FindAllString(line, -1) {
+				if w := lipgloss.Width(top); w > limit {
+					t.Fatalf("w=%d: tile is %d cells, cap %d: %q", width, w, limit, line)
+				}
+			}
 		}
 	}
 }
