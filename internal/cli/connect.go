@@ -105,9 +105,7 @@ func (a *app) cmdConnect(args []string) int {
 		}
 		m := picker.New(func(q string) []model.Host { return searchHosts(loaded.hosts, q) }, strings.Join(terms, " "))
 		pickerRan = true
-		if a.cfg.Settings.PickerLayout != "stacked" { // "side-by-side" and "auto" both mean side by side when it fits
-			m.Layout = picker.LayoutSideBySide
-		}
+		m.Layout = pickerLayout(a.cfg.Settings.PickerLayout)
 		m.Footer = staleFooter(a, loaded)
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
@@ -151,4 +149,15 @@ func (a *app) execSSH(cmd connect.Command) int {
 	a.cache.Close()
 	err = syscall.Exec(path, cmd.Argv(), os.Environ())
 	return a.fail(fmt.Errorf("exec ssh (tried %s): %w", cmd.Target, err))
+}
+
+// pickerLayout maps the validated picker_layout setting to the Picker's Layout.
+func pickerLayout(setting string) picker.Layout {
+	switch setting {
+	case "side-by-side":
+		return picker.LayoutSideBySide
+	case "auto":
+		return picker.LayoutAuto
+	}
+	return picker.LayoutStacked
 }

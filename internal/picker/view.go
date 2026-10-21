@@ -42,8 +42,8 @@ const (
 	// tileCapFloor keeps the half-width cap from squeezing tiles to nothing in a
 	// narrow pane. It is a limit on the cap, not a minimum tile width.
 	tileCapFloor = 20
-	// sideBySideMinWidth is the narrowest terminal that gets the side-by-side
-	// Layout; narrower ones are drawn stacked.
+	// sideBySideMinWidth is the narrowest terminal LayoutAuto draws side by
+	// side; narrower ones are drawn stacked.
 	sideBySideMinWidth = 100
 	// listPaneMinWidth is the narrowest the Host list pane gets, and listPaneGap
 	// the cells between it and the Host detail pane (space, divider, space).
@@ -149,7 +149,7 @@ func (m Model) View(width, height int) string {
 		tail = nil
 	}
 	room := height - len(head) - len(tail)
-	if m.Layout == LayoutSideBySide && width >= sideBySideMinWidth {
+	if m.Layout == LayoutSideBySide || (m.Layout == LayoutAuto && width >= sideBySideMinWidth) {
 		return m.sideBySide(q, width, room, head, tail)
 	}
 
@@ -243,7 +243,7 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 			left = list[i]
 		}
 		if i < len(detail) {
-			right = detail[i]
+			right = ansi.Truncate(detail[i], paneW, "") // a narrow pane can be narrower than a line
 		}
 		b.WriteString(left + strings.Repeat(" ", max(listW-lipgloss.Width(left), 0)) + divider + right + "\n")
 	}
