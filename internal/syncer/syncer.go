@@ -2,8 +2,12 @@
 package syncer
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	stdsync "sync"
 	"time"
 
@@ -64,11 +68,11 @@ func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]
 // SyncDue is the background Sync: it syncs only Scopes that are Stale and
 // not backed off after a recent failure (see Freshness.ScopeDue).
 func SyncDue(cfg *config.Config, c *cache.Cache, now time.Time) ([]Report, error) {
-	scopes, err := c.Scopes()
+	fresh, err := LoadFreshness(cfg, c, now)
 	if err != nil {
 		return nil, err
 	}
-	return sync(cfg, c, nil, now, NewFreshness(cfg, scopes, now))
+	return sync(cfg, c, nil, now, fresh)
 }
 
 // PruneRemoved drops the cached data of Sources no longer in the config.
@@ -193,6 +197,14 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 				return nil, err
 			}
 		}
+		// Remember which Exclusion the Source's data now reflects, so a later
+		// change to the list makes its Scopes Stale. A Scope that failed keeps
+		// the old fingerprint: its data may predate the new list.
+		if rep.OK() && rep.Scopes > 0 {
+			if err := c.SetSourceExclusion(src.Name, exclusionFingerprint(src)); err != nil {
+				return nil, err
+			}
+		}
 		// Scopes that no longer exist (a glob stopped matching) are dropped.
 		if f.Authoritative {
 			if err := c.PruneScopes(src.Name, f.Exists); err != nil {
@@ -248,4 +260,35 @@ func (ex exclusion) matches(name string) bool {
 		}
 	}
 	return false
+}
+
+// exclusionFingerprint identifies a Source's Exclusion. The list is a set, so
+// order carries no meaning. No patterns gives "", which is also what a Source
+// with no recorded fingerprint reads as: Sources without an Exclusion never
+// look changed.
+func exclusionFingerprint(src config.Source) string {
+	if len(src.ExcludeHosts) == 0 {
+		return ""
+	}
+	l := append([]string{}, src.ExcludeHosts...)
+	sort.Strings(l)
+	b, _ := json.Marshal(l)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// ExclusionChanges names the configured Sources whose Exclusion differs from
+// the one their cached data was synced under.
+func ExclusionChanges(cfg *config.Config, c *cache.Cache) (map[string]bool, error) {
+	changed := map[string]bool{}
+	for _, src := range cfg.Sources {
+		recorded, err := c.SourceExclusion(src.Name)
+		if err != nil {
+			return nil, err
+		}
+		if recorded != exclusionFingerprint(src) {
+			changed[src.Name] = true
+		}
+	}
+	return changed, nil
 }

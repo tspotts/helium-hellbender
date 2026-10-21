@@ -33,7 +33,7 @@ Starting an ssh session to a chosen Host.
 _Avoid_: Login, jump
 
 **Stale**:
-A Scope whose data in the Cache is older than its staleness threshold, or whose last Sync failed or was partial.
+A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion has changed since it was synced.
 _Avoid_: Expired, outdated
 
 **Due**:

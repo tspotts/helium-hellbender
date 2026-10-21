@@ -46,7 +46,10 @@ func (a *app) cmdSources(args []string) int {
 	if err != nil {
 		return a.fail(err)
 	}
-	fresh := syncer.NewFreshness(a.cfg, scopes, a.now())
+	fresh, err := syncer.LoadFreshness(a.cfg, a.cache, a.now())
+	if err != nil {
+		return a.fail(err)
+	}
 
 	views := []sourceView{}
 	for _, src := range a.cfg.Sources {
