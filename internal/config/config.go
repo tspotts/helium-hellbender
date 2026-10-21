@@ -36,6 +36,10 @@ type Settings struct {
 
 	AddressPreference []string `toml:"address_preference"`
 	ProbeSSHConfig    bool     `toml:"probe_ssh_config"`
+
+	// PickerLayout is "stacked", "side-by-side" or "auto"; see the Picker's
+	// Layouts in GLOSSARY.md.
+	PickerLayout string `toml:"picker_layout"`
 }
 
 // Source is one configured [[source]] entry. Fields are the union across
@@ -122,6 +126,7 @@ func Load(path string) (*Config, error) {
 		RetryAfter:     Duration{Duration: time.Hour},
 		SourcePriority: []string{"inventory", "chef", "gcp"},
 		ProbeSSHConfig: true,
+		PickerLayout:   "stacked",
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
@@ -150,6 +155,11 @@ func Load(path string) (*Config, error) {
 		default:
 			return nil, fmt.Errorf("%s: address_preference: unknown address kind %q (want ansible_host, internal, external or name)", path, k)
 		}
+	}
+	switch cfg.Settings.PickerLayout {
+	case "stacked", "side-by-side", "auto":
+	default:
+		return nil, fmt.Errorf("%s: picker_layout: unknown layout %q (want stacked, side-by-side or auto)", path, cfg.Settings.PickerLayout)
 	}
 	seen := map[string]bool{}
 	for i, s := range cfg.Sources {
