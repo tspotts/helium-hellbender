@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"database/sql"
 	"fmt"
 	"math/rand"
 	"path/filepath"
@@ -381,4 +382,78 @@ func TestFailedHostRebuildLeavesObservationsAndScopesUnchanged(t *testing.T) {
 	if len(scopes) != 1 || !scopes[0].LastSuccess.Equal(now) {
 		t.Errorf("Scope status changed by a failed apply: %+v", scopes)
 	}
+}
+
+func scopeDuration(t *testing.T, c *Cache, scope string) *time.Duration {
+	t.Helper()
+	ss, err := c.Scopes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range ss {
+		if s.Scope == scope {
+			return s.SyncDuration
+		}
+	}
+	t.Fatalf("no Scope %q", scope)
+	return nil
+}
+
+func TestSyncDurationIsRecordedForEveryOutcome(t *testing.T) {
+	c, _ := open(t)
+	for _, st := range []string{model.StatusOK, model.StatusPartial} {
+		if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: st, Duration: 1500 * time.Millisecond}, now); err != nil {
+			t.Fatal(err)
+		}
+		if d := scopeDuration(t, c, "/a.ini"); d == nil || *d != 1500*time.Millisecond {
+			t.Errorf("%s: duration = %v, want 1.5s", st, d)
+		}
+	}
+	// A failed attempt replaces the duration of the last success.
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusFailed, Err: "boom", Duration: 30 * time.Second}, now); err != nil {
+		t.Fatal(err)
+	}
+	if d := scopeDuration(t, c, "/a.ini"); d == nil || *d != 30*time.Second {
+		t.Errorf("failed: duration = %v, want 30s", d)
+	}
+	// A Scope whose first attempt failed has one too.
+	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/b.ini", Status: model.StatusFailed, Err: "boom", Duration: 2 * time.Second}, now); err != nil {
+		t.Fatal(err)
+	}
+	if d := scopeDuration(t, c, "/b.ini"); d == nil || *d != 2*time.Second {
+		t.Errorf("first failure: duration = %v, want 2s", d)
+	}
+}
+
+func TestSyncDurationOfCacheFromBeforeTheColumnIsUnknown(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "cache.db")
+	old, err := sql.Open("sqlite", "file:"+p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE scopes (
+  source TEXT NOT NULL, scope TEXT NOT NULL,
+  status TEXT NOT NULL, last_attempt INTEGER NOT NULL, last_success INTEGER NOT NULL DEFAULT 0,
+  error TEXT NOT NULL DEFAULT '', host_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (source, scope));
+INSERT INTO scopes (source, scope, status, last_attempt, last_success) VALUES ('inv', '/a.ini', 'ok', 1, 1);`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	c, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if d := scopeDuration(t, c, "/a.ini"); d != nil {
+		t.Errorf("duration = %v, want unknown", *d)
+	}
+	// Reopening an already migrated cache must not fail.
+	c.Close()
+	c2, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c2.Close()
 }

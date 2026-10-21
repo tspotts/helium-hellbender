@@ -47,3 +47,7 @@ _Avoid_: Record, entry, row
 **Scope**:
 The unit a Sync replaces or retains as a whole: one GCP project, one inventory file, or one Chef server. Each Scope has its own status.
 _Avoid_: Partition, namespace, shard
+
+**Sync duration**:
+How long a Scope's most recent fetch took, whether it succeeded, partly succeeded or failed. It covers the Source fetch only, not writing to the Cache. A Scope that a Sync did not fetch keeps its previous Sync duration.
+_Avoid_: Latency, elapsed time
