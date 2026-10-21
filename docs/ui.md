@@ -22,13 +22,13 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │ │                       │ │                       │
  │ │ ★ os linux            │ │ · os ubuntu           │       ←   Tile rows: ★ Winning value,
  │ │ ★ internal 10.0.0.4   │ │ ★ environment prod    │       ←   · overridden value
- │ │ labels                │ │ +2 more fields        │       ←   Overflow line (rows cut)
+ │ │ ★ labels              │ │ +2 more fields        │       ←   Overflow line (rows cut)
  │ │ ╭───────────────────╮ │ ╰───────────────────────╯
  │ │ │ role:web          │ │                                 ← Labels group (nested box)
  │ │ ╰───────────────────╯ │
  │ ╰───────────────────────╯
  │ +1 more sources                                   ← Overflow line (tiles cut)
- │ cached data is stale: chef (run `sshf sync`)      ← Footer (only when there is a warning)
+ │ 1 scope(s) stale: results may be outdated (run sshf sync)  ← Footer (only when there is a warning)
  │ enter: connect  esc: cancel                       ← Key hints
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -51,11 +51,12 @@ Tiles are at least 26 columns wide, and tiles that do not fit the width are summ
 | Key | Effect |
 | --- | --- |
 | type, Backspace, Delete | edit the Query; the Host list re-runs Search on every edit |
-| Left / Right, Home / End | move the Caret |
-| Alt-Left / Alt-Right (Alt-B / Alt-F) | move the Caret by word (letters and digits) |
+| Left / Right (Ctrl-B / Ctrl-F), Home / End (Ctrl-A / Ctrl-E) | move the Caret |
+| Ctrl-Left / Ctrl-Right, Alt-B / Alt-F | move the Caret by word (letters and digits) |
 | Ctrl-W | delete the term before the Caret (whitespace-delimited) |
-| delete to start / end of Query | the `KeyDeleteToStart` / `KeyDeleteToEnd` keys |
-| Up / Down | move the Selection |
+| Ctrl-U / Ctrl-K | delete from the Caret to the start / end of the Query |
+| Ctrl-D | delete the character under the Caret |
+| Up / Down (Ctrl-P / Ctrl-N) | move the Selection |
 | Enter | choose the Selection and Connect |
 | Esc, Ctrl-C | cancel: "no host chosen", exit code 1 |
 
