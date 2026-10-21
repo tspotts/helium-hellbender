@@ -77,6 +77,18 @@ _Avoid_: Text input, search box, prompt
 The text the user has typed into the Query line. The Picker runs a Search with it on every edit.
 _Avoid_: Search string, input
 
+**Term**:
+One whitespace-delimited piece of a Query. Every Term is either a Filter term or a Free term, and a Host must satisfy all of them.
+_Avoid_: Token, word, keyword
+
+**Filter term**:
+A Term that names a field and a value (`env:prod`, `chef-policy:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value.
+_Avoid_: Filter (alone; it collides with Exclusion), facet
+
+**Free term**:
+A Term that names no field. It is matched against a Host's names, addresses and metadata, and a near-miss still counts as a match.
+_Avoid_: Fuzzy term, keyword
+
 **Caret**:
 The blinking block after the Query that marks where the next edit lands.
 _Avoid_: Cursor, insertion point
