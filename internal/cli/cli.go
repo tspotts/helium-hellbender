@@ -43,6 +43,7 @@ commands:
   search [--json] [query]    search the Cache (never connects)
   sources [--json]           show each Source and Scope: last sync, stale, errors
   clear-cache                delete the Cache (the next sync refills it)
+  completion <zsh|bash>      print a shell completion script
   [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
                              connect to the matching Host
 
@@ -59,6 +60,11 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--" {
+			rest = append(rest, args[i:]...)
+			break
+		}
+		if args[i] == "__complete" {
+			// hidden: the words being completed follow verbatim
 			rest = append(rest, args[i:]...)
 			break
 		}
@@ -85,7 +91,15 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		return a.cmdClearCache(rest[1:])
 	}
 
+	if len(rest) > 0 && rest[0] == "completion" {
+		return a.cmdCompletion(rest[1:])
+	}
+
 	path := config.DefaultPath(configFlag)
+	if len(rest) > 0 && rest[0] == "__complete" {
+		a.loadConfigQuietly(path) // no config: Source and Host names are just empty
+		return a.cmdComplete(rest[1:])
+	}
 	cfg, err := config.Load(path)
 	if errors.Is(err, config.ErrNotFound) {
 		fmt.Fprintf(stderr, "hh: no config file found at %s\nCreate one, for example:\n\n%s", path, config.Example)

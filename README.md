@@ -75,8 +75,20 @@ hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
 hh clear-cache             # delete the Cache; the next sync refills it
+hh completion zsh          # print a shell completion script (zsh or bash)
 hh --version
 ```
+
+### Shell completion
+
+Add one line to your rc file to get TAB completion for subcommands, flags, Source names and Host names (FQDNs and aliases):
+
+```sh
+eval "$(hh completion zsh)"    # ~/.zshrc
+eval "$(hh completion bash)"   # ~/.bashrc
+```
+
+Host names come from the Cache only, so TAB never starts a Sync, calls GCP, Chef or an inventory, or prints a warning. With no Cache yet it offers nothing. At most 300 Hosts are offered, matched by prefix. If you `alias hh=hstr`, run `unalias hh` first.
 
 ### Queries
 
