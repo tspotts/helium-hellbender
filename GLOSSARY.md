@@ -21,7 +21,7 @@ The explicit act of pulling hosts from every Source into the Cache.
 _Avoid_: Refresh, import, update
 
 **Cache**:
-The local store of Hosts that search reads. Search never queries a Source directly.
+The local store of Hosts that search reads. Search never queries a Source directly. It can be cleared, which removes everything in it; every Scope is then Due, so the next Sync refills it.
 _Avoid_: Database, index, inventory
 
 **Search**:
