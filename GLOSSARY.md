@@ -66,6 +66,7 @@ _Avoid_: Selector, TUI, finder
 
 **Query line**:
 The single line at the top of the Picker where the user types, made of a prompt, the Query and the Caret.
+Two definitions of "word" apply to editing it. Word moves (Alt-Left/Right, Alt-B/F) treat a word as a run of letters and digits (any script), skipping punctuation and spaces, so `env:prod` takes two steps. Delete word (Ctrl-W) deletes back to the start of the whitespace-delimited term, so one press removes a whole `env:prod` filter.
 _Avoid_: Text input, search box, prompt
 
 **Query**:
