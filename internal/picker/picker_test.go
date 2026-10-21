@@ -135,19 +135,19 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 		t.Errorf("stale flags %v %v", tiles[0].Stale, tiles[1].Stale)
 	}
 	want0 := []tileRow{
-		{"environment", "prod", true},
-		{"chef.last_run", "4m ago", false}, // chef.last_run is not on the merged Host
-		{"chef.policy_group", "stable", true},
+		{Field: "environment", Value: "prod", Won: true},
+		{Field: "chef.last_run", Value: "4m ago", Won: false}, // chef.last_run is not on the merged Host
+		{Field: "chef.policy_group", Value: "stable", Won: true},
 	}
 	if !reflect.DeepEqual(tiles[0].Rows, want0) {
 		t.Errorf("chef rows %+v", tiles[0].Rows)
 	}
 	want1 := []tileRow{
-		{"environment", "production", false}, // overridden by chef
-		{"os", "debian-12", true},
-		{"internal", "10.0.0.9", true}, // addresses and labels of every Source are on the Host
+		{Field: "environment", Value: "production", Won: false}, // overridden by chef
+		{Field: "os", Value: "debian-12", Won: true},
+		{Field: "internal", Value: "10.0.0.9", Won: true},                            // addresses and labels of every Source are on the Host
 		{Field: "labels", Values: []string{"team=storage", "cluster=db"}, Won: true}, // one grouped row, one value per label
-		{"gcp.zone", "us-central1-a", true},
+		{Field: "gcp.zone", Value: "us-central1-a", Won: true},
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
 		t.Errorf("gcp rows %+v", tiles[1].Rows)
@@ -404,7 +404,7 @@ func TestViewClipsALongLabelInsteadOfBreakingTheTile(t *testing.T) {
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g}}
 	v := strip(New(fixedHosts(h), "").View(50, 30))
 	for _, line := range strings.Split(v, "\n") {
-		if utf8.RuneCountInString(line) > 50 {
+		if strings.Contains(line, "│") && utf8.RuneCountInString(line) > 50 { // tile lines; the legend is not ours
 			t.Errorf("line wider than the terminal: %q", line)
 		}
 	}

@@ -226,7 +226,7 @@ func filterMatches(h model.Host, key, value string) bool {
 	}
 	for _, l := range h.Labels {
 		l = strings.ToLower(l)
-		if l == key+":"+value || l == key+"="+value {
+		if l == key+"="+value {
 			return true
 		}
 	}
