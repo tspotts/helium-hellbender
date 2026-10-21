@@ -41,7 +41,7 @@ func TestRunningInstanceBecomesObservation(t *testing.T) {
 		t.Fatalf("obs = %+v", sc.Observations)
 	}
 	o := sc.Observations[0]
-	if o.Source != "gcp" || o.Scope != "proj-a" || o.Name != "web-1" || o.Environment != "prod" || o.OS != "debian" {
+	if o.Source != "gcp" || o.Scope != "proj-a" || o.Name != "web-1.us-central1-a.c.proj-a.internal" || o.Environment != "prod" || o.OS != "debian" {
 		t.Errorf("obs = %+v", o)
 	}
 	if len(o.Addresses) != 2 ||
@@ -59,5 +59,18 @@ func TestRunningInstanceBecomesObservation(t *testing.T) {
 	}
 	if len(o.Labels) != 3 || o.Labels[0] != "env=prod" {
 		t.Errorf("labels = %+v", o.Labels)
+	}
+}
+
+func TestInstanceWithoutZoneKeepsShortName(t *testing.T) {
+	f := newFake(t)
+	f.json(instancesPath("proj-a"), 200, map[string]any{
+		"items": map[string]any{"zones/z": map[string]any{"instances": []any{map[string]any{
+			"name": "web-1", "status": "RUNNING",
+		}}}},
+	})
+	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{Projects: []string{"proj-a"}}, f.client())
+	if got := res.Scopes[0].Observations[0].Name; got != "web-1" {
+		t.Errorf("name = %q", got)
 	}
 }

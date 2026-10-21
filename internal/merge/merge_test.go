@@ -97,3 +97,37 @@ func TestMergeGolden(t *testing.T) {
 		})
 	}
 }
+
+func TestChefFQDNBeatsGCPInternalNameAsDisplay(t *testing.T) {
+	g := gcp("p1", "web1.us-central1-a.c.p1.internal", "10.0.0.1", "")
+	c := chef("web1.corp.example.com", "10.0.0.1")
+	for _, obs := range [][]model.Observation{{g, c}, {c, g}} {
+		hs := Hosts(obs, defaultPriority)
+		if len(hs) != 1 || hs[0].Name != "web1.corp.example.com" {
+			t.Fatalf("hosts = %v", names(hs))
+		}
+		if want := []string{"web1", "web1.us-central1-a.c.p1.internal"}; !reflect.DeepEqual(hs[0].Aliases, want) {
+			t.Errorf("aliases = %v, want %v", hs[0].Aliases, want)
+		}
+	}
+}
+
+func TestGCPFQDNIsDisplayWhenOnlyOtherNameIsShort(t *testing.T) {
+	hs := Hosts([]model.Observation{
+		gcp("p1", "web1.us-central1-a.c.p1.internal", "10.0.0.1", ""),
+		chef("web1", "10.0.0.1"),
+	}, defaultPriority)
+	if len(hs) != 1 || hs[0].Name != "web1.us-central1-a.c.p1.internal" {
+		t.Fatalf("hosts = %v", names(hs))
+	}
+	if !reflect.DeepEqual(hs[0].Aliases, []string{"web1"}) {
+		t.Errorf("aliases = %v", hs[0].Aliases)
+	}
+}
+
+func TestShortOnlyHostGetsNoSelfAlias(t *testing.T) {
+	hs := Hosts([]model.Observation{inv("web1")}, defaultPriority)
+	if len(hs[0].Aliases) != 0 {
+		t.Errorf("aliases = %v", hs[0].Aliases)
+	}
+}

@@ -2,7 +2,9 @@ package search
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
@@ -104,4 +106,37 @@ func sorted(s []string) []string {
 		}
 	}
 	return out
+}
+
+func marked(text string, marks []bool) string {
+	var b strings.Builder
+	for i, r := range []rune(text) {
+		if marks[i] {
+			b.WriteRune(unicode.ToUpper(r))
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func TestHighlight(t *testing.T) {
+	cases := []struct {
+		query, text string
+		subseq      bool
+		want        string
+	}{
+		{"web", "my-web1.example.com", true, "my-WEB1.example.com"},
+		{"wb1", "web1.example.com", true, "WeB1.example.com"},
+		{"wb1", "web1.example.com", false, "web1.example.com"},
+		{"WEB ex", "web1.example.com", true, "WEB1.EXample.com"},
+		{"env:prod web", "web1", true, "WEB1"},
+		{"zzz", "web1", true, "web1"},
+		{"", "web1", true, "web1"},
+	}
+	for _, c := range cases {
+		if got := marked(c.text, Parse(c.query).Highlight(c.text, c.subseq)); got != c.want {
+			t.Errorf("Highlight(%q, %q, %v) = %q, want %q", c.query, c.text, c.subseq, got, c.want)
+		}
+	}
 }

@@ -27,9 +27,6 @@ func DecodeKeys(b []byte) []Key {
 		case b[0] == 0x7f || b[0] == 0x08:
 			keys = append(keys, Key{Kind: KeyBackspace})
 			b = b[1:]
-		case b[0] == '\t':
-			keys = append(keys, Key{Kind: KeyTab})
-			b = b[1:]
 		case b[0] == '\r' || b[0] == '\n':
 			keys = append(keys, Key{Kind: KeyEnter})
 			b = b[1:]

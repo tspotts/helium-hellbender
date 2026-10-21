@@ -324,9 +324,21 @@ func build(obs []model.Observation, members []int, rank map[string]int) model.Ho
 		ms[i] = obs[m]
 	}
 
-	// Display name: most qualified, then longest, then alphabetical.
-	display := ms[0].Name
-	for _, o := range ms[1:] {
+	// Display name: most qualified, then longest, then alphabetical. A GCP
+	// internal DNS name only resolves inside GCP, so it is the display name
+	// only when no other Source knows a qualified name.
+	cands := ms
+	var others []model.Observation
+	for _, o := range ms {
+		if o.SourceType != typeGCP && qualification(o.Name) >= 1 {
+			others = append(others, o)
+		}
+	}
+	if len(others) > 0 {
+		cands = others
+	}
+	display := cands[0].Name
+	for _, o := range cands[1:] {
 		qa, qb := qualification(o.Name), qualification(display)
 		if qa > qb || (qa == qb && (len(o.Name) > len(display) || (len(o.Name) == len(display) && o.Name < display))) {
 			display = o.Name
@@ -337,6 +349,11 @@ func build(obs []model.Observation, members []int, rank map[string]int) model.Ho
 		if o.Name != display && o.Name != "" && !isIP(o.Name) {
 			aliasSet[o.Name] = true
 		}
+	}
+	// A qualified display name keeps its short name as an alias, so a short
+	// name in ssh config still matches.
+	if sn := shortName(display); sn != display && sn != "" {
+		aliasSet[sn] = true
 	}
 	aliases := make([]string, 0, len(aliasSet))
 	for a := range aliasSet {
