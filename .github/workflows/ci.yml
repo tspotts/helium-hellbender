@@ -35,19 +35,22 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # setup-go's cache shares a key with the test job, which only ever
+          # holds linux/amd64 output, so lint never saves it. Keep a separate
+          # cache that holds the cross-compile output.
+          cache: false
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: lint-cross-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
       # The test job builds natively on linux/amd64 and darwin/arm64; cover the
       # other two release targets. The full snapshot release only runs on tags.
       - name: Cross-compile remaining release targets
         env:
           CGO_ENABLED: "0"
         run: |
-          GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/hh &
-          darwin=$!
-          GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/hh &
-          linux=$!
-          # wait on each pid so a failed build fails the step
-          wait "$darwin"
-          wait "$linux"
+          GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/hh
+          GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/hh
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
