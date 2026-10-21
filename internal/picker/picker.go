@@ -2,7 +2,12 @@
 // (Model, Key, Update, View) never touch the terminal; terminal.go drives them.
 package picker
 
-import "github.com/tspotts/helium-hellbender/internal/model"
+import (
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
+)
 
 // SearchFunc runs the Search engine for a raw query string, so the picker
 // returns exactly what `sshf search` would.
@@ -19,6 +24,16 @@ const (
 	KeyDown
 	KeyEsc
 	KeyCtrlC
+	KeyLeft
+	KeyRight
+	KeyHome
+	KeyEnd
+	KeyDelete
+	KeyDeleteWord    // the word before the caret
+	KeyDeleteToStart // from the caret back to the start of the query
+	KeyDeleteToEnd   // from the caret to the end of the query
+	KeyWordLeft
+	KeyWordRight
 )
 
 // Key is one key press.
@@ -45,6 +60,7 @@ type Action struct {
 // Model is the picker state.
 type Model struct {
 	Query   string
+	Caret   int // edit position in Query, counted in characters
 	Matches []model.Host
 	Cursor  int
 	Footer  string // e.g. the stale warning; empty for none
@@ -55,7 +71,7 @@ type Model struct {
 
 // New returns a picker over the results of search for query.
 func New(search SearchFunc, query string) Model {
-	m := Model{Query: query, search: search}
+	m := Model{Query: query, Caret: utf8.RuneCountInString(query), search: search}
 	m.refresh()
 	return m
 }
@@ -70,17 +86,75 @@ func (m *Model) refresh() {
 	}
 }
 
+func (m *Model) setQuery(q string, caret int) {
+	m.Query, m.Caret = q, caret
+	m.refresh()
+}
+
+// deleteRange removes the characters in [from, to), clamped to the query,
+// and leaves the caret at from. Nothing to remove changes nothing.
+func (m *Model) deleteRange(from, to int) {
+	r := []rune(m.Query)
+	from, to = max(from, 0), min(to, len(r))
+	if from >= to {
+		return
+	}
+	m.setQuery(string(r[:from])+string(r[to:]), from)
+}
+
+// wordStart is where the word before the caret begins: spaces are skipped,
+// then the run of non-space characters.
+func (m Model) wordStart() int {
+	r, i := []rune(m.Query), m.Caret
+	for i > 0 && unicode.IsSpace(r[i-1]) {
+		i--
+	}
+	for i > 0 && !unicode.IsSpace(r[i-1]) {
+		i--
+	}
+	return i
+}
+
+// wordEnd is where the word after the caret ends.
+func (m Model) wordEnd() int {
+	r, i := []rune(m.Query), m.Caret
+	for i < len(r) && unicode.IsSpace(r[i]) {
+		i++
+	}
+	for i < len(r) && !unicode.IsSpace(r[i]) {
+		i++
+	}
+	return i
+}
+
 // Update applies a key press and returns the new model and any action.
 func (m Model) Update(k Key) (Model, Action) {
 	switch k.Kind {
 	case KeyRune:
-		m.Query += string(k.Rune)
-		m.refresh()
+		r := []rune(m.Query)
+		m.setQuery(string(r[:m.Caret])+string(k.Rune)+string(r[m.Caret:]), m.Caret+1)
 	case KeyBackspace:
-		if r := []rune(m.Query); len(r) > 0 {
-			m.Query = string(r[:len(r)-1])
-			m.refresh()
-		}
+		m.deleteRange(m.Caret-1, m.Caret)
+	case KeyDelete:
+		m.deleteRange(m.Caret, m.Caret+1)
+	case KeyDeleteWord:
+		m.deleteRange(m.wordStart(), m.Caret)
+	case KeyDeleteToStart:
+		m.deleteRange(0, m.Caret)
+	case KeyDeleteToEnd:
+		m.deleteRange(m.Caret, utf8.RuneCountInString(m.Query))
+	case KeyLeft:
+		m.Caret = max(m.Caret-1, 0)
+	case KeyRight:
+		m.Caret = min(m.Caret+1, utf8.RuneCountInString(m.Query))
+	case KeyHome:
+		m.Caret = 0
+	case KeyEnd:
+		m.Caret = utf8.RuneCountInString(m.Query)
+	case KeyWordLeft:
+		m.Caret = m.wordStart()
+	case KeyWordRight:
+		m.Caret = m.wordEnd()
 	case KeyUp:
 		if m.Cursor > 0 {
 			m.Cursor--
