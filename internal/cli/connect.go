@@ -105,6 +105,9 @@ func (a *app) cmdConnect(args []string) int {
 		}
 		m := picker.New(func(q string) []model.Host { return searchHosts(loaded.hosts, q) }, strings.Join(terms, " "))
 		pickerRan = true
+		if a.cfg.Settings.PickerLayout != "stacked" { // "side-by-side" and "auto" both mean side by side when it fits
+			m.Layout = picker.LayoutSideBySide
+		}
 		m.Footer = staleFooter(a, loaded)
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
