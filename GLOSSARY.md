@@ -109,6 +109,10 @@ _Avoid_: Key, help text
 One bordered card for each Source that observed the Selection, showing that Source's Observation. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
 _Avoid_: Metadata tile, provenance tile, card, panel
 
+**Tile strip**:
+One horizontal run of Source tiles side by side. Each tile is only as wide as its content needs, up to a cap, and tiles in a strip share one height. When the tiles do not all fit across, they continue in a further strip below.
+_Avoid_: Tile row (that is a field inside a tile), tile line
+
 **Tile badge**:
 The first line of a Source tile: the Source's type in capitals, tinted by type. A STALE mark follows it when the tile's Scope is Stale, and the tile's border turns grey.
 _Avoid_: Tag, label, type chip
@@ -134,7 +138,7 @@ Bold underlined emphasis on the characters that matched the Query, in the Host l
 _Avoid_: Match marking, bolding
 
 **Overflow line**:
-A dim line that says some content did not fit: "+N more sources" under the tiles when the terminal is too narrow for every Source tile, and "+N more fields" at the bottom of a tile whose rows are cut.
+A dim line that says some content did not fit: "+N more sources" under the Tile strips when there is no room, across or below, for every Source tile, and "+N more fields" at the bottom of a tile whose rows are cut.
 _Avoid_: Truncation notice, "more" line
 
 **Footer**:
