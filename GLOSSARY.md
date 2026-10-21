@@ -1,4 +1,4 @@
-# Host Finder
+# helium-hellbender
 
 A single-user CLI (the `hh` binary) that aggregates host and server metadata from several sources into a local cache, so a Linux sysadmin can search for a host and ssh to it without knowing its FQDN.
 
@@ -13,7 +13,7 @@ A Host's fully qualified domain name, used as its display name when any Source k
 _Avoid_: Hostname, display name
 
 **Source**:
-An external place that knows about hosts (GCP, Ansible inventory, Chef, a text file).
+An external place that knows about hosts (GCP, Ansible inventory, Chef).
 _Avoid_: Provider, backend, inventory
 
 **Sync**:

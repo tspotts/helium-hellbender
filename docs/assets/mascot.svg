@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300" width="240" height="300" role="img" aria-labelledby="t">
+  <title id="t">Hank the helium-hellbender</title>
+  <defs>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#e879f9" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#9333ea" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#9333ea" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core" cx="42%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#fff7ff"/>
+      <stop offset="0.3" stop-color="#f0abfc"/>
+      <stop offset="0.7" stop-color="#a855f7"/>
+      <stop offset="1" stop-color="#5b21b6"/>
+    </radialGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6d5a94"/>
+      <stop offset="1" stop-color="#463a68"/>
+    </linearGradient>
+  </defs>
+  <!-- stars -->
+  <g fill="#c084fc">
+    <circle cx="26" cy="40" r="2"/><circle cx="48" cy="92" r="1.5"/><circle cx="14" cy="130" r="1.5"/>
+    <circle cx="224" cy="140" r="2"/><circle cx="214" cy="26" r="1.5"/><circle cx="104" cy="22" r="1.5"/>
+    <path d="M40 60 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z"/>
+    <path d="M216 108 l1.5 5 5 1.5 -5 1.5 -1.5 5 -1.5 -5 -5 -1.5 5 -1.5z"/>
+  </g>
+  <!-- fusion orb: halo, corona spikes, plasma core -->
+  <circle cx="170" cy="62" r="64" fill="url(#halo)"/>
+  <g fill="#d8b4fe">
+    <path d="M170 6 L177 40 L163 40Z"/>
+    <path d="M170 118 L177 84 L163 84Z"/>
+    <path d="M114 62 L148 55 L148 69Z"/>
+    <path d="M226 62 L192 55 L192 69Z"/>
+    <path d="M130 22 L156 42 L146 52Z" opacity="0.75"/>
+    <path d="M210 22 L184 42 L194 52Z" opacity="0.75"/>
+    <path d="M130 102 L156 82 L146 72Z" opacity="0.75"/>
+    <path d="M210 102 L184 82 L194 72Z" opacity="0.75"/>
+  </g>
+  <circle cx="170" cy="62" r="38" fill="url(#core)"/>
+  <circle cx="170" cy="62" r="38" fill="none" stroke="#f5d0fe" stroke-width="2" opacity="0.7"/>
+  <path d="M148 52 C158 44 166 50 172 44 M152 76 C162 70 172 78 190 68" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+  <text x="170" y="74" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="30" font-weight="800" fill="#3b0764">He</text>
+  <!-- energy tether -->
+  <path d="M168 100 C150 130 140 150 118 182" fill="none" stroke="#d8b4fe" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 7"/>
+  <path d="M168 100 C150 130 140 150 118 182" fill="none" stroke="#a855f7" stroke-width="1.5" stroke-linecap="round" opacity="0.8"/>
+  <!-- terminal -->
+  <rect x="20" y="172" width="200" height="108" rx="10" fill="#150f26" stroke="#7c3aed" stroke-width="2"/>
+  <path d="M20 182 a10 10 0 0 1 10 -10 h180 a10 10 0 0 1 10 10 v10 h-200z" fill="#2a1b4d"/>
+  <circle cx="176" cy="182" r="4" fill="#f43f5e"/><circle cx="191" cy="182" r="4" fill="#fbbf24"/><circle cx="206" cy="182" r="4" fill="#a78bfa"/>
+  <text x="34" y="236" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="#a78bfa">H + H → He  ✦</text>
+  <text x="34" y="262" font-family="ui-monospace, Menlo, monospace" font-size="16" fill="#e9d5ff">$ hh web</text>
+  <rect x="112" y="250" width="9" height="16" fill="#f0abfc"/>
+  <!-- hellbender peeking over the window -->
+  <path d="M60 176 C58 150 80 140 98 142 C122 140 140 154 136 178 C120 196 76 196 60 176Z" fill="url(#skin)"/>
+  <!-- skin folds -->
+  <path d="M64 184 q-8 4 -14 2 M132 184 q8 4 14 2" fill="none" stroke="#463a68" stroke-width="4" stroke-linecap="round"/>
+  <ellipse cx="58" cy="188" rx="11" ry="6" fill="#5a4a82"/><ellipse cx="138" cy="188" rx="11" ry="6" fill="#5a4a82"/>
+  <circle cx="113" cy="192" r="6" fill="#5a4a82"/>
+  <circle cx="82" cy="150" r="3" fill="#3b2d57"/><circle cx="104" cy="146" r="2.2" fill="#3b2d57"/>
+  <!-- happy eyes -->
+  <circle cx="80" cy="156" r="10" fill="#fff"/><circle cx="116" cy="156" r="10" fill="#fff"/>
+  <circle cx="82" cy="157" r="6" fill="#2e1065"/><circle cx="118" cy="157" r="6" fill="#2e1065"/>
+  <circle cx="84" cy="154" r="2.4" fill="#fff"/><circle cx="120" cy="154" r="2.4" fill="#fff"/>
+  <!-- cheeks -->
+  <ellipse cx="66" cy="172" rx="7" ry="4.5" fill="#f0abfc" opacity="0.6"/><ellipse cx="130" cy="172" rx="7" ry="4.5" fill="#f0abfc" opacity="0.6"/>
+  <!-- big open smile -->
+  <path d="M78 170 Q98 196 118 170 Q98 176 78 170Z" fill="#2e1065"/>
+  <path d="M88 182 Q98 190 108 182 Q98 178 88 182Z" fill="#f472b6"/>
+</svg>
