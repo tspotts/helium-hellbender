@@ -41,12 +41,13 @@ jobs:
         run: |
           echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
           echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         with:
           path: |
             ${{ steps.gocache.outputs.build }}
             ${{ steps.gocache.outputs.mod }}
-          key: go-${{ matrix.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+          key: go-${{ matrix.os }}-${{ steps.gocache.outputs.version }}-${{ hashFiles('go.mod', 'go.sum') }}
       - run: go vet ./...
       - run: go test -count=1 ./...
       - name: Build
