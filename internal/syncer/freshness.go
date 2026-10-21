@@ -15,7 +15,7 @@ type Freshness struct {
 	now    time.Time
 	scopes map[model.ScopeKey]cache.ScopeStatus
 	order  []model.ScopeKey
-	// reexclude names Sources whose Exclusion changed since their cached
+	// reexclude names Sources whose Exclusion or Chef query changed since their cached
 	// data was synced; all their Scopes are Stale.
 	reexclude map[string]bool
 }
