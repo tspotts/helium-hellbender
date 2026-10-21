@@ -1,4 +1,4 @@
-//go:build !sshftest
+//go:build !hhtest
 
 package gcp
 

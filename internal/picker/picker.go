@@ -10,7 +10,7 @@ import (
 )
 
 // SearchFunc runs the Search engine for a raw query string, so the picker
-// returns exactly what `sshf search` would.
+// returns exactly what `hh search` would.
 type SearchFunc func(query string) []model.Host
 
 // KeyKind identifies a decoded key press.

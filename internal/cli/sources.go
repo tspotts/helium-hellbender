@@ -33,7 +33,7 @@ type sourceView struct {
 	Scopes         []scopeView `json:"scopes"`
 }
 
-// cmdSources runs `sshf sources [--json]`. It only reads the Cache.
+// cmdSources runs `hh sources [--json]`. It only reads the Cache.
 func (a *app) cmdSources(args []string) int {
 	asJSON := false
 	for _, arg := range args {

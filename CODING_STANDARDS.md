@@ -1,6 +1,6 @@
 # Coding standards
 
-Rules `/code-review` checks the Standards axis against. Domain words come from `GLOSSARY.md`; test strategy comes from the Testing Decisions in the sshf v1 spec (#13).
+Rules `/code-review` checks the Standards axis against. Domain words come from `GLOSSARY.md`; test strategy comes from the Testing Decisions in the hh v1 spec (#13).
 
 ## Language
 
