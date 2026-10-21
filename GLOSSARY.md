@@ -117,7 +117,7 @@ One field and its value inside a Source tile, such as `os` and its value, or an 
 _Avoid_: Line, entry, property
 
 **Winning value**:
-A Tile row marked with a star: the Host uses this Source's value. An **overridden value** is marked with a dot: another Source's value won. Together they show which Source each of the Host's merged values came from.
+A Tile row marked with a star: the Host uses this Source's value. An **overridden value** is marked with a dot: another Source's value won. When several Sources agree on a value, only the highest-priority Source's row is starred and the others are marked overridden. Together they show which Source each of the Host's merged values came from.
 _Avoid_: Active value, primary, shadowed value
 
 **Labels group**:
