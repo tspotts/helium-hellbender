@@ -3,6 +3,7 @@ package e2e
 import "testing"
 
 func TestGCPFailedEnumerationDoesNotPruneEnumeratedProjects(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -30,6 +31,7 @@ exclude = ["*-scratch"]
 }
 
 func TestGCPConfigNeedsProjectsFoldersOrOrganizations(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[[source]]\nname = \"gcp\"\ntype = \"gcp\"\n")
 	r := e.runC("sync")

@@ -35,6 +35,7 @@ func (f *fakeGCP) requested() string {
 }
 
 func TestBackgroundSyncFetchesOnlyStaleGCPScopes(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -66,6 +67,7 @@ projects = ["proj-a", "proj-b", "proj-c"]
 }
 
 func TestExplicitSyncFetchesEveryGCPScope(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -80,6 +82,7 @@ func TestExplicitSyncFetchesEveryGCPScope(t *testing.T) {
 }
 
 func TestBackgroundSyncDoesNotRunKnifeForFreshChefScope(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	// UNVERIFIED: guessed shape (empty knife result)
 	argv := e.fakeKnife(`{"rows":[]}`, 0)
@@ -95,6 +98,7 @@ func TestBackgroundSyncDoesNotRunKnifeForFreshChefScope(t *testing.T) {
 }
 
 func TestBackgroundSyncRunsKnifeForStaleChefScope(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[settings]\nretry_after = \"0s\"\n[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
 	argv := e.fakeKnife("", 1)
@@ -109,6 +113,7 @@ func TestBackgroundSyncRunsKnifeForStaleChefScope(t *testing.T) {
 }
 
 func TestExplicitSyncRunsKnifeForFreshChefScope(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	// UNVERIFIED: guessed shape (empty knife result)
 	argv := e.fakeKnife(`{"rows":[]}`, 0)
@@ -122,6 +127,7 @@ func TestExplicitSyncRunsKnifeForFreshChefScope(t *testing.T) {
 }
 
 func TestBackgroundSyncFetchesOnlyScopesNotYetInCache(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
@@ -144,6 +150,7 @@ func TestBackgroundSyncFetchesOnlyScopesNotYetInCache(t *testing.T) {
 }
 
 func TestBackgroundSyncBacksOffAFailedEnumeration(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)

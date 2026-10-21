@@ -88,6 +88,7 @@ func (e *env) gcpEnv(f *fakeGCP) {
 }
 
 func TestGCPSyncSearchPartialAndFailureKeepOldData(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)

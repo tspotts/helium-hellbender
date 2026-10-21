@@ -31,9 +31,8 @@ func (e *env) fakeKnife(out string, code int) string {
 	if err := os.WriteFile(filepath.Join(dir, "knife"), []byte(script), 0o755); err != nil {
 		e.t.Fatal(err)
 	}
-	if !strings.Contains(os.Getenv("PATH"), dir) {
-		e.t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	}
+	// Per-child PATH, not t.Setenv: that would forbid t.Parallel.
+	e.extraEnv = append(e.extraEnv, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return argv
 }
 
@@ -68,6 +67,7 @@ func (e *env) searchJSON(q string) []jsonHost {
 }
 
 func TestChefSourceCapturesNodeFields(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	argv := e.fakeKnife(chefFixture, 0)
 	e.chefConfig("")
@@ -130,6 +130,7 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 // Live knife wraps each partial-search row under an empty-string key and
 // returns null for fqdn/platform on nodes that never reported them.
 func TestChefSourceParsesLiveKnifeRowShape(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.fakeKnife(`{"results":2,"rows":[
  {"":{"name":"async-worker-red-xftf.us-central1-c.c.etsy-async-compute-prod.internal","fqdn":null,"ipaddress":"10.249.192.37","platform":null,"chef_environment":"stable","run_list":["recipe[etsy_init::default]"],"tags":[]}},
@@ -152,6 +153,7 @@ func TestChefSourceParsesLiveKnifeRowShape(t *testing.T) {
 }
 
 func TestChefNodeWithoutFqdnOrIPIsKeptUnaddressed(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.fakeKnife(chefFixture, 0)
 	e.chefConfig("")
@@ -170,6 +172,7 @@ func TestChefNodeWithoutFqdnOrIPIsKeptUnaddressed(t *testing.T) {
 }
 
 func TestChefOptionsPassedToKnife(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	argv := e.fakeKnife(chefFixture, 0)
 	e.chefConfig("profile = \"prod\"\nconfig = \"/etc/knife.rb\"\nquery = \"role:web\"\n")
@@ -186,6 +189,7 @@ func TestChefOptionsPassedToKnife(t *testing.T) {
 }
 
 func TestChefCustomKnifeBinary(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.fakeKnife(chefFixture, 0)
 	alt := e.writeFile("alt-knife", "#!/bin/sh\necho '{\"results\":1,\"rows\":[{\"data\":{\"name\":\"alt1\",\"fqdn\":\"alt1.example.com\",\"ipaddress\":\"10.9.9.9\"}}]}'\n")
@@ -200,6 +204,7 @@ func TestChefCustomKnifeBinary(t *testing.T) {
 }
 
 func TestChefKnifeFailureKeepsOldDataAndIsStale(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.fakeKnife(chefFixture, 0)
 	e.chefConfig("")
@@ -219,6 +224,7 @@ func TestChefKnifeFailureKeepsOldDataAndIsStale(t *testing.T) {
 }
 
 func TestChefMalformedOutputFailsScope(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.fakeKnife("not json", 0)
 	e.chefConfig("")
@@ -230,6 +236,7 @@ func TestChefMalformedOutputFailsScope(t *testing.T) {
 }
 
 func TestChefMissingKnifeBinaryFailsScope(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.chefConfig("knife = \"/nonexistent/knife\"\n")
 	r := e.runC("sync")
@@ -240,6 +247,7 @@ func TestChefMissingKnifeBinaryFailsScope(t *testing.T) {
 }
 
 func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.fakeKnife(chefFixture, 0)
 	e.chefConfig("")

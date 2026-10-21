@@ -33,6 +33,7 @@ func (e *env) probeCount() int {
 }
 
 func TestProbeMatchPassesNameAndDefersUserAndPort(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	e.gconf("web2.example.com", "user alice\nport 2022\n")
 	r := e.runSSH(bin, nil, "--dry-run", "web2")
@@ -45,6 +46,7 @@ func TestProbeMatchPassesNameAndDefersUserAndPort(t *testing.T) {
 }
 
 func TestProbeWithoutMatchKeepsAddressUserAndPort(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, nil, "--dry-run", "web2")
 	if r.stdout != "ssh -p 2222 -l admin web2.example.com\n" {
@@ -53,6 +55,7 @@ func TestProbeWithoutMatchKeepsAddressUserAndPort(t *testing.T) {
 }
 
 func TestProbeUsesQueryUserAtHost(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	e.runSSH(bin, nil, "--dry-run", "root@web1")
 	b, _ := os.ReadFile(filepath.Join(e.root, "probes.txt"))
@@ -60,6 +63,7 @@ func TestProbeUsesQueryUserAtHost(t *testing.T) {
 }
 
 func TestProbeFailureExits1WithSSHMessage(t *testing.T) {
+	t.Parallel()
 	e, bin, argv := connectEnv(t)
 	r := e.runSSH(bin, []string{"FAKE_SSH_PROBE_FAIL=line 3: Bad configuration option: bogus"}, "web1")
 	if r.code != 1 {
@@ -72,6 +76,7 @@ func TestProbeFailureExits1WithSSHMessage(t *testing.T) {
 }
 
 func TestProbeSSHConfigFalseDisablesProbing(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[settings]\nprobe_ssh_config = false\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
 		e.writeFile("inv.ini", connectInv) + "\"]\n")
@@ -90,6 +95,7 @@ func TestProbeSSHConfigFalseDisablesProbing(t *testing.T) {
 }
 
 func TestExplicitAddrIPSkipsProbing(t *testing.T) {
+	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	r := e.runSSH(bin, []string{"FAKE_SSH_PROBE_FAIL=boom"}, "--dry-run", "--addr", "192.0.2.9", "web1")
 	if r.code != 0 || r.stdout != "ssh 192.0.2.9\n" {

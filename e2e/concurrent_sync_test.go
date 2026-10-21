@@ -31,6 +31,7 @@ echo '{"rows":[]}'
 }
 
 func TestSyncFetchesSourcesConcurrently(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	a, b := e.rendezvousKnife("a", "b"), e.rendezvousKnife("b", "a")
 	e.writeConfig(fmt.Sprintf(`[[source]]
