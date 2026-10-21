@@ -52,7 +52,9 @@ func Fetch(source string, opts Options) model.Fetched {
 }
 
 func run(source string, opts Options) ([]model.Observation, error) {
-	knife, query := opts.Knife, opts.Query
+	// Chef rejects a query with leading or trailing whitespace, which a TOML
+	// multi-line string leaves behind.
+	knife, query := opts.Knife, strings.TrimSpace(opts.Query)
 	if knife == "" {
 		knife = "knife"
 	}
