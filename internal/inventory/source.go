@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
@@ -43,14 +44,17 @@ func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) m
 		if due != nil && !due(f) {
 			continue
 		}
+		start := time.Now()
 		fh, err := os.Open(f)
 		if err != nil {
 			res.Status, res.Err = model.StatusFailed, err.Error()
+			res.Duration = time.Since(start)
 			out.Results = append(out.Results, res)
 			continue
 		}
 		obs, warns, err := Parse(fh, opts)
 		fh.Close()
+		res.Duration = time.Since(start)
 		switch {
 		case err != nil:
 			res.Status, res.Err = model.StatusFailed, err.Error()
