@@ -27,12 +27,46 @@ func Run(m Model, in *os.File, out io.Writer) (Action, error) {
 func keyFromMsg(k tea.KeyMsg) (Key, bool) {
 	switch k.Type {
 	case tea.KeyRunes, tea.KeySpace:
+		if k.Alt && len(k.Runes) == 1 {
+			switch k.Runes[0] {
+			case 'b':
+				return Key{Kind: KeyWordLeft}, true
+			case 'f':
+				return Key{Kind: KeyWordRight}, true
+			}
+		}
 		if k.Alt || len(k.Runes) == 0 {
 			return Key{}, false
 		}
 		return Key{Kind: KeyRune, Rune: k.Runes[0]}, true
 	case tea.KeyBackspace:
 		return Key{Kind: KeyBackspace}, true
+	case tea.KeyLeft, tea.KeyCtrlB:
+		if k.Alt {
+			return Key{Kind: KeyWordLeft}, true
+		}
+		return Key{Kind: KeyLeft}, true
+	case tea.KeyRight, tea.KeyCtrlF:
+		if k.Alt {
+			return Key{Kind: KeyWordRight}, true
+		}
+		return Key{Kind: KeyRight}, true
+	case tea.KeyCtrlLeft:
+		return Key{Kind: KeyWordLeft}, true
+	case tea.KeyCtrlRight:
+		return Key{Kind: KeyWordRight}, true
+	case tea.KeyCtrlA, tea.KeyHome:
+		return Key{Kind: KeyHome}, true
+	case tea.KeyCtrlE, tea.KeyEnd:
+		return Key{Kind: KeyEnd}, true
+	case tea.KeyDelete, tea.KeyCtrlD:
+		return Key{Kind: KeyDelete}, true
+	case tea.KeyCtrlW:
+		return Key{Kind: KeyDeleteWord}, true
+	case tea.KeyCtrlU:
+		return Key{Kind: KeyDeleteToStart}, true
+	case tea.KeyCtrlK:
+		return Key{Kind: KeyDeleteToEnd}, true
 	case tea.KeyEnter:
 		return Key{Kind: KeyEnter}, true
 	case tea.KeyUp, tea.KeyCtrlP:
