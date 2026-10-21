@@ -144,7 +144,7 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 	want1 := []tileRow{
 		{"environment", "production", false}, // overridden by chef
 		{"os", "debian-12", true},
-		{"internal", "10.0.0.9", true}, // addresses and labels of every Source are on the Host
+		{"internal", "10.0.0.9", true},               // addresses and labels of every Source are on the Host
 		{"labels", "team=storage, cluster=db", true}, // one grouped row
 
 		{"gcp.zone", "us-central1-a", true},
