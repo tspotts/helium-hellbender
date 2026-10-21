@@ -80,3 +80,21 @@ func TestViewGivesUpTileRowsBeforeTheHostList(t *testing.T) {
 		t.Errorf("list shrank below its preference:\n%s", v)
 	}
 }
+
+func TestViewNeverCutsSourcesWithoutSayingHowMany(t *testing.T) {
+	badges := []string{"CHEF", "GCP", "INVENTORY"}
+	for width := 20; width <= 100; width++ {
+		for height := 17; height <= 50; height++ { // below 17 the first strip has no spare line for the note
+			out := strings.Join(viewLines(inventoryHost(), width, height), "\n")
+			missing := 0
+			for _, b := range badges {
+				if !strings.Contains(out, " "+b) {
+					missing++
+				}
+			}
+			if want := fmt.Sprintf("+%d more sources", missing); missing > 0 && !strings.Contains(out, want) {
+				t.Fatalf("w=%d h=%d: %d sources missing but no %q:\n%s", width, height, missing, want, out)
+			}
+		}
+	}
+}

@@ -80,3 +80,12 @@ func TestALaterStripIsDrawnOnlyAtItsMinimumHeightAndTheFirstNeverShrinks(t *test
 		t.Errorf("h=29: want the second strip:\n%s", out)
 	}
 }
+
+func TestTheOverflowLineIsKeptEvenWhenTheFirstStripFillsTheBudget(t *testing.T) {
+	// A tile budget of 13 is exactly what the first strip needs: it gives up
+	// one row so the cut-off inventory tile is still reported.
+	out := strings.Join(viewLines(inventoryHost(), 60, 23), "\n")
+	if strings.Contains(out, "INVENTORY") || !strings.Contains(out, "+1 more sources") {
+		t.Errorf("want the Overflow line:\n%s", out)
+	}
+}
