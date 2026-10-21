@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300" width="240" height="300" role="img" aria-labelledby="t d">
+  <title id="t">Hank the helium-hellbender</title>
+  <desc id="d">A friendly hellbender salamander floating up on a helium balloon.</desc>
+  <!-- balloon -->
+  <ellipse cx="120" cy="72" rx="52" ry="62" fill="#4cc3d9"/>
+  <ellipse cx="102" cy="48" rx="12" ry="20" fill="#ffffff" opacity="0.45" transform="rotate(-20 102 48)"/>
+  <path d="M112 132 L128 132 L120 144 Z" fill="#2fa4bb"/>
+  <text x="120" y="88" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="34" font-weight="700" fill="#ffffff">He</text>
+  <!-- string -->
+  <path d="M120 144 C112 170 128 182 120 204" fill="none" stroke="#8a8f98" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- tail -->
+  <path d="M170 246 C206 240 224 258 214 280 C204 292 188 282 196 270 C202 262 190 258 170 262 Z" fill="#7a6a58"/>
+  <!-- back legs -->
+  <ellipse cx="166" cy="262" rx="20" ry="11" fill="#6b5b49"/>
+  <ellipse cx="74" cy="262" rx="20" ry="11" fill="#6b5b49"/>
+  <!-- body -->
+  <ellipse cx="120" cy="244" rx="58" ry="36" fill="#8a7863"/>
+  <ellipse cx="120" cy="256" rx="40" ry="20" fill="#b3a28c"/>
+  <!-- blotches -->
+  <ellipse cx="88" cy="232" rx="9" ry="6" fill="#6b5b49"/>
+  <ellipse cx="148" cy="236" rx="10" ry="6" fill="#6b5b49"/>
+  <ellipse cx="120" cy="226" rx="7" ry="4" fill="#6b5b49"/>
+  <!-- front arm holding string -->
+  <path d="M104 232 C98 220 108 210 118 206" fill="none" stroke="#8a7863" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="119" cy="205" r="6" fill="#8a7863"/>
+  <!-- head -->
+  <ellipse cx="82" cy="226" rx="34" ry="24" fill="#8a7863"/>
+  <!-- eyes -->
+  <circle cx="68" cy="214" r="6.5" fill="#ffffff"/>
+  <circle cx="92" cy="214" r="6.5" fill="#ffffff"/>
+  <circle cx="69.5" cy="214.5" r="3" fill="#1f1f24"/>
+  <circle cx="93.5" cy="214.5" r="3" fill="#1f1f24"/>
+  <!-- smile -->
+  <path d="M66 234 Q80 244 98 234" fill="none" stroke="#3d3226" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- nostrils -->
+  <circle cx="74" cy="226" r="1.5" fill="#3d3226"/>
+  <circle cx="86" cy="226" r="1.5" fill="#3d3226"/>
+</svg>
