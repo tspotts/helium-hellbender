@@ -325,7 +325,7 @@ func (f *fakeRelbase) requests() []relbaseRequest {
 // url, followed by extra config lines.
 func (e *env) relbaseConfig(url, extra string) {
 	e.t.Helper()
-	e.writeConfig("[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n" + extra)
+	e.writeConfig(relbaseSource(url) + extra)
 }
 
 // relbaseHosts returns every Host the relbase Source produced, as a Search of
@@ -435,16 +435,13 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 // load, before any Sync, and the error names the .../mysqld form.
 func TestRelbaseURLIsValidatedAtConfigLoad(t *testing.T) {
 	t.Parallel()
-	relbase := func(url string) string {
-		return "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n"
-	}
 	cases := []struct{ name, config, want string }{
 		{"missing", "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\n", `source "relbase": url is required`},
-		{"relative", relbase("relbase.example/mysqld"), "absolute http(s)"},
-		{"non-http", relbase("ftp://relbase.example/mysqld"), "absolute http(s)"},
-		{"bare base URL", relbase("https://relbase.example"), ".../mysqld"},
-		{"another endpoint", relbase("https://relbase.example/etsyweb"), ".../mysqld"},
-		{"trailing slash", relbase("https://relbase.example/mysqld/"), ".../mysqld"},
+		{"relative", relbaseSource("relbase.example/mysqld"), "absolute http(s)"},
+		{"non-http", relbaseSource("ftp://relbase.example/mysqld"), "absolute http(s)"},
+		{"bare base URL", relbaseSource("https://relbase.example"), ".../mysqld"},
+		{"another endpoint", relbaseSource("https://relbase.example/etsyweb"), ".../mysqld"},
+		{"trailing slash", relbaseSource("https://relbase.example/mysqld/"), ".../mysqld"},
 		{"url on inventory", "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"x\"]\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "inventory"`},
 		{"url on gcp", "[[source]]\nname = \"g\"\ntype = \"gcp\"\nprojects = [\"p\"]\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "gcp"`},
 		{"url on chef", "[[source]]\nname = \"c\"\ntype = \"chef\"\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "chef"`},
