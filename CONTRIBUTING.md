@@ -16,4 +16,6 @@ House rules, from [CODING_STANDARDS.md](CODING_STANDARDS.md):
 
 `make smoke HH=/path/to/hh` runs `scripts/smoke-live.sh` against real GCP, Chef and inventory. It needs your credentials and is opt-in; CI normally runs the same script only against fakes.
 
+Demo GIFs and PNGs under `docs/assets/` are stored in Git LFS (the mascot SVG and text sources are not). Install [git-lfs](https://git-lfs.com) and run `git lfs install` once to see the images; without it a plain clone shows small pointer files instead. `make hooks` needs `git-lfs` and fails with a message if it is missing. The pre-push hook hands every push to LFS first, even docs-only ones.
+
 Design decisions are recorded in [docs/adr/](docs/adr/).
