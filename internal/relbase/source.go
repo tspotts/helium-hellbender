@@ -53,6 +53,11 @@ func run(source string, opts Options) ([]model.Observation, error) {
 	if err != nil {
 		return nil, fmt.Errorf("GET %s: %w", opts.URL, err)
 	}
+	// A non-2xx answer fails the Scope whatever its body says: Relbase's
+	// error pages are not /mysqld payloads.
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return nil, fmt.Errorf("GET %s: HTTP %s", opts.URL, resp.Status)
+	}
 	return parse(source, body)
 }
 
@@ -86,6 +91,11 @@ func parse(source string, body []byte) ([]model.Observation, error) {
 	}
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, fmt.Errorf("parse relbase response: %w", err)
+	}
+	// Only a success answer is authoritative; anything else must not empty
+	// the Scope.
+	if doc.Status != "success" {
+		return nil, fmt.Errorf("relbase answered status %q, want \"success\"", doc.Status)
 	}
 	var obs []model.Observation
 	for i, r := range doc.Data {
