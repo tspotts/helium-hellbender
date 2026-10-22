@@ -78,10 +78,7 @@ func searchHosts(all []model.Host, query string) []model.Host {
 func unknownKeyHinter(hosts []model.Host) picker.HintFunc {
 	return func(query string) string {
 		for _, u := range search.UnknownKeys(hosts, search.Parse(query)) {
-			if u.Suggestion == "" {
-				return fmt.Sprintf("unknown key %q", u.Key)
-			}
-			return fmt.Sprintf("unknown key %q (did you mean %q?)", u.Key, u.Suggestion)
+			return describeUnknownKey("unknown key", u)
 		}
 		return ""
 	}
@@ -90,8 +87,13 @@ func unknownKeyHinter(hosts []model.Host) picker.HintFunc {
 // unknownKeyMessage is the stderr line for a Filter term key that matches
 // nothing in the Cache.
 func unknownKeyMessage(u search.UnknownKey) string {
+	return "hh: " + describeUnknownKey("unknown filter key", u)
+}
+
+// describeUnknownKey is what, quoting the key and the suggestion when there is one.
+func describeUnknownKey(what string, u search.UnknownKey) string {
 	if u.Suggestion == "" {
-		return fmt.Sprintf("hh: unknown filter key %q", u.Key)
+		return fmt.Sprintf("%s %q", what, u.Key)
 	}
-	return fmt.Sprintf("hh: unknown filter key %q (did you mean %q?)", u.Key, u.Suggestion)
+	return fmt.Sprintf("%s %q (did you mean %q?)", what, u.Key, u.Suggestion)
 }
