@@ -3,8 +3,11 @@
 # Regenerate with `make demos`.
 Output docs/assets/demos/picker_autocomplete.gif
 Source scripts/demo/settings.tape
-Source scripts/demo/prelude.tape
+
+# Before the prelude: vhs only reads Set as a setting up to the first command
+# that types.
 Set Height 620
+Source scripts/demo/prelude.tape
 
 # Hidden: two copies of the demo config, one line apart.
 Hide
