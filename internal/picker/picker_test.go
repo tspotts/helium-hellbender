@@ -344,7 +344,8 @@ func TestKeyFromMsg(t *testing.T) {
 		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x"), Alt: true}, Key{}, false},
 		{tea.KeyMsg{Type: tea.KeyPgUp}, Key{Kind: KeyPageUp}, true},
 		{tea.KeyMsg{Type: tea.KeyPgDown}, Key{Kind: KeyPageDown}, true},
-		{tea.KeyMsg{Type: tea.KeyTab}, Key{}, false},
+		{tea.KeyMsg{Type: tea.KeyTab}, Key{Kind: KeyTab}, true},
+		{tea.KeyMsg{Type: tea.KeyShiftTab}, Key{Kind: KeyShiftTab}, true},
 	} {
 		got, ok := keyFromMsg(c.msg)
 		if ok != c.ok || got != c.want {

@@ -67,6 +67,10 @@ func keyFromMsg(k tea.KeyMsg) (Key, bool) {
 		return Key{Kind: KeyDeleteToStart}, true
 	case tea.KeyCtrlK:
 		return Key{Kind: KeyDeleteToEnd}, true
+	case tea.KeyTab:
+		return Key{Kind: KeyTab}, true
+	case tea.KeyShiftTab:
+		return Key{Kind: KeyShiftTab}, true
 	case tea.KeyEnter:
 		return Key{Kind: KeyEnter}, true
 	case tea.KeyUp, tea.KeyCtrlP:
