@@ -100,7 +100,7 @@ func dropOldLayout(db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, t := range []string{"scopes", "observations", "hosts", "host_members", "obs_ips", "meta"} {
+	for _, t := range []string{"scopes", "observations", "hosts", "host_members", "obs_links", "meta"} {
 		if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
 			return err
 		}
@@ -117,7 +117,7 @@ func (c *Cache) Close() error { return c.db.Close() }
 // stored: they depend on the clock and are applied by the caller.
 func (c *Cache) Hosts() ([]model.Host, error) { return c.hosts.Hosts(c.db) }
 
-// insertObservation stores one Observation. Its IP links are written by the
+// insertObservation stores one Observation. Its links are written by the
 // materializer when the change commits.
 func insertObservation(q queryer, source, scope string, o model.Observation) (stored, error) {
 	b, err := json.Marshal(o)

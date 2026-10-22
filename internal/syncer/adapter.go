@@ -8,6 +8,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/relbase"
 )
 
 // request is what Sync tells an adapter about one Source's fetch.
@@ -34,6 +35,7 @@ var adapters = map[string]adapter{
 	"gcp":       gcpAdapter{},
 	"chef":      chefAdapter{},
 	"inventory": inventoryAdapter{},
+	"relbase":   relbaseAdapter{},
 }
 
 type gcpAdapter struct{}
@@ -55,4 +57,10 @@ type inventoryAdapter struct{}
 
 func (inventoryAdapter) fetch(src config.Source, req request) fetched {
 	return fetched{Fetched: inventory.Fetch(src.Name, src.Paths, req.due)}
+}
+
+type relbaseAdapter struct{}
+
+func (relbaseAdapter) fetch(src config.Source, req request) fetched {
+	return fetched{Fetched: relbase.Fetch(src.Name, relbase.Options{URL: src.URL, Query: src.Query, Due: req.due})}
 }

@@ -11,8 +11,10 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-// tileOrder is the order of a Host's Source tiles, by Source type.
-var tileOrder = map[string]int{"inventory": 0, "chef": 1, "gcp": 2}
+// tileOrder is the order of a Host's Source tiles, by Source type: inventory,
+// chef, gcp, relbase. A type missing here sorts after them. It changes
+// together with the Observation.SourceType comment in model.
+var tileOrder = map[string]int{"inventory": 0, "chef": 1, "gcp": 2, "relbase": 3}
 
 const typeGCP = "gcp"
 
@@ -70,13 +72,14 @@ func lessHost(a, b model.Host) bool {
 	return string(ja) < string(jb)
 }
 
-// link is an IP address of an Observation that can link it to others, with
-// the kind that decides how a shared address is treated.
-type link struct{ ip, kind string }
+// link is one key through which an Observation can link to others: an IP
+// address, or its qualified name. kind decides how a shared key is treated.
+type link struct{ key, kind string }
 
-// links lists the distinct IP addresses of o that can link it to other
-// Observations. It is the one linking rule: cluster groups by it, and LinkIPs
-// exposes it so the Cache's incremental rebuild follows the same links.
+// links lists the distinct keys of o that can link it to other Observations:
+// its IP addresses and, when it is qualified, its name. It is the one linking
+// rule: cluster groups by it, and LinkKeys exposes it so the Cache's
+// incremental rebuild follows the same links.
 func links(o model.Observation) []link {
 	seen := map[string]bool{}
 	var out []link
@@ -86,15 +89,25 @@ func links(o model.Observation) []link {
 			out = append(out, link{ip, kind})
 		}
 	}
+	// Two Observations with the same qualified name are of one Host: Relbase
+	// registers a database Host under the FQDN GCP derives for it, and shares
+	// no IP with it. A short name such as web1
+	// could be anyone's, so it links nothing. An IP literal is an address,
+	// linked above when it is one. A qualified name is never an IP, so the
+	// two kinds of key cannot collide.
+	if n := normName(o.Name); qualification(n) >= 1 {
+		out = append(out, link{n, model.KindName})
+	}
 	return out
 }
 
-// LinkIPs lists the IP addresses through which o can link to other
-// Observations. A new linking rule belongs in links.
-func LinkIPs(o model.Observation) []string {
+// LinkKeys lists the keys through which o can link to other Observations: its
+// IP addresses and, when qualified, its name. A new linking rule belongs in
+// links.
+func LinkKeys(o model.Observation) []string {
 	var out []string
 	for _, l := range links(o) {
-		out = append(out, l.ip)
+		out = append(out, l.key)
 	}
 	return out
 }
@@ -202,8 +215,9 @@ func blocked(a, b model.Observation) bool {
 }
 
 // cluster groups Observation indexes into Hosts. Observations are linked by
-// shared IPs; a link is applied only if no pair across the two groups is
-// blocked. obs is canonically sorted, and links are applied in sorted order.
+// shared keys (IPs and qualified names, see links); a link is applied only if
+// no pair across the two groups is blocked. obs is canonically sorted, and
+// links are applied in sorted order.
 func cluster(obs []model.Observation) [][]int {
 	parent := make([]int, len(obs))
 	members := make([][]int, len(obs))
@@ -226,10 +240,10 @@ func cluster(obs []model.Observation) [][]int {
 	buckets := map[string]*bucket{}
 	for i, o := range obs {
 		for _, l := range links(o) {
-			b := buckets[l.ip]
+			b := buckets[l.key]
 			if b == nil {
 				b = &bucket{kind: l.kind}
-				buckets[l.ip] = b
+				buckets[l.key] = b
 			}
 			b.idx = append(b.idx, i)
 		}
@@ -240,8 +254,8 @@ func cluster(obs []model.Observation) [][]int {
 	}
 	sort.Strings(keys)
 
-	for _, ip := range keys {
-		b := buckets[ip]
+	for _, key := range keys {
+		b := buckets[key]
 		for x := 0; x < len(b.idx); x++ {
 			for y := x + 1; y < len(b.idx); y++ {
 				i, j := b.idx[x], b.idx[y]
@@ -285,7 +299,7 @@ func cluster(obs []model.Observation) [][]int {
 	return out
 }
 
-// linkable applies the pairwise merge rule for a shared IP of the given kind.
+// linkable applies the pairwise merge rule for a shared key of the given kind.
 func linkable(a, b model.Observation, kind string) bool {
 	if shortConflict(a, b) {
 		return false
@@ -296,6 +310,8 @@ func linkable(a, b model.Observation, kind string) bool {
 	if kind == model.KindInternal && differentProjects(a, b) {
 		return false
 	}
+	// A shared qualified name (kind name) needs nothing more: equal names
+	// cannot conflict on their short name, and the name says which Host.
 	return true
 }
 
@@ -388,8 +404,8 @@ func build(obs []model.Observation, members []int) model.Host {
 	}
 	sort.Strings(h.Labels)
 
-	// Source tiles: inventory, chef, gcp, then Source name, Scope and name, so
-	// the order is deterministic.
+	// Source tiles: inventory, chef, gcp, relbase, then Source name, Scope and
+	// name, so the order is deterministic.
 	bySource := append([]model.Observation{}, ms...)
 	sort.SliceStable(bySource, func(i, j int) bool {
 		a, b := bySource[i], bySource[j]

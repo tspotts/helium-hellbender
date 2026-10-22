@@ -27,7 +27,7 @@ var (
 
 // sourceColors tints a Source's tile by its type; other types are grey.
 var sourceColors = map[string]lipgloss.Color{
-	"gcp": "#4285F4", "chef": "#F18B21", "inventory": "#3FB950",
+	"gcp": "#4285F4", "chef": "#F18B21", "inventory": "#3FB950", "relbase": "#26C6DA",
 }
 
 func sourceColor(typ string) lipgloss.Color {
@@ -78,12 +78,17 @@ type tile struct {
 const labelsField = "labels"
 
 // sourceTiles returns one tile per Source of h: its addresses and labels, then
-// every Attribute its Observation carries, in key order.
+// every Attribute its Observation carries, in key order. A name address that
+// only repeats the Observation's own name (Relbase and inventory Observations
+// carry one) is left out: the Host header already shows it.
 func sourceTiles(h model.Host) []tile {
 	var out []tile
 	for _, p := range h.Sources {
 		t := tile{Source: p.Source, Type: p.SourceType, Scope: p.Scope, Stale: p.Stale}
 		for _, a := range p.Addresses {
+			if a.Kind == model.KindName && a.Value == p.Name {
+				continue
+			}
 			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value, Address: true})
 		}
 		if len(p.Labels) > 0 {
