@@ -63,9 +63,6 @@ var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "
 // EmptyChoiceModes are the valid picker_empty_choices values, in the order of the picker.EmptyChoices constants.
 var EmptyChoiceModes = []string{"dim", "hide", "keep"}
 
-// TileFlows are the valid tile_flow values, in the order of the picker.TileFlow constants.
-var TileFlows = []string{"strips", "columns", "packed-columns"}
-
 // PickerOptions resolves the enum settings the Picker takes. Load has already
 // validated them, so a name that does not parse falls back to its default.
 func (s Settings) PickerOptions() settings.PickerOptions {
@@ -73,7 +70,11 @@ func (s Settings) PickerOptions() settings.PickerOptions {
 	if err != nil {
 		layout = settings.DefaultLayout
 	}
-	return settings.PickerOptions{Layout: layout}
+	flow, err := settings.ParseTileFlow(s.TileFlow)
+	if err != nil {
+		flow = settings.DefaultTileFlow
+	}
+	return settings.PickerOptions{Layout: layout, TileFlow: flow}
 }
 
 // wantList joins names as "a, b or c" for an error message.
@@ -164,7 +165,7 @@ func Load(path string) (*Config, error) {
 		RetryAfter:      Duration{Duration: time.Hour},
 		ProbeSSHConfig:  true,
 		PickerLayout:    settings.DefaultLayout.String(),
-		TileFlow:        "strips",
+		TileFlow:        settings.DefaultTileFlow.String(),
 		PickerHighlight: "underline",
 
 		PickerAutocomplete: true,
@@ -191,8 +192,8 @@ func Load(path string) (*Config, error) {
 	if _, err := settings.ParseLayout(cfg.Settings.PickerLayout); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if !slices.Contains(TileFlows, cfg.Settings.TileFlow) {
-		return nil, fmt.Errorf("%s: tile_flow: unknown flow %q (want %s)", path, cfg.Settings.TileFlow, wantList(TileFlows))
+	if _, err := settings.ParseTileFlow(cfg.Settings.TileFlow); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if !slices.Contains(HighlightStyles, cfg.Settings.PickerHighlight) {
 		return nil, fmt.Errorf("%s: picker_highlight: unknown style %q (want %s)", path, cfg.Settings.PickerHighlight, strings.Join(HighlightStyles, ", "))

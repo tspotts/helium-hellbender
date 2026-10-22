@@ -39,19 +39,3 @@ func TestPickerHighlightMapsEveryConfigName(t *testing.T) {
 		}
 	}
 }
-
-func TestPickerTileFlowMapsEveryConfigName(t *testing.T) {
-	want := map[string]picker.TileFlow{
-		"strips":         picker.TileFlowStrips,
-		"columns":        picker.TileFlowColumns,
-		"packed-columns": picker.TileFlowPackedColumns,
-	}
-	if len(want) != len(config.TileFlows) || len(want) != int(picker.TileFlowCount) {
-		t.Fatalf("%d names in test, %d in config, %d Tile flows", len(want), len(config.TileFlows), picker.TileFlowCount)
-	}
-	for _, name := range config.TileFlows {
-		if got, ok := want[name]; !ok || pickerTileFlow(name) != got {
-			t.Errorf("%s: got %d, want %d (known %v)", name, pickerTileFlow(name), got, ok)
-		}
-	}
-}

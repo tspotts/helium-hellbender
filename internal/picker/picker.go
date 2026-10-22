@@ -68,31 +68,14 @@ type Action struct {
 	Host model.Host
 }
 
-// TileFlow is how the Host detail arranges Source tiles.
-type TileFlow int
-
-const (
-	// TileFlowStrips fills Tile strips, the tiles in a strip sharing a height.
-	TileFlowStrips TileFlow = iota
-	// TileFlowColumns draws each tile at its own size in Tile columns, filled
-	// greedily and strictly in order.
-	TileFlowColumns
-	// TileFlowPackedColumns draws each tile at its own size in Tile columns of
-	// balanced height, a later small tile filling a gap under an earlier column.
-	TileFlowPackedColumns
-	// TileFlowCount is the number of Tile flows, not a Tile flow; a sentinel that ends the list.
-	TileFlowCount
-)
-
 // Model is the picker state.
 type Model struct {
-	Query    string
-	Caret    int // edit position in Query, counted in characters
-	Matches  []model.Host
-	Cursor   int
-	Footer   string // e.g. the stale warning; empty for none
-	CaretOn  bool   // draw the query's caret; the driver blinks it
-	TileFlow TileFlow
+	Query   string
+	Caret   int // edit position in Query, counted in characters
+	Matches []model.Host
+	Cursor  int
+	Footer  string // e.g. the stale warning; empty for none
+	CaretOn bool   // draw the query's caret; the driver blinks it
 
 	// Options are the resolved enum settings; the zero value is the defaults.
 	Options settings.PickerOptions
