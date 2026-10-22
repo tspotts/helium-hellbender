@@ -235,17 +235,46 @@ func TestFilterTerms(t *testing.T) {
 	}
 }
 
-// A Term with no separator, an empty field or an empty value is a Free term.
+// A Term with no separator or an empty field is a Free term.
 func TestMalformedFilterTermsAreFree(t *testing.T) {
-	hosts := []model.Host{{Name: "a=b"}, {Name: "x:"}, {Name: ":y"}, {Name: "web$"}}
+	hosts := []model.Host{{Name: "a=b"}, {Name: ":y"}, {Name: "web$"}}
 	for _, tt := range []struct{ query, want string }{
-		{"a=", "a=b"}, {"=b", "a=b"}, {"x:", "x:"}, {":y", ":y"}, {"web$", "web$"}, {"name:$", ""},
+		{"=b", "a=b"}, {":y", ":y"}, {"web$", "web$"},
 	} {
 		got := names(Run(hosts, Parse(tt.query)))
-		if tt.want == "" && len(got) == 0 || len(got) == 1 && got[0] == tt.want {
+		if len(got) == 1 && got[0] == tt.want {
 			continue
 		}
 		t.Errorf("Run(%q) = %v, want [%s]", tt.query, got, tt.want)
+	}
+}
+
+func TestParseDropsTermsWithNoValue(t *testing.T) {
+	for _, q := range []string{"env:", "group=", "env:$"} {
+		if got := Parse(q); len(got.filters) != 0 || len(got.terms) != 0 {
+			t.Errorf("Parse(%q) = %+v, want no filters and no Free terms", q, got)
+		}
+	}
+}
+
+// A Term with a field but no value yet constrains nothing.
+func TestEmptyValueTermsConstrainNothing(t *testing.T) {
+	hosts := []model.Host{{Name: "web1"}, {Name: "db1"}, {Name: "x:"}}
+	all := []string{"db1", "web1", "x:"}
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"env:", all},
+		{"group=", all},
+		{"env:$", all},
+		{"name:$", all},
+		{"env: web", []string{"web1"}},
+		{"web env:", []string{"web1"}},
+	} {
+		if got := sorted(names(Run(hosts, Parse(tt.query)))); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("Run(%q) = %v, want %v", tt.query, got, tt.want)
+		}
 	}
 }
 
@@ -332,6 +361,8 @@ func TestUnknownKeys(t *testing.T) {
 		{"chef-po", nil},
 		{"chef-policy:", nil},
 		{"chef-po:", nil},
+		{"enx:", nil},
+		{"enx:$", nil},
 		{"web", nil},
 		{"chef-po:c", []UnknownKey{{Key: "chef-po", Suggestion: "chef-policy"}}}, // separator plus one character
 	} {
