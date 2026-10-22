@@ -181,3 +181,40 @@ func TestTeaserGIFIsCommittedSmallAndEmbeddedInREADME(t *testing.T) {
 	contains(t, string(tape), "Type \"web prod\"")
 	contains(t, string(tape), "Enter")
 }
+
+// The picker_autocomplete demo is the Completion section's picture: both
+// settings are shown on screen, the narrowing Term comes before the key whose
+// counts change, and the GIF is small and linked from both docs.
+func TestAutocompleteDemoShowsBothSettingsAndIsLinkedFromDocs(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	tape, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/picker_autocomplete.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(tape)
+	contains(t, src, "echo picker_autocomplete = ")
+	contains(t, src, "tail -2 on.toml")
+	contains(t, src, "tail -2 off.toml")
+	contains(t, src, "hh --config on.toml")
+	contains(t, src, "hh --config off.toml")
+	// Narrowing Term typed before the key being completed, and Tab pressed.
+	contains(t, src, `Type "policy_group:prod region:"`)
+	contains(t, src, "Tab\n")
+
+	gif := filepath.Join(root, "docs/assets/demos/picker_autocomplete.gif")
+	fi, err := os.Stat(gif)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() > 1_500_000 {
+		t.Errorf("picker_autocomplete.gif is %d bytes, want under about 1.5 MB", fi.Size())
+	}
+	for _, doc := range []string{"docs/ui.md", "docs/configuration.md"} {
+		b, err := os.ReadFile(filepath.Join(root, doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		contains(t, string(b), "assets/demos/picker_autocomplete.gif")
+	}
+}
