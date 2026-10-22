@@ -303,8 +303,8 @@ func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
 	if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "web1", "", ip("10.0.0.1"))}}, now); err != nil {
 		t.Fatal(err)
 	}
-	// Recreate a cache written before IP links were stored.
-	for _, q := range []string{`DELETE FROM obs_ips`, `DELETE FROM host_members`, `UPDATE meta SET value='v2' WHERE key='hosts_layout'`} {
+	// Recreate a cache written before links were stored.
+	for _, q := range []string{`DELETE FROM obs_links`, `DELETE FROM host_members`, `UPDATE meta SET value='v2' WHERE key='hosts_layout'`} {
 		if _, err := c.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -574,8 +574,10 @@ func TestCacheMaterializedBeforeNameLinksIsRebuiltOnce(t *testing.T) {
 	c, _ := open(t)
 	limit := fillGCPScopes(t, c, 50)
 	applyCertsB(t, c, "gcp")
-	// Recreate the previous layout, v5: IP links only, under its stamp.
-	if _, err := c.db.Exec(`DELETE FROM obs_ips WHERE ip=?`, certsB); err != nil {
+	// Recreate the previous layout, v5: IP links only, under its stamp. (Its
+	// table was obs_ips; the current one stands in, since only its rows
+	// matter here.)
+	if _, err := c.db.Exec(`DELETE FROM obs_links WHERE link=?`, certsB); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.db.Exec(`UPDATE meta SET value='v5' WHERE key='hosts_layout'`); err != nil {
