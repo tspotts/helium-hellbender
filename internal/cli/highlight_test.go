@@ -28,6 +28,7 @@ func TestPickerHighlightMapsEveryConfigName(t *testing.T) {
 		"synthwave": picker.HighlightSynthwave,
 		"toxic":     picker.HighlightToxic,
 		"gilded":    picker.HighlightGilded,
+		"cursor":    picker.HighlightCursor,
 	}
 	if len(want) != len(config.HighlightStyles) {
 		t.Fatalf("%d names in test, %d in config", len(want), len(config.HighlightStyles))

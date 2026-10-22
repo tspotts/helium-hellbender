@@ -19,7 +19,7 @@ func withColor(t *testing.T) {
 func TestEveryHighlightStyleKeepsTheMatchedTextAndItsWidth(t *testing.T) {
 	withColor(t)
 	marks := []bool{false, true, true, false, true, true}
-	for hs := HighlightUnderline; hs <= HighlightGilded; hs++ {
+	for hs := HighlightUnderline; hs <= HighlightCursor; hs++ {
 		got := highlight("web-01", marks, 6, hs, 3)
 		if ansi.Strip(got) != "web-01" {
 			t.Errorf("style %d: text = %q", hs, ansi.Strip(got))
@@ -50,7 +50,7 @@ func TestGradientWrapsWithoutASeam(t *testing.T) {
 }
 
 func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
-	for hs := HighlightUnderline; hs <= HighlightGilded; hs++ {
+	for hs := HighlightUnderline; hs <= HighlightCursor; hs++ {
 		if hs.Animated() != (hs >= HighlightShimmer) {
 			t.Errorf("style %d: Animated = %v", hs, hs.Animated())
 		}
@@ -60,7 +60,7 @@ func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
 func TestEveryAnimatedStyleChangesWithPhase(t *testing.T) {
 	withColor(t)
 	marks := []bool{true, true, true, true, true, true, true, true}
-	for hs := HighlightShimmer; hs <= HighlightGilded; hs++ {
+	for hs := HighlightShimmer; hs <= HighlightCursor; hs++ {
 		seen := map[string]bool{}
 		for phase := 0; phase < 48; phase++ {
 			seen[highlight("abcdefgh", marks, 8, hs, phase)] = true
@@ -74,7 +74,7 @@ func TestEveryAnimatedStyleChangesWithPhase(t *testing.T) {
 func TestEveryAnimatedStyleIsAFunctionOfPhaseAlone(t *testing.T) {
 	withColor(t)
 	marks := []bool{true, true, true, true}
-	for hs := HighlightShimmer; hs <= HighlightGilded; hs++ {
+	for hs := HighlightShimmer; hs <= HighlightCursor; hs++ {
 		if highlight("abcd", marks, 4, hs, 9) != highlight("abcd", marks, 4, hs, 9) {
 			t.Errorf("style %d: same phase drew different frames", hs)
 		}
@@ -94,5 +94,41 @@ func TestPingPongBouncesWithinItsRange(t *testing.T) {
 		if got := pingPong(step, 8); got != want {
 			t.Errorf("pingPong(%d, 8) = %d, want %d", step, got, want)
 		}
+	}
+}
+
+func TestCursorBouncesAcrossTheWholeTextIncludingUnmatchedCharacters(t *testing.T) {
+	withColor(t)
+	marks := []bool{false, false, true, false}
+	at := func(phase int) int {
+		got := highlight("abcd", marks, 4, HighlightCursor, phase)
+		if ansi.Strip(got) != "abcd" {
+			t.Fatalf("phase %d: text = %q", phase, ansi.Strip(got))
+		}
+		for i, r := range "abcd" {
+			if strings.Contains(got, "48;2;182;245;168m"+string(r)) {
+				return i
+			}
+		}
+		t.Fatalf("phase %d: no cursor in %q", phase, got)
+		return -1
+	}
+	var path []int
+	for phase := 0; phase < 14; phase += 2 {
+		path = append(path, at(phase))
+	}
+	want := []int{0, 1, 2, 3, 2, 1, 0}
+	for i := range want {
+		if path[i] != want[i] {
+			t.Fatalf("cursor path = %v, want %v", path, want)
+		}
+	}
+}
+
+func TestCursorKeepsItsClipMarker(t *testing.T) {
+	withColor(t)
+	got := highlight("abcdef", []bool{true, true, true, true, true, true}, 4, HighlightCursor, 0)
+	if ansi.Strip(got) != "abc~" {
+		t.Errorf("got %q", ansi.Strip(got))
 	}
 }
