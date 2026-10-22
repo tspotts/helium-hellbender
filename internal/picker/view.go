@@ -61,6 +61,7 @@ const (
 // tileRow is one value a Source reports.
 type tileRow struct {
 	Field, Value string
+	Address      bool     // the row is an address, its Field the address kind
 	Values       []string // the labels row only: one entry per label, in order
 }
 
@@ -82,7 +83,7 @@ func sourceTiles(h model.Host) []tile {
 	for _, p := range h.Sources {
 		t := tile{Source: p.Source, Type: p.SourceType, Scope: p.Scope, Stale: p.Stale}
 		for _, a := range p.Addresses {
-			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value})
+			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value, Address: true})
 		}
 		if len(p.Labels) > 0 {
 			t.Rows = append(t.Rows, tileRow{Field: labelsField, Values: p.Labels})
@@ -118,10 +119,10 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 	if m.Footer != "" && height >= 4 {
 		tail = append([]string{clip(m.Footer, width)}, tail...)
 	}
-	if height < 3 {
+	if height < 4 {
 		head = head[:1]
 	}
-	if height < 2 {
+	if height < 3 {
 		tail = nil
 	}
 	return width, head, tail, height - len(head) - len(tail)
@@ -146,13 +147,15 @@ func (m Model) sideBySideAt(width int) bool {
 // value with the query's matches in value marked, clipped to w as a whole.
 func (m Model) fieldIn(q search.Query, w int) func(prefix, value string, subsequence bool) string {
 	return func(prefix, value string, subsequence bool) string {
-		return prefix + m.highlight(value, q.Highlight(value, subsequence), max(w-lipgloss.Width(prefix), 0))
+		return prefix + m.highlight(value, q.Highlight(value, subsequence, search.NameField), max(w-lipgloss.Width(prefix), 0))
 	}
 }
 
 // hlIn returns the hlFunc that marks q's matches in a value that is not a Host name.
 func (m Model) hlIn(q search.Query) hlFunc {
-	return func(value string, room int) string { return m.highlight(value, q.Highlight(value, false), room) }
+	return func(f search.Field, value string, room int) string {
+		return m.highlight(value, q.Highlight(value, false, f), room)
+	}
 }
 
 // stackedBody is the Host detail and the Host list lines in the stacked Layout
@@ -188,9 +191,10 @@ func (m Model) visibleRows(room int) int {
 // View renders the picker for a terminal of the given size, using "\n" line
 // breaks: the query prompt, one line per Host, the highlighted Host's header
 // and one Source tile per Source, laid out in the Model's TileFlow, and the
-// footer. It never returns more than height lines. The query line, match count
-// and key hints stay; space is given up in this order: tile rows, tiles, the
-// Host detail, then Host list rows (never the Selection).
+// footer. It never returns more than height lines. The query line and the
+// Selection stay; space is given up in this order: tile rows, tiles, the Host
+// detail, Host list rows down to the Selection, then below 4 lines the Match
+// count, then the Key hints.
 func (m Model) View(width, height int) string {
 	width, head, tail, room := m.chrome(width, height)
 	q := search.Parse(m.Query)
@@ -472,8 +476,7 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 		badge += " " + staleStyle.Render("STALE")
 	}
 	lines := []string{badge}
-	title := t.Source + " / " + t.Scope
-	lines = append(lines, dimStyle.Render(clip(title, inner)), "")
+	lines = append(lines, titleLine(t, inner, hl), "")
 
 	groups := make([][]string, len(t.Rows))
 	total := 0
@@ -499,6 +502,18 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 	return lines
 }
 
+// titleLine is tile t's "source / scope" title in inner cells, dim. When the
+// title fits and a Filter term marks the Source name, the name is drawn marked.
+func titleLine(t tile, inner int, hl hlFunc) string {
+	title := t.Source + " / " + t.Scope
+	if ansi.StringWidth(title) <= inner {
+		if src := hl(search.SourceField, t.Source, inner); src != t.Source {
+			return src + dimStyle.Render(" / "+t.Scope)
+		}
+	}
+	return dimStyle.Render(clip(title, inner))
+}
+
 // tileBox draws lines in tile t's border, padded with blank lines to height
 // lines so tiles in one strip share a height.
 func tileBox(t tile, w int, lines []string, height int) string {
@@ -520,20 +535,25 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 		return append([]string{dimStyle.Render(labelsField)}, strings.Split(box, "\n")...)
 	}
 	label := rowLabel(t, r)
-	if ansi.StringWidth(label)+1+ansi.StringWidth(r.Value) <= inner {
-		return []string{dimStyle.Render(label) + " " + hl(r.Value, inner)}
+	f := search.AttributeField(r.Field)
+	if r.Address {
+		f = search.AddrField
 	}
-	return []string{dimStyle.Render(clip(label, inner)), strings.Repeat(" ", rowIndent) + hl(r.Value, inner-rowIndent)}
+	if ansi.StringWidth(label)+1+ansi.StringWidth(r.Value) <= inner {
+		return []string{dimStyle.Render(label) + " " + hl(f, r.Value, inner)}
+	}
+	return []string{dimStyle.Render(clip(label, inner)), strings.Repeat(" ", rowIndent) + hl(f, r.Value, inner-rowIndent)}
 }
 
-// hlFunc returns value clipped to room cells with the query's matches marked.
-type hlFunc func(value string, room int) string
+// hlFunc returns value, a value of the Host field f, clipped to room cells with
+// the query's matches marked.
+type hlFunc func(f search.Field, value string, room int) string
 
 // labelLines lays labels out one per line, each clipped to room cells.
 func labelLines(labels []string, room int, hl hlFunc) []string {
 	lines := make([]string, len(labels))
 	for i, l := range labels {
-		lines[i] = hl(l, room)
+		lines[i] = hl(search.LabelField, l, room)
 	}
 	return lines
 }

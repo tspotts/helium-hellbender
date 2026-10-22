@@ -77,6 +77,9 @@ const (
 	// sideBySideMinWidth wide and LayoutStacked when narrower, decided on every
 	// frame.
 	LayoutAuto
+	// LayoutCount is the number of Layouts, not a Layout; it ends the list so a
+	// test can see a Layout the config names do not cover.
+	LayoutCount
 )
 
 // TileFlow is how the Host detail arranges Source tiles.
@@ -91,6 +94,8 @@ const (
 	// TileFlowPackedColumns draws each tile at its own size in Tile columns of
 	// balanced height, a later small tile filling a gap under an earlier column.
 	TileFlowPackedColumns
+	// TileFlowCount is the number of Tile flows, not a Tile flow; see LayoutCount.
+	TileFlowCount
 )
 
 // Model is the picker state.

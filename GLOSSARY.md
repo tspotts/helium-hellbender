@@ -162,7 +162,7 @@ A Source tile's labels, drawn as their own bordered block nested inside the tile
 _Avoid_: Sub-tile, tag list, labels row
 
 **Highlight**:
-Emphasis on the characters that matched the Query, in the Host list, the Host header and the Source tiles. Bold and underlined unless the `picker_highlight` setting picks a colour, gradient or animated style.
+Emphasis on the characters that matched the Query, in the Host list, the Host header and the Source tiles. A Free term marks its match anywhere it is drawn; a Filter term marks the matched part of the value, only in a field its key applies to (never the key text, and nothing in a field the Picker does not draw, such as an alias). Bold and underlined unless the `picker_highlight` setting picks a colour, gradient or animated style.
 _Avoid_: Match marking, bolding
 
 **Overflow line**:

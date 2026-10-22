@@ -44,13 +44,47 @@ func TestViewNeverExceedsHeightAndKeepsTheTopAndKeyHints(t *testing.T) {
 					if len(lines) > height {
 						t.Fatalf("%s footer=%q w=%d h=%d: %d lines", name, footer, width, height, len(lines))
 					}
-					if height >= 3 { // query, match count and key hints
-						if !strings.HasPrefix(strip(lines[0]), "❯ ") ||
-							!strings.Contains(out, "5/5") || !strings.Contains(out, "enter: connect") {
+					if !strings.HasPrefix(strip(lines[0]), "❯ ") {
+						t.Fatalf("%s footer=%q w=%d h=%d: lost the query line:\n%s", name, footer, width, height, strip(out))
+					}
+					if height >= 4 { // match count and key hints
+						if !strings.Contains(out, "5/5") || !strings.Contains(out, "enter: connect") {
 							t.Fatalf("%s footer=%q w=%d h=%d: lost query, count or hints:\n%s", name, footer, width, height, strip(out))
 						}
 					}
 				}
+			}
+		}
+	}
+}
+
+func TestViewDropsTheMatchCountThenTheKeyHintsToKeepTheSelection(t *testing.T) {
+	hs := []model.Host{named("host-0"), named("host-1"), named("host-2")}
+	for name, layout := range map[string]Layout{"stacked": LayoutStacked, "side-by-side": LayoutSideBySide} {
+		for _, c := range []struct {
+			height                  int
+			selection, count, hints bool
+		}{
+			{1, false, false, false},
+			{2, true, false, false},
+			{3, true, false, true},
+			{4, true, true, true},
+		} {
+			m := New(fixedHosts(hs...), "")
+			m.Layout = layout
+			m.Cursor = 1
+			v := strip(m.View(80, c.height))
+			if got := strings.Contains(v, "▌ host-1"); got != c.selection {
+				t.Errorf("%s h=%d: Selection drawn = %v, want %v:\n%s", name, c.height, got, c.selection, v)
+			}
+			if got := strings.Contains(v, "3/3"); got != c.count {
+				t.Errorf("%s h=%d: Match count drawn = %v, want %v:\n%s", name, c.height, got, c.count, v)
+			}
+			if got := strings.Contains(v, "enter: connect"); got != c.hints {
+				t.Errorf("%s h=%d: Key hints drawn = %v, want %v:\n%s", name, c.height, got, c.hints, v)
+			}
+			if !strings.HasPrefix(v, "❯ ") {
+				t.Errorf("%s h=%d: Query line missing:\n%s", name, c.height, v)
 			}
 		}
 	}
