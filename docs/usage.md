@@ -55,7 +55,7 @@ A query is split on whitespace into terms, and a Host must satisfy every term.
 
 Results are ranked best first in fixed tiers: a name or alias that contains the term, a name or alias that contains its characters in order (`wb1` finds `web1`), a label, address or Attribute that contains it, then a name or alias within one typo. A Host takes the tier of its worst term, and ties go to the Host name.
 
-Sources never override one another. Each Source reports what it collected as Attributes, and the Host detail shows them in that Source's tile as collected. `environment`, `os`, `ssh_user` and `ssh_port` are not special: the inventory's `ansible_user` and `ansible_port` are Attributes, as are Chef's `chef.policy_group` and `chef.platform`.
+Sources never override one another. Each Source reports what it collected as Attributes, and the Host detail shows them in that Source's tile as collected. `environment`, `os`, `ssh_user` and `ssh_port` are not special: the inventory's `ansible_user` and `ansible_port` are Attributes, as are Chef's `chef.policy_group` and `chef.policy_name`.
 
 ## JSON output
 

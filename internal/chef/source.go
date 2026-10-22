@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
-	"sort"
 	"strings"
 	"time"
 
@@ -29,7 +28,7 @@ type Options struct {
 
 // filter is the attribute list requested with knife's -f (partial search).
 // knife requires key=path pairs; bare attribute names crash it.
-const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,run_list=run_list,tags=tags,policy_name=policy_name,policy_group=policy_group"
+const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform_version=platform_version,policy_name=policy_name,policy_group=policy_group"
 
 // Fetch runs knife and turns every node into an Observation. The Scope is the
 // Source name: one Source is one Chef server.
@@ -88,14 +87,12 @@ func run(source string, opts Options) ([]model.Observation, error) {
 }
 
 type node struct {
-	Name        string   `json:"name"`
-	FQDN        string   `json:"fqdn"`
-	IPAddress   string   `json:"ipaddress"`
-	Platform    string   `json:"platform"`
-	RunList     []string `json:"run_list"`
-	Tags        []string `json:"tags"`
-	PolicyName  string   `json:"policy_name"`
-	PolicyGroup string   `json:"policy_group"`
+	Name            string `json:"name"`
+	FQDN            string `json:"fqdn"`
+	IPAddress       string `json:"ipaddress"`
+	PlatformVersion string `json:"platform_version"`
+	PolicyName      string `json:"policy_name"`
+	PolicyGroup     string `json:"policy_group"`
 }
 
 // rowBody finds the node attributes in a knife row. Live knife wraps them
@@ -150,9 +147,6 @@ func observe(source string, n node) model.Observation {
 		Name:       n.Name,
 		Attributes: map[string]string{},
 	}
-	if n.Platform != "" {
-		o.Attributes["chef.platform"] = n.Platform
-	}
 	if n.FQDN != "" {
 		o.Name = n.FQDN
 	}
@@ -162,20 +156,14 @@ func observe(source string, n node) model.Observation {
 	if n.FQDN == "" && n.IPAddress == "" {
 		o.Attributes["chef.unaddressed"] = "true"
 	}
+	if n.PlatformVersion != "" {
+		o.Attributes["chef.platform_version"] = n.PlatformVersion
+	}
 	if n.PolicyName != "" {
 		o.Attributes["chef.policy_name"] = n.PolicyName
 	}
 	if n.PolicyGroup != "" {
 		o.Attributes["chef.policy_group"] = n.PolicyGroup
 	}
-	for _, t := range n.Tags {
-		o.Labels = append(o.Labels, model.Label("chef-tag", t))
-	}
-	for _, item := range n.RunList {
-		if strings.HasPrefix(item, "role[") && strings.HasSuffix(item, "]") {
-			o.Labels = append(o.Labels, model.Label("chef-role", item[len("role["):len(item)-1]))
-		}
-	}
-	sort.Strings(o.Labels)
 	return o
 }
