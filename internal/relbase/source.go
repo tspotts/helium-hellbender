@@ -84,19 +84,17 @@ func run(source string, opts Options) ([]model.Observation, error) {
 }
 
 // row is the part of a /mysqld row that becomes an Observation. Monitoring
-// counters, read-only flags, freshness dates and the rest are not decoded.
+// counters, read-only flags, freshness dates, mysql_role, db_number, port and
+// the rest are not decoded.
 type row struct {
 	Host              string            `json:"host"`
 	Enabled           bool              `json:"enabled"`
 	Side              string            `json:"side"`
-	MySQLRole         string            `json:"mysql_role"`
 	DBClass           string            `json:"db_class"`
 	Dataset           string            `json:"dataset"`
 	Zone              string            `json:"zone"`
 	IsVitessNative    bool              `json:"is_vitess_native"`
 	VitessTabletTypes string            `json:"vitess_tablet_types"`
-	DBNumber          int               `json:"db_number"`
-	Port              int               `json:"port"`
 	DBs               map[string]string `json:"dbs"`
 	Vitess            map[string]tablet `json:"vitess"`
 }
@@ -137,12 +135,10 @@ func observe(source string, r row) model.Observation {
 		Attributes: map[string]string{
 			"enabled":          strconv.FormatBool(r.Enabled),
 			"is_vitess_native": strconv.FormatBool(r.IsVitessNative),
-			"db_number":        strconv.Itoa(r.DBNumber),
-			"port":             strconv.Itoa(r.Port),
 		},
 	}
 	for k, v := range map[string]string{
-		"side": r.Side, "mysql_role": r.MySQLRole, "db_class": r.DBClass, "dataset": r.Dataset,
+		"side": r.Side, "db_class": r.DBClass, "dataset": r.Dataset,
 		"zone": r.Zone, "vitess_tablet_types": r.VitessTabletTypes,
 	} {
 		if v != "" {
