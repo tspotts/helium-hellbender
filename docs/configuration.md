@@ -26,7 +26,7 @@ projects = ["my-project"]
 
 [[source]]
 name = "chef"
-type = "chef_search"
+type = "chef"
 query = "chef_environment:prod"
 exclude_hosts = ["^test-"]
 
@@ -52,7 +52,7 @@ paths = ["~/ansible/inventories/*.ini"]
 
 ## `[[source]]`
 
-Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef_search` or `chef_list`), an optional `stale_after` override and an optional `exclude_hosts`.
+Every Source takes `name` (required, unique), `type` (`inventory`, `gcp` or `chef`), an optional `stale_after` override and an optional `exclude_hosts`.
 
 **`inventory`** reads Ansible INI files. `ansible_host`, group vars and children are honoured. Every host var is an Attribute, `ansible_user` and `ansible_port` included; `host:port` entries are reported as `ansible_port`.
 
@@ -69,8 +69,7 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef_
 | `quota_project` | Project to bill API calls to. |
 | `workers` | Parallel fetches. Default 8. |
 
-**`chef_search`** runs `knife search node` and collects each node's FQDN, IP address and policy Attributes. Every key is optional.
-
+**`chef`** runs `knife search node`. Every key is optional.
 
 | Key | Meaning |
 | --- | --- |
@@ -79,15 +78,6 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef_
 | `config` | Passed to knife as `--config`. |
 | `knife` | The knife binary. Default `knife`. |
 
-**`chef_list`** runs `knife node list`: one cheap call, but it returns node names only. A Host seen only through `chef_list` has no addresses and no `chef.*` Attributes (so `chef.policy_name:x` finds nothing), and Connect uses its name. Use it when your node names are resolvable FQDNs and a search is too slow or too heavy for your Chef server. It takes `profile`, `config`, `knife` (as above) and `exclude_hosts`. It has no `query`: `knife node list` cannot filter on the server, so `query` is a config error. Switching a Source between `chef_search` and `chef_list` makes its Scopes Stale, so the next Sync refetches them.
-
-```toml
-[[source]]
-name = "chef"
-type = "chef_list"
-exclude_hosts = ["^test-"]
-```
-
 ## Excluding hosts
 
 Any `[[source]]` may set `exclude_hosts`, a list of regexes. During Sync, an Observation whose name matches one is dropped and never reaches the Cache.
@@ -95,7 +85,7 @@ Any `[[source]]` may set `exclude_hosts`, a list of regexes. During Sync, an Obs
 ```toml
 [[source]]
 name = "chef"
-type = "chef_search"
+type = "chef"
 exclude_hosts = ["^test-", '\.sandbox\.']
 ```
 
@@ -103,17 +93,17 @@ exclude_hosts = ["^test-", '\.sandbox\.']
 - The pattern is matched against the name that Source reports for the host, not the merged Host's FQDN. An inventory file may list short names.
 - The list applies to its own Source only. A host excluded from Chef still appears if another Source reports it; to hide it everywhere, add the pattern to each Source.
 - `hh sync` reports the number dropped: `chef: ok (3 scopes, 120 hosts, 4 excluded)`.
-- Editing the list, a Chef Source's `query` or switching its type between `chef_search` and `chef_list` makes that Source's Scopes Stale, so the next background Sync (or `hh sync`) applies it.
+- Editing the list, or a Chef Source's `query`, makes that Source's Scopes Stale, so the next background Sync (or `hh sync`) applies it.
 - This is separate from a `gcp` Source's `exclude`, which takes globs on project IDs.
 
 ## Narrowing a Chef Source
 
-`exclude_hosts` drops nodes after `knife` has fetched them all. To fetch fewer, set `query` on a `chef_search` Source: a [Chef search](https://docs.chef.io/infra_language/search/) query, default `*:*`, passed to `knife search node`. The Chef server evaluates it, so a narrow query also makes Sync faster.
+`exclude_hosts` drops nodes after `knife` has fetched them all. To fetch fewer, set `query` on a Chef Source: a [Chef search](https://docs.chef.io/infra_language/search/) query, default `*:*`, passed to `knife search node`. The Chef server evaluates it, so a narrow query also makes Sync faster.
 
 ```toml
 [[source]]
 name = "chef"
-type = "chef_search"
+type = "chef"
 query = "name:*.etsy-mysql-* OR name:*.etsy-redis-*"
 ```
 
