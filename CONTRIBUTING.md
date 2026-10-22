@@ -9,7 +9,7 @@
 House rules, from [CODING_STANDARDS.md](CODING_STANDARDS.md):
 
 - Use the terms in [GLOSSARY.md](GLOSSARY.md) (Host, Source, Scope, Sync, Cache, Stale) and avoid the words it says to avoid.
-- Test external behaviour at the outermost edge: a fake HTTP server for GCP, and fake `knife`, `ssh` and `gcloud` on `PATH`.
+- Test external behaviour at the outermost edge: a fake HTTP server for GCP and for Relbase, and fake `knife`, `ssh` and `gcloud` on `PATH`.
 - Tests of commands we run must assert the argv we build.
 - Fixtures of external tools are recordings, or marked `UNVERIFIED`.
 - Test-only hooks live behind the `hhtest` build tag, never in the shipped binary.
