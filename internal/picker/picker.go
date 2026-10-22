@@ -97,9 +97,6 @@ type Model struct {
 	// Options are the resolved enum settings; the zero value is the defaults.
 	Options settings.PickerOptions
 
-	// EmptyChoices is how the Completion box shows Choices no kept Host has.
-	EmptyChoices EmptyChoices
-
 	Highlight HighlightStyle
 	Phase     int // animation step of an Animated Highlight; the driver advances it
 

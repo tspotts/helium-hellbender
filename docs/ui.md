@@ -200,6 +200,14 @@ With `picker_autocomplete` on (the default), Tab completes the Filter term befor
 
 Matching ignores case, and the key and separator stay as typed. A value that is already whole, or contains whitespace, is not offered. Keys are `name`, `source` and `addr`, Label keys and Attribute keys; values are found the way Search finds the key, so `policy_name:` offers the values of the Attribute `policy_name`. `name` and `addr` offer no values; `source` offers Source names and types. Each choice shows how many Hosts have it **and** are kept by the rest of the Query (every Term except the one being completed, wherever the Caret is), most common first. With `env:prod` typed, `region:` counts only the `env:prod` Hosts. A choice no kept Host has is an Empty Choice; `picker_empty_choices` sets how it is shown (see [configuration.md](configuration.md)). Selecting one works as for any choice, and its Host list preview is empty.
 
+| `picker_empty_choices` | Empty Choices in the box |
+| --- | --- |
+| `"dim"` (default) | Faint, after the others. |
+| `"hide"` | Left out; if every choice is empty the box does not open. |
+| `"keep"` | Shown like any other choice. |
+
+The setting only matters while `picker_autocomplete` is on; with it off there is no box.
+
 | State | Key | Effect |
 | --- | --- | --- |
 | box closed | Shift-Tab | nothing |
