@@ -179,8 +179,48 @@ Each tile is as wide as its content needs (badge, title, rows, Labels group, plu
 | Ctrl-D | delete the character under the Caret |
 | Up / Down (Ctrl-P / Ctrl-N) | move the Selection |
 | PgUp / PgDn | move the Selection by one page of Host list rows; stops at the first or last Host |
+| Tab | complete the Filter term at the Caret; see [Completion](#completion) |
 | Enter | choose the Selection and Connect |
 | Esc, Ctrl-C | cancel: "no host chosen", exit code 1 |
+
+## Completion
+
+With `picker_autocomplete` on (the default), Tab completes the Filter term before the Caret, when the Caret is at the end of that term. A grid box under the Query line lists the choices, and the Host list previews the highlighted one. Nothing is offered while you type: `na` should find `name-01`, not offer `name:`.
+
+| Term typed | Choices |
+| --- | --- |
+| empty | every key |
+| `re` | keys with that prefix, shown as `region:` |
+| `region:` or `region=` | every value of that key |
+| `region:e` | values starting with `e`, then values containing it |
+
+Matching ignores case, and the key and separator stay as typed. A value that is already whole, or contains whitespace, is not offered. Keys are `name`, `source` and `addr`, Label keys and Attribute keys; values are found the way Search finds the key, so `policy_name:` offers the values of `chef.policy_name`. `name` and `addr` offer no values; `source` offers Source names and types. Each choice shows how many Hosts have it, most common first.
+
+| State | Key | Effect |
+| --- | --- | --- |
+| box closed | Tab | no choices: nothing. One choice: take it. Several: grow the term to what they all share (`reg` becomes `region`; `region:` is not grown), then open the box |
+| box open | Tab, Down (Ctrl-N) / Shift-Tab, Up (Ctrl-P) | next / previous choice, wrapping |
+| box open | Right / Left | next / previous column, same row (the last choice of a shorter column) |
+| box open | PgDn / PgUp | a page of 18 choices; does not page the Host list |
+| box open | Enter | take the choice: a key becomes `region:` and the box reopens on its values; a value gets a trailing space |
+| box open | Esc | close the box (a second Esc cancels the Picker) |
+| box open | type, Backspace | edit the Query; the box narrows in place and selects its first choice |
+| box open | any other Caret move | close the box |
+
+```
+ ❯ web region:
+   us-central1           europe-west1          asia-east2
+   us-east1              europe-west2          asia-northeast1
+ ▌ us-east4              europe-west3          asia-south1
+   us-east5              europe-west4          asia-southeast1
+   us-west1              europe-north1         australia-southeast1
+   us-west2              asia-east1            southamerica-east1
+   region:us-east4 · 36 hosts · 3/18 · type to narrow
+   6/6  · previewing region:us-east4
+ ▌ host-01 ...
+```
+
+Below 12 lines the box is one dim line (`region:us-east4 · 3/18 · tab: next`); below 6 lines nothing is drawn, but the keys still work. While the box is open the Host list, Highlight, Host detail and Match count are drawn for the Query with the selected choice in place of the term; Esc or a Caret move restores the typed Query's results. The Key hints read `enter: connect  esc: cancel  tab: complete`, and `tab: next  enter: accept  esc: close` while the box is open.
 
 ## Flow
 
