@@ -14,10 +14,10 @@ func TestBuiltinKeyAddedToTheTableMatches(t *testing.T) {
 	saved := builtinKeys
 	t.Cleanup(func() { builtinKeys = saved })
 	builtinKeys = append(slices.Clone(builtinKeys), builtinKey{
-		name:       "initial",
-		aliases:    []string{"first"},
-		enumerated: true,
-		field:      NameField,
+		name:        "initial",
+		aliases:     []string{"first"},
+		enumerated:  true,
+		highlightIn: NameField,
 		values: func(h model.Host) []string {
 			return []string{string([]rune(h.Name)[:1])}
 		},
@@ -44,10 +44,10 @@ func TestBuiltinKeyAddedToTheTableHighlights(t *testing.T) {
 	saved := builtinKeys
 	t.Cleanup(func() { builtinKeys = saved })
 	builtinKeys = append(slices.Clone(builtinKeys), builtinKey{
-		name:    "region",
-		aliases: []string{"rgn"},
-		field:   AddrField,
-		values:  func(h model.Host) []string { return nil },
+		name:        "region",
+		aliases:     []string{"rgn"},
+		highlightIn: AddrField,
+		values:      func(h model.Host) []string { return nil },
 	})
 	for _, q := range []string{"region:east", "rgn:east"} {
 		if got := marked("us-east-1", Parse(q).Highlight("us-east-1", AddrField)); got != "us-EAST-1" {
