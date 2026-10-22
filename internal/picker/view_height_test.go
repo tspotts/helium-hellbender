@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // manyFieldsHost has several Sources, each with many attributes.
@@ -60,7 +61,7 @@ func TestViewNeverExceedsHeightAndKeepsTheTopAndKeyHints(t *testing.T) {
 
 func TestViewDropsTheMatchCountThenTheKeyHintsToKeepTheSelection(t *testing.T) {
 	hs := []model.Host{named("host-0"), named("host-1"), named("host-2")}
-	for name, layout := range map[string]Layout{"stacked": LayoutStacked, "side-by-side": LayoutSideBySide} {
+	for name, layout := range map[string]settings.Layout{"stacked": settings.LayoutStacked, "side-by-side": settings.LayoutSideBySide} {
 		for _, c := range []struct {
 			height                  int
 			selection, count, hints bool
@@ -71,7 +72,7 @@ func TestViewDropsTheMatchCountThenTheKeyHintsToKeepTheSelection(t *testing.T) {
 			{4, true, true, true},
 		} {
 			m := New(fixedHosts(hs...), "")
-			m.Layout = layout
+			m.Options.Layout = layout
 			m.Cursor = 1
 			v := strip(m.View(80, c.height))
 			if got := strings.Contains(v, "▌ host-1"); got != c.selection {

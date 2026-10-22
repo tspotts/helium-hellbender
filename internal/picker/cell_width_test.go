@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // wideHost carries double-width characters (CJK, emoji) everywhere text is shown.
@@ -115,7 +116,7 @@ func TestTileFlowsMeasureColumnsInCellsForDoubleWidthText(t *testing.T) {
 		// measured in bytes or runes would shift it.
 		m := New(fixedHosts(h), "x")
 		m.TileFlow = flow
-		m.Layout = LayoutStacked
+		m.Options.Layout = settings.LayoutStacked
 		lines := strings.Split(strip(m.View(100, 80)), "\n")
 		for i := 0; i+1 < len(lines); i++ {
 			for c := 0; c < 100; c++ {
