@@ -5,12 +5,14 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/mattn/go-isatty"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
+	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/picker"
@@ -106,6 +108,7 @@ func (a *app) cmdConnect(args []string) int {
 		m := picker.New(func(q string) []model.Host { return searchHosts(loaded.hosts, q) }, strings.Join(terms, " "))
 		pickerRan = true
 		m.Layout = pickerLayout(a.cfg.Settings.PickerLayout)
+		m.Highlight = pickerHighlight(a.cfg.Settings.PickerHighlight)
 		m.Footer = staleFooter(a, loaded)
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
@@ -160,4 +163,11 @@ func pickerLayout(setting string) picker.Layout {
 		return picker.LayoutAuto
 	}
 	return picker.LayoutStacked
+}
+
+// pickerHighlight maps the validated picker_highlight setting to the Picker's
+// HighlightStyle; config.HighlightStyles lists the names in the same order as
+// the constants.
+func pickerHighlight(setting string) picker.HighlightStyle {
+	return picker.HighlightStyle(max(slices.Index(config.HighlightStyles, setting), 0))
 }

@@ -27,6 +27,54 @@ With `"auto"` the width is checked on every frame, so resizing the window switch
 
 The rest of this page describes the Stacked layout; the side-by-side Layout shows the same parts.
 
+## Highlight styles
+
+The `picker_highlight` setting picks how the Highlight is drawn. Every style is bold or otherwise emphasised; only `"underline"` is meant for terminals and themes without colour.
+
+| `picker_highlight` | Look |
+| --- | --- |
+| `"underline"` (default) | Bold and underlined. |
+| `"amber"` | Amber, bold, underlined. |
+| `"pill"` | Dark text on a yellow background. |
+| `"orchid"` | Pink text on a dim purple background. |
+| `"cyan"` | Cyan, bold, underlined. |
+| `"sunset"` | Gradient from purple through pink and orange to yellow, one colour per character. |
+| `"aurora"` | Gradient from green through teal and blue to violet. |
+| `"ocean"` | Gradient from deep blue through cyan to seafoam. |
+| `"ember"` | Gradient from red through orange to gold. |
+| `"shimmer"` | The `"sunset"` gradient, moving along the text about twelve steps a second. |
+| `"rainbow"` | Every hue, moving along the text. |
+| `"tide"` | The `"ocean"` gradient, moving along the text. |
+| `"borealis"` | The `"aurora"` gradient, moving along the text. |
+| `"lava"` | The `"ember"` gradient, moving the other way. |
+| `"pulse"` | The whole match breathes between dim violet and gold. |
+| `"scanner"` | A white spotlight sweeps back and forth across a violet match. |
+| `"sparkle"` | Amber, with characters twinkling white. |
+| `"matrix"` | Green characters flickering in brightness, like falling code. |
+| `"fire"` | Every character flickers between red and gold. |
+| `"disco"` | Every character jumps to a new hue about four times a second. |
+| `"heartbeat"` | The match beats twice, then rests, in red and pink. |
+| `"glitch"` | Cyan, with a few characters glitching magenta or white. |
+| `"neon"` | A pink sign that now and then flickers dim. |
+| `"comet"` | A white-hot head with a fading orange tail, looping along the text. |
+| `"frost"` | Icy blue shimmer with white sparkles. |
+| `"wave"` | A swell of gold brightness travelling along the text. |
+| `"plasma"` | Two drifting sine waves interfering, in every hue. |
+| `"lightning"` | Dim storm blue with sudden white flashes. |
+| `"candle"` | A warm orange glow that wavers smoothly. |
+| `"stardust"` | Violet with gold and white stars. |
+| `"ripple"` | Rings of light spreading from the middle of the match. |
+| `"barber"` | Red, white and blue stripes rolling along the text. |
+| `"marquee"` | Chaser lights running along the text. |
+| `"synthwave"` | Gradient from pink through purple to blue, moving along the text. |
+| `"toxic"` | Gradient from lime through green to violet, moving along the text. |
+| `"gilded"` | Gold, with a white glint that sweeps past now and then. |
+| `"cursor"` | A deep green block cursor bouncing along the matched characters only, which are bold green. Unmatched characters are never covered. |
+
+The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you.
+
+Gradients need a colour terminal; on fewer colours the terminal approximates them.
+
 ## Layout
 
 The Picker appears only when a Query matches more than one Host and stdin is a terminal. One match connects directly; no match exits with "no match". Without a terminal, a table is printed instead.
