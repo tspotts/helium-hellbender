@@ -89,9 +89,9 @@ func links(o model.Observation) []link {
 			out = append(out, link{ip, kind})
 		}
 	}
-	// Two Observations that name the same machine by a qualified name are of
-	// that machine: Relbase registers a database host under the FQDN GCP
-	// derives for it, and shares no IP with it. A short name such as web1
+	// Two Observations with the same qualified name are of one Host: Relbase
+	// registers a database Host under the FQDN GCP derives for it, and shares
+	// no IP with it. A short name such as web1
 	// could be anyone's, so it links nothing. An IP literal is an address,
 	// linked above when it is one. A qualified name is never an IP, so the
 	// two kinds of key cannot collide.
@@ -311,7 +311,7 @@ func linkable(a, b model.Observation, kind string) bool {
 		return false
 	}
 	// A shared qualified name (kind name) needs nothing more: equal names
-	// cannot conflict on their short name, and the name says which machine.
+	// cannot conflict on their short name, and the name says which Host.
 	return true
 }
 

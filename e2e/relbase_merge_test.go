@@ -90,9 +90,9 @@ func (h fqdnHost) tiles() string {
 	return strings.Join(out, " ")
 }
 
-// GCP names a database machine by its internal DNS FQDN; Relbase registers it
+// GCP names a database Host by its internal DNS FQDN; Relbase registers it
 // under the same name and knows no IP. They are one Host, named by that FQDN,
-// and a Chef node of that name joins it.
+// and a Chef Observation of that name joins it.
 func TestGCPRelbaseAndChefObservationsOfOneFQDNAreOneHost(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
