@@ -328,8 +328,9 @@ func (e *env) relbaseConfig(url, extra string) {
 	e.writeConfig("[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n" + extra)
 }
 
-// relbaseHosts syncs and returns every Host the relbase Source produced, by
-// short name (the first DNS label).
+// relbaseHosts returns every Host the relbase Source produced, as a Search of
+// the Cache reports them, by short name (the first DNS label). It does not
+// Sync.
 func (e *env) relbaseHosts() map[string]jsonHost {
 	e.t.Helper()
 	out := map[string]jsonHost{}
