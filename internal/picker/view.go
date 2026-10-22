@@ -434,9 +434,6 @@ func typeName(t tile) string {
 	return t.Type
 }
 
-// rowLabel is a row's field name without its Source's prefix.
-func rowLabel(t tile, r tileRow) string { return strings.TrimPrefix(r.Field, t.Source+".") }
-
 // Cells a tile and its parts spend on decoration around their text.
 const (
 	tileChrome     = 4 // border and padding of a tile
@@ -462,7 +459,7 @@ func tileWidth(t tile) int {
 			}
 			continue
 		}
-		inner = max(inner, ansi.StringWidth(rowLabel(t, r))+1+ansi.StringWidth(r.Value))
+		inner = max(inner, ansi.StringWidth(r.Field)+1+ansi.StringWidth(r.Value))
 	}
 	return inner + tileChrome
 }
@@ -541,7 +538,7 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 			Render(strings.Join(labelLines(r.Values, inner-4, hl), "\n"))
 		return append([]string{dimStyle.Render(labelsField)}, strings.Split(box, "\n")...)
 	}
-	label := rowLabel(t, r)
+	label := r.Field
 	f := search.AttributeField(r.Field)
 	if r.Address {
 		f = search.AddrField

@@ -448,3 +448,15 @@ func TestEqualsAndColonAreInterchangeable(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownKeysSuggestsTheUnprefixedChefKeyForTheOldSpelling(t *testing.T) {
+	hosts := []model.Host{{Name: "a", Sources: []model.Provenance{{Source: "chef", SourceType: "chef",
+		Attributes: map[string]string{"policy_name": "web"}}}}}
+	if got := Run(hosts, Parse("chef.policy_name:web")); len(got) != 0 {
+		t.Errorf("chef.policy_name:web matched %d Hosts", len(got))
+	}
+	want := []UnknownKey{{Key: "chef.policy_name", Suggestion: "policy_name"}}
+	if got := UnknownKeys(hosts, Parse("chef.policy_name:web")); !reflect.DeepEqual(got, want) {
+		t.Errorf("UnknownKeys = %+v, want %+v", got, want)
+	}
+}

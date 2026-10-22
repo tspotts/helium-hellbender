@@ -148,11 +148,11 @@ func fixedHosts(hs ...model.Host) SearchFunc {
 // tiledHost is a Host two Sources report on, each with its own Attributes.
 func tiledHost() model.Host {
 	chef := model.Provenance{Source: "chef", SourceType: "chef", Scope: "chef.example.com",
-		Attributes: map[string]string{"chef.policy_group": "stable", "chef.last_run": "4m ago", "chef.environment": "prod"}}
+		Attributes: map[string]string{"policy_group": "stable", "last_run": "4m ago", "environment": "prod"}}
 	gcp := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Stale: true,
 		Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
 		Labels:     []string{"team=storage", "cluster=db"},
-		Attributes: map[string]string{"gcp.zone": "us-central1-a", "gcp.os": "debian-12", "gcp.environment": "production"}}
+		Attributes: map[string]string{"zone": "us-central1-a", "os": "debian-12", "environment": "production"}}
 	return model.Host{Name: "x.example.com", Sources: []model.Provenance{chef, gcp}}
 }
 
@@ -165,9 +165,9 @@ func TestSourceTilesShowEveryAttributeOfTheirOwnSource(t *testing.T) {
 		t.Errorf("stale flags %v %v", tiles[0].Stale, tiles[1].Stale)
 	}
 	want0 := []tileRow{
-		{Field: "chef.environment", Value: "prod"},
-		{Field: "chef.last_run", Value: "4m ago"},
-		{Field: "chef.policy_group", Value: "stable"},
+		{Field: "environment", Value: "prod"},
+		{Field: "last_run", Value: "4m ago"},
+		{Field: "policy_group", Value: "stable"},
 	}
 	if !reflect.DeepEqual(tiles[0].Rows, want0) {
 		t.Errorf("chef rows %+v", tiles[0].Rows)
@@ -175,9 +175,9 @@ func TestSourceTilesShowEveryAttributeOfTheirOwnSource(t *testing.T) {
 	want1 := []tileRow{
 		{Field: "internal", Value: "10.0.0.9", Address: true},             // addresses and labels of every Source are on the Host
 		{Field: "labels", Values: []string{"team=storage", "cluster=db"}}, // one grouped row, one value per label
-		{Field: "gcp.environment", Value: "production"},                   // a value another Source reports differently stays as collected
-		{Field: "gcp.os", Value: "debian-12"},
-		{Field: "gcp.zone", Value: "us-central1-a"},
+		{Field: "environment", Value: "production"},                       // a value another Source reports differently stays as collected
+		{Field: "os", Value: "debian-12"},
+		{Field: "zone", Value: "us-central1-a"},
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
 		t.Errorf("gcp rows %+v", tiles[1].Rows)
@@ -720,6 +720,27 @@ func TestViewWindowAlwaysContainsTheCaret(t *testing.T) {
 		}
 		if under != want {
 			t.Errorf("back %d: caret over %q, want %q", back, under, want)
+		}
+	}
+}
+
+func TestTileRowLabelsDrawTheStoredKeyWhateverTheSourceIsCalled(t *testing.T) {
+	attrs := map[string]string{"policy_name": "web", "chef.note": "kept"}
+	label := func(source string) []string {
+		h := model.Host{Name: "x", Sources: []model.Provenance{{Source: source, SourceType: "chef", Attributes: attrs}}}
+		m := New(fixedHosts(h), "")
+		v := strip(m.View(100, 40))
+		var got []string
+		for _, want := range []string{"policy_name", "chef.note"} {
+			if strings.Contains(v, want) {
+				got = append(got, want)
+			}
+		}
+		return got
+	}
+	for _, source := range []string{"chef", "prod-chef"} {
+		if got := label(source); !reflect.DeepEqual(got, []string{"policy_name", "chef.note"}) {
+			t.Errorf("Source %q draws %v, want both keys as stored", source, got)
 		}
 	}
 }
