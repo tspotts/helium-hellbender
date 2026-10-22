@@ -107,7 +107,7 @@ func (a *app) cmdConnect(args []string) int {
 		}
 		m := picker.New(func(q string) []model.Host { return searchHosts(loaded.hosts, q) }, strings.Join(terms, " "))
 		pickerRan = true
-		m.Layout = pickerLayout(a.cfg.Settings.PickerLayout)
+		m.Options = a.cfg.Settings.PickerOptions()
 		m.TileFlow = pickerTileFlow(a.cfg.Settings.TileFlow)
 		m.Highlight = pickerHighlight(a.cfg.Settings.PickerHighlight)
 		m.Footer = staleFooter(a, loaded)
@@ -161,12 +161,6 @@ func (a *app) execSSH(cmd connect.Command) int {
 	a.cache.Close()
 	err = syscall.Exec(path, cmd.Argv(), os.Environ())
 	return a.fail(fmt.Errorf("exec ssh (tried %s): %w", cmd.Target, err))
-}
-
-// pickerLayout maps the validated picker_layout setting to the Picker's Layout;
-// config.PickerLayouts lists the names in the same order as the constants.
-func pickerLayout(setting string) picker.Layout {
-	return picker.Layout(max(slices.Index(config.PickerLayouts, setting), 0))
 }
 
 // pickerTileFlow maps the validated tile_flow setting to the Picker's TileFlow;

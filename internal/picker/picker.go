@@ -8,6 +8,7 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // SearchFunc runs the Search engine for a raw query string, so the picker
@@ -67,24 +68,6 @@ type Action struct {
 	Host model.Host
 }
 
-// Layout is how the Picker arranges the Host list and the Host detail.
-type Layout int
-
-const (
-	// LayoutStacked puts the Host detail below the Host list.
-	LayoutStacked Layout = iota
-	// LayoutSideBySide puts the Host detail in a pane right of the Host list,
-	// at any terminal width.
-	LayoutSideBySide
-	// LayoutAuto is LayoutSideBySide when the terminal is at least
-	// sideBySideMinWidth wide and LayoutStacked when narrower, decided on every
-	// frame.
-	LayoutAuto
-	// LayoutCount is the number of Layouts, not a Layout; it ends the list so a
-	// test can see a Layout the config names do not cover.
-	LayoutCount
-)
-
 // TileFlow is how the Host detail arranges Source tiles.
 type TileFlow int
 
@@ -97,7 +80,7 @@ const (
 	// TileFlowPackedColumns draws each tile at its own size in Tile columns of
 	// balanced height, a later small tile filling a gap under an earlier column.
 	TileFlowPackedColumns
-	// TileFlowCount is the number of Tile flows, not a Tile flow; see LayoutCount.
+	// TileFlowCount is the number of Tile flows, not a Tile flow; a sentinel that ends the list.
 	TileFlowCount
 )
 
@@ -109,8 +92,10 @@ type Model struct {
 	Cursor   int
 	Footer   string // e.g. the stale warning; empty for none
 	CaretOn  bool   // draw the query's caret; the driver blinks it
-	Layout   Layout
 	TileFlow TileFlow
+
+	// Options are the resolved enum settings; the zero value is the defaults.
+	Options settings.PickerOptions
 
 	// EmptyChoices is how the Completion box shows Choices no kept Host has.
 	EmptyChoices EmptyChoices
