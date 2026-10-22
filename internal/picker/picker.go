@@ -34,12 +34,15 @@ const (
 	KeyDeleteToEnd   // from the caret to the end of the query
 	KeyWordLeft
 	KeyWordRight
+	KeyPageUp   // the Selection up by Page Host list rows
+	KeyPageDown // the Selection down by Page Host list rows
 )
 
 // Key is one key press.
 type Key struct {
 	Kind KeyKind
 	Rune rune // for KeyRune
+	Page int  // for KeyPageUp and KeyPageDown: the Host list rows on screen
 }
 
 // ActionKind is what the driver must do after an Update.
@@ -227,6 +230,10 @@ func (m Model) Update(k Key) (Model, Action) {
 		if m.Cursor < len(m.Matches)-1 {
 			m.Cursor++
 		}
+	case KeyPageUp:
+		m.Cursor = max(m.Cursor-max(k.Page, 1), 0)
+	case KeyPageDown:
+		m.Cursor = max(min(m.Cursor+max(k.Page, 1), len(m.Matches)-1), 0)
 	case KeyEsc, KeyCtrlC:
 		return m, Action{Kind: ActionCancel}
 	case KeyEnter:
