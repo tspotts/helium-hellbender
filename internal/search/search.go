@@ -294,21 +294,68 @@ func oneEditApart(a, b []rune) bool {
 	return false
 }
 
-// enumerated lists the built-in keys whose values come from a closed set, so
-// they match whole; the other keys match substrings.
-var enumerated = map[string]bool{"source": true}
+// builtinKey defines a Built-in key once: how its values are read from a Host,
+// whether they come from a closed set, and which field a drawn text must be in
+// to be highlighted by it.
+type builtinKey struct {
+	name    string
+	aliases []string
+	// enumerated keys match whole values; the others match substrings.
+	enumerated bool
+	field      Field
+	// values are a Host's raw values for the key.
+	values func(model.Host) []string
+}
 
-// builtin maps a built-in key, and its aliases, to the one the switch in
-// filterMatches knows. Built-in keys win over labels and Attributes of the same name.
-var builtin = map[string]string{
-	"name": "name", "source": "source", "addr": "addr", "address": "addr", "ip": "addr",
+// builtinKeys is every Built-in key. Adding one is one entry here. Built-in
+// keys win over labels and Attributes of the same name.
+var builtinKeys = []builtinKey{
+	{
+		name:   "name",
+		field:  NameField,
+		values: func(h model.Host) []string { return append([]string{h.Name}, h.Aliases...) },
+	},
+	{
+		name:       "source",
+		enumerated: true,
+		field:      SourceField,
+		values: func(h model.Host) []string {
+			var out []string
+			for _, s := range h.Sources {
+				out = append(out, s.Source, s.SourceType)
+			}
+			return out
+		},
+	},
+	{
+		name:    "addr",
+		aliases: []string{"address", "ip"},
+		field:   AddrField,
+		values: func(h model.Host) []string {
+			var out []string
+			for _, a := range h.Addresses {
+				out = append(out, a.Value)
+			}
+			return out
+		},
+	},
+}
+
+// lookupBuiltin finds the Built-in key a Filter term key names, by name or alias.
+func lookupBuiltin(key string) (builtinKey, bool) {
+	for _, b := range builtinKeys {
+		if b.name == key || slices.Contains(b.aliases, key) {
+			return b, true
+		}
+	}
+	return builtinKey{}, false
 }
 
 // span is where the Filter term's value matches in value, as a rune offset and
 // length: the whole value for an exact or enumerated key, else the first
 // substring occurrence. value is already folded.
 func (f filter) span(value string) (at, n int, ok bool) {
-	if f.exact || enumerated[f.key] {
+	if b, ok := lookupBuiltin(f.key); f.exact || ok && b.enumerated {
 		return 0, utf8.RuneCountInString(value), value == f.value
 	}
 	i := strings.Index(value, f.value)
@@ -322,27 +369,9 @@ func (f filter) span(value string) (at, n int, ok bool) {
 // or any label or Attribute whose key ends with the term's key.
 func filterMatches(h model.Host, f filter) bool {
 	eq := func(s string) bool { _, _, ok := f.span(s); return ok }
-	switch builtin[f.key] {
-	case "source":
-		for _, s := range h.Sources {
-			if eq(fold(s.Source)) || eq(fold(s.SourceType)) {
-				return true
-			}
-		}
-		return false
-	case "name":
-		if eq(fold(h.Name)) {
-			return true
-		}
-		for _, a := range h.Aliases {
-			if eq(fold(a)) {
-				return true
-			}
-		}
-		return false
-	case "addr":
-		for _, a := range h.Addresses {
-			if eq(fold(a.Value)) {
+	if b, ok := lookupBuiltin(f.key); ok {
+		for _, v := range b.values(h) {
+			if eq(fold(v)) {
 				return true
 			}
 		}
@@ -469,9 +498,8 @@ func (q Query) Highlight(text string, subsequence bool, f Field) []bool {
 // applies reports whether Filter term flt applies to field f; key is the label's
 // key for a LabelField.
 func (f Field) applies(flt filter, key string) bool {
-	if b := builtin[flt.key]; b != "" {
-		return f.kind == nameField && b == "name" || f.kind == sourceField && b == "source" ||
-			f.kind == addrField && b == "addr"
+	if b, ok := lookupBuiltin(flt.key); ok {
+		return f.kind == b.field.kind
 	}
 	switch f.kind {
 	case labelField:
@@ -524,8 +552,11 @@ func UnknownKeys(hosts []model.Host, q Query) []UnknownKey {
 			}
 		}
 	}
-	for k := range builtin {
-		add(k)
+	for _, b := range builtinKeys {
+		add(b.name)
+		for _, a := range b.aliases {
+			add(a)
+		}
 	}
 	for _, h := range hosts {
 		for _, l := range h.Labels {
