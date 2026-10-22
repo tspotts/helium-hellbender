@@ -167,3 +167,19 @@ func TestEveryHighlightNameHasARendererInThePicker(t *testing.T) {
 		}
 	}
 }
+
+// Which styles advance Model.Phase, by name, so adding a style anywhere in the
+// list cannot silently change it.
+func TestAnimatedIsExactlyTheSweepingAndFlickeringStyles(t *testing.T) {
+	static := map[string]bool{"underline": true, "amber": true, "pill": true, "orchid": true, "cyan": true,
+		"sunset": true, "aurora": true, "ocean": true, "ember": true}
+	for _, name := range settings.HighlightNames() {
+		h, err := settings.ParseHighlight(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := animated(h), !static[name]; got != want {
+			t.Errorf("animated(%s) = %v, want %v", name, got, want)
+		}
+	}
+}
