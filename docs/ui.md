@@ -185,7 +185,7 @@ Each tile is as wide as its content needs (badge, title, rows, Labels group, plu
 
 ## Filter terms
 
-A Filter term is `key:value` or `key=value`. The two separators are interchangeable (`group=web` and `group:web` match the same Hosts), and the first one in the term splits the key from the value. There is no escape: `url:http://x` has the key `url`, `a=b:c` has the key `a` and the value `b:c`, and `a:b=c` has the key `a` and the value `b=c`. Search, highlighting, the unknown-key hint and Tab completion all read a term this way. A Query may mix both separators.
+A Filter term is `field:value` or `field=value`. The two separators are interchangeable (`group=web` and `group:web` match the same Hosts), and the first one in the Term splits the field from the value. There is no escape: `url:http://x` has the field `url`, `a=b:c` has the field `a` and the value `b:c`, and `a:b=c` has the field `a` and the value `b=c`. Search, Highlight, the unknown-key hint and the Completion box's Choices all read a Term this way. A Query may mix both separators.
 
 ## Completion box
 
