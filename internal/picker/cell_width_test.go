@@ -98,3 +98,49 @@ func TestQueryLineKeepsTheCaretCellVisibleOnDoubleWidthText(t *testing.T) {
 		}
 	}
 }
+
+func TestTileFlowsMeasureColumnsInCellsForDoubleWidthText(t *testing.T) {
+	h := wideHost()
+	for _, flow := range []TileFlow{TileFlowColumns, TileFlowPackedColumns} {
+		for width := 20; width <= 120; width++ {
+			m := New(fixedHosts(h), "x")
+			m.TileFlow = flow
+			for _, line := range strings.Split(m.View(width, 60), "\n") {
+				if w := ansi.StringWidth(strip(line)); w > width {
+					t.Fatalf("flow=%d w=%d: line is %d cells: %q", flow, width, w, strip(line))
+				}
+			}
+		}
+		// Every tile's left border continues straight down, in cells: a column
+		// measured in bytes or runes would shift it.
+		m := New(fixedHosts(h), "x")
+		m.TileFlow = flow
+		m.Layout = LayoutStacked
+		lines := strings.Split(strip(m.View(100, 80)), "\n")
+		for i := 0; i+1 < len(lines); i++ {
+			for c := 0; c < 100; c++ {
+				if cellRune(lines[i], c) != '╭' {
+					continue
+				}
+				if below := cellRune(lines[i+1], c); below != '│' {
+					t.Fatalf("flow=%d: tile top at cell %d has %q below it:\n%s\n%s", flow, c, below, lines[i], lines[i+1])
+				}
+			}
+		}
+	}
+}
+
+// cellRune is the rune that starts at the given cell of line, or 0.
+func cellRune(line string, cell int) rune {
+	at := 0
+	for _, r := range line {
+		if at == cell {
+			return r
+		}
+		at += ansi.StringWidth(string(r))
+		if at > cell {
+			return 0
+		}
+	}
+	return 0
+}
