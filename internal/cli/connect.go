@@ -16,6 +16,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/picker"
+	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
 )
 
@@ -111,6 +112,9 @@ func (a *app) cmdConnect(args []string) int {
 		m.Highlight = pickerHighlight(a.cfg.Settings.PickerHighlight)
 		m.Footer = staleFooter(a, loaded)
 		m.SetHint(unknownKeyHinter(loaded.hosts))
+		if a.cfg.Settings.PickerAutocomplete {
+			m.SetComplete(search.NewVocabulary(loaded.hosts).Complete)
+		}
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
 			fmt.Fprintln(a.err, "hh: no host chosen")
