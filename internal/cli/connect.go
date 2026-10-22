@@ -117,7 +117,6 @@ func (a *app) cmdConnect(args []string) int {
 			m.SetComplete(func(term, rest string) []search.Completion {
 				return v.CompleteWithin(term, search.Kept(loaded.hosts, search.Parse(rest)))
 			})
-			m.EmptyChoices = pickerEmptyChoices(a.cfg.Settings.PickerEmptyChoices)
 		}
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
@@ -174,11 +173,4 @@ func pickerTileFlow(setting string) picker.TileFlow {
 // the constants.
 func pickerHighlight(setting string) picker.HighlightStyle {
 	return picker.HighlightStyle(max(slices.Index(config.HighlightStyles, setting), 0))
-}
-
-// pickerEmptyChoices maps the validated picker_empty_choices setting to the
-// Picker's EmptyChoices; config.EmptyChoiceModes lists the names in the same
-// order as the constants.
-func pickerEmptyChoices(setting string) picker.EmptyChoices {
-	return picker.EmptyChoices(max(slices.Index(config.EmptyChoiceModes, setting), 0))
 }

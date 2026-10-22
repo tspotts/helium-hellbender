@@ -60,9 +60,6 @@ type Settings struct {
 // HighlightStyles are the valid picker_highlight values, in docs order.
 var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer", "rainbow", "tide", "borealis", "lava", "pulse", "scanner", "sparkle", "matrix", "fire", "disco", "heartbeat", "glitch", "neon", "comet", "frost", "wave", "plasma", "lightning", "candle", "stardust", "ripple", "barber", "marquee", "synthwave", "toxic", "gilded", "cursor"}
 
-// EmptyChoiceModes are the valid picker_empty_choices values, in the order of the picker.EmptyChoices constants.
-var EmptyChoiceModes = []string{"dim", "hide", "keep"}
-
 // TileFlows are the valid tile_flow values, in the order of the picker.TileFlow constants.
 var TileFlows = []string{"strips", "columns", "packed-columns"}
 
@@ -73,7 +70,11 @@ func (s Settings) PickerOptions() settings.PickerOptions {
 	if err != nil {
 		layout = settings.DefaultLayout
 	}
-	return settings.PickerOptions{Layout: layout}
+	empty, err := settings.ParseEmptyChoices(s.PickerEmptyChoices)
+	if err != nil {
+		empty = settings.DefaultEmptyChoices
+	}
+	return settings.PickerOptions{Layout: layout, EmptyChoices: empty}
 }
 
 // wantList joins names as "a, b or c" for an error message.
@@ -168,7 +169,7 @@ func Load(path string) (*Config, error) {
 		PickerHighlight: "underline",
 
 		PickerAutocomplete: true,
-		PickerEmptyChoices: "dim",
+		PickerEmptyChoices: settings.DefaultEmptyChoices.String(),
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
@@ -197,8 +198,8 @@ func Load(path string) (*Config, error) {
 	if !slices.Contains(HighlightStyles, cfg.Settings.PickerHighlight) {
 		return nil, fmt.Errorf("%s: picker_highlight: unknown style %q (want %s)", path, cfg.Settings.PickerHighlight, strings.Join(HighlightStyles, ", "))
 	}
-	if !slices.Contains(EmptyChoiceModes, cfg.Settings.PickerEmptyChoices) {
-		return nil, fmt.Errorf("%s: picker_empty_choices: unknown value %q (want %s)", path, cfg.Settings.PickerEmptyChoices, wantList(EmptyChoiceModes))
+	if _, err := settings.ParseEmptyChoices(cfg.Settings.PickerEmptyChoices); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	seen := map[string]bool{}
 	for i, s := range cfg.Sources {
