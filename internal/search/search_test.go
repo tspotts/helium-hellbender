@@ -99,6 +99,8 @@ func sorted(s []string) []string {
 	return out
 }
 
+// marked upper-cases the marked runes, so a want of "env=PROD" says which runes
+// are marked and that the text keeps its own case everywhere else.
 func marked(text string, marks []bool) string {
 	var b strings.Builder
 	for i, r := range []rune(text) {
@@ -126,7 +128,7 @@ func TestHighlight(t *testing.T) {
 		{"", "web1", true, "web1"},
 	}
 	for _, c := range cases {
-		if got := marked(c.text, Parse(c.query).Highlight(c.text, c.subseq)); got != c.want {
+		if got := marked(c.text, Parse(c.query).Highlight(c.text, c.subseq, NameField)); got != c.want {
 			t.Errorf("Highlight(%q, %q, %v) = %q, want %q", c.query, c.text, c.subseq, got, c.want)
 		}
 	}
@@ -171,7 +173,7 @@ func TestHighlightAgreesWithMultibyteMatch(t *testing.T) {
 		{"mnc", "café-münchen", "café-MüNChen"},
 		{"é", "ã©", "ã©"},
 	} {
-		if got := marked(c.text, Parse(c.query).Highlight(c.text, true)); got != c.want {
+		if got := marked(c.text, Parse(c.query).Highlight(c.text, true, NameField)); got != c.want {
 			t.Errorf("Highlight(%q, %q) = %q, want %q", c.query, c.text, got, c.want)
 		}
 	}
@@ -343,5 +345,37 @@ func TestUnknownKeys(t *testing.T) {
 func TestUnknownKeysIgnoresAnEmptyCache(t *testing.T) {
 	if got := unknown(nil, "policy-nmae:x"); got != nil {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestHighlightFilterTerms(t *testing.T) {
+	cases := []struct {
+		name, query string
+		field       Field
+		text        string
+		want        string
+	}{
+		{"attribute key matches whole segments", "environment:prod", AttributeField("chef.environment"), "production", "PRODuction"},
+		{"a partial segment is not the key", "env:prod", AttributeField("chef.environment"), "production", "production"},
+		{"dotted suffix key", "chef-policy:counter", AttributeField("chef.chef_policy"), "web-counter-v2", "web-COUNTER-v2"},
+		{"other key marks nothing", "environment:prod", AttributeField("chef.policy"), "production", "production"},
+		{"label value only", "env:prod", LabelField, "env=prod-east", "env=PROD-east"},
+		{"label key never marked", "env:env", LabelField, "env=prod", "env=prod"},
+		{"label of another key", "env:prod", LabelField, "team=prod", "team=prod"},
+		{"case preserved", "env:prod", LabelField, "Env=Prod-East", "Env=PROD-East"},
+		{"name key marks the name", "name:web", NameField, "my-web1", "my-WEB1"},
+		{"name key skips an attribute called name", "name:web", AttributeField("name"), "web", "web"},
+		{"addr alias", "ip:exam", AddrField, "db.example.com", "db.EXAMple.com"},
+		{"source key marks the source", "source:gcp", SourceField, "gcp", "GCP"},
+		{"source matches whole", "source:gc", SourceField, "gcp", "gcp"},
+		{"exact marks the whole value", "env:prod$", LabelField, "env=prod", "env=PROD"},
+		{"exact needs the whole value", "env:prod$", LabelField, "env=prod-east", "env=prod-east"},
+		{"multibyte offsets", "ñk:é", LabelField, "ñk=aéa", "ñk=aÉa"},
+		{"free term unchanged", "web", NameField, "my-web1", "my-WEB1"},
+	}
+	for _, c := range cases {
+		if got := marked(c.text, Parse(c.query).Highlight(c.text, false, c.field)); got != c.want {
+			t.Errorf("%s: Highlight(%q, %q) = %q, want %q", c.name, c.query, c.text, got, c.want)
+		}
 	}
 }
