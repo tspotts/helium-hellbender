@@ -419,3 +419,26 @@ func TestChangedExcludeHostsMakesCachedScopesStale(t *testing.T) {
 		t.Fatal("changed exclude_hosts should make the Scope Stale and give a background Sync work")
 	}
 }
+
+func TestExclusionFingerprintTellsChefFetchMethodsApart(t *testing.T) {
+	search := config.Source{Name: "c", Type: "chef_search"}
+	list := config.Source{Name: "c", Type: "chef_list"}
+	if got := exclusionFingerprint(search); got != "" {
+		t.Errorf("chef_search with nothing configured = %q, want the unfiltered \"\"", got)
+	}
+	if exclusionFingerprint(list) == exclusionFingerprint(search) {
+		t.Error("switching chef_search to chef_list does not change the fingerprint")
+	}
+	search.ExcludeHosts, list.ExcludeHosts = []string{"^a"}, []string{"^a"}
+	if exclusionFingerprint(list) == exclusionFingerprint(search) {
+		t.Error("same Exclusion on both fetch methods gives one fingerprint")
+	}
+}
+
+func TestChefFetchMethodsAreStampedAsChef(t *testing.T) {
+	for _, typ := range []string{"chef_search", "chef_list"} {
+		if got := adapters[typ].kind(); got != "chef" {
+			t.Errorf("%s kind = %q, want chef", typ, got)
+		}
+	}
+}

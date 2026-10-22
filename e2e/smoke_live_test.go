@@ -28,7 +28,7 @@ func smokeRun(t *testing.T, e *env, f *fakeGCP, extra ...string) (string, int) {
 	knifeOut := e.writeFile("knife-out.json", chefFixture)
 	e.writeConfig(`[[source]]
 name = "chef"
-type = "chef"
+type = "chef_search"
 
 [[source]]
 name = "gcp"
