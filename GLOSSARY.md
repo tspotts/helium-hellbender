@@ -178,8 +178,12 @@ The warning line above the Key hints, such as the notice that cached data is Sta
 _Avoid_: Status bar, banner, warning bar
 
 **Choice**:
-A Filter term key or value the Picker offers for the Term at the Caret when the user presses Tab, with the number of Hosts that have it (`search.Completion` in code). Not the shell's Completion, which offers subcommands, flags and names.
+A Filter term key or value the Picker offers for the Term at the Caret when the user presses Tab, with the number of Hosts that have it and are kept by the rest of the Query, every Term but the one being completed (`search.Completion` in code). Not the shell's Completion, which offers subcommands, flags and names.
 _Avoid_: Suggestion, completion (the shell feature's name), autocomplete (as the noun; it is the `picker_autocomplete` setting name only)
+
+**Empty Choice**:
+A Choice that no Host kept by the rest of the Query has, so its count is 0. The `picker_empty_choices` setting shows it `dim` (faint, after the others; the default), `hide` (left out) or `keep` (like any other Choice).
+_Avoid_: Zero Choice, dead Choice
 
 **Completion box**:
 The grid of Choices drawn under the Query line, three columns of up to six rows, one page at a time. Closed by Esc, a Caret move, or when nothing matches.
