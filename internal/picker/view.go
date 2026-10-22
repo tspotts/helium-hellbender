@@ -11,6 +11,7 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // Matched characters are drawn bold and underlined, which survives terminals
@@ -147,7 +148,7 @@ func (m Model) queryLine(width int) string {
 
 // sideBySideAt reports whether a terminal of this width is drawn side by side.
 func (m Model) sideBySideAt(width int) bool {
-	return m.Layout == LayoutSideBySide || (m.Layout == LayoutAuto && width >= sideBySideMinWidth)
+	return m.Options.Layout == settings.LayoutSideBySide || (m.Options.Layout == settings.LayoutAuto && width >= sideBySideMinWidth)
 }
 
 // fieldIn returns the func that draws one row's text in w cells: prefix plus
