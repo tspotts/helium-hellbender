@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,7 +41,14 @@ type Settings struct {
 	// PickerLayout is "stacked", "side-by-side" or "auto"; see the Picker's
 	// Layouts in GLOSSARY.md.
 	PickerLayout string `toml:"picker_layout"`
+
+	// PickerHighlight names how the Picker draws the Highlight; see
+	// HighlightStyles.
+	PickerHighlight string `toml:"picker_highlight"`
 }
+
+// HighlightStyles are the valid picker_highlight values, in docs order.
+var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer"}
 
 // Source is one configured [[source]] entry. Fields are the union across
 // Source types (inventory, gcp, chef); Load rejects keys that do not belong to
@@ -121,12 +129,13 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	cfg := &Config{Settings: Settings{
-		StaleAfter:     Duration{Duration: 12 * time.Hour},
-		WarnStale:      true,
-		RetryAfter:     Duration{Duration: time.Hour},
-		SourcePriority: []string{"inventory", "chef", "gcp"},
-		ProbeSSHConfig: true,
-		PickerLayout:   "stacked",
+		StaleAfter:      Duration{Duration: 12 * time.Hour},
+		WarnStale:       true,
+		RetryAfter:      Duration{Duration: time.Hour},
+		SourcePriority:  []string{"inventory", "chef", "gcp"},
+		ProbeSSHConfig:  true,
+		PickerLayout:    "stacked",
+		PickerHighlight: "underline",
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
@@ -160,6 +169,9 @@ func Load(path string) (*Config, error) {
 	case "stacked", "side-by-side", "auto":
 	default:
 		return nil, fmt.Errorf("%s: picker_layout: unknown layout %q (want stacked, side-by-side or auto)", path, cfg.Settings.PickerLayout)
+	}
+	if !slices.Contains(HighlightStyles, cfg.Settings.PickerHighlight) {
+		return nil, fmt.Errorf("%s: picker_highlight: unknown style %q (want %s)", path, cfg.Settings.PickerHighlight, strings.Join(HighlightStyles, ", "))
 	}
 	seen := map[string]bool{}
 	for i, s := range cfg.Sources {

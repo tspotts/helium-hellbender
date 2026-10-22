@@ -1,0 +1,25 @@
+package cli
+
+import (
+	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/picker"
+)
+
+func TestPickerHighlightMapsEveryConfigName(t *testing.T) {
+	want := map[string]picker.HighlightStyle{
+		"underline": picker.HighlightUnderline, "amber": picker.HighlightAmber, "pill": picker.HighlightPill,
+		"orchid": picker.HighlightOrchid, "cyan": picker.HighlightCyan, "sunset": picker.HighlightSunset,
+		"aurora": picker.HighlightAurora, "ocean": picker.HighlightOcean, "ember": picker.HighlightEmber,
+		"shimmer": picker.HighlightShimmer,
+	}
+	if len(want) != len(config.HighlightStyles) {
+		t.Fatalf("%d names in test, %d in config", len(want), len(config.HighlightStyles))
+	}
+	for name, hs := range want {
+		if got := pickerHighlight(name); got != hs {
+			t.Errorf("%s: got %d, want %d", name, got, hs)
+		}
+	}
+}

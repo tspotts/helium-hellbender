@@ -110,13 +110,30 @@ const blinkEvery = 530 * time.Millisecond
 
 func blink() tea.Cmd { return tea.Tick(blinkEvery, func(time.Time) tea.Msg { return blinkMsg{} }) }
 
-func (p *program) Init() tea.Cmd { return blink() }
+// shimmerMsg advances an Animated Highlight.
+type shimmerMsg struct{}
+
+const shimmerEvery = 80 * time.Millisecond
+
+func shimmer() tea.Cmd {
+	return tea.Tick(shimmerEvery, func(time.Time) tea.Msg { return shimmerMsg{} })
+}
+
+func (p *program) Init() tea.Cmd {
+	if p.m.Highlight.Animated() {
+		return tea.Batch(blink(), shimmer())
+	}
+	return blink()
+}
 
 func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case blinkMsg:
 		p.m.CaretOn = !p.m.CaretOn
 		return p, blink()
+	case shimmerMsg:
+		p.m.Phase++
+		return p, shimmer()
 	case tea.WindowSizeMsg:
 		p.w, p.h = msg.Width, msg.Height
 	case tea.KeyMsg:

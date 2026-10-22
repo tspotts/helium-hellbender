@@ -27,6 +27,25 @@ With `"auto"` the width is checked on every frame, so resizing the window switch
 
 The rest of this page describes the Stacked layout; the side-by-side Layout shows the same parts.
 
+## Highlight styles
+
+The `picker_highlight` setting picks how the Highlight is drawn. Every style is bold or otherwise emphasised; only `"underline"` is meant for terminals and themes without colour.
+
+| `picker_highlight` | Look |
+| --- | --- |
+| `"underline"` (default) | Bold and underlined. |
+| `"amber"` | Amber, bold, underlined. |
+| `"pill"` | Dark text on a yellow background. |
+| `"orchid"` | Pink text on a dim purple background. |
+| `"cyan"` | Cyan, bold, underlined. |
+| `"sunset"` | Gradient from purple through pink and orange to yellow, one colour per character. |
+| `"aurora"` | Gradient from green through teal and blue to violet. |
+| `"ocean"` | Gradient from deep blue through cyan to seafoam. |
+| `"ember"` | Gradient from red through orange to gold. |
+| `"shimmer"` | The `"sunset"` gradient, moving along the text about twelve steps a second. |
+
+Gradients need a colour terminal; on fewer colours the terminal approximates them.
+
 ## Layout
 
 The Picker appears only when a Query matches more than one Host and stdin is a terminal. One match connects directly; no match exits with "no match". Without a terminal, a table is printed instead.
