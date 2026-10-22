@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // SearchFunc runs the Search engine for a raw query string, so the picker
@@ -66,56 +68,19 @@ type Action struct {
 	Host model.Host
 }
 
-// Layout is how the Picker arranges the Host list and the Host detail.
-type Layout int
-
-const (
-	// LayoutStacked puts the Host detail below the Host list.
-	LayoutStacked Layout = iota
-	// LayoutSideBySide puts the Host detail in a pane right of the Host list,
-	// at any terminal width.
-	LayoutSideBySide
-	// LayoutAuto is LayoutSideBySide when the terminal is at least
-	// sideBySideMinWidth wide and LayoutStacked when narrower, decided on every
-	// frame.
-	LayoutAuto
-	// LayoutCount is the number of Layouts, not a Layout; it ends the list so a
-	// test can see a Layout the config names do not cover.
-	LayoutCount
-)
-
-// TileFlow is how the Host detail arranges Source tiles.
-type TileFlow int
-
-const (
-	// TileFlowStrips fills Tile strips, the tiles in a strip sharing a height.
-	TileFlowStrips TileFlow = iota
-	// TileFlowColumns draws each tile at its own size in Tile columns, filled
-	// greedily and strictly in order.
-	TileFlowColumns
-	// TileFlowPackedColumns draws each tile at its own size in Tile columns of
-	// balanced height, a later small tile filling a gap under an earlier column.
-	TileFlowPackedColumns
-	// TileFlowCount is the number of Tile flows, not a Tile flow; see LayoutCount.
-	TileFlowCount
-)
-
 // Model is the picker state.
 type Model struct {
-	Query    string
-	Caret    int // edit position in Query, counted in characters
-	Matches  []model.Host
-	Cursor   int
-	Footer   string // e.g. the stale warning; empty for none
-	CaretOn  bool   // draw the query's caret; the driver blinks it
-	Layout   Layout
-	TileFlow TileFlow
+	Query   string
+	Caret   int // edit position in Query, counted in characters
+	Matches []model.Host
+	Cursor  int
+	Footer  string // e.g. the stale warning; empty for none
+	CaretOn bool   // draw the query's caret; the driver blinks it
 
-	// EmptyChoices is how the Completion box shows Choices no kept Host has.
-	EmptyChoices EmptyChoices
+	// Options are the resolved enum settings; the zero value is the defaults.
+	Options settings.PickerOptions
 
-	Highlight HighlightStyle
-	Phase     int // animation step of an Animated Highlight; the driver advances it
+	Phase int // animation step of an Animated Highlight; the driver advances it
 
 	search SearchFunc
 	hintOf HintFunc
@@ -200,18 +165,11 @@ func (m Model) wordEnd() int {
 	return i
 }
 
-// termStart is where the whitespace-delimited term before the caret begins,
-// for Ctrl-W: spaces are skipped, then the run of non-space characters, so
-// one press removes a whole key:value filter.
+// termStart is where the Term before the Caret begins, for Ctrl-W: one press
+// removes a whole key:value filter. Search owns what a Term is.
 func (m Model) termStart() int {
-	r, i := []rune(m.Query), m.Caret
-	for i > 0 && unicode.IsSpace(r[i-1]) {
-		i--
-	}
-	for i > 0 && !unicode.IsSpace(r[i-1]) {
-		i--
-	}
-	return i
+	start, _ := search.TermAt(m.Query, m.Caret)
+	return start
 }
 
 // Update applies a key press and returns the new model and any action.

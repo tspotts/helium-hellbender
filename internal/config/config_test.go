@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 func load(t *testing.T, body string) (*Config, error) {
@@ -88,8 +90,21 @@ func TestPickerLayoutDefaultsToStackedAndAcceptsItsThreeValues(t *testing.T) {
 
 func TestPickerLayoutRejectsUnknownValue(t *testing.T) {
 	_, err := load(t, "[settings]\npicker_layout=\"sideways\"\n")
-	if err == nil || !strings.Contains(err.Error(), "picker_layout") || !strings.Contains(err.Error(), `"sideways"`) {
-		t.Errorf("err = %v", err)
+	want := `picker_layout: unknown layout "sideways" (want stacked, side-by-side or auto)`
+	if err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("err = %v, want suffix %s", err, want)
+	}
+}
+
+func TestPickerOptionsResolveTheLayoutSetting(t *testing.T) {
+	for name, want := range map[string]settings.Layout{"stacked": settings.LayoutStacked, "side-by-side": settings.LayoutSideBySide, "auto": settings.LayoutAuto} {
+		cfg, err := load(t, "[settings]\npicker_layout=\""+name+"\"\n")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := cfg.Settings.PickerOptions().Layout; got != want {
+			t.Errorf("%s: got %v, want %v", name, got, want)
+		}
 	}
 }
 
@@ -106,6 +121,18 @@ func TestTileFlowDefaultsToStripsAndAcceptsItsThreeValues(t *testing.T) {
 	}
 }
 
+func TestPickerOptionsResolveTheTileFlowSetting(t *testing.T) {
+	for name, want := range map[string]settings.TileFlow{"strips": settings.TileFlowStrips, "columns": settings.TileFlowColumns, "packed-columns": settings.TileFlowPackedColumns} {
+		cfg, err := load(t, "[settings]\ntile_flow=\""+name+"\"\n")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := cfg.Settings.PickerOptions().TileFlow; got != want {
+			t.Errorf("%s: got %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestTileFlowRejectsUnknownValue(t *testing.T) {
 	_, err := load(t, "[settings]\ntile_flow=\"x\"\n")
 	want := `tile_flow: unknown flow "x" (want strips, columns or packed-columns)`
@@ -116,21 +143,26 @@ func TestTileFlowRejectsUnknownValue(t *testing.T) {
 
 func TestPickerHighlightDefaultsToUnderlineAndAcceptsEveryStyle(t *testing.T) {
 	cfg, err := load(t, "")
-	if err != nil || cfg.Settings.PickerHighlight != "underline" {
+	if err != nil || cfg.Settings.PickerHighlight != "underline" || cfg.Settings.PickerOptions().Highlight != settings.HighlightUnderline {
 		t.Fatalf("default = %q, %v", cfg.Settings.PickerHighlight, err)
 	}
-	for _, v := range HighlightStyles {
+	for _, v := range settings.HighlightNames() {
 		cfg, err := load(t, "[settings]\npicker_highlight=\""+v+"\"\n")
 		if err != nil || cfg.Settings.PickerHighlight != v {
 			t.Errorf("%s: got %q, %v", v, cfg.Settings.PickerHighlight, err)
+			continue
+		}
+		if got := cfg.Settings.PickerOptions().Highlight.String(); got != v {
+			t.Errorf("%s: options carry %q", v, got)
 		}
 	}
 }
 
 func TestPickerHighlightRejectsUnknownStyle(t *testing.T) {
 	_, err := load(t, "[settings]\npicker_highlight=\"nonsense\"\n")
-	if err == nil || !strings.Contains(err.Error(), "picker_highlight") || !strings.Contains(err.Error(), `"nonsense"`) {
-		t.Errorf("err = %v", err)
+	want := `picker_highlight: unknown style "nonsense" (want underline, amber, pill,`
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), ", gilded or cursor)") {
+		t.Errorf("err = %v, want it to contain %s and end with \"gilded or cursor)\"", err, want)
 	}
 }
 
@@ -184,8 +216,20 @@ func TestPickerEmptyChoicesDefaultsToDimAndAcceptsItsThreeValues(t *testing.T) {
 
 func TestPickerEmptyChoicesRejectsUnknownValue(t *testing.T) {
 	_, err := load(t, "[settings]\npicker_empty_choices=\"fade\"\n")
-	if err == nil || !strings.Contains(err.Error(), "picker_empty_choices") || !strings.Contains(err.Error(), `"fade"`) ||
-		!strings.Contains(err.Error(), "dim, hide or keep") {
-		t.Errorf("err = %v", err)
+	want := `picker_empty_choices: unknown mode "fade" (want dim, hide or keep)`
+	if err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("err = %v, want suffix %s", err, want)
+	}
+}
+
+func TestPickerOptionsCarryPickerEmptyChoices(t *testing.T) {
+	for name, want := range map[string]settings.EmptyChoices{"dim": settings.EmptyChoicesDim, "hide": settings.EmptyChoicesHide, "keep": settings.EmptyChoicesKeep} {
+		cfg, err := load(t, "[settings]\npicker_empty_choices=\""+name+"\"\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Settings.PickerOptions().EmptyChoices; got != want {
+			t.Errorf("%s: got %v, want %v", name, got, want)
+		}
 	}
 }

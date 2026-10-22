@@ -128,7 +128,7 @@ func shimmer() tea.Cmd {
 }
 
 func (p *program) Init() tea.Cmd {
-	if p.m.Highlight.Animated() {
+	if animated(p.m.Options.Highlight) {
 		return tea.Batch(blink(), shimmer())
 	}
 	return blink()

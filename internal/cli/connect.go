@@ -5,14 +5,12 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/mattn/go-isatty"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
-	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/picker"
@@ -107,17 +105,12 @@ func (a *app) cmdConnect(args []string) int {
 		}
 		m := picker.New(func(q string) []model.Host { return searchHosts(loaded.hosts, q) }, strings.Join(terms, " "))
 		pickerRan = true
-		m.Layout = pickerLayout(a.cfg.Settings.PickerLayout)
-		m.TileFlow = pickerTileFlow(a.cfg.Settings.TileFlow)
-		m.Highlight = pickerHighlight(a.cfg.Settings.PickerHighlight)
+		m.Options = a.cfg.Settings.PickerOptions()
 		m.Footer = staleFooter(a, loaded)
 		m.SetHint(unknownKeyHinter(loaded.hosts))
 		if a.cfg.Settings.PickerAutocomplete {
 			v := search.NewVocabulary(loaded.hosts)
-			m.SetComplete(func(term, rest string) []search.Completion {
-				return v.CompleteWithin(term, search.Kept(loaded.hosts, search.Parse(rest)))
-			})
-			m.EmptyChoices = pickerEmptyChoices(a.cfg.Settings.PickerEmptyChoices)
+			m.SetComplete(v.CompleteIn)
 		}
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
@@ -161,30 +154,4 @@ func (a *app) execSSH(cmd connect.Command) int {
 	a.cache.Close()
 	err = syscall.Exec(path, cmd.Argv(), os.Environ())
 	return a.fail(fmt.Errorf("exec ssh (tried %s): %w", cmd.Target, err))
-}
-
-// pickerLayout maps the validated picker_layout setting to the Picker's Layout;
-// config.PickerLayouts lists the names in the same order as the constants.
-func pickerLayout(setting string) picker.Layout {
-	return picker.Layout(max(slices.Index(config.PickerLayouts, setting), 0))
-}
-
-// pickerTileFlow maps the validated tile_flow setting to the Picker's TileFlow;
-// config.TileFlows lists the names in the same order as the constants.
-func pickerTileFlow(setting string) picker.TileFlow {
-	return picker.TileFlow(max(slices.Index(config.TileFlows, setting), 0))
-}
-
-// pickerHighlight maps the validated picker_highlight setting to the Picker's
-// HighlightStyle; config.HighlightStyles lists the names in the same order as
-// the constants.
-func pickerHighlight(setting string) picker.HighlightStyle {
-	return picker.HighlightStyle(max(slices.Index(config.HighlightStyles, setting), 0))
-}
-
-// pickerEmptyChoices maps the validated picker_empty_choices setting to the
-// Picker's EmptyChoices; config.EmptyChoiceModes lists the names in the same
-// order as the constants.
-func pickerEmptyChoices(setting string) picker.EmptyChoices {
-	return picker.EmptyChoices(max(slices.Index(config.EmptyChoiceModes, setting), 0))
 }
