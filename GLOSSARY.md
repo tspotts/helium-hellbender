@@ -86,7 +86,7 @@ The text the user has typed into the Query line. The Picker runs a Search with i
 _Avoid_: Search string, input
 
 **Term**:
-One whitespace-delimited piece of a Query. Every Term is either a Filter term or a Free term, and a Host must satisfy all of them.
+One whitespace-delimited piece of a Query. Every Term is either a Filter term or a Free term, and a Host must satisfy all of them; a Filter term with no value yet constrains nothing.
 _Avoid_: Token, word, keyword
 
 **Filter term**:

@@ -27,16 +27,20 @@ type filter struct {
 
 // Parse splits a query on whitespace into Free terms and Filter terms. The
 // first ":" or "=" of a term splits the field from the value, which is
-// everything after it; a term with no separator, an empty field or an empty
-// value is a Free term. A trailing "$" on the value asks for an exact match
-// and is not part of the value.
+// everything after it; a term with no separator or an empty field is a Free
+// term, and a term with a field but an empty value is ignored. A trailing "$"
+// on the value asks for an exact match and is not part of the value.
 func Parse(q string) Query {
 	var out Query
 	for _, t := range strings.Fields(fold(q)) {
-		if f, ok := parseFilter(t); ok {
-			out.filters = append(out.filters, f)
-		} else {
+		f, isFilter := parseFilter(t)
+		switch {
+		case !isFilter:
 			out.terms = append(out.terms, t)
+		case f.value == "":
+			// a field with no value yet constrains nothing
+		default:
+			out.filters = append(out.filters, f)
 		}
 	}
 	return out
@@ -55,6 +59,8 @@ func SplitTerm(t string) (key, sep, value string, ok bool) {
 	return t[:i], t[i : i+1], t[i+1:], true
 }
 
+// parseFilter reports whether t has a field and a separator. The filter's
+// value may still be empty.
 func parseFilter(t string) (filter, bool) {
 	key, _, value, ok := SplitTerm(t)
 	if !ok || key == "" {
@@ -64,7 +70,7 @@ func parseFilter(t string) (filter, bool) {
 	if v, ok := strings.CutSuffix(f.value, "$"); ok {
 		f.value, f.exact = v, true
 	}
-	return f, f.value != ""
+	return f, true
 }
 
 // Ranking tiers of one Term, best first.
