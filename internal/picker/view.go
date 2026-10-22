@@ -113,9 +113,13 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 	}
 	head = []string{
 		m.queryLine(width),
-		dimStyle.Render(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))),
+		dimStyle.Render(clip(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))+m.previewNote(), width)),
 	}
-	tail = []string{dimStyle.Render(clip("enter: connect  esc: cancel", width))}
+	hints := "enter: connect  esc: cancel"
+	if m.complete.f != nil {
+		hints = m.completionHints()
+	}
+	tail = []string{dimStyle.Render(clip(hints, width))}
 	if m.Footer != "" && height >= 4 {
 		tail = append([]string{clip(m.Footer, width)}, tail...)
 	}
@@ -124,6 +128,9 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 	}
 	if height < 3 {
 		tail = nil
+	}
+	if box := m.completionBox(width, height); len(box) > 0 {
+		head = append(append(head[:1:1], box...), head[1:]...)
 	}
 	return width, head, tail, height - len(head) - len(tail)
 }
@@ -178,7 +185,7 @@ func (m Model) stackedBody(q search.Query, width, room int) (detail []string, li
 func (m Model) HostListRows(width, height int) int {
 	width, _, _, room := m.chrome(width, height)
 	if !m.sideBySideAt(width) {
-		_, room = m.stackedBody(search.Parse(m.Query), width, room)
+		_, room = m.stackedBody(search.Parse(m.shownQuery()), width, room)
 	}
 	return m.visibleRows(room)
 }
@@ -197,7 +204,7 @@ func (m Model) visibleRows(room int) int {
 // count, then the Key hints.
 func (m Model) View(width, height int) string {
 	width, head, tail, room := m.chrome(width, height)
-	q := search.Parse(m.Query)
+	q := search.Parse(m.shownQuery())
 	if m.sideBySideAt(width) {
 		return m.sideBySide(q, width, room, head, tail)
 	}
