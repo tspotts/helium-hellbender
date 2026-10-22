@@ -159,7 +159,7 @@ func TestEscClosesTheBoxFirstAndThenCancels(t *testing.T) {
 
 func TestTheHostListPreviewsTheSelectionAndEscRestoresIt(t *testing.T) {
 	m := completing(regionHosts(3), "region:")
-	if len(m.Matches) != 0 { // "region:" has no value yet, so it is a Free term that matches nothing
+	if len(m.Matches) != 3 { // "region:" has no value yet, so it constrains nothing
 		t.Fatalf("typed Query matches %v", names(m.Matches))
 	}
 	m = press(m, KeyTab)
@@ -174,8 +174,15 @@ func TestTheHostListPreviewsTheSelectionAndEscRestoresIt(t *testing.T) {
 		t.Fatalf("preview changed the Query: %q", m.Query)
 	}
 	m = press(m, KeyEsc)
-	if len(m.Matches) != 0 {
+	if len(m.Matches) != 3 {
 		t.Fatalf("after Esc: %v", names(m.Matches))
+	}
+}
+
+func TestAKeyTakenByTabLeavesTheRestOfTheQueryNarrowingTheHostList(t *testing.T) {
+	m := press(completing(regionHosts(5), "r03 regi"), KeyTab, KeyEsc)
+	if got := names(m.Matches); !reflect.DeepEqual(got, []string{"host-03"}) {
+		t.Fatalf("Query=%q Matches=%v", m.Query, got)
 	}
 }
 
@@ -229,7 +236,7 @@ func TestMovingTheCaretClosesTheBox(t *testing.T) {
 		if m.complete.open {
 			t.Errorf("%v left the box open", k)
 		}
-		if len(m.Matches) != 0 {
+		if len(m.Matches) != 3 {
 			t.Errorf("%v: Matches=%v, want the typed Query's", k, names(m.Matches))
 		}
 	}
@@ -476,8 +483,8 @@ func TestAKeyEndingInEqualsIsNotGrownEither(t *testing.T) {
 
 func TestEscRestoresTheHostListSelectionPreviewMoved(t *testing.T) {
 	m := press(completing(regionHosts(5), "r0 regi"), KeyDown, KeyDown) // Selection on host-03
-	m = press(m, KeyTab)                                                // "region:" previews a list with no Hosts
-	if m.Cursor != 0 || len(m.Matches) != 0 {
+	m = press(m, KeyTab, KeyEnter)                                      // takes "region:" and previews its first value
+	if m.Cursor != 0 || len(m.Matches) != 1 {
 		t.Fatalf("Cursor=%d Matches=%v", m.Cursor, names(m.Matches))
 	}
 	m = press(m, KeyEsc)
