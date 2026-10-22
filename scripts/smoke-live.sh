@@ -137,6 +137,18 @@ if command -v knife >/dev/null 2>&1; then
   knife search node 'tags:*' -F json -f name=name,tags=tags,run_list=run_list ${HH_LIVE_KNIFE_ARGS:-} | preview 1500
   echo
 
+  step "chef: raw knife node list JSON shape (first 1500 bytes)"
+  # shellcheck disable=SC2086
+  knife node list -F json ${HH_LIVE_KNIFE_ARGS:-} | preview 1500
+  echo
+
+  step "chef: node list count vs search row count (chef_list and chef_search agree)"
+  # shellcheck disable=SC2086
+  listed=$(knife node list -F json ${HH_LIVE_KNIFE_ARGS:-} | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
+  # shellcheck disable=SC2086
+  searched=$(knife search node '*:*' -F json -f name=name ${HH_LIVE_KNIFE_ARGS:-} | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("rows", [])))')
+  echo "listed = $listed searched = $searched"
+
   step "chef: hh view of Chef Hosts"
   "$HH" search --json chef | preview 1500
   echo

@@ -1,6 +1,11 @@
 #!/bin/sh
 # Fake knife for scripts/smoke-live.sh. Like the real one it dies on a -f
-# entry that is not key=path. Prints the file named by FAKE_KNIFE_OUT.
+# entry that is not key=path. `node list` prints the file named by
+# FAKE_KNIFE_LIST_OUT; anything else prints the file named by FAKE_KNIFE_OUT.
+if [ "$1" = node ] && [ "$2" = list ]; then
+  cat "$FAKE_KNIFE_LIST_OUT"
+  exit
+fi
 while [ $# -gt 0 ]; do
   if [ "$1" = "-f" ]; then
     shift
