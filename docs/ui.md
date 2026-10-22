@@ -210,6 +210,8 @@ Matching ignores case, and the key and separator stay as typed. A value that is 
 
 The setting only matters while `picker_autocomplete` is on; with it off there is no box.
 
+![The Query `prod platform_version:` under each value: 18.04 is an Empty Choice, shown faint under dim, left out under hide and normal under keep](assets/demos/picker_empty_choices.gif)
+
 | State | Key | Effect |
 | --- | --- | --- |
 | box closed | Shift-Tab | nothing |

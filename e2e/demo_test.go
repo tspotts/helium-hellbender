@@ -183,6 +183,56 @@ func TestTeaserGIFIsCommittedSmallAndEmbeddedInREADME(t *testing.T) {
 	contains(t, string(tape), "Enter")
 }
 
+// The empty-choices demo types the Query "prod platform_version:" three times.
+// For it to show an Empty Choice, one platform_version value must exist in the
+// fleet yet be carried by no Host the rest of the Query keeps.
+func TestDemoFleetHasEmptyChoiceForEmptyChoicesQuery(t *testing.T) {
+	t.Parallel()
+	for _, v := range []string{"22.04", "20.04"} {
+		out, code := demoShell(t, `hh search 'prod platform_version:`+v+`'`)
+		if code != 0 {
+			t.Errorf("prod platform_version:%s matched nothing (exit %d):\n%s", v, code, out)
+		}
+	}
+	out, code := demoShell(t, `hh search 'platform_version:18.04'`)
+	if code != 0 {
+		t.Fatalf("no Host has platform_version 18.04 (exit %d):\n%s", code, out)
+	}
+	if out, code := demoShell(t, `hh search 'prod platform_version:18.04'`); code == 0 {
+		t.Errorf("18.04 is not an Empty Choice under 'prod':\n%s", out)
+	}
+}
+
+func TestEmptyChoicesDemoShowsEachValueAndIsDocumented(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	tape, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/picker_empty_choices.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(tape)
+	for _, v := range []string{"dim", "hide", "keep"} {
+		contains(t, src, `picker_empty_choices = "`+v+`"`)
+	}
+	if n := strings.Count(src, `Type "prod platform_version:"`); n != 3 {
+		t.Errorf("tape types the Query %d times, want once per value (3)", n)
+	}
+	fi, err := os.Stat(filepath.Join(root, "docs/assets/demos/picker_empty_choices.gif"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() > 1_500_000 {
+		t.Errorf("GIF is %d bytes, want under about 1.5 MB", fi.Size())
+	}
+	for _, doc := range []string{"docs/ui.md", "docs/configuration.md"} {
+		b, err := os.ReadFile(filepath.Join(root, doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		contains(t, string(b), "assets/demos/picker_empty_choices.gif")
+	}
+}
+
 // The picker_layout demo shows each value's config line before the run, widens
 // the terminal past the 100-column threshold that "auto" switches at, and the
 // GIF is embedded in the UI doc but only linked from the configuration doc.
