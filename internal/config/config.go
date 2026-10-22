@@ -8,7 +8,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -57,9 +56,6 @@ type Settings struct {
 	PickerEmptyChoices string `toml:"picker_empty_choices"`
 }
 
-// EmptyChoiceModes are the valid picker_empty_choices values, in the order of the picker.EmptyChoices constants.
-var EmptyChoiceModes = []string{"dim", "hide", "keep"}
-
 // PickerOptions resolves the enum settings the Picker takes. Load has already
 // validated them, so a name that does not parse falls back to its default.
 func (s Settings) PickerOptions() settings.PickerOptions {
@@ -75,7 +71,11 @@ func (s Settings) PickerOptions() settings.PickerOptions {
 	if err != nil {
 		highlight = settings.DefaultHighlight
 	}
-	return settings.PickerOptions{Layout: layout, TileFlow: flow, Highlight: highlight}
+	empty, err := settings.ParseEmptyChoices(s.PickerEmptyChoices)
+	if err != nil {
+		empty = settings.DefaultEmptyChoices
+	}
+	return settings.PickerOptions{Layout: layout, TileFlow: flow, Highlight: highlight, EmptyChoices: empty}
 }
 
 // wantList joins names as "a, b or c" for an error message.
@@ -170,7 +170,7 @@ func Load(path string) (*Config, error) {
 		PickerHighlight: settings.DefaultHighlight.String(),
 
 		PickerAutocomplete: true,
-		PickerEmptyChoices: "dim",
+		PickerEmptyChoices: settings.DefaultEmptyChoices.String(),
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
@@ -199,8 +199,8 @@ func Load(path string) (*Config, error) {
 	if _, err := settings.ParseHighlight(cfg.Settings.PickerHighlight); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if !slices.Contains(EmptyChoiceModes, cfg.Settings.PickerEmptyChoices) {
-		return nil, fmt.Errorf("%s: picker_empty_choices: unknown value %q (want %s)", path, cfg.Settings.PickerEmptyChoices, wantList(EmptyChoiceModes))
+	if _, err := settings.ParseEmptyChoices(cfg.Settings.PickerEmptyChoices); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	seen := map[string]bool{}
 	for i, s := range cfg.Sources {

@@ -5,14 +5,12 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/mattn/go-isatty"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
-	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/picker"
@@ -113,7 +111,6 @@ func (a *app) cmdConnect(args []string) int {
 		if a.cfg.Settings.PickerAutocomplete {
 			v := search.NewVocabulary(loaded.hosts)
 			m.SetComplete(v.CompleteIn)
-			m.EmptyChoices = pickerEmptyChoices(a.cfg.Settings.PickerEmptyChoices)
 		}
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
@@ -157,11 +154,4 @@ func (a *app) execSSH(cmd connect.Command) int {
 	a.cache.Close()
 	err = syscall.Exec(path, cmd.Argv(), os.Environ())
 	return a.fail(fmt.Errorf("exec ssh (tried %s): %w", cmd.Target, err))
-}
-
-// pickerEmptyChoices maps the validated picker_empty_choices setting to the
-// Picker's EmptyChoices; config.EmptyChoiceModes lists the names in the same
-// order as the constants.
-func pickerEmptyChoices(setting string) picker.EmptyChoices {
-	return picker.EmptyChoices(max(slices.Index(config.EmptyChoiceModes, setting), 0))
 }
