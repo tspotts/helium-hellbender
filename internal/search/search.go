@@ -274,16 +274,24 @@ var builtin = map[string]string{
 	"name": "name", "source": "source", "addr": "addr", "address": "addr", "ip": "addr",
 }
 
+// span is where the Filter term's value matches in value, as a rune offset and
+// length: the whole value for an exact or enumerated key, else the first
+// substring occurrence. value is already folded.
+func (f filter) span(value string) (at, n int, ok bool) {
+	if f.exact || enumerated[f.key] {
+		return 0, utf8.RuneCountInString(value), value == f.value
+	}
+	i := strings.Index(value, f.value)
+	if i < 0 {
+		return 0, 0, false
+	}
+	return utf8.RuneCountInString(value[:i]), utf8.RuneCountInString(f.value), true
+}
+
 // filterMatches reports whether h satisfies the Filter term: the built-in key,
 // or any label or Attribute whose key ends with the term's key.
 func filterMatches(h model.Host, f filter) bool {
-	exact := f.exact || enumerated[f.key]
-	eq := func(s string) bool {
-		if exact {
-			return s == f.value
-		}
-		return strings.Contains(s, f.value)
-	}
+	eq := func(s string) bool { _, _, ok := f.span(s); return ok }
 	switch builtin[f.key] {
 	case "source":
 		for _, s := range h.Sources {
@@ -341,11 +349,44 @@ func keyMatches(key, want string) bool {
 	return key == want || strings.HasSuffix(key, "."+want)
 }
 
-// Highlight marks, per rune of text, the characters the query's fuzzy terms
-// matched. A term marks its first substring occurrence; failing that, and only
-// when subsequence is true, the first greedy subsequence match, as Run scores
-// it. Key:value filters mark nothing.
-func (q Query) Highlight(text string, subsequence bool) []bool {
+// Field is the field of a Host that a drawn text belongs to, so Highlight knows
+// which Filter terms apply to it.
+type Field struct {
+	kind fieldKind
+	key  string
+}
+
+type fieldKind int
+
+const (
+	nameField fieldKind = iota
+	sourceField
+	addrField
+	labelField
+	attributeField
+)
+
+var (
+	// NameField is a Host name.
+	NameField = Field{kind: nameField}
+	// SourceField is a Source name.
+	SourceField = Field{kind: sourceField}
+	// AddrField is an address value.
+	AddrField = Field{kind: addrField}
+	// LabelField is a label, drawn as "key=value".
+	LabelField = Field{kind: labelField}
+)
+
+// AttributeField is the value of the Attribute with the given key.
+func AttributeField(key string) Field { return Field{kind: attributeField, key: key} }
+
+// Highlight marks, per rune of text, the characters the query matched in the
+// field f. A fuzzy term marks its first substring occurrence; failing that, and
+// only when subsequence is true, the first greedy subsequence match, as Run
+// scores it. A Filter term marks the part of the value it matched, only in a
+// field its key applies to: the whole value for an exact match, the substring
+// otherwise. Keys are never marked.
+func (q Query) Highlight(text string, subsequence bool, f Field) []bool {
 	lower := []rune(fold(text))
 	marks := make([]bool, len(lower))
 	for _, t := range q.terms {
@@ -372,7 +413,40 @@ func (q Query) Highlight(text string, subsequence bool) []bool {
 			}
 		}
 	}
+	for _, flt := range q.filters {
+		value, off := fold(text), 0
+		if f.kind == labelField {
+			k, v, ok := strings.Cut(value, "=")
+			if !ok || !f.applies(flt, k) {
+				continue
+			}
+			value, off = v, utf8.RuneCountInString(k)+1
+		} else if !f.applies(flt, "") {
+			continue
+		}
+		if at, n, ok := flt.span(value); ok {
+			for i := range n {
+				marks[off+at+i] = true
+			}
+		}
+	}
 	return marks
+}
+
+// applies reports whether Filter term flt applies to field f; key is the label's
+// key for a LabelField.
+func (f Field) applies(flt filter, key string) bool {
+	if b := builtin[flt.key]; b != "" {
+		return f.kind == nameField && b == "name" || f.kind == sourceField && b == "source" ||
+			f.kind == addrField && b == "addr"
+	}
+	switch f.kind {
+	case labelField:
+		return keyMatches(key, normalizeKey(flt.key))
+	case attributeField:
+		return keyMatches(fold(f.key), normalizeKey(flt.key))
+	}
+	return false
 }
 
 func indexRunes(hay, needle []rune) int {
