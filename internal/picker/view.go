@@ -118,10 +118,10 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 	if m.Footer != "" && height >= 4 {
 		tail = append([]string{clip(m.Footer, width)}, tail...)
 	}
-	if height < 3 {
+	if height < 4 {
 		head = head[:1]
 	}
-	if height < 2 {
+	if height < 3 {
 		tail = nil
 	}
 	return width, head, tail, height - len(head) - len(tail)
@@ -188,9 +188,10 @@ func (m Model) visibleRows(room int) int {
 // View renders the picker for a terminal of the given size, using "\n" line
 // breaks: the query prompt, one line per Host, the highlighted Host's header
 // and one Source tile per Source, laid out in the Model's TileFlow, and the
-// footer. It never returns more than height lines. The query line, match count
-// and key hints stay; space is given up in this order: tile rows, tiles, the
-// Host detail, then Host list rows (never the Selection).
+// footer. It never returns more than height lines. The query line and the
+// Selection stay; space is given up in this order: tile rows, tiles, the Host
+// detail, Host list rows down to the Selection, then below 4 lines the Match
+// count, then the Key hints.
 func (m Model) View(width, height int) string {
 	width, head, tail, room := m.chrome(width, height)
 	q := search.Parse(m.Query)
