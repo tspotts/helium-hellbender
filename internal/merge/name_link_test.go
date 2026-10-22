@@ -77,6 +77,30 @@ func TestNameLinkNeedsAnEqualQualifiedName(t *testing.T) {
 	}
 }
 
+// Source tiles sort inventory, chef, gcp, relbase, whatever order the
+// Observations arrive in.
+func TestSourceTilesSortInventoryChefGCPRelbase(t *testing.T) {
+	obs := []model.Observation{
+		relbase(certsB),
+		gcp("etsy-mysql-dev", certsB, "10.248.0.5", ""),
+		chef(certsB, "10.248.0.5"),
+		inv(certsB, addr(model.KindAnsibleHost, "10.248.0.5")),
+	}
+	for _, in := range [][]model.Observation{obs, reversed(obs)} {
+		hs := Hosts(in)
+		if len(hs) != 1 {
+			t.Fatalf("hosts = %v", names(hs))
+		}
+		var got []string
+		for _, s := range hs[0].Sources {
+			got = append(got, s.SourceType)
+		}
+		if want := []string{"inventory", "chef", "gcp", "relbase"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("tile order = %v, want %v", got, want)
+		}
+	}
+}
+
 // A name link and an IP link chain: the inventory shares its IP with GCP and
 // its name with Relbase, so all three are one Host, named by the registered
 // FQDN rather than GCP's internal DNS name.
