@@ -168,3 +168,24 @@ func TestPickerAutocompleteRejectsANonBoolean(t *testing.T) {
 		t.Errorf("err = %v, want it to name picker_autocomplete", err)
 	}
 }
+
+func TestPickerEmptyChoicesDefaultsToDimAndAcceptsItsThreeValues(t *testing.T) {
+	cfg, err := load(t, "")
+	if err != nil || cfg.Settings.PickerEmptyChoices != "dim" {
+		t.Fatalf("default = %q, %v", cfg.Settings.PickerEmptyChoices, err)
+	}
+	for _, v := range []string{"dim", "hide", "keep"} {
+		cfg, err := load(t, "[settings]\npicker_empty_choices=\""+v+"\"\n")
+		if err != nil || cfg.Settings.PickerEmptyChoices != v {
+			t.Errorf("%s: got %q, %v", v, cfg.Settings.PickerEmptyChoices, err)
+		}
+	}
+}
+
+func TestPickerEmptyChoicesRejectsUnknownValue(t *testing.T) {
+	_, err := load(t, "[settings]\npicker_empty_choices=\"fade\"\n")
+	if err == nil || !strings.Contains(err.Error(), "picker_empty_choices") || !strings.Contains(err.Error(), `"fade"`) ||
+		!strings.Contains(err.Error(), "dim, hide, keep") {
+		t.Errorf("err = %v", err)
+	}
+}
