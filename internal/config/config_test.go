@@ -121,6 +121,18 @@ func TestTileFlowDefaultsToStripsAndAcceptsItsThreeValues(t *testing.T) {
 	}
 }
 
+func TestPickerOptionsResolveTheTileFlowSetting(t *testing.T) {
+	for name, want := range map[string]settings.TileFlow{"strips": settings.TileFlowStrips, "columns": settings.TileFlowColumns, "packed-columns": settings.TileFlowPackedColumns} {
+		cfg, err := load(t, "[settings]\ntile_flow=\""+name+"\"\n")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := cfg.Settings.PickerOptions().TileFlow; got != want {
+			t.Errorf("%s: got %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestTileFlowRejectsUnknownValue(t *testing.T) {
 	_, err := load(t, "[settings]\ntile_flow=\"x\"\n")
 	want := `tile_flow: unknown flow "x" (want strips, columns or packed-columns)`
