@@ -22,7 +22,6 @@ Back to the [README](../README.md). Start with `hh sources`: it shows per-Scope 
 
 ## Known issues and limitations
 
-- **No shell completion yet.** It is designed (see [ADR 0001](docs/adr/0001-hand-written-shell-completion.md)) and tracked in [#100](https://github.com/tspotts/helium-hellbender/issues/100).
 - **No Windows support.** `hh` replaces itself with ssh and uses file locks that are Unix only.
 - **No packaged install.** There is no Homebrew tap or install script, and no release has been tagged.
 - **Only three Source types:** `gcp`, `chef` and `inventory` (Ansible INI files).
