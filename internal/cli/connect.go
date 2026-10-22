@@ -113,9 +113,7 @@ func (a *app) cmdConnect(args []string) int {
 		m.SetHint(unknownKeyHinter(loaded.hosts))
 		if a.cfg.Settings.PickerAutocomplete {
 			v := search.NewVocabulary(loaded.hosts)
-			m.SetComplete(func(term, rest string) []search.Completion {
-				return v.CompleteWithin(term, search.Kept(loaded.hosts, search.Parse(rest)))
-			})
+			m.SetComplete(v.CompleteIn)
 			m.EmptyChoices = pickerEmptyChoices(a.cfg.Settings.PickerEmptyChoices)
 		}
 		act, err := runPicker(m)
