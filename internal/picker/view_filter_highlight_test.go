@@ -37,7 +37,7 @@ func TestFilterTermMarksTheMatchedValueInAHostListRowAndHeader(t *testing.T) {
 func TestFilterTermMarksOnlyTheFieldItsKeyMatchesInASourceTile(t *testing.T) {
 	withColor(t)
 	h := tiledHost()
-	h.Sources[0].Attributes["chef.note"] = "improve" // contains "pro", but its key is not "environment"
+	h.Sources[0].Attributes["note"] = "improve" // contains "pro", but its key is not "environment"
 	m := New(fixedHosts(h), "environment:pro")
 	v := m.View(100, 40)
 	for _, want := range []string{

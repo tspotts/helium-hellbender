@@ -527,7 +527,14 @@ func UnknownKeys(hosts []model.Host, q Query) []UnknownKey {
 			continue
 		}
 		seen[f.key] = true
-		out = append(out, UnknownKey{Key: f.key, Suggestion: nearestKey(cands, f.key)})
+		sug := nearestKey(cands, f.key)
+		for i := 0; sug == "" && i < len(f.key); i++ {
+			// A prefix the key never had, such as a Source's name, is dropped.
+			if f.key[i] == '.' && known[normalizeKey(f.key[i+1:])] {
+				sug = nearestKey(cands, f.key[i+1:])
+			}
+		}
+		out = append(out, UnknownKey{Key: f.key, Suggestion: sug})
 	}
 	return out
 }

@@ -12,7 +12,7 @@ import (
 func inventoryHost() model.Host {
 	h := tiledHost()
 	h.Sources = append(h.Sources, model.Provenance{Source: "inv", SourceType: "inventory", Scope: "s",
-		Attributes: map[string]string{"inv.a": "1"}})
+		Attributes: map[string]string{"a": "1"}})
 	return h
 }
 

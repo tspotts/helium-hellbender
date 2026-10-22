@@ -67,7 +67,7 @@ hh web -- -A -L 8080:localhost:80   # everything after -- goes to ssh untouched
 hh connect web prod        # "connect" is optional
 
 hh search web              # print matches as a table, never connects
-hh search --json chef.policy_group:prod  # machine-readable output
+hh search --json policy_group:prod  # machine-readable output
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors

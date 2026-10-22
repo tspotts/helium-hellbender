@@ -2,6 +2,7 @@ package search
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -15,7 +16,7 @@ func src(source, typ string, attrs map[string]string) model.Provenance {
 var completeHosts = []model.Host{
 	{Name: "web-01", Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.1"}},
 		Labels:  []string{"group=web", "group=edge"},
-		Sources: []model.Provenance{src("inv", "inventory", map[string]string{"env": "prod", "region": "us-east1", "chef.policy_name": "web"})}},
+		Sources: []model.Provenance{src("inv", "inventory", map[string]string{"env": "prod", "region": "us-east1", "policy_name": "web"})}},
 	{Name: "web-02",
 		Labels:  []string{"group=web"},
 		Sources: []model.Provenance{src("inv", "inventory", map[string]string{"env": "prod", "region": "us-east4"})}},
@@ -69,9 +70,26 @@ func TestCompleteOffersTheBuiltInKeys(t *testing.T) {
 	}
 }
 
+func TestCompleteKeysOfferTheStoredAttributeName(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	if got := terms(v.Complete("policy_")); !reflect.DeepEqual(got, []string{"policy_name:"}) {
+		t.Errorf("policy_: got %v", got)
+	}
+	both := NewVocabulary([]model.Host{{Name: "a", Sources: []model.Provenance{{Source: "chef", SourceType: "chef",
+		Attributes: map[string]string{"policy_name": "web", "policy_group": "prod"}}}}})
+	got := terms(both.Complete("policy_"))
+	slices.Sort(got)
+	if !reflect.DeepEqual(got, []string{"policy_group:", "policy_name:"}) {
+		t.Errorf("policy_ with both keys: got %v", got)
+	}
+	if got := v.Complete("chef.policy_name:"); len(got) != 0 {
+		t.Errorf("the old chef.policy_name spelling completed to %v", got)
+	}
+}
+
 func TestCompleteAnEmptyTermListsEveryKey(t *testing.T) {
 	got := terms(NewVocabulary(completeHosts).Complete(""))
-	for _, want := range []string{"env:", "region:", "group:", "chef.policy_name:", "rack:", "name:", "source:", "addr:"} {
+	for _, want := range []string{"env:", "region:", "group:", "policy_name:", "rack:", "name:", "source:", "addr:"} {
 		found := false
 		for _, g := range got {
 			found = found || g == want
@@ -128,9 +146,9 @@ func TestCompleteValuesOfALabelKeyCountHostsOnceEvenWithTwoLabels(t *testing.T) 
 }
 
 func TestCompleteValuesUseTheSameKeyMatchingAsSearch(t *testing.T) {
-	// chef.policy_name is matched by "policy_name", "policy-name" and the whole key
+	// policy_name is matched by "policy_name" and "policy-name"
 	v := NewVocabulary(completeHosts)
-	for _, key := range []string{"policy_name:", "policy-name:", "chef.policy_name:"} {
+	for _, key := range []string{"policy_name:", "policy-name:"} {
 		if got := terms(v.Complete(key)); !reflect.DeepEqual(got, []string{key + "web"}) {
 			t.Errorf("%s: got %v", key, got)
 		}
