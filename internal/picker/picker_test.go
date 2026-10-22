@@ -316,7 +316,7 @@ func TestViewHighlightsMatchesInListAndHeader(t *testing.T) {
 }
 
 func TestHighlightClipsBeforeStyling(t *testing.T) {
-	got := highlight("abcdef", []bool{true, true, true, true, true, true}, 4)
+	got := highlight("abcdef", []bool{true, true, true, true, true, true}, 4, HighlightUnderline, 0)
 	if got != hlStyle.Render("abc")+"~" {
 		t.Errorf("got %q", got)
 	}

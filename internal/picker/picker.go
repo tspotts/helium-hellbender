@@ -82,6 +82,9 @@ type Model struct {
 	CaretOn bool   // draw the query's caret; the driver blinks it
 	Layout  Layout
 
+	Highlight HighlightStyle
+	Phase     int // animation step of an Animated Highlight; the driver advances it
+
 	search SearchFunc
 }
 
