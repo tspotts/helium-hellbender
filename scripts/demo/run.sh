@@ -26,6 +26,8 @@ trap 'rm -rf "$scratch"' EXIT
 # The normal build, not the hhtest one: the demo shows what ships.
 CGO_ENABLED=0 go build -o "$scratch/hh" ./cmd/hh
 eval "$(scripts/demo/env.sh "$scratch/env" "$scratch/hh")"
+# The pristine demo config, before any tape rewrites it; the gallery builds on it.
+cp "$HH_CONFIG" "$scratch/base.toml"
 
 gallery=0
 if [[ $# -gt 0 ]]; then
@@ -58,7 +60,6 @@ if [[ "$gallery" -eq 1 ]]; then
   style_max="${DEMO_STYLE_MAX_BYTES:-150000}"
   outdir=docs/assets/demos/highlight
   mkdir -p "$outdir"
-  cp "$HH_CONFIG" "$scratch/base.toml"
   while read -r style motion; do
     if [[ -n "${DEMO_STYLES:-}" && " $DEMO_STYLES " != *" $style "* ]]; then continue; fi
     if [[ "$motion" == animated ]]; then
