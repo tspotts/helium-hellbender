@@ -191,6 +191,8 @@ A Filter term is `field:value` or `field=value`. The two separators are intercha
 
 With `picker_autocomplete` on (the default), Tab completes the Filter term before the Caret, when the Caret is at the end of that term. A grid box under the Query line lists the choices, and the Host list previews the highlighted one. Nothing is offered while you type: `na` should find `name-01`, not offer `name:`.
 
+![Tab offers every key, then the values of region: with counts that drop once policy_group:prod narrows the Hosts; with picker_autocomplete off, Tab opens no box.](assets/demos/picker_autocomplete.gif)
+
 | Term typed | Choices |
 | --- | --- |
 | empty | every key |
