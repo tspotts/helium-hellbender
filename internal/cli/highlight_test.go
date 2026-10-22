@@ -39,3 +39,15 @@ func TestPickerHighlightMapsEveryConfigName(t *testing.T) {
 		}
 	}
 }
+
+func TestPickerTileFlowMapsEachSetting(t *testing.T) {
+	for setting, want := range map[string]picker.TileFlow{
+		"strips":         picker.TileFlowStrips,
+		"columns":        picker.TileFlowColumns,
+		"packed-columns": picker.TileFlowPackedColumns,
+	} {
+		if got := pickerTileFlow(setting); got != want {
+			t.Errorf("%s: got %v, want %v", setting, got, want)
+		}
+	}
+}

@@ -108,6 +108,7 @@ func (a *app) cmdConnect(args []string) int {
 		m := picker.New(func(q string) []model.Host { return searchHosts(loaded.hosts, q) }, strings.Join(terms, " "))
 		pickerRan = true
 		m.Layout = pickerLayout(a.cfg.Settings.PickerLayout)
+		m.TileFlow = pickerTileFlow(a.cfg.Settings.TileFlow)
 		m.Highlight = pickerHighlight(a.cfg.Settings.PickerHighlight)
 		m.Footer = staleFooter(a, loaded)
 		act, err := runPicker(m)
@@ -163,6 +164,17 @@ func pickerLayout(setting string) picker.Layout {
 		return picker.LayoutAuto
 	}
 	return picker.LayoutStacked
+}
+
+// pickerTileFlow maps the validated tile_flow setting to the Picker's TileFlow.
+func pickerTileFlow(setting string) picker.TileFlow {
+	switch setting {
+	case "columns":
+		return picker.TileFlowColumns
+	case "packed-columns":
+		return picker.TileFlowPackedColumns
+	}
+	return picker.TileFlowStrips
 }
 
 // pickerHighlight maps the validated picker_highlight setting to the Picker's

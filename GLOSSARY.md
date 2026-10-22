@@ -66,7 +66,7 @@ _Avoid_: Latency, elapsed time
 
 ## Picker UI
 
-What the user sees in the interactive screen: the Query line with its Match count, the Host list, the Host detail (Host header, Source tiles, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. The Host detail sits below the Host list or beside it, depending on the Layout. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
+What the user sees in the interactive screen: the Query line with its Match count, the Host list, the Host detail (Host header, Source tiles in a Tile flow, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. The Host detail sits below the Host list or beside it, depending on the Layout. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
 
 **Picker**:
 The full-screen interactive screen where the user searches for and chooses a Host.
@@ -118,7 +118,7 @@ The Layout with the Host detail below the Host list. It is also what a side-by-s
 _Avoid_: Vertical layout, default layout
 
 **Side-by-side layout**:
-The Layout with the Host list on the left and the Host detail in a pane on the right, from about 100 columns up. The Host list then keeps the full height; the Source tiles flow in Tile strips within the right pane.
+The Layout with the Host list on the left and the Host detail in a pane on the right, from about 100 columns up. The Host list then keeps the full height; the Source tiles flow within the right pane in the chosen Tile flow.
 _Avoid_: Split view, two-pane, horizontal layout
 
 **Host detail**:
@@ -133,9 +133,17 @@ _Avoid_: Title, heading
 One bordered card for each Source that observed the Selection, showing every Attribute that Source's Observation carries. Sources never override one another: each tile shows its own values as collected, and the Host takes from them only its names, aliases and addresses. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
 _Avoid_: Metadata tile, provenance tile, card, panel
 
+**Tile flow**:
+How the Host detail arranges Source tiles. The user chooses it in config: strips (the default), columns, or packed-columns. In columns and packed-columns every tile is drawn at exactly the width and height its content needs. Tiles are placed in Source priority order, except that packed-columns lets a later, smaller tile drop into a gap under an earlier column.
+_Avoid_: Tile layout (Layout is where the Host detail sits)
+
 **Tile strip**:
-One horizontal run of Source tiles side by side. Each tile is only as wide as its content needs, up to a cap, and tiles in a strip share one height. When the tiles do not all fit across, they continue in a further strip below.
+One horizontal run of Source tiles side by side, in the strips Tile flow. Each tile is only as wide as its content needs, up to a cap, and tiles in a strip share one height. When the tiles do not all fit across, they continue in a further strip below.
 _Avoid_: Tile row (that is a field inside a tile), tile line
+
+**Tile column**:
+One vertical stack of Source tiles with no gap rows between them, in the columns and packed-columns Tile flows. A column is as wide as its widest tile and narrower tiles are left-aligned in it. Columns sit side by side from the left.
+_Avoid_: Tile strip (that is horizontal)
 
 **Tile badge**:
 The first line of a Source tile: the Source's type in capitals, tinted by type. A STALE mark follows it when the tile's Scope is Stale, and the tile's border turns grey.
@@ -158,7 +166,7 @@ Emphasis on the characters that matched the Query, in the Host list, the Host he
 _Avoid_: Match marking, bolding
 
 **Overflow line**:
-A dim line that says some content did not fit: "+N more sources" under the Tile strips when there is no room, across or below, for every Source tile, and "+N more fields" at the bottom of a tile whose rows are cut.
+A dim line that says some content did not fit: "+N more sources" under the tiles when there is no room for every Source tile, and "+N more fields" at the bottom of a tile whose rows are cut.
 _Avoid_: Truncation notice, "more" line
 
 **Footer**:
