@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
 // SearchFunc runs the Search engine for a raw query string, so the picker
@@ -200,18 +201,11 @@ func (m Model) wordEnd() int {
 	return i
 }
 
-// termStart is where the whitespace-delimited term before the caret begins,
-// for Ctrl-W: spaces are skipped, then the run of non-space characters, so
-// one press removes a whole key:value filter.
+// termStart is where the Term before the Caret begins, for Ctrl-W: one press
+// removes a whole key:value filter. Search owns what a Term is.
 func (m Model) termStart() int {
-	r, i := []rune(m.Query), m.Caret
-	for i > 0 && unicode.IsSpace(r[i-1]) {
-		i--
-	}
-	for i > 0 && !unicode.IsSpace(r[i-1]) {
-		i--
-	}
-	return i
+	start, _ := search.TermAt(m.Query, m.Caret)
+	return start
 }
 
 // Update applies a key press and returns the new model and any action.
