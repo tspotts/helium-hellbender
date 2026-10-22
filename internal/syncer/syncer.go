@@ -171,9 +171,9 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 			var dropped int
 			res.Observations, dropped = exclusion.apply(res.Observations)
 			rep.Excluded += dropped
-			// The Source kind ranks Observations when merging Hosts.
-			for j := range res.Observations {
-				res.Observations[j].SourceType = adapterFor[i].kind()
+			// The Source type ranks Observations when merging Hosts.
+			for i := range res.Observations {
+				res.Observations[i].SourceType = src.Type
 			}
 			if err := c.ApplyScope(src.Name, res, now); err != nil {
 				return nil, err
@@ -263,13 +263,13 @@ func (ex exclusion) matches(name string) bool {
 }
 
 // exclusionFingerprint identifies what filters a Source's data: its Exclusion
-// and, for Chef, its search query or fetch method. The Exclusion list is a set, so order
+// and, for Chef, its search query. The Exclusion list is a set, so order
 // carries no meaning. Nothing configured gives "", which is also what a Source
 // with no recorded fingerprint reads as: unfiltered Sources never look
 // changed. A Source with no query hashes the list alone, as it always has, so
 // adding this field does not invalidate existing caches.
 func exclusionFingerprint(src config.Source) string {
-	if len(src.ExcludeHosts) == 0 && src.Query == "" && src.Type != "chef_list" {
+	if len(src.ExcludeHosts) == 0 && src.Query == "" {
 		return ""
 	}
 	l := append([]string{}, src.ExcludeHosts...)
@@ -280,12 +280,6 @@ func exclusionFingerprint(src config.Source) string {
 			Exclude []string `json:"exclude"`
 			Query   string   `json:"query"`
 		}{l, src.Query}
-	}
-	if src.Type == "chef_list" {
-		v = struct {
-			Exclude []string `json:"exclude"`
-			Method  string   `json:"method"`
-		}{l, "list"}
 	}
 	b, _ := json.Marshal(v)
 	sum := sha256.Sum256(b)

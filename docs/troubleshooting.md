@@ -10,7 +10,7 @@ Back to the [README](../README.md). Start with `hh sources`: it shows per-Scope 
 | `hh` runs a different program | Run `type hh`. An alias, or another `hh` earlier on your `PATH`, is shadowing it. Remove the alias or call the binary by its path. |
 | `ssh not found in PATH` | Install OpenSSH, or fix your `PATH`. |
 | GCP Sync fails with an authentication error | Run `gcloud auth application-default login`. |
-| Chef Sync fails or finds nothing | Run the same `knife search node '<query>' -i` yourself (`knife node list` for a `chef_list` Source). `profile`, `config` and credentials are knife's. Use `name:` rather than `fqdn:` in queries. |
+| Chef Sync fails or finds nothing | Run the same `knife search node '<query>' -i` yourself. `profile`, `config` and credentials are knife's. Use `name:` rather than `fqdn:` in queries. |
 | `unknown config keys: ...` | A key is misspelled, or belongs to a different Source `type`. |
 | A host is missing | Run `hh sources` to see per-Scope errors. Check `exclude_hosts`, Chef `query` and GCP `include`/`exclude`. |
 | `hh sync` exits 5 | At least one Scope failed or was partial. `hh sources` shows which, and why. |
@@ -24,7 +24,7 @@ Back to the [README](../README.md). Start with `hh sources`: it shows per-Scope 
 
 - **No Windows support.** `hh` replaces itself with ssh and uses file locks that are Unix only.
 - **No packaged install.** There is no Homebrew tap or install script, and no release has been tagged.
-- **Only four Source types:** `gcp`, `chef_search`, `chef_list` and `inventory` (Ansible INI files). A `chef_list` Source has node names only: no addresses and no `chef.*` Attributes.
+- **Only three Source types:** `gcp`, `chef` and `inventory` (Ansible INI files).
 - **Chef `fqdn:` queries can match nothing** on nodes that report no `fqdn` attribute, such as policyfile nodes. Use `name:`.
 - **Some test fixtures are guesses.** Chef's empty result and GCP 403 bodies are marked `UNVERIFIED` in the e2e tests until they are replaced by recordings.
 
