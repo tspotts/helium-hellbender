@@ -262,6 +262,12 @@ const relbaseFixture = `{
  ]
 }`
 
+// relbaseEmptySuccess is a success with no rows, as Relbase answers a query
+// that matches nothing.
+// UNVERIFIED: guessed shape. The spec observed it live, but it was not
+// recorded.
+const relbaseEmptySuccess = `{"status":"success","data":[]}`
+
 // relbaseRequest is what the fake Relbase records about one request: enough
 // to assert what hh sent, not only what it parsed.
 type relbaseRequest struct {
@@ -503,9 +509,9 @@ func TestRelbaseFailuresKeepCachedHostsAndMarkTheScopeStale(t *testing.T) {
 		body   string
 		want   string // in the hh sync error line
 	}{
-		// UNVERIFIED: not a recording. A success-shaped body behind a non-2xx
-		// status pins the rule that the HTTP status fails the Scope on its own.
-		{"non-2xx status", 503, `{"status":"success","data":[]}`, "503"},
+		// A success-shaped body behind a non-2xx status pins the rule that the
+		// HTTP status fails the Scope on its own.
+		{"non-2xx status", 503, relbaseEmptySuccess, "503"},
 		// UNVERIFIED: guessed shape; no error body was recorded.
 		{"status other than success", 200, `{"status":"error","data":[]}`, `"error"`},
 		{"unparseable body", 200, `{"status":"success","data":[`, "parse"},
@@ -588,7 +594,7 @@ func TestRelbaseSyncPrunesHostsRelbaseNoLongerLists(t *testing.T) {
 		t.Errorf("hosts after the row left Relbase = %v", slices.Sorted(maps.Keys(hs)))
 	}
 
-	f.set(200, `{"status":"success","data":[]}`)
+	f.set(200, relbaseEmptySuccess)
 	r = e.runC("sync")
 	if r.code != 0 {
 		t.Fatalf("empty sync: %+v", r)
