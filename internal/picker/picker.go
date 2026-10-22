@@ -83,8 +83,7 @@ type Model struct {
 	// EmptyChoices is how the Completion box shows Choices no kept Host has.
 	EmptyChoices EmptyChoices
 
-	Highlight HighlightStyle
-	Phase     int // animation step of an Animated Highlight; the driver advances it
+	Phase int // animation step of an Animated Highlight; the driver advances it
 
 	search SearchFunc
 	hintOf HintFunc

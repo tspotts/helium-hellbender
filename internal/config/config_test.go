@@ -143,21 +143,26 @@ func TestTileFlowRejectsUnknownValue(t *testing.T) {
 
 func TestPickerHighlightDefaultsToUnderlineAndAcceptsEveryStyle(t *testing.T) {
 	cfg, err := load(t, "")
-	if err != nil || cfg.Settings.PickerHighlight != "underline" {
+	if err != nil || cfg.Settings.PickerHighlight != "underline" || cfg.Settings.PickerOptions().Highlight != settings.HighlightUnderline {
 		t.Fatalf("default = %q, %v", cfg.Settings.PickerHighlight, err)
 	}
-	for _, v := range HighlightStyles {
+	for _, v := range settings.HighlightNames() {
 		cfg, err := load(t, "[settings]\npicker_highlight=\""+v+"\"\n")
 		if err != nil || cfg.Settings.PickerHighlight != v {
 			t.Errorf("%s: got %q, %v", v, cfg.Settings.PickerHighlight, err)
+			continue
+		}
+		if got := cfg.Settings.PickerOptions().Highlight.String(); got != v {
+			t.Errorf("%s: options carry %q", v, got)
 		}
 	}
 }
 
 func TestPickerHighlightRejectsUnknownStyle(t *testing.T) {
 	_, err := load(t, "[settings]\npicker_highlight=\"nonsense\"\n")
-	if err == nil || !strings.Contains(err.Error(), "picker_highlight") || !strings.Contains(err.Error(), `"nonsense"`) {
-		t.Errorf("err = %v", err)
+	want := `picker_highlight: unknown style "nonsense" (want underline, amber, pill,`
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), ", gilded or cursor)") {
+		t.Errorf("err = %v, want it to contain %s and end with \"gilded or cursor)\"", err, want)
 	}
 }
 

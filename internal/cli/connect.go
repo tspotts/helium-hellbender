@@ -108,7 +108,6 @@ func (a *app) cmdConnect(args []string) int {
 		m := picker.New(func(q string) []model.Host { return searchHosts(loaded.hosts, q) }, strings.Join(terms, " "))
 		pickerRan = true
 		m.Options = a.cfg.Settings.PickerOptions()
-		m.Highlight = pickerHighlight(a.cfg.Settings.PickerHighlight)
 		m.Footer = staleFooter(a, loaded)
 		m.SetHint(unknownKeyHinter(loaded.hosts))
 		if a.cfg.Settings.PickerAutocomplete {
@@ -158,13 +157,6 @@ func (a *app) execSSH(cmd connect.Command) int {
 	a.cache.Close()
 	err = syscall.Exec(path, cmd.Argv(), os.Environ())
 	return a.fail(fmt.Errorf("exec ssh (tried %s): %w", cmd.Target, err))
-}
-
-// pickerHighlight maps the validated picker_highlight setting to the Picker's
-// HighlightStyle; config.HighlightStyles lists the names in the same order as
-// the constants.
-func pickerHighlight(setting string) picker.HighlightStyle {
-	return picker.HighlightStyle(max(slices.Index(config.HighlightStyles, setting), 0))
 }
 
 // pickerEmptyChoices maps the validated picker_empty_choices setting to the

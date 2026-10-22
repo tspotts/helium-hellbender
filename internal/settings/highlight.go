@@ -1,0 +1,119 @@
+package settings
+
+// Highlight is how the Picker draws the Highlight: the characters of a Host
+// list row, Host header or Source tile that matched the Query. The module
+// names the styles; the Picker owns how each is drawn.
+type Highlight int
+
+const (
+	// HighlightUnderline is bold and underlined, which survives terminals and
+	// themes where colour does not.
+	HighlightUnderline Highlight = iota
+	HighlightAmber               // amber, bold, underlined
+	HighlightPill                // dark text on a yellow background
+	HighlightOrchid              // pink text on a dim purple background
+	HighlightCyan                // cyan, bold, underlined
+	HighlightSunset              // gradient: purple, pink, orange, yellow
+	HighlightAurora              // gradient: green, teal, blue, violet
+	HighlightOcean               // gradient: deep blue, cyan, seafoam
+	HighlightEmber               // gradient: red, orange, gold
+	HighlightShimmer             // HighlightSunset, sweeping along the text
+	HighlightRainbow             // animated: every hue, sweeping along the text
+	HighlightTide                // HighlightOcean, sweeping along the text
+	HighlightBorealis            // HighlightAurora, sweeping along the text
+	HighlightLava                // HighlightEmber, sweeping the other way
+	HighlightPulse               // animated: the match breathes between dim violet and gold
+	HighlightScanner             // animated: a white spotlight sweeps back and forth
+	HighlightSparkle             // animated: amber with characters twinkling white
+	HighlightMatrix              // animated: green characters flickering like falling code
+	HighlightFire                // animated: every character flickers between red and gold
+	HighlightDisco               // animated: every character jumps to a new hue, slowly
+	HighlightHeartbeat           // animated: the match beats twice, then rests
+	HighlightGlitch              // animated: cyan, with cells glitching magenta and white
+	HighlightNeon                // animated: a pink sign that now and then flickers out
+	HighlightComet               // animated: a white-hot head with a fading tail, looping
+	HighlightFrost               // animated: icy blue shimmer with white sparkles
+	HighlightWave                // animated: a travelling swell of brightness
+	HighlightPlasma              // animated: drifting interference of two sine waves, in every hue
+	HighlightLightning           // animated: dim storm blue with sudden white flashes
+	HighlightCandle              // animated: a warm glow that wavers smoothly
+	HighlightStardust            // animated: violet with gold and white stars
+	HighlightRipple              // animated: rings of light spreading from the middle of the match
+	HighlightBarber              // animated: red, white and blue stripes rolling along
+	HighlightMarquee             // animated: chaser lights running along the text
+	HighlightSynthwave           // animated: pink, purple and blue, sweeping along the text
+	HighlightToxic               // animated: lime, green and violet, sweeping along the text
+	HighlightGilded              // animated: gold with a white glint that sweeps past now and then
+	HighlightCursor              // animated: a deep green block cursor bouncing along the matched text
+
+	// highlightCount ends the list; it is not a Highlight.
+	highlightCount
+)
+
+// DefaultHighlight is the Highlight when picker_highlight is not set.
+const DefaultHighlight = HighlightUnderline
+
+// highlightNames are the picker_highlight names, indexed by Highlight, in docs
+// order.
+var highlightNames = [highlightCount]string{
+	HighlightUnderline: "underline",
+	HighlightAmber:     "amber",
+	HighlightPill:      "pill",
+	HighlightOrchid:    "orchid",
+	HighlightCyan:      "cyan",
+	HighlightSunset:    "sunset",
+	HighlightAurora:    "aurora",
+	HighlightOcean:     "ocean",
+	HighlightEmber:     "ember",
+	HighlightShimmer:   "shimmer",
+	HighlightRainbow:   "rainbow",
+	HighlightTide:      "tide",
+	HighlightBorealis:  "borealis",
+	HighlightLava:      "lava",
+	HighlightPulse:     "pulse",
+	HighlightScanner:   "scanner",
+	HighlightSparkle:   "sparkle",
+	HighlightMatrix:    "matrix",
+	HighlightFire:      "fire",
+	HighlightDisco:     "disco",
+	HighlightHeartbeat: "heartbeat",
+	HighlightGlitch:    "glitch",
+	HighlightNeon:      "neon",
+	HighlightComet:     "comet",
+	HighlightFrost:     "frost",
+	HighlightWave:      "wave",
+	HighlightPlasma:    "plasma",
+	HighlightLightning: "lightning",
+	HighlightCandle:    "candle",
+	HighlightStardust:  "stardust",
+	HighlightRipple:    "ripple",
+	HighlightBarber:    "barber",
+	HighlightMarquee:   "marquee",
+	HighlightSynthwave: "synthwave",
+	HighlightToxic:     "toxic",
+	HighlightGilded:    "gilded",
+	HighlightCursor:    "cursor",
+}
+
+// String is the Highlight's picker_highlight name; empty for a value that is not a Highlight.
+func (h Highlight) String() string {
+	if h < 0 || h >= highlightCount {
+		return ""
+	}
+	return highlightNames[h]
+}
+
+// HighlightNames are the valid picker_highlight values, in docs order.
+func HighlightNames() []string {
+	return append([]string(nil), highlightNames[:]...)
+}
+
+// ParseHighlight resolves a picker_highlight name.
+func ParseHighlight(name string) (Highlight, error) {
+	for h, n := range highlightNames {
+		if n == name {
+			return Highlight(h), nil
+		}
+	}
+	return DefaultHighlight, unknown("picker_highlight", "style", name, highlightNames[:])
+}
