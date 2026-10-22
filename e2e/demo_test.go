@@ -211,7 +211,7 @@ func TestEmptyChoicesDemoShowsEachValueAndIsDocumented(t *testing.T) {
 	}
 	src := string(tape)
 	for _, v := range []string{"dim", "hide", "keep"} {
-		contains(t, src, `picker_empty_choices = \"`+v+`\"`)
+		contains(t, src, `picker_empty_choices = "`+v+`"`)
 	}
 	if n := strings.Count(src, `Type "prod platform_version:"`); n != 3 {
 		t.Errorf("tape types the Query %d times, want once per value (3)", n)
