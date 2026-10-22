@@ -1,0 +1,423 @@
+package e2e
+
+import (
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// relbaseFixture is a recording of https://devrelbase.etsycorp.com/mysqld
+// (anonymous GET, HTTP 200) taken 2026-10-22, trimmed from 40 rows to five:
+// an enabled and a disabled A/B pair (etsy_certs), a Vitess-native row
+// (devdbindexshard001a, keyrange -55), a row serving three databases
+// (devdbfailover001b) and a row with no vitess key (devdbtickets001a).
+const relbaseFixture = `{
+ "status": "success",
+ "data": [
+  {
+   "enabled": true,
+   "dbs": {
+    "etsy_certs_B": "etsy_certs"
+   },
+   "side": "B",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal:3306",
+   "host": "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal",
+   "port": 3306,
+   "db_number": 11,
+   "dataset": "etsy_certs",
+   "db_class": "etsy_certs",
+   "vitess": {
+    "etsy_certs_B": {
+     "vt_keyrange": "-",
+     "platform": "etsy_certs",
+     "vttablet_port": 15306,
+     "vttablet_grpc_port": 25306,
+     "tablet_type": "master"
+    }
+   },
+   "is_vitess_native": false,
+   "zone": "us-central1-c",
+   "freshness_date": 1792697053,
+   "vitess_freshness_date": 1792697053,
+   "vitess_tablet_types": "master",
+   "legacy_enabled": true,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  },
+  {
+   "enabled": false,
+   "dbs": {
+    "etsy_certs_A": "etsy_certs"
+   },
+   "side": "A",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal:3306",
+   "host": "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal",
+   "port": 3306,
+   "db_number": 12,
+   "dataset": "etsy_certs",
+   "db_class": "etsy_certs",
+   "vitess": {
+    "etsy_certs_A": {
+     "vt_keyrange": "-",
+     "platform": "etsy_certs",
+     "vttablet_port": 15306,
+     "vttablet_grpc_port": 25306,
+     "tablet_type": "replica"
+    }
+   },
+   "is_vitess_native": false,
+   "zone": "us-central1-a",
+   "freshness_date": 1792697053,
+   "vitess_freshness_date": 1792697053,
+   "vitess_tablet_types": "replica",
+   "legacy_enabled": false,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  },
+  {
+   "enabled": true,
+   "dbs": {
+    "vitess_native__etsy_index_shard__-55_A": "etsy_index_shard"
+   },
+   "side": "A",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal:3306",
+   "host": "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal",
+   "port": 3306,
+   "db_number": 17,
+   "dataset": "etsy_index_shard_-55",
+   "db_class": "etsy_index_shard",
+   "vitess": {
+    "vitess_native__etsy_index_shard__-55_A": {
+     "vt_keyrange": "-55",
+     "platform": "etsy_index_shard",
+     "vttablet_port": 15306,
+     "vttablet_grpc_port": 25306,
+     "tablet_type": "master"
+    }
+   },
+   "is_vitess_native": true,
+   "zone": "us-central1-a",
+   "freshness_date": 1792697053,
+   "vitess_freshness_date": 1792697053,
+   "vitess_tablet_types": "master",
+   "legacy_enabled": true,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  },
+  {
+   "enabled": true,
+   "dbs": {
+    "etsy_failover_shard_001_B": "etsy_failover_shard_001",
+    "etsy_failover_shard_002_B": "etsy_failover_shard_002",
+    "etsy_failover_shard_003_B": "etsy_failover_shard_003"
+   },
+   "side": "B",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal:3306",
+   "host": "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal",
+   "port": 3306,
+   "db_number": 13,
+   "dataset": "etsy_failover_shard_001-003",
+   "db_class": "etsy_failover_shard",
+   "vitess": {
+    "etsy_failover_shard_001_B": {
+     "vt_keyrange": "-56",
+     "platform": "etsy_failover_shard",
+     "vttablet_port": 15306,
+     "vttablet_grpc_port": 25306,
+     "tablet_type": "master"
+    },
+    "etsy_failover_shard_002_B": {
+     "vt_keyrange": "56-ab",
+     "platform": "etsy_failover_shard",
+     "vttablet_port": 15307,
+     "vttablet_grpc_port": 25307,
+     "tablet_type": "master"
+    },
+    "etsy_failover_shard_003_B": {
+     "vt_keyrange": "ab-",
+     "platform": "etsy_failover_shard",
+     "vttablet_port": 15308,
+     "vttablet_grpc_port": 25308,
+     "tablet_type": "master"
+    }
+   },
+   "is_vitess_native": false,
+   "zone": "us-central1-c",
+   "freshness_date": 1792697053,
+   "vitess_freshness_date": 1792697053,
+   "vitess_tablet_types": "master",
+   "legacy_enabled": true,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  },
+  {
+   "enabled": true,
+   "dbs": {
+    "etsy_tickets2_A": "etsy_tickets"
+   },
+   "side": "A",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal:3306",
+   "host": "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal",
+   "port": 3306,
+   "db_number": 39,
+   "dataset": "etsy_tickets",
+   "db_class": "etsy_tickets",
+   "is_vitess_native": false,
+   "zone": "us-central1-a",
+   "freshness_date": 1779203546,
+   "legacy_enabled": true,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  }
+ ]
+}`
+
+// relbaseRequest is what the fake Relbase records about one request: enough
+// to assert what hh sent, not only what it parsed.
+type relbaseRequest struct {
+	Method        string
+	Path          string // r.URL.Path
+	RawQuery      string // r.URL.RawQuery, "" when the URL had none
+	Authorization string // the Authorization header; Relbase takes no credentials
+}
+
+// fakeRelbase is an in-process stand-in for Relbase: it answers every request
+// with whatever status and body are currently set and records each request.
+// Tests point a relbase Source's url at it with url("/mysqld").
+type fakeRelbase struct {
+	mu     sync.Mutex
+	status int
+	body   string
+	srv    *httptest.Server
+	got    []relbaseRequest
+}
+
+func newFakeRelbase(t *testing.T, body string) *fakeRelbase {
+	t.Helper()
+	f := &fakeRelbase{status: http.StatusOK, body: body}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.got = append(f.got, relbaseRequest{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")})
+		st, body := f.status, f.body
+		f.mu.Unlock()
+		w.WriteHeader(st)
+		w.Write([]byte(body))
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+// set changes what the fake answers from now on.
+func (f *fakeRelbase) set(status int, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status, f.body = status, body
+}
+
+// url is the fake's address with pathAndQuery appended, e.g. "/mysqld" or
+// "/mysqld?db_class=etsy_certs".
+func (f *fakeRelbase) url(pathAndQuery string) string { return f.srv.URL + pathAndQuery }
+
+// requests lists every request the fake has served, in arrival order.
+func (f *fakeRelbase) requests() []relbaseRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]relbaseRequest{}, f.got...)
+}
+
+// relbaseConfig writes a config with one relbase Source named "relbase" at
+// url, followed by extra config lines.
+func (e *env) relbaseConfig(url, extra string) {
+	e.t.Helper()
+	e.writeConfig("[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n" + extra)
+}
+
+// relbaseHosts syncs and returns every Host the relbase Source produced, by
+// short name (the first DNS label).
+func (e *env) relbaseHosts() map[string]jsonHost {
+	e.t.Helper()
+	out := map[string]jsonHost{}
+	for _, h := range e.searchJSON("source:relbase") {
+		out[strings.SplitN(h.Name, ".", 2)[0]] = h
+	}
+	return out
+}
+
+func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.relbaseConfig(f.url("/mysqld"), "")
+
+	r := e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	contains(t, r.stdout, "relbase: ok (1 scopes, 5 hosts)")
+	// What we send: one anonymous GET of exactly the configured endpoint.
+	want := []relbaseRequest{{Method: "GET", Path: "/mysqld"}}
+	if got := f.requests(); len(got) != 1 || got[0] != want[0] {
+		t.Errorf("requests = %+v, want %+v", got, want)
+	}
+
+	hs := e.relbaseHosts()
+	if len(hs) != 5 {
+		t.Fatalf("hosts = %+v", hs)
+	}
+
+	// An enabled legacy row: the name is the FQDN, its one Address is that
+	// name, and exactly the ten kept fields are Attributes.
+	h := hs["devdbcerts001b"]
+	const certsB = "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
+	if h.Name != certsB {
+		t.Errorf("name = %q, want %q", h.Name, certsB)
+	}
+	if len(h.Addresses) != 1 || h.Addresses[0].Kind != "name" || h.Addresses[0].Value != certsB {
+		t.Errorf("addresses = %+v, want one name Address %q", h.Addresses, certsB)
+	}
+	if len(h.Sources) != 1 {
+		t.Fatalf("sources = %+v", h.Sources)
+	}
+	wantAttrs := map[string]string{
+		"enabled": "true", "side": "B", "mysql_role": "master", "db_class": "etsy_certs",
+		"dataset": "etsy_certs", "zone": "us-central1-c", "is_vitess_native": "false",
+		"vitess_tablet_types": "master", "db_number": "11", "port": "3306",
+	}
+	if got := h.Sources[0].Attributes; !maps.Equal(got, wantAttrs) {
+		t.Errorf("attributes = %v, want exactly %v", got, wantAttrs)
+	}
+	if got := strings.Join(h.Labels, " "); got != "db=etsy_certs_B keyrange=- tablet_type=master" {
+		t.Errorf("labels = %q", got)
+	}
+
+	// The disabled side of the same database is its own Host.
+	h = hs["devdbcerts001a"]
+	if h.attr("enabled") != "false" || h.attr("side") != "A" || h.attr("vitess_tablet_types") != "replica" {
+		t.Errorf("disabled row attributes = %v", h.Sources[0].Attributes)
+	}
+	if got := strings.Join(h.Labels, " "); got != "db=etsy_certs_A keyrange=- tablet_type=replica" {
+		t.Errorf("disabled row labels = %q", got)
+	}
+
+	// Vitess-native row.
+	h = hs["devdbindexshard001a"]
+	if h.attr("is_vitess_native") != "true" || h.attr("dataset") != "etsy_index_shard_-55" || h.attr("db_number") != "17" {
+		t.Errorf("vitess-native attributes = %v", h.Sources[0].Attributes)
+	}
+	if got := strings.Join(h.Labels, " "); got != "db=vitess_native__etsy_index_shard__-55_A keyrange=-55 tablet_type=master" {
+		t.Errorf("vitess-native labels = %q", got)
+	}
+
+	// Three databases on one host: one db and keyrange Label each.
+	h = hs["devdbfailover001b"]
+	if got := strings.Join(h.Labels, " "); got != "db=etsy_failover_shard_001_B db=etsy_failover_shard_002_B db=etsy_failover_shard_003_B keyrange=-56 keyrange=56-ab keyrange=ab- tablet_type=master" {
+		t.Errorf("three-database labels = %q", got)
+	}
+	if h.attr("dataset") != "etsy_failover_shard_001-003" {
+		t.Errorf("three-database dataset = %q", h.attr("dataset"))
+	}
+
+	// No vitess key: the Host is still there, with no Vitess Labels.
+	h = hs["devdbtickets001a"]
+	if got := strings.Join(h.Labels, " "); got != "db=etsy_tickets2_A" {
+		t.Errorf("no-vitess labels = %q", got)
+	}
+	if h.attr("db_class") != "etsy_tickets" || h.attr("vitess_tablet_types") != "" {
+		t.Errorf("no-vitess attributes = %v", h.Sources[0].Attributes)
+	}
+
+	// Filter terms reach the Attributes and Labels.
+	for q, n := range map[string]int{"db_class:etsy_certs": 2, "enabled:true": 4, "tablet_type=master": 3, "side:A": 3, "keyrange:56-ab": 1} {
+		if got := len(e.searchJSON(q)); got != n {
+			t.Errorf("search %q matched %d Hosts, want %d", q, got, n)
+		}
+	}
+}
