@@ -7,6 +7,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 func withColor(t *testing.T) {
@@ -144,5 +146,24 @@ func TestCursorKeepsItsClipMarker(t *testing.T) {
 	got := highlight("abcdef", []bool{true, true, true, true, true, true}, 4, HighlightCursor, 0)
 	if ansi.Strip(got) != "abc~" {
 		t.Errorf("got %q", ansi.Strip(got))
+	}
+}
+
+func TestEveryHighlightNameHasARendererInThePicker(t *testing.T) {
+	withColor(t)
+	marks := []bool{false, true, true, false, true, true}
+	plain := highlight("web-01", marks, 6, settings.HighlightUnderline, 3)
+	for _, name := range settings.HighlightNames() {
+		hs, err := settings.ParseHighlight(name)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got := highlight("web-01", marks, 6, hs, 3)
+		if ansi.Strip(got) != "web-01" {
+			t.Errorf("%s: text = %q", name, ansi.Strip(got))
+		}
+		if hs != settings.HighlightUnderline && got == plain {
+			t.Errorf("%s: drawn like the fallback underline, no renderer", name)
+		}
 	}
 }
