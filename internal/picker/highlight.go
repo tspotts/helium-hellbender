@@ -56,6 +56,10 @@ func animated(s settings.Highlight) bool {
 	return true
 }
 
+// Animated reports whether the style changes over time. scripts/demo asks for
+// it, through `hh __highlights`, to choose a GIF or a still for a style.
+func Animated(s settings.Highlight) bool { return animated(s) }
+
 // render draws one run of matched text. start is the run's rune offset in its
 // string and phase the animation step; both only matter to gradients.
 func renderHighlight(s settings.Highlight, run string, start, phase int) string {
