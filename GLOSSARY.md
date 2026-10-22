@@ -48,6 +48,10 @@ _Avoid_: Pending, expired
 One Source's record of a Host, tagged with its Source and Scope. Observations are the Cache's source of truth; Hosts are derived from them.
 _Avoid_: Record, entry, row
 
+**Attribute**:
+A name and value a Source collected about a Host, such as an environment, an OS or an ansible user. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and value.
+_Avoid_: Field, property, metadata
+
 **Exclusion**:
 A Source's list of name patterns. An Observation whose name matches one is dropped during Sync and never reaches the Cache. It applies to that Source only, so the Host can still appear through another Source's Observation.
 _Avoid_: Filter, blacklist, ignore list
@@ -62,7 +66,7 @@ _Avoid_: Latency, elapsed time
 
 ## Picker UI
 
-What the user sees in the interactive screen: the Query line with its Match count, the Host list, the Host detail (Host header, Legend, Source tiles, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. The Host detail sits below the Host list or beside it, depending on the Layout. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
+What the user sees in the interactive screen: the Query line with its Match count, the Host list, the Host detail (Host header, Source tiles, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. The Host detail sits below the Host list or beside it, depending on the Layout. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
 
 **Picker**:
 The full-screen interactive screen where the user searches for and chooses a Host.
@@ -118,19 +122,15 @@ The Layout with the Host list on the left and the Host detail in a pane on the r
 _Avoid_: Split view, two-pane, horizontal layout
 
 **Host detail**:
-Everything, below or beside the Host list, that describes the Selection: the Host header, the Legend and the Source tiles.
+Everything, below or beside the Host list, that describes the Selection: the Host header and the Source tiles.
 _Avoid_: Details pane, metadata, preview
 
 **Host header**:
 The first line of the Host detail: the Selection's FQDN, followed by its aliases.
 _Avoid_: Title, heading
 
-**Legend**:
-The line under the Host header that explains the star and the dot (see Winning value).
-_Avoid_: Key, help text
-
 **Source tile**:
-One bordered card for each Source that observed the Selection, showing that Source's Observation. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
+One bordered card for each Source that observed the Selection, showing every Attribute that Source's Observation carries. Sources never override one another: each tile shows its own values as collected, and the Host takes from them only its names, aliases and addresses. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
 _Avoid_: Metadata tile, provenance tile, card, panel
 
 **Tile strip**:
@@ -148,10 +148,6 @@ _Avoid_: Tile header, tile name
 **Tile row**:
 One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
 _Avoid_: Line, entry, property
-
-**Winning value**:
-A Tile row marked with a star: the Host uses this Source's value. An **overridden value** is marked with a dot: another Source's value won. When several Sources agree on a value, only the highest-priority Source's row is starred and the others are marked overridden. Together they show which Source each of the Host's merged values came from.
-_Avoid_: Active value, primary, shadowed value
 
 **Labels group**:
 A Source tile's labels, drawn as their own bordered block nested inside the tile, wrapped over as many lines as needed and broken only between labels. It is the one Tile row that is not a single field and value.
