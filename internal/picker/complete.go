@@ -95,7 +95,7 @@ func (m Model) candidates() []search.Completion {
 	if m.complete.f == nil {
 		return nil
 	}
-	if r := []rune(m.Query); m.Caret < len(r) && !unicode.IsSpace(r[m.Caret]) {
+	if _, end := search.TermAt(m.Query, m.Caret); end > m.Caret {
 		return nil
 	}
 	start, term := m.termBeforeCaret()
