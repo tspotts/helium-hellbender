@@ -273,7 +273,6 @@ type aggregatedList struct {
 type instance struct {
 	Name              string            `json:"name"`
 	ID                string            `json:"id"`
-	Status            string            `json:"status"`
 	Zone              string            `json:"zone"`
 	MachineType       string            `json:"machineType"`
 	Labels            map[string]string `json:"labels"`
@@ -463,10 +462,8 @@ func observe(source, project string, in instance, opts Options) model.Observatio
 		Attributes: map[string]string{
 			"project":      project,
 			"zone":         lastSegment(in.Zone),
-			"status":       in.Status,
 			"machine_type": lastSegment(in.MachineType),
 			"instance_id":  in.ID,
-			"domain":       fmt.Sprintf("c.%s.internal", project),
 		},
 	}
 	for _, ni := range in.NetworkInterfaces {
