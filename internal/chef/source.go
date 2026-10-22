@@ -154,16 +154,16 @@ func observe(source string, n node) model.Observation {
 		o.Addresses = []model.Address{{Kind: model.KindInternal, Value: n.IPAddress}}
 	}
 	if n.FQDN == "" && n.IPAddress == "" {
-		o.Attributes["chef.unaddressed"] = "true"
+		o.Attributes["unaddressed"] = "true"
 	}
 	if n.PlatformVersion != "" {
-		o.Attributes["chef.platform_version"] = n.PlatformVersion
+		o.Attributes["platform_version"] = n.PlatformVersion
 	}
 	if n.PolicyName != "" {
-		o.Attributes["chef.policy_name"] = n.PolicyName
+		o.Attributes["policy_name"] = n.PolicyName
 	}
 	if n.PolicyGroup != "" {
-		o.Attributes["chef.policy_group"] = n.PolicyGroup
+		o.Attributes["policy_group"] = n.PolicyGroup
 	}
 	return o
 }

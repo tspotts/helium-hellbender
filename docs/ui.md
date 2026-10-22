@@ -198,7 +198,7 @@ With `picker_autocomplete` on (the default), Tab completes the Filter term befor
 | `region:` or `region=` | every value of that key |
 | `region:e` | values starting with `e`, then values containing it |
 
-Matching ignores case, and the key and separator stay as typed. A value that is already whole, or contains whitespace, is not offered. Keys are `name`, `source` and `addr`, Label keys and Attribute keys; values are found the way Search finds the key, so `policy_name:` offers the values of `chef.policy_name`. `name` and `addr` offer no values; `source` offers Source names and types. Each choice shows how many Hosts have it, most common first.
+Matching ignores case, and the key and separator stay as typed. A value that is already whole, or contains whitespace, is not offered. Keys are `name`, `source` and `addr`, Label keys and Attribute keys; values are found the way Search finds the key, so `policy_name:` offers the values of the Attribute `policy_name`. `name` and `addr` offer no values; `source` offers Source names and types. Each choice shows how many Hosts have it, most common first.
 
 | State | Key | Effect |
 | --- | --- | --- |
