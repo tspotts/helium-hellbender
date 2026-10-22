@@ -36,3 +36,45 @@ func TestRelbaseQueryIsSentAsTheRawQueryString(t *testing.T) {
 		}
 	}
 }
+
+// Editing what is fetched makes the Scope Stale until the next Sync applies
+// it, the way editing exclude_hosts or a Chef query does: first the query,
+// then the url. The fake answers every path, so a url edit is one Sync can
+// still satisfy, and the request after each re-Sync is the edited one.
+func TestEditingRelbaseQueryOrURLMakesTheScopeStaleUntilNextSync(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.relbaseConfig(f.url("/mysqld"), "query = \"side=A\"\n")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	if _, stale, _ := e.relbaseScope(); stale {
+		t.Fatal("Scope is Stale right after Sync")
+	}
+
+	edits := []struct{ name, pathAndQuery, extra, wantPath, wantQuery string }{
+		{"query", "/mysqld", "query = \"side=B\"\n", "/mysqld", "side=B"},
+		{"url", "/api/mysqld", "query = \"side=B\"\n", "/api/mysqld", "side=B"},
+	}
+	for _, ed := range edits {
+		e.relbaseConfig(f.url(ed.pathAndQuery), ed.extra)
+		if _, stale, _ := e.relbaseScope(); !stale {
+			t.Errorf("Scope is not Stale after editing %s", ed.name)
+		}
+		contains(t, e.runC("search", "devdbcerts001b").stdout, "relbase (stale)")
+
+		if r := e.runC("sync"); r.code != 0 {
+			t.Fatalf("sync after editing %s: %+v", ed.name, r)
+		}
+		if _, stale, _ := e.relbaseScope(); stale {
+			t.Errorf("Scope is still Stale after re-Sync with the edited %s", ed.name)
+		}
+		notContains(t, e.runC("search", "devdbcerts001b").stdout, "(stale)")
+		got := f.requests()
+		want := relbaseRequest{Method: "GET", Path: ed.wantPath, RawQuery: ed.wantQuery}
+		if last := got[len(got)-1]; last != want {
+			t.Errorf("re-Sync after editing %s sent %+v, want %+v", ed.name, last, want)
+		}
+	}
+}
