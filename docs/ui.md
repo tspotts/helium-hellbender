@@ -154,7 +154,7 @@ In both column flows a tile is as wide and as tall as its content needs (a tile 
 
 ## Space priority
 
-In the side-by-side Layout the Host list is not squeezed by the Host detail, so the last item below does not apply: the list uses every line between the Query line and the Footer. When the terminal is short, content is dropped in this order. The Query line and the Selection always stay.
+In the side-by-side Layout the Host list is not squeezed by the Host detail, so the last item below does not apply: the list uses every line between the Query line and the Footer. When the terminal is short, content is dropped in this order. The Query line always stays, and the Selection stays from 2 lines up.
 
 1. Tile rows (cut, with "+N more fields")
 2. Tiles (cut, with "+N more sources")
