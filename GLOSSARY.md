@@ -90,8 +90,12 @@ One whitespace-delimited piece of a Query. Every Term is either a Filter term or
 _Avoid_: Token, word, keyword
 
 **Filter term**:
-A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value, and the first one in the Term splits them. A Term with a field but no value yet (`env:`) constrains nothing.
+A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value, and the first one in the Term splits them. A Term with a field but no value yet (`env:`) constrains nothing. Its key is a Built-in key, or else an Attribute's or a Label's key.
 _Avoid_: Filter (alone; it collides with Exclusion), facet
+
+**Built-in key**:
+A Filter term key that addresses a part of every Host rather than an Attribute or Label: `name`, `source` or `addr` (`address` and `ip` are aliases of `addr`). It wins over an Attribute or Label of the same name. Each is defined once, in one table, with how its values are read from a Host, whether it is enumerated (matches whole values) and which part of the screen it Highlights.
+_Avoid_: Field
 
 **Free term**:
 A Term that names no field. It is matched against a Host's names, addresses and metadata, and a near-miss still counts as a match.
