@@ -1,6 +1,7 @@
-// Package materialize owns the derived Host tables: obs_ips, host_members and
-// hosts. It keeps them in step with the Observations, inside the same SQLite
-// transaction that changes them, so readers see old or new state, never a mix.
+// Package materialize owns the derived Host tables: obs_links, host_members
+// and hosts. It keeps them in step with the Observations, inside the same
+// SQLite transaction that changes them, so readers see old or new state, never
+// a mix.
 //
 // The tables live in the Cache's database. This package reads the
 // observations table (id, data) and the meta key "hosts_layout", and writes
@@ -15,14 +16,17 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-// Schema creates the tables this package owns.
+// Schema creates the tables this package owns. obs_links holds each
+// Observation's link keys (merge.LinkKeys: IP addresses and qualified names);
+// obs_ips was its name while only IPs linked, and is dropped.
 const Schema = `
 CREATE TABLE IF NOT EXISTS hosts (id INTEGER PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS host_members (host_id INTEGER NOT NULL, obs_id INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS host_members_obs ON host_members (obs_id);
-CREATE TABLE IF NOT EXISTS obs_ips (obs_id INTEGER NOT NULL, ip TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS obs_ips_obs ON obs_ips (obs_id);
-CREATE INDEX IF NOT EXISTS obs_ips_ip ON obs_ips (ip);
+DROP TABLE IF EXISTS obs_ips;
+CREATE TABLE IF NOT EXISTS obs_links (obs_id INTEGER NOT NULL, link TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS obs_links_obs ON obs_links (obs_id);
+CREATE INDEX IF NOT EXISTS obs_links_link ON obs_links (link);
 `
 
 // DB is a *sql.DB or *sql.Tx.
@@ -47,9 +51,10 @@ type Materializer struct{}
 // New returns a Materializer.
 func New() *Materializer { return &Materializer{} }
 
-// layoutVersion changes whenever what hosts, host_members or obs_ips hold
-// changes, so Hosts stored under an older layout are rebuilt once.
-const layoutVersion = "v5"
+// layoutVersion changes whenever what hosts, host_members or obs_links hold
+// changes, so Hosts stored under an older layout are rebuilt once. v6: names
+// became link keys.
+const layoutVersion = "v6"
 
 // rebuildHosts re-derives every merged Host from the stored Observations and
 // replaces the materialized Hosts. Callers run it inside the transaction that
@@ -59,7 +64,7 @@ func (m *Materializer) rebuildHosts(q DB) error {
 	if err != nil {
 		return err
 	}
-	for _, t := range []string{"hosts", "host_members", "obs_ips"} {
+	for _, t := range []string{"hosts", "host_members", "obs_links"} {
 		if _, err := q.Exec(`DELETE FROM ` + t); err != nil {
 			return err
 		}
@@ -110,7 +115,7 @@ func (m *Materializer) insertMerged(q DB, from []Stored) error {
 // Observation links to others.
 func insertLinks(q DB, id int64, o model.Observation) error {
 	for _, key := range merge.LinkKeys(o) {
-		if _, err := q.Exec(`INSERT INTO obs_ips (obs_id, ip) VALUES (?,?)`, id, key); err != nil {
+		if _, err := q.Exec(`INSERT INTO obs_links (obs_id, link) VALUES (?,?)`, id, key); err != nil {
 			return err
 		}
 	}
@@ -138,7 +143,7 @@ func queryIDs[T int64 | string](q DB, query string, args ...any) (map[T]bool, er
 // shared keys, directly or not, reading only the links involved.
 func linkedTo(q DB, seeds IDSet) (IDSet, error) {
 	seen := IDSet{}
-	seenIP := map[string]bool{}
+	seenKey := map[string]bool{}
 	var queue []int64
 	for id := range seeds {
 		seen[id] = true
@@ -147,16 +152,16 @@ func linkedTo(q DB, seeds IDSet) (IDSet, error) {
 	for len(queue) > 0 {
 		id := queue[0]
 		queue = queue[1:]
-		ips, err := queryIDs[string](q, `SELECT ip FROM obs_ips WHERE obs_id=?`, id)
+		keys, err := queryIDs[string](q, `SELECT link FROM obs_links WHERE obs_id=?`, id)
 		if err != nil {
 			return nil, err
 		}
-		for ip := range ips {
-			if seenIP[ip] {
+		for key := range keys {
+			if seenKey[key] {
 				continue
 			}
-			seenIP[ip] = true
-			sharing, err := queryIDs[int64](q, `SELECT obs_id FROM obs_ips WHERE ip=?`, ip)
+			seenKey[key] = true
+			sharing, err := queryIDs[int64](q, `SELECT obs_id FROM obs_links WHERE link=?`, key)
 			if err != nil {
 				return nil, err
 			}
@@ -196,7 +201,7 @@ func (m *Materializer) Begin(q DB, removed IDSet) (Change, error) {
 		ch.oldLinked = linked
 	}
 	for id := range removed {
-		if _, err := q.Exec(`DELETE FROM obs_ips WHERE obs_id=?`, id); err != nil {
+		if _, err := q.Exec(`DELETE FROM obs_links WHERE obs_id=?`, id); err != nil {
 			return ch, err
 		}
 	}
