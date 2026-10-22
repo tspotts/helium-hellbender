@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -180,4 +181,92 @@ func TestTeaserGIFIsCommittedSmallAndEmbeddedInREADME(t *testing.T) {
 	}
 	contains(t, string(tape), "Type \"web prod\"")
 	contains(t, string(tape), "Enter")
+}
+
+// The picker_layout demo shows each value's config line before the run, widens
+// the terminal past the 100-column threshold that "auto" switches at, and the
+// GIF is embedded in the UI doc but only linked from the configuration doc.
+func TestPickerLayoutDemoShowsEachValueOnAWideTerminal(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/picker_layout.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tape := string(b)
+	last := -1
+	for _, v := range []string{"stacked", "side-by-side", "auto"} {
+		line := "picker_layout = \"" + v + "\""
+		at := strings.Index(tape, line)
+		if at < 0 {
+			t.Fatalf("tape never shows the config line %s", line)
+		}
+		if at < last {
+			t.Errorf("config line %s is out of order (want stacked, side-by-side, auto)", line)
+		}
+		last = at
+		// The config line is typed before the picker run that follows it.
+		if !strings.Contains(tape[at:], `Type "hh web prod"`) {
+			t.Errorf("no picker run after %s", line)
+		}
+	}
+	// 100 columns at the shared 16pt font is well under 1000px wide plus
+	// padding, so the tape must set its own width above the shared one.
+	shared, err := os.ReadFile(filepath.Join(root, "scripts/demo/settings.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedW := setWidth(t, string(shared))
+	if w := setWidth(t, tape); w <= sharedW {
+		t.Errorf("tape width %d is not wider than the shared %d", w, sharedW)
+	}
+	// vhs reads Set as a setting only before the first typing command, and the
+	// prelude types, so the width must come before the prelude Source.
+	if strings.Index(tape, "Set Width") > strings.Index(tape, "Source scripts/demo/prelude.tape") {
+		t.Error("Set Width comes after the prelude and vhs would ignore it")
+	}
+	// auto is made to cross the threshold while the Picker is open.
+	contains(t, tape, "stty cols")
+}
+
+func setWidth(t *testing.T, tape string) int {
+	t.Helper()
+	w := 0
+	for _, l := range strings.Split(tape, "\n") {
+		if f := strings.Fields(l); len(f) == 3 && f[0] == "Set" && f[1] == "Width" {
+			n, err := strconv.Atoi(f[2])
+			if err != nil {
+				t.Fatal(err)
+			}
+			w = n
+		}
+	}
+	if w == 0 {
+		t.Fatal("no Set Width")
+	}
+	return w
+}
+
+func TestPickerLayoutGIFIsSmallEmbeddedInUIDocAndLinkedFromConfigDoc(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	fi, err := os.Stat(filepath.Join(root, "docs/assets/demos/picker_layout.gif"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() > 1_500_000 {
+		t.Errorf("picker_layout.gif is %d bytes, want under about 1.5 MB", fi.Size())
+	}
+	ui, err := os.ReadFile(filepath.Join(root, "docs/ui.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(ui), "![")
+	contains(t, string(ui), "assets/demos/picker_layout.gif")
+	cfg, err := os.ReadFile(filepath.Join(root, "docs/configuration.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(cfg), "](assets/demos/picker_layout.gif)")
+	notContains(t, string(cfg), "![")
 }
