@@ -85,31 +85,61 @@ func addHost(hosts []int, i int) []int {
 // Matching ignores case; the key and separator come back as typed. Most common
 // first, ties by name.
 func (v *Vocabulary) Complete(term string) []Completion {
-	key, sep, value, ok := SplitTerm(term)
-	if !ok {
-		return v.completeKey(term)
-	}
-	return v.completeValue(key, sep, value)
+	return v.complete(term, nil)
 }
 
-func (v *Vocabulary) completeKey(typed string) []Completion {
+// CompleteWithin is Complete counting only the Hosts at the kept indexes (of
+// the Hosts the Vocabulary was built from). A Choice no kept Host has is still
+// listed, with a count of 0.
+func (v *Vocabulary) CompleteWithin(term string, kept []int) []Completion {
+	set := make(map[int]struct{}, len(kept))
+	for _, i := range kept {
+		set[i] = struct{}{}
+	}
+	return v.complete(term, set)
+}
+
+// complete is Complete counting the Hosts in kept; nil counts them all.
+func (v *Vocabulary) complete(term string, kept map[int]struct{}) []Completion {
+	key, sep, value, ok := SplitTerm(term)
+	if !ok {
+		return v.completeKey(term, kept)
+	}
+	return v.completeValue(key, sep, value, kept)
+}
+
+// countIn is how many of hosts are in kept; nil kept counts them all.
+func countIn(hosts []int, kept map[int]struct{}) int {
+	if kept == nil {
+		return len(hosts)
+	}
+	n := 0
+	for _, h := range hosts {
+		if _, ok := kept[h]; ok {
+			n++
+		}
+	}
+	return n
+}
+
+func (v *Vocabulary) completeKey(typed string, kept map[int]struct{}) []Completion {
 	typed = fold(typed)
 	var out []Completion
 	for k, hosts := range v.keys {
 		if strings.HasPrefix(k, typed) {
-			out = append(out, Completion{k + ":", len(hosts)})
+			out = append(out, Completion{k + ":", countIn(hosts, kept)})
 		}
 	}
 	sortCompletions(out)
 	return out
 }
 
-func (v *Vocabulary) completeValue(key, sep, typed string) []Completion {
+func (v *Vocabulary) completeValue(key, sep, typed string, kept map[int]struct{}) []Completion {
 	if key == "" {
 		return nil
 	}
 	want := fold(typed)
-	counts := v.valueCounts(normalizeKey(fold(key)))
+	counts := v.valueCounts(normalizeKey(fold(key)), kept)
 	var prefix, contains []Completion
 	for val, n := range counts {
 		if val == want || strings.ContainsAny(val, " \t\n") {
@@ -129,14 +159,15 @@ func (v *Vocabulary) completeValue(key, sep, typed string) []Completion {
 }
 
 // valueCounts is, for a normalized key, each value of the key and the number of
-// Hosts with it. The key is found the way Search finds it: the built-in key, or
-// any key it is, or is a suffix of whole segments of.
-func (v *Vocabulary) valueCounts(key string) map[string]int {
+// kept Hosts with it (all when kept is nil). The key is found the way Search
+// finds it: the built-in key, or any key it is, or is a suffix of whole
+// segments of.
+func (v *Vocabulary) valueCounts(key string, kept map[int]struct{}) map[string]int {
 	switch builtin[key] {
 	case "source":
 		out := map[string]int{}
 		for s, hosts := range v.sources {
-			out[s] = len(hosts)
+			out[s] = countIn(hosts, kept)
 		}
 		return out
 	case "name", "addr":
@@ -152,7 +183,9 @@ func (v *Vocabulary) valueCounts(key string) map[string]int {
 				sets[val] = map[int]struct{}{}
 			}
 			for _, h := range hosts {
-				sets[val][h] = struct{}{}
+				if _, ok := kept[h]; ok || kept == nil {
+					sets[val][h] = struct{}{}
+				}
 			}
 		}
 	}

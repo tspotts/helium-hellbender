@@ -185,7 +185,7 @@ func TestPickerEmptyChoicesDefaultsToDimAndAcceptsItsThreeValues(t *testing.T) {
 func TestPickerEmptyChoicesRejectsUnknownValue(t *testing.T) {
 	_, err := load(t, "[settings]\npicker_empty_choices=\"fade\"\n")
 	if err == nil || !strings.Contains(err.Error(), "picker_empty_choices") || !strings.Contains(err.Error(), `"fade"`) ||
-		!strings.Contains(err.Error(), "dim, hide, keep") {
+		!strings.Contains(err.Error(), "dim, hide or keep") {
 		t.Errorf("err = %v", err)
 	}
 }

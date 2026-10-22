@@ -49,10 +49,17 @@ type Settings struct {
 
 	// PickerAutocomplete turns on Tab completion of Filter terms in the Picker.
 	PickerAutocomplete bool `toml:"picker_autocomplete"`
+
+	// PickerEmptyChoices is "dim", "hide" or "keep": how the Completion box
+	// shows an Empty Choice; see Empty Choice in GLOSSARY.md.
+	PickerEmptyChoices string `toml:"picker_empty_choices"`
 }
 
 // HighlightStyles are the valid picker_highlight values, in docs order.
 var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer", "rainbow", "tide", "borealis", "lava", "pulse", "scanner", "sparkle", "matrix", "fire", "disco", "heartbeat", "glitch", "neon", "comet", "frost", "wave", "plasma", "lightning", "candle", "stardust", "ripple", "barber", "marquee", "synthwave", "toxic", "gilded", "cursor"}
+
+// EmptyChoiceModes are the valid picker_empty_choices values, in the order of the picker.EmptyChoices constants.
+var EmptyChoiceModes = []string{"dim", "hide", "keep"}
 
 // PickerLayouts are the valid picker_layout values, in the order of the picker.Layout constants.
 var PickerLayouts = []string{"stacked", "side-by-side", "auto"}
@@ -152,6 +159,7 @@ func Load(path string) (*Config, error) {
 		PickerHighlight: "underline",
 
 		PickerAutocomplete: true,
+		PickerEmptyChoices: "dim",
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
@@ -179,6 +187,9 @@ func Load(path string) (*Config, error) {
 	}
 	if !slices.Contains(HighlightStyles, cfg.Settings.PickerHighlight) {
 		return nil, fmt.Errorf("%s: picker_highlight: unknown style %q (want %s)", path, cfg.Settings.PickerHighlight, strings.Join(HighlightStyles, ", "))
+	}
+	if !slices.Contains(EmptyChoiceModes, cfg.Settings.PickerEmptyChoices) {
+		return nil, fmt.Errorf("%s: picker_empty_choices: unknown value %q (want %s)", path, cfg.Settings.PickerEmptyChoices, wantList(EmptyChoiceModes))
 	}
 	seen := map[string]bool{}
 	for i, s := range cfg.Sources {

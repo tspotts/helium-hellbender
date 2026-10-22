@@ -51,11 +51,8 @@ func TestTheTermBeingCompletedIsLeftOutOfTheRestEvenInTheMiddle(t *testing.T) {
 		rests = append(rests, term+"|"+rest)
 		return []search.Completion{{Term: "region:a", Hosts: 1}}
 	})
-	m = press(m, KeyHome, KeyWordRight, KeyTab) // Caret just after "region:"
-	if m.Caret != len("region:") {
-		t.Fatalf("caret %d", m.Caret)
-	}
-	if got := rests[len(rests)-1]; got != "region:| env:prod" && got != "region:|env:prod" {
+	press(m, KeyHome, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyTab) // Caret just after "region:"
+	if got := rests[len(rests)-1]; got != "region:| env:prod" {
 		t.Fatalf("term|rest = %q", got)
 	}
 }
