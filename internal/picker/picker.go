@@ -40,6 +40,8 @@ const (
 	KeyWordRight
 	KeyPageUp   // the Selection up by Page Host list rows
 	KeyPageDown // the Selection down by Page Host list rows
+	KeyTab      // complete the Filter term at the Caret, or the next Completion
+	KeyShiftTab // the previous Completion
 )
 
 // Key is one key press.
@@ -115,6 +117,8 @@ type Model struct {
 	search SearchFunc
 	hintOf HintFunc
 	hint   string // hintOf(Query), kept in step by refresh
+
+	complete completion
 }
 
 // New returns a picker over the results of search for query.
@@ -210,6 +214,19 @@ func (m Model) termStart() int {
 // Update applies a key press and returns the new model and any action.
 func (m Model) Update(k Key) (Model, Action) {
 	m.clampCaret()
+	if m.completeKey(k) {
+		return m, Action{}
+	}
+	query, caret, open := m.Query, m.Caret, m.complete.open
+	m, act := m.update(k)
+	if open && act.Kind == ActionNone && (m.Query != query || m.Caret != caret) {
+		m.afterEdit(m.Query != query)
+	}
+	return m, act
+}
+
+// update applies a key press to the Query, the Caret and the Selection.
+func (m Model) update(k Key) (Model, Action) {
 	switch k.Kind {
 	case KeyRune:
 		ch := k.Rune
