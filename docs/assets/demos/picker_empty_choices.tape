@@ -1,6 +1,7 @@
 # picker_empty_choices: one Query, three values. `prod platform_version:` has
 # an Empty Choice (18.04: only lab Hosts run it, none are prod). Faint under
-# "dim", absent under "hide", normal under "keep".
+# "dim", absent under "hide", normal under "keep". Under hide a second Query,
+# `app canary:`, has only empty choices, so the box does not open.
 # Regenerate with `make demos`.
 Output docs/assets/demos/picker_empty_choices.gif
 Source scripts/demo/settings.tape
@@ -42,6 +43,14 @@ Type "prod platform_version:"
 Sleep 800ms
 Tab
 Sleep 3500ms
+# Every choice empty: only the web Hosts have canary, `app` keeps none of them,
+# so under hide there is nothing to offer and Tab opens no box.
+Ctrl+U
+Sleep 300ms
+Type "app canary:"
+Sleep 800ms
+Tab
+Sleep 2500ms
 Ctrl+C
 Sleep 300ms
 Type "clear"

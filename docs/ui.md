@@ -212,9 +212,9 @@ Matching ignores case, and the key and separator stay as typed. A value that is 
 | `"hide"` | Left out; if every choice is empty the box does not open. |
 | `"keep"` | Shown like any other choice. |
 
-The setting only matters while `picker_autocomplete` is on; with it off there is no box.
+![The Query `prod platform_version:` under each value: 18.04 is an Empty Choice, shown faint under dim, left out under hide and normal under keep. Under hide, `app canary:` has only empty choices, so Tab opens no box.](assets/demos/picker_empty_choices.gif)
 
-![The Query `prod platform_version:` under each value: 18.04 is an Empty Choice, shown faint under dim, left out under hide and normal under keep](assets/demos/picker_empty_choices.gif)
+The setting only matters while `picker_autocomplete` is on; with it off there is no box.
 
 | State | Key | Effect |
 | --- | --- | --- |
