@@ -155,26 +155,16 @@ func (a *app) execSSH(cmd connect.Command) int {
 	return a.fail(fmt.Errorf("exec ssh (tried %s): %w", cmd.Target, err))
 }
 
-// pickerLayout maps the validated picker_layout setting to the Picker's Layout.
+// pickerLayout maps the validated picker_layout setting to the Picker's Layout;
+// config.PickerLayouts lists the names in the same order as the constants.
 func pickerLayout(setting string) picker.Layout {
-	switch setting {
-	case "side-by-side":
-		return picker.LayoutSideBySide
-	case "auto":
-		return picker.LayoutAuto
-	}
-	return picker.LayoutStacked
+	return picker.Layout(max(slices.Index(config.PickerLayouts, setting), 0))
 }
 
-// pickerTileFlow maps the validated tile_flow setting to the Picker's TileFlow.
+// pickerTileFlow maps the validated tile_flow setting to the Picker's TileFlow;
+// config.TileFlows lists the names in the same order as the constants.
 func pickerTileFlow(setting string) picker.TileFlow {
-	switch setting {
-	case "columns":
-		return picker.TileFlowColumns
-	case "packed-columns":
-		return picker.TileFlowPackedColumns
-	}
-	return picker.TileFlowStrips
+	return picker.TileFlow(max(slices.Index(config.TileFlows, setting), 0))
 }
 
 // pickerHighlight maps the validated picker_highlight setting to the Picker's
