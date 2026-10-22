@@ -363,7 +363,8 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	}
 
 	// An enabled legacy row: the name is the FQDN, its one Address is that
-	// name, and its Attributes are exactly the ten values the adapter keeps.
+	// name, and its Attributes are exactly the seven values the adapter keeps:
+	// mysql_role, db_number and port are not among them.
 	h := hs["devdbcarts001b"]
 	if h.Name != certsB {
 		t.Errorf("name = %q, want %q", h.Name, certsB)
@@ -375,9 +376,9 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 		t.Fatalf("sources = %+v", h.Sources)
 	}
 	wantAttrs := map[string]string{
-		"enabled": "true", "side": "B", "mysql_role": "master", "db_class": "acme_carts",
+		"enabled": "true", "side": "B", "db_class": "acme_carts",
 		"dataset": "acme_carts", "zone": "us-central1-c", "is_vitess_native": "false",
-		"vitess_tablet_types": "master", "db_number": "11", "port": "3306",
+		"vitess_tablet_types": "master",
 	}
 	if got := h.Sources[0].Attributes; !maps.Equal(got, wantAttrs) {
 		t.Errorf("attributes = %v, want exactly %v", got, wantAttrs)
@@ -397,7 +398,7 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 
 	// Vitess-native row.
 	h = hs["devdbordershard001a"]
-	if h.attr("is_vitess_native") != "true" || h.attr("dataset") != "acme_order_shard_-55" || h.attr("db_number") != "17" {
+	if h.attr("is_vitess_native") != "true" || h.attr("dataset") != "acme_order_shard_-55" || h.attr("db_number") != "" {
 		t.Errorf("vitess-native attributes = %v", h.Sources[0].Attributes)
 	}
 	if got := strings.Join(h.Labels, " "); got != "db=vitess_native__acme_order_shard__-55_A keyrange=-55 tablet_type=master" {
