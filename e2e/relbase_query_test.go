@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A relbase Source is narrowed in one of two places: a query key, written as
@@ -117,5 +118,42 @@ func TestRelbaseQueryIsValidatedAtConfigLoad(t *testing.T) {
 	b, _ := os.ReadFile(argv)
 	if lines := strings.Split(string(b), "\n"); len(lines) < 3 || strings.Join(lines[:3], "|") != "search|node|role:web" {
 		t.Errorf("knife argv = %q", lines)
+	}
+}
+
+// stale_after on a relbase Source works as on every other type: the
+// per-Source override, not the global threshold, decides when its Scope is
+// Stale, and so when a background Sync fetches it again.
+func TestRelbaseStaleAfterOverrideIsHonoured(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.writeConfig("[settings]\nstale_after = \"1h\"\n" +
+		"[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + f.url("/mysqld") + "\"\nstale_after = \"1s\"\n")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	if _, stale, _ := e.relbaseScope(); stale {
+		t.Fatal("Scope is Stale right after Sync")
+	}
+	// Fresh: a background Sync leaves Relbase alone.
+	e.runC("sync", "--background")
+	if n := len(f.requests()); n != 1 {
+		t.Errorf("background Sync of a fresh Scope: %d requests so far, want 1", n)
+	}
+
+	time.Sleep(1200 * time.Millisecond)
+	if _, stale, _ := e.relbaseScope(); !stale {
+		t.Error("Scope is not Stale once older than its stale_after")
+	}
+	contains(t, e.runC("search", "devdbcerts001b").stdout, "relbase (stale)")
+	if r := e.runC("sync", "--background"); r.code != 0 {
+		t.Fatalf("background sync: %+v", r)
+	}
+	if n := len(f.requests()); n != 2 {
+		t.Errorf("background Sync of a Stale Scope: %d requests so far, want 2", n)
+	}
+	if _, stale, _ := e.relbaseScope(); stale {
+		t.Error("Scope is still Stale after the background Sync")
 	}
 }
