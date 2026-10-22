@@ -427,3 +427,61 @@ func TestCompletionOffByConfigLeavesTabAndTheHintsAlone(t *testing.T) {
 		t.Fatalf("Query=%q", got.Query)
 	}
 }
+
+func TestCtrlCCancelsThePickerWithTheBoxOpen(t *testing.T) {
+	m := press(completing(regionHosts(3), "region:"), KeyTab)
+	if _, act := m.Update(Key{Kind: KeyCtrlC}); act.Kind != ActionCancel {
+		t.Fatalf("act=%+v", act)
+	}
+}
+
+func TestEveryOtherCaretMoveClosesTheBox(t *testing.T) {
+	for _, k := range []KeyKind{KeyHome, KeyWordLeft, KeyDeleteToStart} {
+		m := press(completing(regionHosts(3), "x region:"), KeyTab, k)
+		if m.complete.open {
+			t.Errorf("%v left the box open", k)
+		}
+	}
+	// Left and Right belong to the grid while the box is open; End and
+	// Ctrl-K change nothing here but leave the Caret where it was
+	m := press(completing(regionHosts(3), "region:"), KeyTab, KeyEnd, KeyWordRight)
+	if !m.complete.open {
+		t.Error("a key that moves nothing closed the box")
+	}
+}
+
+func TestShiftTabWithTheBoxClosedDoesNothing(t *testing.T) {
+	m := press(completing(regionHosts(3), "reg"), KeyShiftTab)
+	if m.Query != "reg" || m.complete.open {
+		t.Fatalf("Query=%q open=%v", m.Query, m.complete.open)
+	}
+}
+
+func TestPgDnFromAMiddlePageStopsAtTheLastChoiceOfAShortPage(t *testing.T) {
+	m := press(completing(regionHosts(25), "region:"), KeyTab, KeyPageDown, KeyPageDown)
+	if m.complete.sel != 24 {
+		t.Fatalf("sel=%d, want 24", m.complete.sel)
+	}
+	if m = press(m, KeyPageUp); m.complete.sel != 6 {
+		t.Fatalf("sel=%d, want 6", m.complete.sel)
+	}
+}
+
+func TestAKeyEndingInEqualsIsNotGrownEither(t *testing.T) {
+	m := press(completing(regionHosts(3), "region="), KeyTab)
+	if m.Query != "region=" || !m.complete.open {
+		t.Fatalf("Query=%q open=%v", m.Query, m.complete.open)
+	}
+}
+
+func TestEscRestoresTheHostListSelectionPreviewMoved(t *testing.T) {
+	m := press(completing(regionHosts(5), "r0 regi"), KeyDown, KeyDown) // Selection on host-03
+	m = press(m, KeyTab)                                                // "region:" previews a list with no Hosts
+	if m.Cursor != 0 || len(m.Matches) != 0 {
+		t.Fatalf("Cursor=%d Matches=%v", m.Cursor, names(m.Matches))
+	}
+	m = press(m, KeyEsc)
+	if m.Cursor != 2 {
+		t.Fatalf("Cursor=%d after Esc, want the Selection from before the box opened (2)", m.Cursor)
+	}
+}
