@@ -14,6 +14,9 @@ func TestRelbaseQueryIsSentAsTheRawQueryString(t *testing.T) {
 	const raw = "db_class=etsy_certs&side=A"
 	cases := []struct{ name, pathAndQuery, extra string }{
 		{"query key", "/mysqld", "query = \"" + raw + "\"\n"},
+		// A TOML multi-line string leaves a leading space and a trailing
+		// newline; they are trimmed, as Chef's query is.
+		{"query with surrounding whitespace", "/mysqld", "query = \"\"\"\n  " + raw + "\n\"\"\"\n"},
 		{"url with its own query string", "/mysqld?" + raw, ""},
 	}
 	for _, c := range cases {
