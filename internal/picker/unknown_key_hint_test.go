@@ -72,6 +72,8 @@ func TestQueryLineHintsTheSameKeyForEitherSeparator(t *testing.T) {
 		m.SetHint(unknownKeyHint)
 		if got := queryLine(m, 80); !strings.Contains(got, "unknown key environmnt") {
 			t.Errorf("%q: query line %q", q, got)
+		} else if strings.Contains(got, "unknown key environmnt=") || strings.Contains(got, "unknown key environmnt:") {
+			t.Errorf("%q: key split past the first separator: %q", q, got)
 		}
 	}
 }
