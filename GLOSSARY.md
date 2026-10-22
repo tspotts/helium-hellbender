@@ -37,7 +37,7 @@ The shell offering subcommands, flags, Source names or Host names when the user 
 _Avoid_: Autocomplete, suggestions
 
 **Stale**:
-A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion (or, for Chef and Relbase, query) has changed since it was synced.
+A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion, query (Chef and Relbase) or url (Relbase) has changed since it was synced.
 _Avoid_: Expired, outdated
 
 **Due**:
