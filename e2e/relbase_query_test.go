@@ -1,6 +1,8 @@
 package e2e
 
 import (
+	"os"
+	"strings"
 	"testing"
 )
 
@@ -76,5 +78,44 @@ func TestEditingRelbaseQueryOrURLMakesTheScopeStaleUntilNextSync(t *testing.T) {
 		if last := got[len(got)-1]; last != want {
 			t.Errorf("re-Sync after editing %s sent %+v, want %+v", ed.name, last, want)
 		}
+	}
+}
+
+// Narrowing has one place: a query next to a url that already carries its
+// own query string is a config error, so nothing is merged silently. query
+// belongs to chef and relbase Sources and is rejected on inventory and gcp
+// with the other foreign keys.
+func TestRelbaseQueryIsValidatedAtConfigLoad(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, config, want string }{
+		{"query with a url that has its own query string",
+			"[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"https://relbase.example/mysqld?side=A\"\nquery = \"db_class=etsy_certs\"\n",
+			`source "relbase": url "https://relbase.example/mysqld?side=A" already has a query string; set query or put it in url, not both`},
+		{"query on inventory", "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"x\"]\nquery = \"side=A\"\n", `query not valid for type "inventory"`},
+		{"query on gcp", "[[source]]\nname = \"g\"\ntype = \"gcp\"\nprojects = [\"p\"]\nquery = \"side=A\"\n", `query not valid for type "gcp"`},
+	}
+	for _, c := range cases {
+		e := newEnv(t)
+		e.writeConfig(c.config)
+		r := e.runC("sync")
+		if r.code != 1 {
+			t.Errorf("%s: exit = %d, want 1 (config error): %+v", c.name, r.code, r)
+			continue
+		}
+		if !strings.Contains(r.stderr, c.want) {
+			t.Errorf("%s: stderr = %q, want it to contain %q", c.name, r.stderr, c.want)
+		}
+	}
+
+	// query on a chef Source still works, and still reaches knife.
+	e := newEnv(t)
+	argv := e.fakeKnife(chefFixture, 0)
+	e.chefConfig("query = \"role:web\"\n")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("chef with query: %+v", r)
+	}
+	b, _ := os.ReadFile(argv)
+	if lines := strings.Split(string(b), "\n"); len(lines) < 3 || strings.Join(lines[:3], "|") != "search|node|role:web" {
+		t.Errorf("knife argv = %q", lines)
 	}
 }
