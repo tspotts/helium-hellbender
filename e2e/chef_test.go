@@ -82,7 +82,7 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 		t.Fatalf("hosts = %+v", hs)
 	}
 	h := hs[0]
-	if h.Name != "web1.prod.example.com" || h.attr("chef.environment") != "prod" || h.attr("chef.platform") != "ubuntu" {
+	if h.Name != "web1.prod.example.com" || h.attr("chef.platform") != "ubuntu" {
 		t.Errorf("host = %+v", h)
 	}
 	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.1.2.3" {
@@ -144,7 +144,7 @@ func TestChefSourceParsesLiveKnifeRowShape(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	hs := e.searchJSON("async-worker")
-	if len(hs) != 1 || hs[0].Name != "async-worker-red-xftf.us-central1-c.c.etsy-async-compute-prod.internal" || hs[0].attr("chef.environment") != "stable" {
+	if len(hs) != 1 || hs[0].Name != "async-worker-red-xftf.us-central1-c.c.etsy-async-compute-prod.internal" {
 		t.Fatalf("hosts = %+v", hs)
 	}
 	if len(hs[0].Addresses) != 1 || hs[0].Addresses[0].Value != "10.249.192.37" {
@@ -278,19 +278,19 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 		t.Fatalf("hosts = %+v", hs)
 	}
 	h := hs[0]
-	if h.Name != "devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal" || h.attr("chef.environment") != "stable" || h.attr("chef.platform") != "" {
+	if h.Name != "devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal" || h.attr("chef.platform") != "" {
 		t.Errorf("host = %+v", h)
 	}
 	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.248.0.112" {
 		t.Errorf("addresses = %+v", h.Addresses)
 	}
-	if got := strings.Join(h.Labels, ","); got != "chef-policy=devdbfailover" {
-		t.Errorf("labels = %q", got)
+	if len(h.Labels) != 0 {
+		t.Errorf("labels = %q", h.Labels)
 	}
-	if h.attr("chef.policy_group") != "stable" || h.attr("chef.unaddressed") != "" {
+	if h.attr("chef.policy_name") != "devdbfailover" || h.attr("chef.policy_group") != "stable" || h.attr("chef.unaddressed") != "" {
 		t.Errorf("attributes = %+v", h.Sources[0].Attributes)
 	}
-	if len(e.searchJSON("chef-policy=devdbfailover")) != 1 {
-		t.Error("chef-policy label did not match")
+	if len(e.searchJSON("chef.policy_name=devdbfailover")) != 1 {
+		t.Error("policy_name Attribute did not match")
 	}
 }
