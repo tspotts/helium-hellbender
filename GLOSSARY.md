@@ -90,7 +90,7 @@ One whitespace-delimited piece of a Query. Every Term is either a Filter term or
 _Avoid_: Token, word, keyword
 
 **Filter term**:
-A Term that names a field and a value (`env:prod`, `chef.policy_name:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value.
+A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value, and the first one in the Term splits them. A Term with a field but no value yet (`env:`) constrains nothing.
 _Avoid_: Filter (alone; it collides with Exclusion), facet
 
 **Free term**:
