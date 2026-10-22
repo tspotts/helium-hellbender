@@ -62,5 +62,5 @@ func (inventoryAdapter) fetch(src config.Source, req request) fetched {
 type relbaseAdapter struct{}
 
 func (relbaseAdapter) fetch(src config.Source, req request) fetched {
-	return fetched{Fetched: relbase.Fetch(src.Name, relbase.Options{URL: src.URL, Due: req.due})}
+	return fetched{Fetched: relbase.Fetch(src.Name, relbase.Options{URL: src.URL, Query: src.Query, Due: req.due})}
 }
