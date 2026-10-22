@@ -8,18 +8,19 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // layoutLines is the stripped View of a picker in layout l over hs.
-func layoutLines(l Layout, width, height int, hs ...model.Host) []string {
+func layoutLines(l settings.Layout, width, height int, hs ...model.Host) []string {
 	m := New(fixedHosts(hs...), "x")
-	m.Layout = l
+	m.Options.Layout = l
 	return strings.Split(strip(m.View(width, height)), "\n")
 }
 
 // sideLines is the stripped View of a side-by-side picker over hs.
 func sideLines(width, height int, hs ...model.Host) []string {
-	return layoutLines(LayoutSideBySide, width, height, hs...)
+	return layoutLines(settings.LayoutSideBySide, width, height, hs...)
 }
 
 func named(name string) model.Host {
@@ -41,12 +42,12 @@ func TestSideBySideShowsTheHostDetailBesideTheHostList(t *testing.T) {
 
 func TestAutoFallsBackToStackedBelow100Columns(t *testing.T) {
 	hs := []model.Host{named("a1.example.com"), named("a2.example.com")}
-	out := layoutLines(LayoutAuto, 99, 40, hs...)
+	out := layoutLines(settings.LayoutAuto, 99, 40, hs...)
 	i := lineIndex(out, "│  CHEF")
 	if i < 0 || !strings.HasPrefix(out[i], "│  CHEF") {
 		t.Fatalf("at 99 columns the tiles should start at column 0:\n%s", strings.Join(out, "\n"))
 	}
-	out = layoutLines(LayoutAuto, 100, 40, hs...)
+	out = layoutLines(settings.LayoutAuto, 100, 40, hs...)
 	if i := lineIndex(out, "│  CHEF"); i < 0 || strings.HasPrefix(out[i], "│  CHEF") {
 		t.Fatalf("at 100 columns the tiles should be in the right pane:\n%s", strings.Join(out, "\n"))
 	}
@@ -62,7 +63,7 @@ func TestSideBySideStaysSideBySideInANarrowTerminal(t *testing.T) {
 }
 
 func TestStackedStaysStackedInAWideTerminal(t *testing.T) {
-	out := layoutLines(LayoutStacked, 160, 40, named("a1.example.com"), named("a2.example.com"))
+	out := layoutLines(settings.LayoutStacked, 160, 40, named("a1.example.com"), named("a2.example.com"))
 	if i := lineIndex(out, "│  CHEF"); i < 0 || !strings.HasPrefix(out[i], "│  CHEF") {
 		t.Fatalf("the tiles should start at column 0:\n%s", strings.Join(out, "\n"))
 	}
@@ -117,7 +118,7 @@ func TestSideBySideStaysWithinTheTerminal(t *testing.T) {
 	for _, size := range [][2]int{{20, 20}, {60, 24}, {100, 8}, {120, 24}, {200, 50}} {
 		out := strip(func() string {
 			m := New(fixedHosts(named("a1.example.com"), named("a2.example.com")), "x")
-			m.Layout = LayoutSideBySide
+			m.Options.Layout = settings.LayoutSideBySide
 			return m.View(size[0], size[1])
 		}())
 		lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
