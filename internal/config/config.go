@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // ErrNotFound means no config file exists at the resolved path.
@@ -61,11 +63,18 @@ var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "
 // EmptyChoiceModes are the valid picker_empty_choices values, in the order of the picker.EmptyChoices constants.
 var EmptyChoiceModes = []string{"dim", "hide", "keep"}
 
-// PickerLayouts are the valid picker_layout values, in the order of the picker.Layout constants.
-var PickerLayouts = []string{"stacked", "side-by-side", "auto"}
-
 // TileFlows are the valid tile_flow values, in the order of the picker.TileFlow constants.
 var TileFlows = []string{"strips", "columns", "packed-columns"}
+
+// PickerOptions resolves the enum settings the Picker takes. Load has already
+// validated them, so a name that does not parse falls back to its default.
+func (s Settings) PickerOptions() settings.PickerOptions {
+	layout, err := settings.ParseLayout(s.PickerLayout)
+	if err != nil {
+		layout = settings.DefaultLayout
+	}
+	return settings.PickerOptions{Layout: layout}
+}
 
 // wantList joins names as "a, b or c" for an error message.
 func wantList(names []string) string {
@@ -154,7 +163,7 @@ func Load(path string) (*Config, error) {
 		WarnStale:       true,
 		RetryAfter:      Duration{Duration: time.Hour},
 		ProbeSSHConfig:  true,
-		PickerLayout:    "stacked",
+		PickerLayout:    settings.DefaultLayout.String(),
 		TileFlow:        "strips",
 		PickerHighlight: "underline",
 
@@ -179,8 +188,8 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("%s: address_preference: unknown address kind %q (want ansible_host, internal, external or name)", path, k)
 		}
 	}
-	if !slices.Contains(PickerLayouts, cfg.Settings.PickerLayout) {
-		return nil, fmt.Errorf("%s: picker_layout: unknown layout %q (want %s)", path, cfg.Settings.PickerLayout, wantList(PickerLayouts))
+	if _, err := settings.ParseLayout(cfg.Settings.PickerLayout); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if !slices.Contains(TileFlows, cfg.Settings.TileFlow) {
 		return nil, fmt.Errorf("%s: tile_flow: unknown flow %q (want %s)", path, cfg.Settings.TileFlow, wantList(TileFlows))
