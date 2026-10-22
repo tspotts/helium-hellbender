@@ -59,8 +59,18 @@ The `picker_highlight` setting picks how the Highlight is drawn. Every style is 
 | `"comet"` | A white-hot head with a fading orange tail, looping along the text. |
 | `"frost"` | Icy blue shimmer with white sparkles. |
 | `"wave"` | A swell of gold brightness travelling along the text. |
+| `"plasma"` | Two drifting sine waves interfering, in every hue. |
+| `"lightning"` | Dim storm blue with sudden white flashes. |
+| `"candle"` | A warm orange glow that wavers smoothly. |
+| `"stardust"` | Violet with gold and white stars. |
+| `"ripple"` | Rings of light spreading from the middle of the match. |
+| `"barber"` | Red, white and blue stripes rolling along the text. |
+| `"marquee"` | Chaser lights running along the text. |
+| `"synthwave"` | Gradient from pink through purple to blue, moving along the text. |
+| `"toxic"` | Gradient from lime through green to violet, moving along the text. |
+| `"gilded"` | Gold, with a white glint that sweeps past now and then. |
 
-The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`) change at most about six times a second, but pick a steady style if flicker bothers you.
+The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you.
 
 Gradients need a colour terminal; on fewer colours the terminal approximates them.
 
