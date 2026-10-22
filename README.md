@@ -70,7 +70,7 @@ hh web -- -A -L 8080:localhost:80   # everything after -- goes to ssh untouched
 hh connect web prod        # "connect" is optional
 
 hh search web              # print matches as a table, never connects
-hh search --json env:prod  # machine-readable output
+hh search --json chef.environment:prod  # machine-readable output
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
@@ -92,7 +92,49 @@ Host names come from the Cache only, so TAB never starts a Sync, calls GCP, Chef
 
 ### Queries
 
-A query is split on whitespace. Every term must match (fuzzy match against names, addresses and metadata). A term shaped like `key:value`, such as `env:prod`, filters on that field. Results are ranked best first.
+A query is split on whitespace into terms, and a Host must satisfy every term.
+
+**Filter terms** name a field and a value, as `key:value` or `key=value`. The first `:` or `=` splits the field from the value, so `policy=a:b` has the value `a:b` and `url:http://x=y` has the value `http://x=y`. A term with no separator, an empty field or an empty value is a free term instead.
+
+- Built-in keys: `name` (the name or an alias), `addr`, `address` and `ip` (any address) and `source` (a Source's name or type). A built-in key wins over a label or Attribute with the same name.
+- Any other key matches a label or an Attribute (a name and value a Source collected about the Host), such as `chef.environment:prod`, `ansible_user:deploy` or `chef-policy:counter`. `-`, `_` and `.` count as the same separator in a key, and a key matches the end of a longer one by whole dot-separated segments: `policy-name`, `policy_name` and `chef.policy_name` all find the Attribute `chef.policy_name`.
+- Values match case-insensitively as substrings, except `source`, which matches the whole value. End a value with `$` to require a whole-value match for any key: `name:web1$`, `environment:prod$` (without it, `environment:prod` also finds `preprod`).
+- A key that no built-in key, label or Attribute in the Cache has is reported on stderr, with the nearest known key when one is close: `hh: unknown filter key "policy-nmae" (did you mean "policy_name"?)`. The picker shows the same hint on the query line once the term has a separator and a value character. An empty Cache reports nothing.
+
+**Free terms** match names, addresses, labels, Source names and Attribute values. A term of 4 or more characters also tolerates one typo (a missing, extra or wrong character, or two swapped neighbours) in a host name or alias, never in a label or an Attribute.
+
+Results are ranked best first in fixed tiers: a name or alias that contains the term, a name or alias that contains its characters in order (`wb1` finds `web1`), a label, address or Attribute that contains it, then a name or alias within one typo. A Host takes the tier of its worst term, and ties go to the Host name.
+
+Sources never override one another. Each Source reports what it collected as Attributes, and the Host detail shows them in that Source's tile as collected. `environment`, `os`, `ssh_user` and `ssh_port` are not special: the inventory's `ansible_user` and `ansible_port` are Attributes, as are Chef's `chef.environment` and `chef.platform`.
+
+### JSON output
+
+`hh search --json` prints an array of Hosts:
+
+```json
+[
+  {
+    "name": "web1.example.com",
+    "aliases": ["web1"],
+    "addresses": [{"kind": "ansible_host", "value": "10.0.0.5"}],
+    "labels": ["group=web"],
+    "sources": [
+      {
+        "source": "inv",
+        "source_type": "inventory",
+        "scope": "/home/me/inventory/hosts.ini",
+        "name": "web1",
+        "stale": false,
+        "addresses": [{"kind": "ansible_host", "value": "10.0.0.5"}],
+        "labels": ["group=web"],
+        "attributes": {"ansible_host": "10.0.0.5", "ansible_user": "deploy"}
+      }
+    ]
+  }
+]
+```
+
+A Host has a name, aliases, addresses, labels and `sources` (plus `"unaddressed": true` when no Source knows an address). Each entry in `sources` is one Source's Observation, in tile order (inventory, chef, gcp, then Source name, Scope, name), with its own addresses, labels and `attributes`.
 
 ### Connecting
 
@@ -100,7 +142,7 @@ A query is split on whitespace. Every term must match (fuzzy match against names
 - `--dry-run` prints the ssh command instead of running it.
 - `--addr KIND|ADDRESS` chooses the address: `ansible_host`, `internal`, `external`, `name`, or a literal address.
 - By default an FQDN beats any IP. Set `address_preference` to change that.
-- `hh` runs `ssh -G` to see whether your ssh config has a block for the host. If it does, `hh` connects by plain name and leaves the user and port to ssh. Disable this with `probe_ssh_config = false`.
+- `hh` runs ssh with an FQDN or IP and nothing else: no `-l` and no `-p`, so the user and port come from your ssh config. (`hh admin@web` still connects as `admin`.) `hh` also runs `ssh -G` to see whether your ssh config has a block for the host. If it does, `hh` connects by plain name. Disable this with `probe_ssh_config = false`.
 
 ### Picker keys
 
@@ -163,23 +205,21 @@ paths = ["~/ansible/inventories/*.ini"]
 | `stale_after` | `"12h"` | How old a Scope's data may get before it is Stale. |
 | `retry_after` | `"1h"` | Backoff before retrying a Scope whose last Sync failed. |
 | `warn_stale` | `true` | Warn on a terminal when cached data is Stale. |
-| `source_priority` | `["inventory", "chef", "gcp"]` | Which Source wins when Sources disagree about a value. |
 | `address_preference` | unset | Order of `ansible_host`, `internal`, `external`, `name`. Unset means an FQDN first, then that order. |
-| `probe_ssh_config` | `true` | Check your ssh config before choosing user and port. |
+| `probe_ssh_config` | `true` | Check your ssh config for a block for the host, and connect by plain name when one exists. |
 | `picker_layout` | `"stacked"` | Picker Layout: `"stacked"` puts the Host detail below the Host list; `"side-by-side"` puts it in a pane to the right; `"auto"` is side by side when the terminal is at least 100 columns wide and stacked when narrower. See [docs/ui.md](docs/ui.md). |
-| `tile_flow` | `"strips"` | How the Host detail arranges Source tiles: `"strips"` draws Tile strips whose tiles share a height; `"columns"` draws every tile at the size it needs in Tile columns, filled in priority order; `"packed-columns"` does the same in columns of balanced height, a later small tile filling a gap under an earlier column. See [docs/ui.md](docs/ui.md). |
+| `tile_flow` | `"strips"` | How the Host detail arranges Source tiles: `"strips"` draws Tile strips whose tiles share a height; `"columns"` draws every tile at the size it needs in Tile columns, filled in tile order; `"packed-columns"` does the same in columns of balanced height, a later small tile filling a gap under an earlier column. See [docs/ui.md](docs/ui.md). |
 | `picker_highlight` | `"underline"` | How the Picker draws the Highlight: `"underline"` (bold and underlined, works without colour), `"amber"`, `"pill"`, `"orchid"`, `"cyan"`, the gradients `"sunset"`, `"aurora"`, `"ocean"` and `"ember"`, or the animated `"shimmer"`, `"rainbow"`, `"tide"`, `"borealis"`, `"lava"`, `"pulse"`, `"scanner"`, `"sparkle"`, `"matrix"`, `"fire"`, `"disco"`, `"heartbeat"`, `"glitch"`, `"neon"`, `"comet"`, `"frost"`, `"wave"`, `"plasma"`, `"lightning"`, `"candle"`, `"stardust"`, `"ripple"`, `"barber"`, `"marquee"`, `"synthwave"`, `"toxic"` `"gilded"` and `"cursor"`. See [docs/ui.md](docs/ui.md#highlight-styles). |
 
 ### `[[source]]`
 
 Every Source takes `name` (required, unique), `type` (`inventory`, `gcp` or `chef`), an optional `stale_after` override and an optional `exclude_hosts`.
 
-**`inventory`** reads Ansible INI files. `ansible_host`, `ansible_user`, `ansible_port`, group vars and children are honoured.
+**`inventory`** reads Ansible INI files. `ansible_host`, group vars and children are honoured. Every host var is an Attribute, `ansible_user` and `ansible_port` included; `host:port` entries are reported as `ansible_port`.
 
 | Key | Meaning |
 | --- | --- |
 | `paths` | Required. List of file globs; `~` is expanded. |
-| `environment_var`, `os_var` | Host vars to read as the environment and the OS. |
 
 **`gcp`** lists Compute instances. Set at least one of `projects`, `folders` or `organizations`; folders and organizations are walked recursively.
 
@@ -189,8 +229,6 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp` or `che
 | `include`, `exclude` | Globs on project IDs. `exclude` applies after `include`. |
 | `quota_project` | Project to bill API calls to. |
 | `workers` | Parallel fetches. Default 8. |
-| `environment_labels` | Labels read as the environment. Default `["env", "environment"]`. |
-| `os_label` | Label read as the OS. |
 
 **`chef`** runs `knife search node`. Every key is optional.
 
@@ -246,6 +284,10 @@ query = "name:*.etsy-mysql-* OR name:*.etsy-redis-*"
 | Background sync log | `~/.local/state/hh/sync.log` | `XDG_STATE_HOME` |
 
 The Cache is disposable. `hh clear-cache` deletes it and `hh sync` refills it. `HH_GCP_ENDPOINT` exists only in test builds; the shipped binary ignores it.
+
+### Upgrading
+
+The Cache layout changed when Sources stopped overriding one another. `hh` treats a Cache written by an older version as empty, so every Scope is Due and the first Sync after upgrading refetches everything. Remove `source_priority`, `environment_var`, `os_var`, `environment_labels` and `os_label` from your config first: unknown keys are an error, so a config that still sets them fails to load.
 
 ### How syncing works
 

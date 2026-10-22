@@ -6,22 +6,14 @@ import (
 )
 
 type mergedHost struct {
-	Name        string   `json:"name"`
-	Aliases     []string `json:"aliases"`
-	Environment string   `json:"environment"`
-	SSHUser     string   `json:"ssh_user"`
-	Sources     []struct {
-		Source string `json:"source"`
-		Scope  string `json:"scope"`
-		Name   string `json:"name"`
+	Name    string   `json:"name"`
+	Aliases []string `json:"aliases"`
+	Sources []struct {
+		Source     string            `json:"source"`
+		Scope      string            `json:"scope"`
+		Name       string            `json:"name"`
+		Attributes map[string]string `json:"attributes"`
 	} `json:"sources"`
-	Observed map[string][]struct {
-		Value string `json:"value"`
-		From  struct {
-			Source string `json:"source"`
-			Scope  string `json:"scope"`
-		} `json:"from"`
-	} `json:"observed"`
 }
 
 func searchMerged(t *testing.T, e *env, args ...string) []mergedHost {
@@ -42,7 +34,7 @@ func TestSameMachineInTwoScopesIsOneHostWithProvenance(t *testing.T) {
 	e := newEnv(t)
 	a := e.writeFile("inv/a.ini", "web1 ansible_host=203.0.113.5 ansible_user=admin env=live\n")
 	b := e.writeFile("inv/b.ini", "web1.corp.example.com ansible_host=203.0.113.5 env=prod\n[other]\ndb1 ansible_host=198.51.100.7\n")
-	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\", \"" + b + "\"]\nenvironment_var = \"env\"\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\", \"" + b + "\"]\n")
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}
@@ -58,14 +50,16 @@ func TestSameMachineInTwoScopesIsOneHostWithProvenance(t *testing.T) {
 	if len(h.Sources) != 2 {
 		t.Errorf("sources = %+v", h.Sources)
 	}
-	if len(h.Observed["environment"]) != 2 {
-		t.Errorf("observed environment = %+v", h.Observed)
+	// Each Source keeps the Attributes it collected; nothing is merged.
+	envs := map[string]string{}
+	for _, s := range h.Sources {
+		envs[s.Scope[len(s.Scope)-5:]] = s.Attributes["env"]
 	}
-	if h.SSHUser != "admin" {
-		t.Errorf("ssh_user = %q", h.SSHUser)
+	if envs["a.ini"] != "live" || envs["b.ini"] != "prod" {
+		t.Errorf("per-Source env attributes = %v", envs)
 	}
 
-	// key:value filters match any observed value, not only the winner.
+	// Filter terms match the Attribute of any Source.
 	for _, env := range []string{"live", "prod"} {
 		if got := searchMerged(t, e, "env:"+env); len(got) != 1 || got[0].Name != "web1.corp.example.com" {
 			t.Errorf("env:%s -> %+v", env, got)
@@ -81,43 +75,43 @@ func TestSameMachineInTwoScopesIsOneHostWithProvenance(t *testing.T) {
 	notContains(t, r.stdout, "db1")
 }
 
-func TestMergeAcrossSourceTypesFollowsPriority(t *testing.T) {
+func TestSourcesNeverOverrideEachOther(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ priority, wantEnv string }{
-		{"", "live"}, // default: inventory > chef
-		{`source_priority = ["chef", "inventory"]`, "prod"},
-	} {
-		e := newEnv(t)
-		e.fakeKnife(chefFixture, 0)
-		inv := e.writeFile("inv/a.ini", "web1 ansible_host=10.1.2.3 env=live\n")
-		e.writeConfig("[settings]\n" + tc.priority + "\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\nenvironment_var = \"env\"\n[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
-		if r := e.runC("sync"); r.code != 0 {
-			t.Fatalf("sync: %+v", r)
-		}
-		hosts := searchMerged(t, e, "web1")
-		if len(hosts) != 1 || len(hosts[0].Sources) != 2 {
-			t.Fatalf("priority %q: %+v", tc.priority, hosts)
-		}
-		if hosts[0].Environment != tc.wantEnv {
-			t.Errorf("priority %q: environment = %q, want %q", tc.priority, hosts[0].Environment, tc.wantEnv)
-		}
-		// Both values stay searchable.
-		if got := searchMerged(t, e, "env:live"); len(got) != 1 {
-			t.Errorf("env:live -> %+v", got)
-		}
-		if got := searchMerged(t, e, "env:prod"); len(got) != 1 {
-			t.Errorf("env:prod -> %+v", got)
-		}
+	e := newEnv(t)
+	e.fakeKnife(chefFixture, 0)
+	inv := e.writeFile("inv/a.ini", "web1 ansible_host=10.1.2.3 env=live\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\n[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	hosts := searchMerged(t, e, "web1")
+	if len(hosts) != 1 || len(hosts[0].Sources) != 2 {
+		t.Fatalf("%+v", hosts)
+	}
+	// Tile order is fixed: inventory, then chef.
+	if hosts[0].Sources[0].Source != "inv" || hosts[0].Sources[1].Source != "chef" {
+		t.Errorf("source order = %+v", hosts[0].Sources)
+	}
+	if hosts[0].Sources[0].Attributes["env"] != "live" || hosts[0].Sources[1].Attributes["chef.environment"] != "prod" {
+		t.Errorf("attributes = %+v", hosts[0].Sources)
+	}
+	// Both stay searchable.
+	if got := searchMerged(t, e, "env:live"); len(got) != 1 {
+		t.Errorf("env:live -> %+v", got)
+	}
+	if got := searchMerged(t, e, "chef.environment:prod"); len(got) != 1 {
+		t.Errorf("chef.environment:prod -> %+v", got)
 	}
 }
 
-func TestSourcePrioritySettingValidatedAndApplied(t *testing.T) {
+func TestSourcePriorityIsAnUnknownConfigKey(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.writeConfig("[settings]\nsource_priority = [\"inventory\", \"nope\"]\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"/x\"]\n")
+	e.writeConfig("[settings]\nsource_priority = [\"inventory\", \"chef\"]\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"/x\"]\n")
 	r := e.runC("sync")
 	if r.code != 1 {
 		t.Fatalf("exit = %d, %+v", r.code, r)
 	}
+	contains(t, r.stderr, "unknown config keys")
 	contains(t, r.stderr, "source_priority")
 }

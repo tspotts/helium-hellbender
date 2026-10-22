@@ -12,7 +12,6 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/tspotts/helium-hellbender/internal/materialize"
-	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -73,15 +72,46 @@ func Open(path string) (*Cache, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Cache{db: db, hosts: materialize.New(merge.DefaultPriority)}, nil
+	if err := dropOldLayout(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Cache{db: db, hosts: materialize.New()}, nil
+}
+
+// layout changes whenever what the Cache stores changes in a way that cannot be
+// migrated. A Cache from another layout is emptied, so every Scope is Due and
+// the next Sync refetches everything.
+const layout = "v2"
+
+// dropOldLayout empties a Cache written under another layout. A new database
+// has nothing to drop and is just stamped.
+func dropOldLayout(db *sql.DB) error {
+	var have string
+	err := db.QueryRow(`SELECT value FROM meta WHERE key='layout'`).Scan(&have)
+	if err == nil && have == layout {
+		return nil
+	}
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, t := range []string{"scopes", "observations", "hosts", "host_members", "obs_ips", "meta"} {
+		if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('layout', ?)`, layout); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (c *Cache) Close() error { return c.db.Close() }
-
-// SetPriority sets the Source priority (Source types, most preferred first)
-// used to merge Hosts. Materialized Hosts built under a different priority
-// are rebuilt on the next read.
-func (c *Cache) SetPriority(p []string) { c.hosts.SetPriority(p) }
 
 // Hosts returns the materialized merged Hosts. Provenance Stale flags are not
 // stored: they depend on the clock and are applied by the caller.

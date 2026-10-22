@@ -15,12 +15,6 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-// Options name the host vars that supply environment and OS.
-type Options struct {
-	EnvironmentVar string
-	OSVar          string
-}
-
 var sectionRe = regexp.MustCompile(`^\[([^:\[\]]+)(?::(vars|children))?\]$`)
 
 type hostEntry struct {
@@ -32,7 +26,7 @@ type hostEntry struct {
 
 // Parse reads one inventory file. Unparseable lines are skipped and reported
 // as warnings; the parse itself only fails on read errors.
-func Parse(r io.Reader, opts Options) (obs []model.Observation, warnings []string, err error) {
+func Parse(r io.Reader) (obs []model.Observation, warnings []string, err error) {
 	hosts := map[string]*hostEntry{}
 	var order []string
 	groupHosts := map[string][]string{} // group -> direct member hosts
@@ -173,19 +167,8 @@ func Parse(r io.Reader, opts Options) (obs []model.Observation, warnings []strin
 		} else if net.ParseIP(n) != nil {
 			o.Addresses = append(o.Addresses, model.Address{Kind: model.KindName, Value: n})
 		}
-		o.SSHUser = h.vars["ansible_user"]
-		port := h.port
-		if v, ok := h.vars["ansible_port"]; ok {
-			if p, err := strconv.Atoi(v); err == nil {
-				port = p
-			}
-		}
-		o.SSHPort = port
-		if opts.EnvironmentVar != "" {
-			o.Environment = h.vars[opts.EnvironmentVar]
-		}
-		if opts.OSVar != "" {
-			o.OS = h.vars[opts.OSVar]
+		if _, ok := h.vars["ansible_port"]; !ok && h.port != 0 {
+			o.Attributes["ansible_port"] = strconv.Itoa(h.port)
 		}
 		obs = append(obs, o)
 	}

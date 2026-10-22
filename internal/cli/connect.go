@@ -80,7 +80,6 @@ func (a *app) cmdConnect(args []string) int {
 			return a.fail(err)
 		}
 		defer c.Close()
-		c.SetPriority(a.cfg.Settings.SourcePriority)
 		if err := syncer.PruneRemoved(a.cfg, c); err != nil {
 			return a.fail(err)
 		}
@@ -111,6 +110,7 @@ func (a *app) cmdConnect(args []string) int {
 		m.TileFlow = pickerTileFlow(a.cfg.Settings.TileFlow)
 		m.Highlight = pickerHighlight(a.cfg.Settings.PickerHighlight)
 		m.Footer = staleFooter(a, loaded)
+		m.SetHint(unknownKeyHinter(loaded.hosts))
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
 			fmt.Fprintln(a.err, "hh: no host chosen")

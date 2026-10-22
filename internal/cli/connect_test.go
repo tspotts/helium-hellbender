@@ -17,7 +17,7 @@ func pickerEnv(t *testing.T, stub func(picker.Model) (picker.Action, error)) {
 	root := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
 	inv := filepath.Join(root, "inv.ini")
-	os.WriteFile(inv, []byte("web1.example.com ansible_host=10.0.0.5\nweb2.example.com ansible_host=10.0.0.6\ndb1.example.com\n"), 0o600)
+	os.WriteFile(inv, []byte("web1.example.com ansible_host=10.0.0.5\napp2.example.com ansible_host=10.0.0.6\ndb1.example.com\n"), 0o600)
 	cfg := filepath.Join(root, "config.toml")
 	os.WriteFile(cfg, []byte("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\""+inv+"\"]\n"), 0o600)
 	t.Setenv("HH_CONFIG", cfg)
@@ -60,14 +60,14 @@ func TestSeveralMatchesOpenPickerWithSameResultsAsSearch(t *testing.T) {
 		got = m
 		return picker.Action{Kind: picker.ActionCancel}, nil
 	})
-	code, _, _ := connectWith("web")
+	code, _, _ := connectWith("example")
 	if code == 0 {
 		t.Errorf("cancel should not connect")
 	}
-	if got.Query != "web" || len(got.Matches) != 2 {
+	if got.Query != "example" || len(got.Matches) != 3 {
 		t.Fatalf("query %q matches %d", got.Query, len(got.Matches))
 	}
-	_, searchOut, _ := connectWith("search", "web")
+	_, searchOut, _ := connectWith("search", "example")
 	for _, h := range got.Matches {
 		if !strings.Contains(searchOut, h.Name) {
 			t.Errorf("search output lacks %s", h.Name)

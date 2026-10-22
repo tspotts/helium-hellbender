@@ -29,11 +29,8 @@ paths = ["~/inventory/*.ini"]
 type Settings struct {
 	AutoSync   bool     `toml:"auto_sync"`
 	StaleAfter Duration `toml:"stale_after"`
-	// SourcePriority lists Source types, most preferred first; it decides
-	// which value wins a scalar conflict when merging Hosts.
-	SourcePriority []string `toml:"source_priority"`
-	WarnStale      bool     `toml:"warn_stale"`
-	RetryAfter     Duration `toml:"retry_after"`
+	WarnStale  bool     `toml:"warn_stale"`
+	RetryAfter Duration `toml:"retry_after"`
 
 	AddressPreference []string `toml:"address_preference"`
 	ProbeSSHConfig    bool     `toml:"probe_ssh_config"`
@@ -58,27 +55,23 @@ var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "
 // Source types (inventory, gcp, chef); Load rejects keys that do not belong to
 // the Source's type.
 type Source struct {
-	Name           string   `toml:"name"`
-	Type           string   `toml:"type"`
-	StaleAfter     Duration `toml:"stale_after"`
-	Paths          []string `toml:"paths"`
-	EnvironmentVar string   `toml:"environment_var"`
-	OSVar          string   `toml:"os_var"`
+	Name       string   `toml:"name"`
+	Type       string   `toml:"type"`
+	StaleAfter Duration `toml:"stale_after"`
+	Paths      []string `toml:"paths"`
 	// ExcludeHosts is the Source's Exclusion: case-insensitive, unanchored
 	// regexes; an Observation whose name matches one is dropped during Sync.
 	// Valid on every Source type.
 	ExcludeHosts []string `toml:"exclude_hosts"`
 
 	// gcp
-	Projects          []string `toml:"projects"`
-	Folders           []string `toml:"folders"`
-	Organizations     []string `toml:"organizations"`
-	Include           []string `toml:"include"`
-	Exclude           []string `toml:"exclude"`
-	QuotaProject      string   `toml:"quota_project"`
-	Workers           int      `toml:"workers"`
-	EnvironmentLabels []string `toml:"environment_labels"`
-	OSLabel           string   `toml:"os_label"`
+	Projects      []string `toml:"projects"`
+	Folders       []string `toml:"folders"`
+	Organizations []string `toml:"organizations"`
+	Include       []string `toml:"include"`
+	Exclude       []string `toml:"exclude"`
+	QuotaProject  string   `toml:"quota_project"`
+	Workers       int      `toml:"workers"`
 
 	// chef
 	Profile string `toml:"profile"`
@@ -136,7 +129,6 @@ func Load(path string) (*Config, error) {
 		StaleAfter:      Duration{Duration: 12 * time.Hour},
 		WarnStale:       true,
 		RetryAfter:      Duration{Duration: time.Hour},
-		SourcePriority:  []string{"inventory", "chef", "gcp"},
 		ProbeSSHConfig:  true,
 		PickerLayout:    "stacked",
 		TileFlow:        "strips",
@@ -152,16 +144,6 @@ func Load(path string) (*Config, error) {
 			keys[i] = k.String()
 		}
 		return nil, fmt.Errorf("%s: unknown config keys: %s", path, strings.Join(keys, ", "))
-	}
-	prio := map[string]bool{}
-	for _, t := range cfg.Settings.SourcePriority {
-		switch {
-		case t != "inventory" && t != "chef" && t != "gcp":
-			return nil, fmt.Errorf("%s: source_priority: unknown source type %q", path, t)
-		case prio[t]:
-			return nil, fmt.Errorf("%s: source_priority: duplicate source type %q", path, t)
-		}
-		prio[t] = true
 	}
 	for _, k := range cfg.Settings.AddressPreference {
 		switch k {
@@ -209,9 +191,6 @@ func Load(path string) (*Config, error) {
 			if err := validateGCP(s); err != nil {
 				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
 			}
-			if len(cfg.Sources[i].EnvironmentLabels) == 0 {
-				cfg.Sources[i].EnvironmentLabels = []string{"env", "environment"}
-			}
 		case "chef":
 		default:
 			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
@@ -229,8 +208,6 @@ func foreignKeys(s Source) []string {
 		}
 	}
 	add("inventory", len(s.Paths) > 0, "paths")
-	add("inventory", s.EnvironmentVar != "", "environment_var")
-	add("inventory", s.OSVar != "", "os_var")
 	add("gcp", len(s.Projects) > 0, "projects")
 	add("gcp", len(s.Folders) > 0, "folders")
 	add("gcp", len(s.Organizations) > 0, "organizations")
@@ -238,8 +215,6 @@ func foreignKeys(s Source) []string {
 	add("gcp", len(s.Exclude) > 0, "exclude")
 	add("gcp", s.QuotaProject != "", "quota_project")
 	add("gcp", s.Workers != 0, "workers")
-	add("gcp", len(s.EnvironmentLabels) > 0, "environment_labels")
-	add("gcp", s.OSLabel != "", "os_label")
 	add("chef", s.Profile != "", "profile")
 	add("chef", s.Config != "", "config")
 	add("chef", s.Knife != "", "knife")

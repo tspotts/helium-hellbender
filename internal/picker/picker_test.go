@@ -23,11 +23,17 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// envSource is one Source reporting an environment Attribute.
+func envSource(env string) []model.Provenance {
+	return []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s", Attributes: map[string]string{"environment": env}}}
+}
+
 var hosts = []model.Host{
-	{Name: "web1.example.com", Environment: "prod", Addresses: []model.Address{
-		{Kind: model.KindInternal, Value: "10.0.0.5"}, {Kind: model.KindExternal, Value: "192.0.2.5"}}},
-	{Name: "web2.example.com", Environment: "dev", Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.6"}}},
-	{Name: "db1.example.com", Environment: "prod"},
+	{Name: "web1.example.com", Addresses: []model.Address{
+		{Kind: model.KindInternal, Value: "10.0.0.5"}, {Kind: model.KindExternal, Value: "192.0.2.5"}},
+		Sources: envSource("prod")},
+	{Name: "app2.example.com", Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.6"}}, Sources: envSource("dev")},
+	{Name: "db1.example.com", Sources: envSource("prod")},
 }
 
 func engine(q string) []model.Host { return search.Run(hosts, search.Parse(q)) }
@@ -48,8 +54,8 @@ func typeString(m Model, s string) Model {
 }
 
 func TestPastedNewlineBecomesASpaceAndCaretFollowsIt(t *testing.T) {
-	m := typeString(New(engine, ""), "web1\nweb2")
-	if m.Query != "web1 web2" || m.Caret != 9 {
+	m := typeString(New(engine, ""), "web1\napp2")
+	if m.Query != "web1 app2" || m.Caret != 9 {
 		t.Fatalf("Query=%q Caret=%d", m.Query, m.Caret)
 	}
 }
@@ -82,12 +88,12 @@ func TestTypingFiltersWithSameEngineAsSearch(t *testing.T) {
 	if len(m.Matches) != 3 {
 		t.Fatalf("bare picker should list all Hosts: %v", names(m.Matches))
 	}
-	m = typeString(m, "web env:prod")
-	if want := names(engine("web env:prod")); !reflect.DeepEqual(names(m.Matches), want) {
+	m = typeString(m, "web environment:prod")
+	if want := names(engine("web environment:prod")); !reflect.DeepEqual(names(m.Matches), want) {
 		t.Errorf("picker %v, search %v", names(m.Matches), want)
 	}
 	m, _ = m.Update(Key{Kind: KeyBackspace})
-	if m.Query != "web env:pro" {
+	if m.Query != "web environment:pro" {
 		t.Errorf("query %q", m.Query)
 	}
 }
@@ -139,24 +145,18 @@ func fixedHosts(hs ...model.Host) SearchFunc {
 	return func(string) []model.Host { return hs }
 }
 
-// tiledHost is a Host two Sources disagree about: chef wins environment.
+// tiledHost is a Host two Sources report on, each with its own Attributes.
 func tiledHost() model.Host {
 	chef := model.Provenance{Source: "chef", SourceType: "chef", Scope: "chef.example.com",
-		Attributes: map[string]string{"chef.policy_group": "stable", "chef.last_run": "4m ago"}}
+		Attributes: map[string]string{"chef.policy_group": "stable", "chef.last_run": "4m ago", "chef.environment": "prod"}}
 	gcp := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Stale: true,
 		Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
 		Labels:     []string{"team=storage", "cluster=db"},
-		Attributes: map[string]string{"gcp.zone": "us-central1-a"}}
-	return model.Host{Name: "x.example.com", Environment: "prod",
-		Attributes: map[string]string{"chef.policy_group": "stable", "chef.last_run": "4m ago", "gcp.zone": "us-central1-a"},
-		Sources:    []model.Provenance{chef, gcp},
-		Observed: map[string][]model.Observed{
-			"environment": {{Value: "prod", Provenance: chef}, {Value: "production", Provenance: gcp}},
-			"os":          {{Value: "debian-12", Provenance: gcp}},
-		}}
+		Attributes: map[string]string{"gcp.zone": "us-central1-a", "gcp.os": "debian-12", "gcp.environment": "production"}}
+	return model.Host{Name: "x.example.com", Sources: []model.Provenance{chef, gcp}}
 }
 
-func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
+func TestSourceTilesShowEveryAttributeOfTheirOwnSource(t *testing.T) {
 	tiles := sourceTiles(tiledHost())
 	if len(tiles) != 2 || tiles[0].Source != "chef" || tiles[1].Source != "gcp" {
 		t.Fatalf("tiles %+v", tiles)
@@ -165,58 +165,35 @@ func TestSourceTilesAttributeEachValueToItsSource(t *testing.T) {
 		t.Errorf("stale flags %v %v", tiles[0].Stale, tiles[1].Stale)
 	}
 	want0 := []tileRow{
-		{Field: "environment", Value: "prod", Won: true},
-		{Field: "chef.last_run", Value: "4m ago", Won: true},
-		{Field: "chef.policy_group", Value: "stable", Won: true},
+		{Field: "chef.environment", Value: "prod"},
+		{Field: "chef.last_run", Value: "4m ago"},
+		{Field: "chef.policy_group", Value: "stable"},
 	}
 	if !reflect.DeepEqual(tiles[0].Rows, want0) {
 		t.Errorf("chef rows %+v", tiles[0].Rows)
 	}
 	want1 := []tileRow{
-		{Field: "environment", Value: "production", Won: false}, // overridden by chef
-		{Field: "os", Value: "debian-12", Won: true},
-		{Field: "internal", Value: "10.0.0.9", Won: true},                            // addresses and labels of every Source are on the Host
-		{Field: "labels", Values: []string{"team=storage", "cluster=db"}, Won: true}, // one grouped row, one value per label
-		{Field: "gcp.zone", Value: "us-central1-a", Won: true},
+		{Field: "internal", Value: "10.0.0.9"},                            // addresses and labels of every Source are on the Host
+		{Field: "labels", Values: []string{"team=storage", "cluster=db"}}, // one grouped row, one value per label
+		{Field: "gcp.environment", Value: "production"},                   // a value another Source reports differently stays as collected
+		{Field: "gcp.os", Value: "debian-12"},
+		{Field: "gcp.zone", Value: "us-central1-a"},
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
 		t.Errorf("gcp rows %+v", tiles[1].Rows)
 	}
 }
 
-// attrHost has Sources s0, s1, ... in priority order, each reporting the given
-// attributes; the Host's attributes take the highest-priority Source's value.
-func attrHost(attrs ...map[string]string) model.Host {
-	h := model.Host{Name: "x.example.com", Attributes: map[string]string{}}
-	for i, a := range attrs {
-		h.Sources = append(h.Sources, model.Provenance{Source: "s" + string(rune('0'+i)), Scope: "sc", Attributes: a})
-		for k, v := range a {
-			if _, ok := h.Attributes[k]; !ok {
-				h.Attributes[k] = v
-			}
-		}
-	}
-	return h
-}
-
-func TestSourceTilesStarOnlyTheHighestPrioritySourceForAnAttribute(t *testing.T) {
-	cases := []struct {
-		name         string
-		attrs        []map[string]string
-		want0, want1 []tileRow
-	}{
-		{"equal values", []map[string]string{{"k": "v"}, {"k": "v"}},
-			[]tileRow{{Field: "k", Value: "v", Won: true}}, []tileRow{{Field: "k", Value: "v", Won: false}}},
-		{"different values", []map[string]string{{"k": "a"}, {"k": "b"}},
-			[]tileRow{{Field: "k", Value: "a", Won: true}}, []tileRow{{Field: "k", Value: "b", Won: false}}},
-		{"only lower priority reports", []map[string]string{{}, {"k": "v"}},
-			nil, []tileRow{{Field: "k", Value: "v", Won: true}}},
-	}
-	for _, c := range cases {
-		tiles := sourceTiles(attrHost(c.attrs...))
-		if !reflect.DeepEqual(tiles[0].Rows, c.want0) || !reflect.DeepEqual(tiles[1].Rows, c.want1) {
-			t.Errorf("%s: rows %+v / %+v", c.name, tiles[0].Rows, tiles[1].Rows)
-		}
+func TestSourceTilesRepeatAnAttributeEverySourceReports(t *testing.T) {
+	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{
+		{Source: "s0", Scope: "sc", Attributes: map[string]string{"k": "a"}},
+		{Source: "s1", Scope: "sc", Attributes: map[string]string{"k": "b"}},
+		{Source: "s2", Scope: "sc"},
+	}}
+	tiles := sourceTiles(h)
+	if !reflect.DeepEqual(tiles[0].Rows, []tileRow{{Field: "k", Value: "a"}}) ||
+		!reflect.DeepEqual(tiles[1].Rows, []tileRow{{Field: "k", Value: "b"}}) || len(tiles[2].Rows) != 0 {
+		t.Errorf("rows %+v / %+v / %+v", tiles[0].Rows, tiles[1].Rows, tiles[2].Rows)
 	}
 }
 
@@ -229,7 +206,7 @@ func TestViewShowsListAndFooter(t *testing.T) {
 			t.Errorf("view missing %q:\n%s", s, v)
 		}
 	}
-	if strings.Contains(v, "web2") {
+	if strings.Contains(v, "app2") {
 		t.Errorf("filtered host shown:\n%s", v)
 	}
 }
@@ -263,12 +240,19 @@ func TestViewDrawsOneTilePerSource(t *testing.T) {
 	}
 }
 
-func TestViewMarksValuesTheHostShows(t *testing.T) {
+func TestViewRowsArePlainWithNoMarksOrLegend(t *testing.T) {
 	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
-	// the legend, then chef: env, last_run, policy_group; gcp: os, address, labels, zone
-	if strings.Count(v, "★") != 8 {
-		t.Errorf("want 8 stars:\n%s", v)
+	for _, s := range []string{"★", "·", "value this Host uses", "overrode"} {
+		if strings.Contains(v, s) {
+			t.Errorf("view has %q:\n%s", s, v)
+		}
 	}
+	for _, s := range []string{"environment prod", "gcp.os debian-12", "os debian-12"} {
+		if strings.Contains(v, s) {
+			return
+		}
+	}
+	t.Errorf("rows are not plain label-value pairs:\n%s", v)
 }
 
 func TestViewSummarisesTilesThatDoNotFit(t *testing.T) {
@@ -494,7 +478,7 @@ func TestViewClipsALongLabelInsteadOfBreakingTheTile(t *testing.T) {
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g}}
 	v := strip(New(fixedHosts(h), "").View(50, 30))
 	for _, line := range strings.Split(v, "\n") {
-		if strings.Contains(line, "│") && utf8.RuneCountInString(line) > 50 { // tile lines; the legend is not ours
+		if strings.Contains(line, "│") && utf8.RuneCountInString(line) > 50 { // tile lines; nothing else draws a box
 			t.Errorf("line wider than the terminal: %q", line)
 		}
 	}

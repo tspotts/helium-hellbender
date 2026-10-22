@@ -13,6 +13,10 @@ import (
 // returns exactly what `hh search` would.
 type SearchFunc func(query string) []model.Host
 
+// HintFunc returns the hint to show on the Query line for a raw query string,
+// or "" for none.
+type HintFunc func(query string) string
+
 // KeyKind identifies a decoded key press.
 type KeyKind int
 
@@ -104,6 +108,8 @@ type Model struct {
 	Phase     int // animation step of an Animated Highlight; the driver advances it
 
 	search SearchFunc
+	hintOf HintFunc
+	hint   string // hintOf(Query), kept in step by refresh
 }
 
 // New returns a picker over the results of search for query.
@@ -113,8 +119,18 @@ func New(search SearchFunc, query string) Model {
 	return m
 }
 
+// SetHint installs the func that supplies the Query line's hint.
+func (m *Model) SetHint(f HintFunc) {
+	m.hintOf = f
+	m.refresh()
+}
+
 func (m *Model) refresh() {
 	m.Matches = m.search(m.Query)
+	m.hint = ""
+	if m.hintOf != nil {
+		m.hint = m.hintOf(m.Query)
+	}
 	if m.Cursor >= len(m.Matches) {
 		m.Cursor = len(m.Matches) - 1
 	}
