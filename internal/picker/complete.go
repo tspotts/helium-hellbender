@@ -11,7 +11,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
-// CompleteFunc returns the Completions of the Filter term at the Caret, best
+// CompleteFunc returns the Choices (search.Completion) of the Filter term at the Caret, best
 // first, or none.
 type CompleteFunc func(term string) []search.Completion
 
@@ -38,11 +38,16 @@ type completion struct {
 	start int    // rune index in Query where the Term being completed begins
 	cur   string // that Term, as it stands in Query
 	keys  bool   // the Term has no separator, so cands are keys
+	// cursor is the Host list Selection from before the box opened, restored on close.
+	cursor int
 
 	preview string // Query with the Selection in place of the Term, while open
 }
 
-// SetComplete installs the func that supplies Completions for Tab.
+// selected is the Choice the box has selected.
+func (c completion) selected() search.Completion { return c.cands[c.sel] }
+
+// SetComplete installs the func that supplies Choices for Tab.
 func (m *Model) SetComplete(f CompleteFunc) {
 	m.complete = completion{f: f}
 }
@@ -59,7 +64,7 @@ func (m Model) shownQuery() string {
 // previewNote tags the Match count while it counts a Preview.
 func (m Model) previewNote() string {
 	if m.complete.open {
-		return "  · previewing " + m.complete.cands[m.complete.sel].Term
+		return "  · previewing " + m.complete.selected().Term
 	}
 	return ""
 }
@@ -72,7 +77,7 @@ func (m Model) termBeforeCaret() (int, string) {
 	return start, string(r[start:min(m.Caret, len(r))])
 }
 
-// candidates are the Completions of the Term before the Caret, when the Caret
+// candidates are the Choices for the Term before the Caret, when the Caret
 // is at the end of that Term.
 func (m Model) candidates() []search.Completion {
 	if m.complete.f == nil {
@@ -88,9 +93,13 @@ func (m Model) candidates() []search.Completion {
 // openBox shows cands for the Term before the Caret, with the first selected.
 func (m *Model) openBox(cands []search.Completion) {
 	c := &m.complete
+	if !c.open {
+		c.cursor = m.Cursor
+	}
 	c.start, c.cur = m.termBeforeCaret()
 	c.cands, c.open, c.sel = cands, true, 0
-	c.keys = !strings.ContainsAny(c.cur, ":=")
+	_, _, _, hasSep := search.SplitTerm(c.cur)
+	c.keys = !hasSep
 	m.previewSelection()
 }
 
@@ -98,15 +107,26 @@ func (m *Model) openBox(cands []search.Completion) {
 // with it in place of the Term.
 func (m *Model) previewSelection() {
 	c := &m.complete
-	r := []rune(m.Query)
-	c.preview = string(r[:c.start]) + c.cands[c.sel].Term + string(r[min(c.start+utf8.RuneCountInString(c.cur), len(r)):])
+	c.preview, _ = m.replaceTerm(c.cands[c.sel].Term)
 	m.Matches = m.search(c.preview)
 	m.Cursor = max(min(m.Cursor, len(m.Matches)-1), 0)
+}
+
+// replaceTerm is Query with the Term being completed replaced by text, and
+// the rune index just past text.
+func (m Model) replaceTerm(text string) (string, int) {
+	c := m.complete
+	r := []rune(m.Query)
+	from, to := c.start, min(c.start+utf8.RuneCountInString(c.cur), len(r))
+	return string(r[:from]) + text + string(r[to:]), from + utf8.RuneCountInString(text)
 }
 
 // closeBox closes the box and goes back to the typed Query's results.
 func (m *Model) closeBox() {
 	c := &m.complete
+	if c.open {
+		m.Cursor = c.cursor
+	}
 	c.open, c.cands, c.sel, c.preview = false, nil, 0, ""
 	m.refresh()
 }
@@ -126,46 +146,47 @@ func commonPrefix(cs []search.Completion) string {
 	return string(p)
 }
 
-// tab is Tab with the box closed: one Completion is taken at once; several
+// tabClosed is Tab with the box closed: one Completion is taken at once; several
 // grow the Term to what they all share and open the box.
-func (m *Model) tab() {
+func (m *Model) tabClosed() {
 	cs := m.candidates()
 	switch len(cs) {
 	case 0:
 		return
 	case 1:
 		m.openBox(cs)
-		m.accept()
+		m.takeChoice()
 		return
 	}
 	_, term := m.termBeforeCaret()
 	// "key:" asks to see the values, so it is not grown to guess one
-	grows := !strings.HasSuffix(term, ":") && !strings.HasSuffix(term, "=")
+	_, _, value, hasSep := search.SplitTerm(term)
+	grows := !hasSep || value != ""
 	if p := commonPrefix(cs); grows && utf8.RuneCountInString(p) > utf8.RuneCountInString(term) &&
 		strings.HasPrefix(strings.ToLower(p), strings.ToLower(term)) {
-		r := []rune(m.Query)
-		start := m.Caret - utf8.RuneCountInString(term)
-		m.setQuery(string(r[:start])+p+string(r[m.Caret:]), start+utf8.RuneCountInString(p))
+		m.complete.start, m.complete.cur = m.termBeforeCaret()
+		m.setQuery(m.replaceTerm(p))
 	}
 	m.openBox(cs)
 }
 
-// accept takes the Selection of the box. A key is followed by the box on its
+// takeChoice takes the Selection of the box. A key is followed by the box on its
 // values; a value by a space, unless one already follows.
-func (m *Model) accept() {
+func (m *Model) takeChoice() {
 	c := m.complete
-	term := c.cands[c.sel].Term
-	r := []rune(m.Query)
-	from, to := c.start, min(c.start+utf8.RuneCountInString(c.cur), len(r))
-	text := term
+	text := c.selected().Term
+	query, caret := m.replaceTerm(text)
 	if !c.keys {
+		r := []rune(m.Query)
+		to := c.start + utf8.RuneCountInString(c.cur)
 		if to < len(r) && r[to] == ' ' {
-			to++
+			caret++ // already a space after the Term: move past it instead of adding one
+		} else {
+			query, caret = m.replaceTerm(text + " ")
 		}
-		text += " "
 	}
 	m.closeBox()
-	m.setQuery(string(r[:from])+text+string(r[to:]), from+utf8.RuneCountInString(text))
+	m.setQuery(query, caret)
 	if c.keys {
 		if cs := m.candidates(); len(cs) > 0 {
 			m.openBox(cs)
@@ -196,7 +217,7 @@ func (m *Model) completeKey(k Key) bool {
 	if !c.open {
 		switch k.Kind {
 		case KeyTab:
-			m.tab()
+			m.tabClosed()
 			return true
 		case KeyShiftTab:
 			return true
@@ -222,7 +243,7 @@ func (m *Model) completeKey(k Key) bool {
 	case KeyPageUp:
 		move(max(c.sel-gridPage, 0))
 	case KeyEnter:
-		m.accept()
+		m.takeChoice()
 	case KeyEsc:
 		m.closeBox()
 	default:
@@ -231,15 +252,18 @@ func (m *Model) completeKey(k Key) bool {
 	return true
 }
 
-// gridRowsOf is the rows of the grid for n Completions.
-func gridRowsOf(n int) int { return min(gridRows, n) }
+// gridPageOf is the index of the first Completion on the page holding
+// sel, and the rows of the grid for n Completions.
+func gridPageOf(sel, n int) (first, rows int) {
+	return sel / gridPage * gridPage, min(gridRows, n)
+}
 
 // columnFrom is the Selection after a move of dir columns: the same row of the
 // next (or previous) column on the page, or its last Completion when it is
 // shorter, or sel when there is no such column.
 func (m Model) columnFrom(sel, dir int) int {
-	n, rows := len(m.complete.cands), gridRowsOf(len(m.complete.cands))
-	first := sel / gridPage * gridPage
+	n := len(m.complete.cands)
+	first, rows := gridPageOf(sel, n)
 	col, row := (sel-first)/rows, (sel-first)%rows
 	if col += dir; col < 0 || col >= gridCols || first+col*rows >= n {
 		return sel
@@ -247,10 +271,10 @@ func (m Model) columnFrom(sel, dir int) int {
 	return min(first+col*rows+row, n-1, first+(col+1)*rows-1)
 }
 
-// label is how the box draws a Completion: once the key is typed, only the value.
-func (m Model) label(c search.Completion) string {
-	if i := strings.IndexAny(m.complete.cur, ":="); i >= 0 {
-		return c.Term[i+1:]
+// choiceText is how the box draws a Completion: once the key is typed, only the value.
+func (m Model) choiceText(c search.Completion) string {
+	if key, _, _, ok := search.SplitTerm(m.complete.cur); ok {
+		return c.Term[len(key)+1:]
 	}
 	return c.Term
 }
@@ -269,15 +293,14 @@ func (m Model) completionBox(width, height int) []string {
 	if !c.open || height < boxLineMinHeight {
 		return nil
 	}
-	n, sel := len(c.cands), c.cands[c.sel]
+	n, sel := len(c.cands), c.selected()
 	if height < boxMinHeight {
 		return []string{dimStyle.Render(clip(fmt.Sprintf("  %s · %d/%d · tab: next", sel.Term, c.sel+1, n), width))}
 	}
-	rows := gridRowsOf(n)
-	first := c.sel / gridPage * gridPage
+	first, rows := gridPageOf(c.sel, n)
 	cell := 0
 	for _, cand := range c.cands {
-		cell = max(cell, ansi.StringWidth(m.label(cand))+4)
+		cell = max(cell, ansi.StringWidth(m.choiceText(cand))+4)
 	}
 	cell = min(cell, max(width/gridCols, cellMinWidth))
 	var out []string
@@ -288,7 +311,7 @@ func (m Model) completionBox(width, height int) []string {
 			if i >= n {
 				break
 			}
-			text := clip(m.label(c.cands[i]), cell-2)
+			text := clip(m.choiceText(c.cands[i]), cell-2)
 			pad := strings.Repeat(" ", max(cell-2-ansi.StringWidth(text), 0))
 			if i == c.sel {
 				b.WriteString(accent.Render("▌ ") + text + pad)
