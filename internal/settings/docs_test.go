@@ -18,6 +18,7 @@ type enumSetting struct {
 func enumSettings() []enumSetting {
 	return []enumSetting{
 		{key: "picker_layout", names: LayoutNames(), uiTable: true},
+		{key: "picker_empty_choices", names: EmptyChoicesNames(), uiTable: true},
 	}
 }
 
