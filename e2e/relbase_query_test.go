@@ -1,0 +1,35 @@
+package e2e
+
+import (
+	"testing"
+)
+
+// A relbase Source is narrowed in one of two places: a query key, written as
+// a plain query string the way a browser shows it, or a url that already
+// carries its own query string (a pasted browser URL). Either way Relbase
+// receives exactly that raw query: the test asserts what we send, not only
+// what we parse.
+func TestRelbaseQueryIsSentAsTheRawQueryString(t *testing.T) {
+	t.Parallel()
+	const raw = "db_class=etsy_certs&side=A"
+	cases := []struct{ name, pathAndQuery, extra string }{
+		{"query key", "/mysqld", "query = \"" + raw + "\"\n"},
+		{"url with its own query string", "/mysqld?" + raw, ""},
+	}
+	for _, c := range cases {
+		e := newEnv(t)
+		f := newFakeRelbase(t, relbaseFixture)
+		e.relbaseConfig(f.url(c.pathAndQuery), c.extra)
+
+		r := e.runC("sync")
+		if r.code != 0 {
+			t.Errorf("%s: sync: %+v", c.name, r)
+			continue
+		}
+		contains(t, r.stdout, "relbase: ok (1 scopes, 5 hosts)")
+		want := relbaseRequest{Method: "GET", Path: "/mysqld", RawQuery: raw}
+		if got := f.requests(); len(got) != 1 || got[0] != want {
+			t.Errorf("%s: requests = %+v, want exactly %+v", c.name, got, want)
+		}
+	}
+}
