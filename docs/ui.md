@@ -12,6 +12,8 @@ The `picker_layout` setting picks the Layout. There is no flag and no toggle key
 | `"side-by-side"` | Side-by-side layout at any width. In a narrow terminal the panes are cramped and tiles are clipped. |
 | `"auto"` | Side-by-side layout when the terminal is at least 100 columns wide; Stacked layout when narrower. |
 
+![The three picker_layout values on the demo fleet: stacked, side-by-side, and auto switching as the terminal is resized across 100 columns](assets/demos/picker_layout.gif)
+
 With `"auto"` the width is checked on every frame, so resizing the window switches between the two. The side-by-side Layout puts the Host list on the left, as wide as the longest Host name needs (at least 20 columns, at most about 40% of the width), then a divider, then the Host detail pane. The Host list gets the full height, and the tiles flow within the pane using the pane's width and height, in the Tile flow below.
 
 ```
