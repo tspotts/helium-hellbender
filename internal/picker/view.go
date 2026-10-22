@@ -110,35 +110,21 @@ func sourceTiles(h model.Host) []tile {
 	return out
 }
 
-// View renders the picker for a terminal of the given size, using "\n" line
-// breaks: the query prompt, one line per Host, the highlighted Host's header
-// and one provenance tile per Source, laid out in the Model's TileFlow, and the
-// footer. It never returns more than height lines. The query line, match count
-// and key hints stay; space is given up in this order: tile rows, tiles, the
-// legend and Host detail, then Host list rows (never the Selection).
-func (m Model) View(width, height int) string {
+// chrome is the part of the screen around the body for a terminal of the given
+// size: the width (never under 20), the query lines above and the key hint
+// lines below, and the room in lines the body gets.
+func (m Model) chrome(width, height int) (w int, head, tail []string, room int) {
 	if width < 20 {
 		width = 20
 	}
 	if height < 1 {
 		height = 1
 	}
-	q := search.Parse(m.Query)
-	// field is prefix plus value with the query's matches in value marked,
-	// clipped to the width as a whole.
-	field := func(prefix, value string, subsequence bool) string {
-		room := width - lipgloss.Width(prefix)
-		if room < 0 {
-			room = 0
-		}
-		return prefix + m.highlight(value, q.Highlight(value, subsequence), room)
-	}
-
-	head := []string{
+	head = []string{
 		accent.Render("❯ ") + m.queryWindow(width-2),
 		dimStyle.Render(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))),
 	}
-	tail := []string{dimStyle.Render(clip("enter: connect  esc: cancel", width))}
+	tail = []string{dimStyle.Render(clip("enter: connect  esc: cancel", width))}
 	if m.Footer != "" && height >= 4 {
 		tail = append([]string{clip(m.Footer, width)}, tail...)
 	}
@@ -148,23 +134,71 @@ func (m Model) View(width, height int) string {
 	if height < 2 {
 		tail = nil
 	}
-	room := height - len(head) - len(tail)
-	if m.Layout == LayoutSideBySide || (m.Layout == LayoutAuto && width >= sideBySideMinWidth) {
-		return m.sideBySide(q, width, room, head, tail)
-	}
+	return width, head, tail, height - len(head) - len(tail)
+}
 
-	// The list keeps its preferred rows (at least the Selection) and the
-	// detail gets what is left.
-	listPref := min(len(m.Matches), listMinRows)
-	var detail []string
-	if h, ok := m.Selected(); ok && room-1-listPref >= 1 {
-		hl := func(value string, room int) string { return m.highlight(value, q.Highlight(value, false), room) }
-		detail = m.detail(h, width, room-1-listPref, field, hl)
+// sideBySideAt reports whether a terminal of this width is drawn side by side.
+func (m Model) sideBySideAt(width int) bool {
+	return m.Layout == LayoutSideBySide || (m.Layout == LayoutAuto && width >= sideBySideMinWidth)
+}
+
+// fieldIn returns the func that draws one row's text in w cells: prefix plus
+// value with the query's matches in value marked, clipped to w as a whole.
+func (m Model) fieldIn(q search.Query, w int) func(prefix, value string, subsequence bool) string {
+	return func(prefix, value string, subsequence bool) string {
+		return prefix + m.highlight(value, q.Highlight(value, subsequence), max(w-lipgloss.Width(prefix), 0))
 	}
-	listRows := room
+}
+
+// hlIn returns the hlFunc that marks q's matches in a value that is not a Host name.
+func (m Model) hlIn(q search.Query) hlFunc {
+	return func(value string, room int) string { return m.highlight(value, q.Highlight(value, false), room) }
+}
+
+// stackedBody is the Host detail and the Host list lines in the stacked Layout
+// in room body lines. The list keeps its preferred rows (at least the
+// Selection) and the detail gets what is left.
+func (m Model) stackedBody(q search.Query, width, room int) (detail []string, listRows int) {
+	listPref := min(len(m.Matches), listMinRows)
+	if h, ok := m.Selected(); ok && room-1-listPref >= 1 {
+		detail = m.detail(h, width, room-1-listPref, m.fieldIn(q, width), m.hlIn(q))
+	}
+	listRows = room
 	if len(detail) > 0 {
 		listRows = room - 1 - len(detail)
 	}
+	return detail, m.visibleRows(listRows)
+}
+
+// HostListRows is how many Host list rows View draws for the current Selection
+// in a terminal of the given size, in either Layout.
+func (m Model) HostListRows(width, height int) int {
+	width, _, _, room := m.chrome(width, height)
+	if !m.sideBySideAt(width) {
+		_, room = m.stackedBody(search.Parse(m.Query), width, room)
+	}
+	return m.visibleRows(room)
+}
+
+// visibleRows is how many Host list rows get drawn in room lines.
+func (m Model) visibleRows(room int) int {
+	return max(min(room, len(m.Matches)), 0)
+}
+
+// View renders the picker for a terminal of the given size, using "\n" line
+// breaks: the query prompt, one line per Host, the highlighted Host's header
+// and one provenance tile per Source, laid out in the Model's TileFlow, and the
+// footer. It never returns more than height lines. The query line, match count
+// and key hints stay; space is given up in this order: tile rows, tiles, the
+// legend and Host detail, then Host list rows (never the Selection).
+func (m Model) View(width, height int) string {
+	width, head, tail, room := m.chrome(width, height)
+	q := search.Parse(m.Query)
+	if m.sideBySideAt(width) {
+		return m.sideBySide(q, width, room, head, tail)
+	}
+	field := m.fieldIn(q, width)
+	detail, listRows := m.stackedBody(q, width, room)
 
 	body := m.hostRows(field, listRows)
 	if len(detail) > 0 || len(body) < room {
@@ -219,16 +253,10 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 	}
 	listW := min(max(longest+2, listPaneMinWidth), width*2/5)
 	paneW := width - listW - listPaneGap
-	fieldIn := func(w int) func(prefix, value string, subsequence bool) string {
-		return func(prefix, value string, subsequence bool) string {
-			return prefix + m.highlight(value, q.Highlight(value, subsequence), max(w-lipgloss.Width(prefix), 0))
-		}
-	}
-	list := m.hostRows(fieldIn(listW), room)
+	list := m.hostRows(m.fieldIn(q, listW), m.visibleRows(room))
 	var detail []string
 	if h, ok := m.Selected(); ok {
-		hl := func(value string, room int) string { return m.highlight(value, q.Highlight(value, false), room) }
-		detail = m.detail(h, paneW, room, fieldIn(paneW), hl)
+		detail = m.detail(h, paneW, room, m.fieldIn(q, paneW), m.hlIn(q))
 	}
 	rows := min(max(len(list), len(detail)), room)
 	divider := " " + dimStyle.Render("│") + " "
