@@ -152,16 +152,16 @@ func (m Model) sideBySideAt(width int) bool {
 
 // fieldIn returns the func that draws one row's text in w cells: prefix plus
 // value with the query's matches in value marked, clipped to w as a whole.
-func (m Model) fieldIn(q search.Query, w int) func(prefix, value string, subsequence bool) string {
-	return func(prefix, value string, subsequence bool) string {
-		return prefix + m.highlight(value, q.Highlight(value, subsequence, search.NameField), max(w-lipgloss.Width(prefix), 0))
+func (m Model) fieldIn(q search.Query, w int) func(prefix, value string) string {
+	return func(prefix, value string) string {
+		return prefix + m.highlight(value, q.Highlight(value, search.NameField), max(w-lipgloss.Width(prefix), 0))
 	}
 }
 
 // hlIn returns the hlFunc that marks q's matches in a value that is not a Host name.
 func (m Model) hlIn(q search.Query) hlFunc {
 	return func(f search.Field, value string, room int) string {
-		return m.highlight(value, q.Highlight(value, false, f), room)
+		return m.highlight(value, q.Highlight(value, f), room)
 	}
 }
 
@@ -237,7 +237,7 @@ func (m Model) View(width, height int) string {
 // hostRows is the Host list rows that fit in rows lines, scrolled so the
 // Selection is the last row once it would fall below them. field draws one
 // row's text.
-func (m Model) hostRows(field func(prefix, value string, subsequence bool) string, rows int) []string {
+func (m Model) hostRows(field func(prefix, value string) string, rows int) []string {
 	var out []string
 	start := 0
 	if m.Cursor >= rows {
@@ -248,7 +248,7 @@ func (m Model) hostRows(field func(prefix, value string, subsequence bool) strin
 		if i == m.Cursor {
 			marker = accent.Render("▌ ")
 		}
-		out = append(out, field(marker, m.Matches[i].Name, true))
+		out = append(out, field(marker, m.Matches[i].Name))
 	}
 	return out
 }
@@ -294,11 +294,11 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 
 // detail is the header and tiles for h, as at most budget lines. The tiles go
 // before the header does.
-func (m Model) detail(h model.Host, width, budget int, field func(prefix, value string, subsequence bool) string, hl hlFunc) []string {
+func (m Model) detail(h model.Host, width, budget int, field func(prefix, value string) string, hl hlFunc) []string {
 	if budget < 1 {
 		return nil
 	}
-	header := boldStyle.Render(field("", h.Name, true))
+	header := boldStyle.Render(field("", h.Name))
 	if len(h.Aliases) > 0 {
 		if room := width - ansi.StringWidth(h.Name); room > 0 {
 			header += dimStyle.Render(clip("  aka "+strings.Join(h.Aliases, ", "), room))
