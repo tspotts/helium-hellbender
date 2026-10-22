@@ -154,12 +154,16 @@ In both column flows a tile is as wide and as tall as its content needs (a tile 
 
 ## Space priority
 
-In the side-by-side Layout the Host list is not squeezed by the Host detail, so the last item below does not apply: the list uses every line between the Query line and the Footer. When the terminal is short, content is dropped in this order. The Query line, Match count, Key hints and Selection always stay.
+In the side-by-side Layout the Host list is not squeezed by the Host detail, so the last item below does not apply: the list uses every line between the Query line and the Footer. When the terminal is short, content is dropped in this order. The Query line and the Selection always stay.
 
 1. Tile rows (cut, with "+N more fields")
 2. Tiles (cut, with "+N more sources")
 3. The rest of the Host detail
 4. Host list rows, down to the Selection (the list prefers 3 rows)
+5. The Match count (below 4 lines)
+6. The Key hints (below 3 lines)
+
+So 1 line draws the Query line only (no room for the Selection), 2 lines the Query line and Selection, 3 lines the Query line, Selection and Key hints, and 4 lines add the Match count.
 
 Each tile is as wide as its content needs (badge, title, rows, Labels group, plus border and padding), left-aligned, and capped at about half the width (never below 20 columns, so a tile stays readable in a narrow pane); past the cap, values wrap under the field name and are then clipped. In the `strips` flow, tiles that do not fit across flow into a further Tile strip below, in the same order, so the first Source in tile order stays leftmost, and tiles in a strip share a height. The first strip gets the height it needs and never shrinks for a later one; a later strip is drawn only if it fits at the minimum tile height in what remains, otherwise "+N more sources" is shown. A line is kept back for that note whenever tiles would be left out, even if it costs the last strip a row; only when the first strip is already at the minimum height is the note left out. The column flows keep the same note rule against the full height: a line is kept back whenever tiles would be left out, unless that leaves less than the minimum tile height for tiles.
 
