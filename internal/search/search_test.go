@@ -379,3 +379,72 @@ func TestHighlightFilterTerms(t *testing.T) {
 		}
 	}
 }
+
+// sepHosts have Labels whose values contain the other separator.
+func sepHosts() []model.Host {
+	return []model.Host{
+		{Name: "h-eq", Labels: []string{"a=b:c", "group=web"}},
+		{Name: "h-colon", Labels: []string{"a=b=c", "group=db"}},
+		{Name: "h-url", Sources: []model.Provenance{{Source: "inv", Name: "h-url",
+			Attributes: map[string]string{"url": "http://x"}}}},
+		{Name: "h-key", Labels: []string{"b=c"}}, // would match if a:b=c split at the =
+	}
+}
+
+// The first separator of a Term splits key from value, whichever it is.
+func TestFilterTermSplitsAtTheFirstSeparator(t *testing.T) {
+	for _, tt := range []struct {
+		term, key, value string
+		hosts            []string
+	}{
+		{"url:http://x", "url", "http://x", []string{"h-url"}},
+		{"a=b:c", "a", "b:c", []string{"h-eq"}},
+		{"a:b=c", "a", "b=c", []string{"h-colon"}},
+	} {
+		if key, _, value, ok := SplitTerm(tt.term); !ok || key != tt.key || value != tt.value {
+			t.Errorf("SplitTerm(%q) = %q, %q, %v; want %q, %q", tt.term, key, value, ok, tt.key, tt.value)
+		}
+		if got := sorted(names(Run(sepHosts(), Parse(tt.term)))); !reflect.DeepEqual(got, tt.hosts) {
+			t.Errorf("Run(%q) = %v, want %v", tt.term, got, tt.hosts)
+		}
+		// Highlight reads the value the way Search does.
+		q := Parse(tt.term)
+		if got := marked(tt.value, q.Highlight(tt.value, false, AttributeField(tt.key))); got != strings.ToUpper(tt.value) {
+			t.Errorf("Highlight(%q) on the value = %q, want %q", tt.term, got, strings.ToUpper(tt.value))
+		}
+		// UnknownKeys checks the key Search uses, not text after a later separator.
+		if got := UnknownKeys(sepHosts(), q); got != nil {
+			t.Errorf("UnknownKeys(%q) = %+v, want none", tt.term, got)
+		}
+	}
+}
+
+// Highlight and UnknownKeys see the key a Filter term has, not a later separator.
+func TestHighlightAndUnknownKeysAgreeWithSearchOnTheKey(t *testing.T) {
+	// "a" is a Label key, but "a:b" and "b" are not keys.
+	if got := marked("a=b:c", Parse("a=b:c").Highlight("a=b:c", false, LabelField)); got != "a=B:C" {
+		t.Errorf("Highlight label = %q, want a=B:C", got)
+	}
+	if got := marked("b=c", Parse("a:b=c").Highlight("b=c", false, LabelField)); got != "b=c" {
+		t.Errorf("Highlight of another key = %q, want it unmarked", got)
+	}
+	if got := UnknownKeys(sepHosts(), Parse("zz=a:b")); !reflect.DeepEqual(got, []UnknownKey{{Key: "zz"}}) {
+		t.Errorf("UnknownKeys(zz=a:b) = %+v, want key zz", got)
+	}
+	if got := UnknownKeys(sepHosts(), Parse("b:a=c")); got != nil {
+		t.Errorf("UnknownKeys(b:a=c) = %+v, want none (b is a Label key)", got)
+	}
+}
+
+func TestEqualsAndColonAreInterchangeable(t *testing.T) {
+	for _, pair := range [][2]string{{"group=web", "group:web"}, {"a=b:c", "a:b:c"}, {"url=http://x", "url:http://x"}} {
+		eq := Run(sepHosts(), Parse(pair[0]))
+		colon := Run(sepHosts(), Parse(pair[1]))
+		if len(eq) == 0 || !reflect.DeepEqual(names(eq), names(colon)) {
+			t.Errorf("%q matched %v, %q matched %v; want the same, non-empty", pair[0], names(eq), pair[1], names(colon))
+		}
+		if !reflect.DeepEqual(UnknownKeys(sepHosts(), Parse(pair[0])), UnknownKeys(sepHosts(), Parse(pair[1]))) {
+			t.Errorf("UnknownKeys differ for %q and %q", pair[0], pair[1])
+		}
+	}
+}
