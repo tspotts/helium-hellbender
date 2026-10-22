@@ -4,11 +4,17 @@
 #   default: docs/assets/demos/*.tape, then the Highlight gallery (highlights),
 #   one image per picker_highlight style from scripts/demo/highlight.tape.tmpl.
 # DEMO_STYLES limits the gallery to some styles; DEMO_STYLE_MAX_BYTES caps each image.
+# Refuses to run without HH_DEMOS=1 (`make demos` sets it), and refuses a DEMO_DIR it did not make.
 # VHS names the vhs binary; DEMO_DIR is the scratch dir (default /tmp/hh-demo); DEMO_MAX_BYTES is the per-GIF size cap.
 #
 # Adding a demo: drop NAME.tape in docs/assets/demos/ (see teaser.tape for the
 # two Source lines) and run `make demos`. No script or Makefile edit needed.
 set -euo pipefail
+
+if [[ "${HH_DEMOS:-}" != "1" ]]; then
+  echo "HH_DEMOS=1 is not set; refusing to run (it deletes DEMO_DIR). Use make demos." >&2
+  exit 1
+fi
 
 vhs="${VHS:-vhs}"
 max="${DEMO_MAX_BYTES:-1500000}"
@@ -19,8 +25,18 @@ command -v "$vhs" >/dev/null || { echo "vhs not found: brew install vhs (it need
 
 # A short fixed path: inventory Scopes are file paths and show in the tiles.
 scratch="${DEMO_DIR:-/tmp/hh-demo}"
+# DEMO_DIR is deleted and rebuilt, so only a dir this script made (it holds the
+# marker file) or an empty one qualifies; anything else is someone's data.
+marker=.hh-demo-scratch
+if [[ -e "$scratch" ]]; then
+  if [[ ! -d "$scratch" ]] || { [[ ! -f "$scratch/$marker" ]] && [[ -n "$(ls -A "$scratch")" ]]; }; then
+    echo "DEMO_DIR=$scratch is not a demo scratch dir (no $marker, not empty); refusing to delete it" >&2
+    exit 1
+  fi
+fi
 rm -rf "$scratch"
 mkdir -p "$scratch"
+touch "$scratch/$marker"
 trap 'rm -rf "$scratch"' EXIT
 
 # The normal build, not the hhtest one: the demo shows what ships.

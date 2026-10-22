@@ -40,4 +40,4 @@ smoke: build
 VHS ?= vhs
 demos:
 	@command -v $(VHS) >/dev/null || { echo "vhs not found: brew install vhs (it needs ffmpeg and ttyd)" >&2; exit 1; }
-	VHS=$(VHS) scripts/demo/run.sh
+	HH_DEMOS=1 VHS=$(VHS) scripts/demo/run.sh
