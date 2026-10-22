@@ -53,8 +53,8 @@ func TestGradientWrapsWithoutASeam(t *testing.T) {
 
 func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
 	for hs := settings.HighlightUnderline; hs <= settings.HighlightCursor; hs++ {
-		if animated(hs) != (hs >= settings.HighlightShimmer) {
-			t.Errorf("style %d: Animated = %v", hs, animated(hs))
+		if Animated(hs) != (hs >= settings.HighlightShimmer) {
+			t.Errorf("style %d: Animated = %v", hs, Animated(hs))
 		}
 	}
 }
@@ -178,7 +178,7 @@ func TestAnimatedIsExactlyTheSweepingAndFlickeringStyles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, want := animated(h), !static[name]; got != want {
+		if got, want := Animated(h), !static[name]; got != want {
 			t.Errorf("animated(%s) = %v, want %v", name, got, want)
 		}
 	}

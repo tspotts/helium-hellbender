@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // The hidden __highlights command is how scripts/demo learns the style list and
@@ -14,8 +16,14 @@ func TestHighlightsListsEveryStyleWithItsMotion(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut.String())
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
-	if len(lines) != 37 {
-		t.Fatalf("%d lines, want 37:\n%s", len(lines), out.String())
+	names := settings.HighlightNames()
+	if len(lines) != len(names) {
+		t.Fatalf("%d lines, want one per style (%d):\n%s", len(lines), len(names), out.String())
+	}
+	for i, name := range names {
+		if !strings.HasPrefix(lines[i], name+" ") {
+			t.Errorf("line %d = %q, want style %q", i, lines[i], name)
+		}
 	}
 	for _, want := range []string{"underline static", "ember static", "shimmer animated", "cursor animated"} {
 		found := false

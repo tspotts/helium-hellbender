@@ -12,7 +12,7 @@ import (
 // galleryAsset is the demo file name a style must have: a still for a static
 // style, a GIF for an animated one.
 func galleryAsset(h settings.Highlight) string {
-	if animated(h) {
+	if Animated(h) {
 		return h.String() + ".gif"
 	}
 	return h.String() + ".png"

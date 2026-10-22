@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fake knife for the demo environment: prints the generated chef rows from
-# $DEMO_FLEET/knife.json whatever the query. Like the real one it dies on a
-# -f entry that is not key=path.
+# $DEMO_FLEET/knife.json whatever the query. It dies on a -f entry that is
+# not key=path, a guess at how the real one reacts (UNVERIFIED).
 # UNVERIFIED: guessed shape (rows imitate knife search -F json -f output).
 while [ $# -gt 0 ]; do
   if [ "$1" = "-f" ]; then

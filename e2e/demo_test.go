@@ -158,23 +158,38 @@ func TestDemoTapesShareSettingsAndSitNextToGIFs(t *testing.T) {
 	}
 }
 
+// demoGIFMaxBytes is the size cap on a demo GIF, the same as run.sh's
+// DEMO_MAX_BYTES default.
+const demoGIFMaxBytes = 1_500_000
+
+// checkDemoGIF checks that docs/assets/demos/name exists, is under the size
+// cap, and is referenced by every file in docs (paths relative to the repo
+// root). The cap is vacuous on a pointer-only checkout, where the file is a
+// tiny LFS pointer; `make demos` enforces it on the real recording. Do not
+// read the file's bytes here.
+func checkDemoGIF(t *testing.T, name string, docs ...string) {
+	t.Helper()
+	root := repoRoot(t)
+	fi, err := os.Stat(filepath.Join(root, "docs/assets/demos", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() > demoGIFMaxBytes {
+		t.Errorf("%s is %d bytes, want under about 1.5 MB", name, fi.Size())
+	}
+	for _, doc := range docs {
+		b, err := os.ReadFile(filepath.Join(root, doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		contains(t, string(b), "assets/demos/"+name)
+	}
+}
+
 func TestTeaserGIFIsCommittedSmallAndEmbeddedInREADME(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
-	gif := filepath.Join(root, "docs/assets/demos/teaser.gif")
-	fi, err := os.Stat(gif)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A pointer-only checkout passes too: the pointer is tiny.
-	if fi.Size() > 1_500_000 {
-		t.Errorf("teaser.gif is %d bytes, want under about 1.5 MB", fi.Size())
-	}
-	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contains(t, string(readme), "docs/assets/demos/teaser.gif")
+	checkDemoGIF(t, "teaser.gif", "README.md")
 	tape, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/teaser.tape"))
 	if err != nil {
 		t.Fatal(err)
@@ -217,20 +232,39 @@ func TestEmptyChoicesDemoShowsEachValueAndIsDocumented(t *testing.T) {
 	if n := strings.Count(src, `Type "prod platform_version:"`); n != 3 {
 		t.Errorf("tape types the Query %d times, want once per value (3)", n)
 	}
-	fi, err := os.Stat(filepath.Join(root, "docs/assets/demos/picker_empty_choices.gif"))
+	// Under hide, a Query whose every choice is empty must follow the config
+	// line, so the demo shows the box not opening.
+	hide := strings.Index(src, `picker_empty_choices = "hide"`)
+	keep := strings.Index(src, `picker_empty_choices = "keep"`)
+	every := strings.Index(src, `Type "app canary:"`)
+	if every < hide || every > keep {
+		t.Errorf("tape does not type the every-choice-empty Query `app canary:` under hide (hide %d, query %d, keep %d)", hide, every, keep)
+	}
+	checkDemoGIF(t, "picker_empty_choices.gif", "docs/ui.md", "docs/configuration.md")
+}
+
+// The Query `app canary:` has one choice, canary:true, and no Host `app` keeps
+// has it, so under "hide" every choice is empty and the box does not open.
+func TestDemoFleetHasAQueryWhoseEveryChoiceIsEmpty(t *testing.T) {
+	t.Parallel()
+	if out, code := demoShell(t, `hh search 'canary:true'`); code != 0 {
+		t.Fatalf("no Host has canary=true (exit %d):\n%s", code, out)
+	}
+	if out, code := demoShell(t, `hh search 'app canary:true'`); code == 0 {
+		t.Errorf("canary:true is not an Empty Choice under 'app':\n%s", out)
+	}
+}
+
+// The empty-choices GIF is embedded beside the value table in docs/ui.md: the
+// table's last row is followed by the image.
+func TestEmptyChoicesDemoSitsBesideTheValueTableInUIDoc(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/ui.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Size() > 1_500_000 {
-		t.Errorf("GIF is %d bytes, want under about 1.5 MB", fi.Size())
-	}
-	for _, doc := range []string{"docs/ui.md", "docs/configuration.md"} {
-		b, err := os.ReadFile(filepath.Join(root, doc))
-		if err != nil {
-			t.Fatal(err)
-		}
-		contains(t, string(b), "assets/demos/picker_empty_choices.gif")
-	}
+	contains(t, string(b), "| `\"keep\"` | Shown like any other choice. |\n\n![")
+	contains(t, string(b), "](assets/demos/picker_empty_choices.gif)")
 }
 
 // The picker_layout demo shows each value's config line before the run, widens
@@ -300,19 +334,12 @@ func setWidth(t *testing.T, tape string) int {
 func TestPickerLayoutGIFIsSmallEmbeddedInUIDocAndLinkedFromConfigDoc(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
-	fi, err := os.Stat(filepath.Join(root, "docs/assets/demos/picker_layout.gif"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fi.Size() > 1_500_000 {
-		t.Errorf("picker_layout.gif is %d bytes, want under about 1.5 MB", fi.Size())
-	}
+	checkDemoGIF(t, "picker_layout.gif", "docs/ui.md", "docs/configuration.md")
 	ui, err := os.ReadFile(filepath.Join(root, "docs/ui.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	contains(t, string(ui), "![")
-	contains(t, string(ui), "assets/demos/picker_layout.gif")
 	cfg, err := os.ReadFile(filepath.Join(root, "docs/configuration.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +351,7 @@ func TestPickerLayoutGIFIsSmallEmbeddedInUIDocAndLinkedFromConfigDoc(t *testing.
 // The picker_autocomplete demo is the Completion section's picture: both
 // settings are shown on screen, the narrowing Term comes before the key whose
 // counts change, and the GIF is small and linked from both docs.
-func TestAutocompleteDemoShowsBothSettingsAndIsLinkedFromDocs(t *testing.T) {
+func TestCompletionDemoShowsBothSettingsAndIsLinkedFromDocs(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
 	tape, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/picker_autocomplete.tape"))
@@ -341,19 +368,9 @@ func TestAutocompleteDemoShowsBothSettingsAndIsLinkedFromDocs(t *testing.T) {
 	contains(t, src, `Type "policy_group:prod region:"`)
 	contains(t, src, "Tab\n")
 
-	gif := filepath.Join(root, "docs/assets/demos/picker_autocomplete.gif")
-	fi, err := os.Stat(gif)
-	if err != nil {
-		t.Fatal(err)
+	// vhs ignores Set after the prelude, which types.
+	if strings.Index(src, "Set Height") > strings.Index(src, "Source scripts/demo/prelude.tape") {
+		t.Error("Set Height comes after the prelude and vhs would ignore it")
 	}
-	if fi.Size() > 1_500_000 {
-		t.Errorf("picker_autocomplete.gif is %d bytes, want under about 1.5 MB", fi.Size())
-	}
-	for _, doc := range []string{"docs/ui.md", "docs/configuration.md"} {
-		b, err := os.ReadFile(filepath.Join(root, doc))
-		if err != nil {
-			t.Fatal(err)
-		}
-		contains(t, string(b), "assets/demos/picker_autocomplete.gif")
-	}
+	checkDemoGIF(t, "picker_autocomplete.gif", "docs/ui.md", "docs/configuration.md")
 }
