@@ -18,4 +18,6 @@ House rules, from [CODING_STANDARDS.md](CODING_STANDARDS.md):
 
 Demo GIFs and PNGs under `docs/assets/` are stored in Git LFS (the mascot SVG and text sources are not). Install [git-lfs](https://git-lfs.com) and run `git lfs install` once to see the images; without it a plain clone shows small pointer files instead. `make hooks` needs `git-lfs` and fails with a message if it is missing. The pre-push hook hands every push to LFS first, even docs-only ones.
 
+`make demos` (manual; needs `vhs`, `ffmpeg` and `ttyd`) re-records every `docs/assets/demos/*.tape` into the GIF beside it, against an offline demo fleet: a throwaway home and config under `/tmp/hh-demo`, hosts generated from `scripts/demo/fleet.tsv`, a fake `knife` and a fake `ssh` that prints a banner. To add a demo, drop a `NAME.tape` next to the others that starts like `teaser.tape` (`Output`, then `Source scripts/demo/settings.tape` and `Source scripts/demo/prelude.tape`); no script or Makefile edit is needed. Shared look (theme, font, frame rate, size) lives in `scripts/demo/settings.tape`; more hosts go in `fleet.tsv`. Each GIF must stay under about 1.5 MB (`DEMO_MAX_BYTES`).
+
 Design decisions are recorded in [docs/adr/](docs/adr/).

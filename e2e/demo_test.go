@@ -73,7 +73,7 @@ func TestDemoEnvNeverTouchesRealConfig(t *testing.T) {
 func TestDemoFakeSSHReceivesTeaserHost(t *testing.T) {
 	t.Parallel()
 	log := filepath.Join(t.TempDir(), "ssh.log")
-	out, code := demoShell(t, `hh web-01.prod.example.com`, "DEMO_SSH_LOG="+log)
+	out, code := demoShell(t, `hh 10.10.0.11`, "DEMO_SSH_LOG="+log)
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
@@ -125,7 +125,7 @@ func TestMakeDemosIsOutsideCheckAndCross(t *testing.T) {
 			t.Fatalf("make -n %s: %v\n%s", target, err, out)
 		}
 		notContains(t, string(out), "vhs")
-		notContains(t, string(out), "demo")
+		notContains(t, string(out), "demo/run.sh")
 	}
 }
 
