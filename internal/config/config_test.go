@@ -92,6 +92,27 @@ func TestPickerLayoutRejectsUnknownValue(t *testing.T) {
 	}
 }
 
+func TestTileFlowDefaultsToStripsAndAcceptsItsThreeValues(t *testing.T) {
+	cfg, err := load(t, "")
+	if err != nil || cfg.Settings.TileFlow != "strips" {
+		t.Fatalf("default = %q, %v", cfg.Settings.TileFlow, err)
+	}
+	for _, v := range []string{"strips", "columns", "packed-columns"} {
+		cfg, err := load(t, "[settings]\ntile_flow=\""+v+"\"\n")
+		if err != nil || cfg.Settings.TileFlow != v {
+			t.Errorf("%s: got %q, %v", v, cfg.Settings.TileFlow, err)
+		}
+	}
+}
+
+func TestTileFlowRejectsUnknownValue(t *testing.T) {
+	_, err := load(t, "[settings]\ntile_flow=\"x\"\n")
+	want := `tile_flow: unknown flow "x" (want strips, columns or packed-columns)`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want it to contain %s", err, want)
+	}
+}
+
 func TestPickerHighlightDefaultsToUnderlineAndAcceptsEveryStyle(t *testing.T) {
 	cfg, err := load(t, "")
 	if err != nil || cfg.Settings.PickerHighlight != "underline" {
