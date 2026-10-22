@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -460,5 +461,75 @@ func TestRelbaseURLIsValidatedAtConfigLoad(t *testing.T) {
 	e.relbaseConfig(f.url("/api/mysqld?db_class=etsy_certs"), "")
 	if r := e.runC("sync"); r.code != 0 {
 		t.Errorf("url with a prefix and a query string: %+v", r)
+	}
+}
+
+// relbaseScope is the relbase Source's one Scope as `hh sources --json`
+// reports it.
+func (e *env) relbaseScope() (status string, stale bool, hosts int) {
+	e.t.Helper()
+	r := e.runC("sources", "--json")
+	if r.code != 0 {
+		e.t.Fatalf("sources: %+v", r)
+	}
+	var srcs []struct {
+		Name   string `json:"name"`
+		Scopes []struct {
+			Status string `json:"status"`
+			Stale  bool   `json:"stale"`
+			Hosts  int    `json:"hosts"`
+		} `json:"scopes"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &srcs); err != nil {
+		e.t.Fatalf("%v\n%s", err, r.stdout)
+	}
+	for _, s := range srcs {
+		if s.Name == "relbase" && len(s.Scopes) == 1 {
+			return s.Scopes[0].Status, s.Scopes[0].Stale, s.Scopes[0].Hosts
+		}
+	}
+	e.t.Fatalf("no relbase Scope in %s", r.stdout)
+	return "", false, 0
+}
+
+// Failure is all-or-nothing: whatever goes wrong, the Scope fails, the Hosts
+// from the last good Sync stay in the Cache and the Scope is Stale.
+func TestRelbaseFailuresKeepCachedHostsAndMarkTheScopeStale(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		want   string // in the hh sync error line
+	}{
+		// UNVERIFIED: not a recording. A success-shaped body behind a non-2xx
+		// status pins the rule that the HTTP status fails the Scope on its own.
+		{"non-2xx status", 503, `{"status":"success","data":[]}`, "503"},
+		// UNVERIFIED: guessed shape; no error body was recorded.
+		{"status other than success", 200, `{"status":"error","data":[]}`, `"error"`},
+		{"unparseable body", 200, `{"status":"success","data":[`, "parse"},
+	}
+	for _, c := range cases {
+		e := newEnv(t)
+		f := newFakeRelbase(t, relbaseFixture)
+		e.relbaseConfig(f.url("/mysqld"), "")
+		if r := e.runC("sync"); r.code != 0 {
+			t.Fatalf("%s: first sync: %+v", c.name, r)
+		}
+
+		f.set(c.status, c.body)
+		r := e.runC("sync")
+		if r.code != 5 {
+			t.Errorf("%s: exit = %d, want 5: %+v", c.name, r.code, r)
+		}
+		contains(t, r.stdout, "relbase: failed (1 scopes, 0 hosts)")
+		contains(t, r.stdout, c.want)
+
+		r = e.runC("search", "devdbcerts001b")
+		contains(t, r.stdout, "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal")
+		contains(t, r.stdout, "relbase (stale)")
+		if status, stale, hosts := e.relbaseScope(); status != "failed" || !stale || hosts != 5 {
+			t.Errorf("%s: scope = %s stale=%v hosts=%d, want failed, stale, 5 cached hosts", c.name, status, stale, hosts)
+		}
 	}
 }
