@@ -106,3 +106,31 @@ func TestEmptyChoicesKeepShowsThemLikeAnyOther(t *testing.T) {
 		t.Fatalf("choices %v", got)
 	}
 }
+
+func TestMidQueryTermCountsTheHostsTheTermsAfterItKeep(t *testing.T) {
+	m := press(completingWithin(narrowing(), "region: env:prod", EmptyKeep),
+		KeyHome, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyTab)
+	want := []search.Completion{{Term: "region:a", Hosts: 2}, {Term: "region:b", Hosts: 1}, {Term: "region:c", Hosts: 0}}
+	if got := counted(m); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestBuiltInSourceValuesAndKeysCountKeptHosts(t *testing.T) {
+	prod := envRegionHost("h1", "prod", "a")
+	dev := envRegionHost("h2", "dev", "a")
+	dev.Sources = []model.Provenance{{Source: "gcp1", SourceType: "gcp", Scope: "s",
+		Attributes: map[string]string{"env": "dev", "region": "a", "rack": "r1"}}}
+	hs := []model.Host{prod, dev}
+	m := press(completingWithin(hs, "env:prod source:", EmptyKeep), KeyTab)
+	want := []search.Completion{{Term: "source:inv", Hosts: 1}, {Term: "source:inventory", Hosts: 1},
+		{Term: "source:gcp", Hosts: 0}, {Term: "source:gcp1", Hosts: 0}}
+	if got := counted(m); !reflect.DeepEqual(got, want) {
+		t.Errorf("source values: got %+v, want %+v", got, want)
+	}
+	m = press(completingWithin(hs, "env:prod r", EmptyKeep), KeyTab)
+	want = []search.Completion{{Term: "region:", Hosts: 1}, {Term: "rack:", Hosts: 0}}
+	if got := counted(m); !reflect.DeepEqual(got, want) {
+		t.Errorf("keys: got %+v, want %+v", got, want)
+	}
+}

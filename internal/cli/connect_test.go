@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 	"github.com/tspotts/helium-hellbender/internal/picker"
 )
 
@@ -252,6 +254,9 @@ func TestPickerChoicesCountHostsTheRestOfTheQueryKeepsAndHonourPickerEmptyChoice
 		{"keep", []string{"region:east", "region:west", "region:north"}},
 	} {
 		t.Run("setting="+c.setting, func(t *testing.T) {
+			old := lipgloss.ColorProfile()
+			lipgloss.SetColorProfile(termenv.TrueColor) // so the faint style shows as an escape
+			t.Cleanup(func() { lipgloss.SetColorProfile(old) })
 			var got picker.Model
 			pickerEnvInv(t, inv, func(m picker.Model) (picker.Action, error) {
 				got = m
@@ -277,11 +282,21 @@ func TestPickerChoicesCountHostsTheRestOfTheQueryKeepsAndHonourPickerEmptyChoice
 				}
 				last = i
 			}
-			if !strings.Contains(view, "2 hosts") && !strings.Contains(view, "previewing") {
-				t.Errorf("no count in view:\n%s", view)
+			if !strings.Contains(view, "2 hosts") {
+				t.Errorf("first Choice is not counted 2 hosts:\n%s", view)
 			}
 			if c.setting == "hide" && strings.Contains(view, "north") {
 				t.Errorf("empty Choice shown under hide:\n%s", view)
+			}
+			if c.setting != "hide" {
+				m, _ = m.Update(picker.Key{Kind: picker.KeyShiftTab}) // wraps to the empty Choice
+				if v := m.View(80, 24); !strings.Contains(v, "0 hosts") {
+					t.Errorf("empty Choice is not counted 0 hosts:\n%s", v)
+				}
+			}
+			faint := strings.Contains(view, "\x1b[2mnorth")
+			if wantFaint := c.setting == "" || c.setting == "dim"; faint != wantFaint {
+				t.Errorf("empty Choice faint = %v, want %v:\n%q", faint, wantFaint, view)
 			}
 		})
 	}
