@@ -92,15 +92,15 @@ func TestSourcesNeverOverrideEachOther(t *testing.T) {
 	if hosts[0].Sources[0].Source != "inv" || hosts[0].Sources[1].Source != "chef" {
 		t.Errorf("source order = %+v", hosts[0].Sources)
 	}
-	if hosts[0].Sources[0].Attributes["env"] != "live" || hosts[0].Sources[1].Attributes["chef.policy_group"] != "prod" {
+	if hosts[0].Sources[0].Attributes["env"] != "live" || hosts[0].Sources[1].Attributes["policy_group"] != "prod" {
 		t.Errorf("attributes = %+v", hosts[0].Sources)
 	}
 	// Both stay searchable.
 	if got := searchMerged(t, e, "env:live"); len(got) != 1 {
 		t.Errorf("env:live -> %+v", got)
 	}
-	if got := searchMerged(t, e, "chef.policy_group:prod"); len(got) != 1 {
-		t.Errorf("chef.policy_group:prod -> %+v", got)
+	if got := searchMerged(t, e, "policy_group:prod"); len(got) != 1 {
+		t.Errorf("policy_group:prod -> %+v", got)
 	}
 }
 

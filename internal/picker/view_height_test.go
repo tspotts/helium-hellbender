@@ -19,7 +19,7 @@ func manyFieldsHost() model.Host {
 		h.Sources[i].Attributes = attrs
 	}
 	h.Sources = append(h.Sources, model.Provenance{Source: "inv", SourceType: "inventory", Scope: "s",
-		Attributes: map[string]string{"inv.a": "1"}})
+		Attributes: map[string]string{"a": "1"}})
 	return h
 }
 

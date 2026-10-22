@@ -91,7 +91,7 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	if len(h.Labels) != 0 {
 		t.Errorf("labels = %v, want none: Chef nodes carry no tags or roles", h.Labels)
 	}
-	if h.attr("chef.platform_version") != "22.04" || h.attr("chef.policy_name") != "web" || h.attr("chef.policy_group") != "prod" {
+	if h.attr("platform_version") != "22.04" || h.attr("policy_name") != "web" || h.attr("policy_group") != "prod" {
 		t.Errorf("attributes = %+v", h.Sources[0].Attributes)
 	}
 	b, _ := os.ReadFile(argv)
@@ -158,7 +158,7 @@ func TestChefNodeWithoutFqdnOrIPIsKeptUnaddressed(t *testing.T) {
 		if len(hs) != 1 {
 			t.Fatalf("%s: hosts = %+v", name, hs)
 		}
-		if hs[0].Name != name || len(hs[0].Addresses) != 0 || hs[0].attr("chef.unaddressed") != "true" {
+		if hs[0].Name != name || len(hs[0].Addresses) != 0 || hs[0].attr("unaddressed") != "true" {
 			t.Errorf("%s: host = %+v", name, hs[0])
 		}
 	}
@@ -277,10 +277,19 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 	if len(h.Labels) != 0 {
 		t.Errorf("labels = %q", h.Labels)
 	}
-	if h.attr("chef.policy_name") != "devdbfailover" || h.attr("chef.policy_group") != "stable" || h.attr("chef.unaddressed") != "" {
+	if h.attr("policy_name") != "devdbfailover" || h.attr("policy_group") != "stable" || h.attr("unaddressed") != "" {
 		t.Errorf("attributes = %+v", h.Sources[0].Attributes)
 	}
-	if len(e.searchJSON("chef.policy_name=devdbfailover")) != 1 {
+	if len(e.searchJSON("policy_name=devdbfailover")) != 1 {
 		t.Error("policy_name Attribute did not match")
+	}
+	for k := range h.Sources[0].Attributes {
+		if strings.HasPrefix(k, "chef.") {
+			t.Errorf("Attribute %q keeps the chef. prefix", k)
+		}
+	}
+	r := e.runC("search", "--json", "chef.policy_name=devdbfailover")
+	if r.code != 3 || !strings.Contains(r.stderr, `unknown filter key "chef.policy_name" (did you mean "policy_name"?)`) {
+		t.Errorf("the old chef.policy_name spelling: %+v", r)
 	}
 }
