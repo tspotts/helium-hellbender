@@ -40,9 +40,8 @@ func TestQueryLineHintsAnUnknownFilterKeyOnlyOnceTheTermHasAValue(t *testing.T) 
 		}
 	}
 	// the hint goes when the key is fixed
-	m.Query = "environment:prod"
-	m.Caret = len(m.Query)
-	m.refresh()
+	m = press(m, KeyDeleteToStart)
+	m = typeString(m, "environment:prod")
 	if strings.Contains(queryLine(m, 80), "unknown key") {
 		t.Fatalf("known key still hinted: %q", queryLine(m, 80))
 	}
