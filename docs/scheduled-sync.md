@@ -113,5 +113,5 @@ systemctl --user list-timers hh-sync.timer  # when it last and next runs
 - The log holds one line per Source, such as `chef: ok (3 scopes, 120 hosts, 4 excluded)`. Failures appear there too.
 - `hh sync` exits 5 if any Scope failed or was partial, which cron ignores (systemd marks the unit failed). To be told, wrap the command in a small script that checks the exit code and alerts you.
 - If another sync is running, `hh sync` waits for it, then exits 0 without syncing again.
-- GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when the job runs. Chef Sources need knife to work non-interactively with your keys.
+- GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when the job runs. Chef Sources need knife to work non-interactively with your keys. Relbase Sources need only network access to the Relbase server: no tool and no credentials.
 - The job runs as you, so it uses your config, your Cache and your credentials. A different user would build a separate Cache.

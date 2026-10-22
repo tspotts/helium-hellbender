@@ -4,7 +4,7 @@
 
 # helium-hellbender
 
-`hh` searches hosts from GCP, Chef and Ansible inventories in a local cache and starts ssh to the one you pick. Type a few letters of a name, an IP or a label, and `hh` finds the host without you needing to know its FQDN.
+`hh` searches hosts from GCP, Chef, Ansible inventories and Relbase (Etsy's registry of MySQL/Vitess database hosts) in a local cache and starts ssh to the one you pick. Type a few letters of a name, an IP or a label, and `hh` finds the host without you needing to know its FQDN.
 
 ![Typing "web prod" narrows the host list to three hosts, with a tile for each Source that knows the highlighted host; Enter connects.](docs/assets/demos/teaser.gif)
 
@@ -24,6 +24,7 @@
 | `ssh` on your `PATH` | Always. `hh` hands the connection to it. |
 | `gcloud` | Only for `gcp` Sources. `hh` runs `gcloud auth application-default print-access-token` once per Sync and stores no credentials. |
 | `knife` | Only for `chef` Sources. Chef authentication, profile and config are knife's own. |
+| Network access to Relbase | Only for `relbase` Sources. No tool and no credentials: `hh` makes one anonymous HTTP GET of the configured `/mysqld` URL per Sync. |
 | Go (version in `go.mod`) | Only to build from source. No C toolchain is needed. |
 
 ## Install
@@ -81,7 +82,7 @@ hh --version
 ## More documentation
 
 - [Usage](docs/usage.md): queries, JSON output, connecting, picker keys, exit codes and shell completion.
-- [Configuration](docs/configuration.md): settings, Sources, excluding hosts, narrowing a Chef Source and how syncing works.
+- [Configuration](docs/configuration.md): settings, Sources, excluding hosts, narrowing a Chef or Relbase Source and how syncing works.
 - [Scheduled background sync](docs/scheduled-sync.md): keep the Cache fresh with cron, launchd or a systemd timer.
 - [Picker UI](docs/ui.md): layouts, tile flow and highlight styles.
 - [Troubleshooting and known issues](docs/troubleshooting.md)
