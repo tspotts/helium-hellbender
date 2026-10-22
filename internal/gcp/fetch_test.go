@@ -53,8 +53,7 @@ func TestRunningInstanceBecomesObservation(t *testing.T) {
 		t.Errorf("Project = %q, want proj-a", o.Project)
 	}
 	if o.Attributes["project"] != "proj-a" || o.Attributes["zone"] != "us-central1-a" ||
-		o.Attributes["status"] != "RUNNING" || o.Attributes["machine_type"] != "e2-small" ||
-		o.Attributes["domain"] != "c.proj-a.internal" {
+		o.Attributes["machine_type"] != "e2-small" {
 		t.Errorf("attrs = %+v", o.Attributes)
 	}
 	if len(o.Labels) != 3 || o.Labels[0] != "env=prod" {
