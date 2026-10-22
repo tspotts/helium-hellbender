@@ -3,6 +3,7 @@ package picker
 import (
 	"fmt"
 	"math"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -40,6 +41,16 @@ const (
 	HighlightComet                    // animated: a white-hot head with a fading tail, looping
 	HighlightFrost                    // animated: icy blue shimmer with white sparkles
 	HighlightWave                     // animated: a travelling swell of brightness
+	HighlightPlasma                   // animated: drifting interference of two sine waves, in every hue
+	HighlightLightning                // animated: dim storm blue with sudden white flashes
+	HighlightCandle                   // animated: a warm glow that wavers smoothly
+	HighlightStardust                 // animated: violet with gold and white stars
+	HighlightRipple                   // animated: rings of light spreading from the middle of the match
+	HighlightBarber                   // animated: red, white and blue stripes rolling along
+	HighlightMarquee                  // animated: chaser lights running along the text
+	HighlightSynthwave                // animated: pink, purple and blue, sweeping along the text
+	HighlightToxic                    // animated: lime, green and violet, sweeping along the text
+	HighlightGilded                   // animated: gold with a white glint that sweeps past now and then
 )
 
 // gradientPeriod is how many cells one pass through a gradient spans.
@@ -48,12 +59,14 @@ const gradientPeriod = 16
 // gradients are cyclic colour stops: the last stop repeats the first so a
 // gradient has no seam where it wraps.
 var gradients = map[HighlightStyle][]string{
-	HighlightSunset:  {"#C792EA", "#EE82B0", "#FF8F6B", "#FFD866", "#FF8F6B", "#EE82B0", "#C792EA"},
-	HighlightAurora:  {"#5CFFA8", "#3DDBD9", "#4D9CFF", "#B08CFF", "#4D9CFF", "#3DDBD9", "#5CFFA8"},
-	HighlightOcean:   {"#3A6FF7", "#2CC4F0", "#7DF5D0", "#2CC4F0", "#3A6FF7"},
-	HighlightEmber:   {"#FF4D4D", "#FF8A3D", "#FFD23F", "#FF8A3D", "#FF4D4D"},
-	HighlightFrost:   {"#8FD3FF", "#E8F8FF", "#8FD3FF"},
-	HighlightRainbow: {"#FF5C5C", "#FFD23F", "#5CFF8A", "#3DDBD9", "#4D7CFF", "#C45CFF", "#FF5C5C"},
+	HighlightSunset:    {"#C792EA", "#EE82B0", "#FF8F6B", "#FFD866", "#FF8F6B", "#EE82B0", "#C792EA"},
+	HighlightAurora:    {"#5CFFA8", "#3DDBD9", "#4D9CFF", "#B08CFF", "#4D9CFF", "#3DDBD9", "#5CFFA8"},
+	HighlightOcean:     {"#3A6FF7", "#2CC4F0", "#7DF5D0", "#2CC4F0", "#3A6FF7"},
+	HighlightEmber:     {"#FF4D4D", "#FF8A3D", "#FFD23F", "#FF8A3D", "#FF4D4D"},
+	HighlightSynthwave: {"#FF3CAC", "#784BA0", "#2B86C5", "#784BA0", "#FF3CAC"},
+	HighlightToxic:     {"#B6FF3C", "#2BD67B", "#7A2CFF", "#2BD67B", "#B6FF3C"},
+	HighlightFrost:     {"#8FD3FF", "#E8F8FF", "#8FD3FF"},
+	HighlightRainbow:   {"#FF5C5C", "#FFD23F", "#5CFF8A", "#3DDBD9", "#4D7CFF", "#C45CFF", "#FF5C5C"},
 }
 
 func init() {
@@ -154,6 +167,58 @@ func (s HighlightStyle) render(run string, start, phase int) string {
 		return perRune(run, func(i int) string {
 			w := (1 + math.Sin(2*math.Pi*float64(start+i-phase)/12)) / 2
 			return blend("#B8860B", "#FFF3B0", w)
+		})
+	case HighlightPlasma:
+		return perRune(run, func(i int) string {
+			c := float64(start + i)
+			v := math.Sin(c/3+float64(phase)/5) + math.Sin(c/5-float64(phase)/7)
+			return gradientColor(gradients[HighlightRainbow], int((v+2)/4*(gradientPeriod-0.01)))
+		})
+	case HighlightLightning:
+		switch cellHash(0, phase/2) % 11 {
+		case 0:
+			return boldFg("#F2F7FF").Render(run)
+		case 1:
+			return boldFg("#9DB7FF").Render(run)
+		}
+		return boldFg("#4A5A86").Render(run)
+	case HighlightCandle:
+		// Smooth noise: ease between a random level per two steps.
+		k := phase / 2
+		a, b := float64(cellHash(0, k)%100)/99, float64(cellHash(0, k+1)%100)/99
+		w := a + (b-a)*float64(phase%2)/2
+		return boldFg(blend("#C2571A", "#FFD27A", w)).Render(run)
+	case HighlightStardust:
+		return perRune(run, func(i int) string {
+			switch r := cellHash(start+i, phase/3) % 10; {
+			case r == 0:
+				return "#FFFFFF"
+			case r < 3:
+				return "#FFD866"
+			}
+			return "#8F6FD6"
+		})
+	case HighlightRipple:
+		mid := utf8.RuneCountInString(run) / 2
+		return perRune(run, func(i int) string {
+			d := math.Abs(float64(i - mid))
+			return blend("#0E5A78", "#7DF5FF", (1+math.Sin(2*math.Pi*(d-float64(phase))/10))/2)
+		})
+	case HighlightBarber:
+		stripes := []string{"#FF4D4D", "#FFFFFF", "#4D7CFF"}
+		return perRune(run, func(i int) string { return stripes[((start+i-phase)%6+6)%6/2] })
+	case HighlightMarquee:
+		return perRune(run, func(i int) string {
+			if ((start+i-phase/2)%3+3)%3 == 0 {
+				return "#FFE08A"
+			}
+			return "#8A6A1E"
+		})
+	case HighlightGilded:
+		glint := phase%48 - 8
+		return perRune(run, func(i int) string {
+			d := math.Abs(float64(start + i - glint))
+			return blend("#C9962B", "#FFFFFF", math.Max(0, 1-d/3))
 		})
 	case HighlightScanner:
 		return perRune(run, func(i int) string {

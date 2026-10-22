@@ -19,7 +19,7 @@ func withColor(t *testing.T) {
 func TestEveryHighlightStyleKeepsTheMatchedTextAndItsWidth(t *testing.T) {
 	withColor(t)
 	marks := []bool{false, true, true, false, true, true}
-	for hs := HighlightUnderline; hs <= HighlightWave; hs++ {
+	for hs := HighlightUnderline; hs <= HighlightGilded; hs++ {
 		got := highlight("web-01", marks, 6, hs, 3)
 		if ansi.Strip(got) != "web-01" {
 			t.Errorf("style %d: text = %q", hs, ansi.Strip(got))
@@ -50,7 +50,7 @@ func TestGradientWrapsWithoutASeam(t *testing.T) {
 }
 
 func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
-	for hs := HighlightUnderline; hs <= HighlightWave; hs++ {
+	for hs := HighlightUnderline; hs <= HighlightGilded; hs++ {
 		if hs.Animated() != (hs >= HighlightShimmer) {
 			t.Errorf("style %d: Animated = %v", hs, hs.Animated())
 		}
@@ -60,7 +60,7 @@ func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
 func TestEveryAnimatedStyleChangesWithPhase(t *testing.T) {
 	withColor(t)
 	marks := []bool{true, true, true, true, true, true, true, true}
-	for hs := HighlightShimmer; hs <= HighlightWave; hs++ {
+	for hs := HighlightShimmer; hs <= HighlightGilded; hs++ {
 		seen := map[string]bool{}
 		for phase := 0; phase < 48; phase++ {
 			seen[highlight("abcdefgh", marks, 8, hs, phase)] = true
@@ -74,7 +74,7 @@ func TestEveryAnimatedStyleChangesWithPhase(t *testing.T) {
 func TestEveryAnimatedStyleIsAFunctionOfPhaseAlone(t *testing.T) {
 	withColor(t)
 	marks := []bool{true, true, true, true}
-	for hs := HighlightShimmer; hs <= HighlightWave; hs++ {
+	for hs := HighlightShimmer; hs <= HighlightGilded; hs++ {
 		if highlight("abcd", marks, 4, hs, 9) != highlight("abcd", marks, 4, hs, 9) {
 			t.Errorf("style %d: same phase drew different frames", hs)
 		}
