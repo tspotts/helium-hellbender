@@ -12,7 +12,7 @@ import (
 // The last row is a recording of `knife search node ... -f <filter> -F json`
 // from the live Chef server (2026-10-20): fqdn/platform null, policyfile node.
 const chefFixture = `{"results":4,"rows":[
- {"url":"https://chef/nodes/web1","data":{"name":"web1","fqdn":"web1.prod.example.com","ipaddress":"10.1.2.3","platform":"ubuntu","chef_environment":"prod","run_list":["role[base]","recipe[nginx]","role[web]"],"tags":["frontend","canary"],"policy_name":"web","policy_group":"prod"}},
+ {"url":"https://chef/nodes/web1","data":{"name":"web1","fqdn":"web1.prod.example.com","ipaddress":"10.1.2.3","platform_version":"22.04","platform":"ubuntu","chef_environment":"prod","run_list":["role[base]","recipe[nginx]","role[web]"],"tags":["frontend","canary"],"policy_name":"web","policy_group":"prod"}},
  {"url":"https://chef/nodes/bare","data":{"name":"bare-node","fqdn":null,"ipaddress":null,"platform":null,"chef_environment":"_default","run_list":[],"tags":[]}},
  {"url":"https://chef/nodes/nofields","data":{"name":"nofields","chef_environment":"lab"}},
  {"": {"name":"devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal","fqdn":null,"ipaddress":"10.248.0.112","platform":null,"chef_environment":"stable","run_list":["recipe[etsy_init::default]","recipe[hostgroup_devdbfailover::default]"],"tags":[],"policy_name":"devdbfailover","policy_group":"stable"}}
@@ -82,28 +82,18 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 		t.Fatalf("hosts = %+v", hs)
 	}
 	h := hs[0]
-	if h.Name != "web1.prod.example.com" || h.attr("chef.platform") != "ubuntu" {
+	if h.Name != "web1.prod.example.com" {
 		t.Errorf("host = %+v", h)
 	}
 	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.1.2.3" {
 		t.Errorf("addresses = %+v", h.Addresses)
 	}
-	got := strings.Join(h.Labels, ",")
-	for _, want := range []string{"chef-tag=frontend", "chef-tag=canary", "chef-role=base", "chef-role=web"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("labels %q missing %q", got, want)
-		}
+	if len(h.Labels) != 0 {
+		t.Errorf("labels = %v, want none: Chef nodes carry no tags or roles", h.Labels)
 	}
-	if h.attr("chef.policy_name") != "web" || h.attr("chef.policy_group") != "prod" {
+	if h.attr("chef.platform_version") != "22.04" || h.attr("chef.policy_name") != "web" || h.attr("chef.policy_group") != "prod" {
 		t.Errorf("attributes = %+v", h.Sources[0].Attributes)
 	}
-	if strings.Contains(got, "nginx") {
-		t.Errorf("recipe leaked into labels: %q", got)
-	}
-	if len(e.searchJSON("chef-role=web")) != 1 {
-		t.Error("chef-role=web did not match")
-	}
-
 	b, _ := os.ReadFile(argv)
 	args := strings.Fields(string(b))
 	if len(args) < 5 || strings.Join(args[:5], " ") != "search node *:* -F json" {
@@ -112,7 +102,7 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	if !strings.Contains("\n"+string(b), "\n-f\n") {
 		t.Errorf("argv lacks -f filter: %q", args)
 	}
-	for _, want := range []string{"policy_name=policy_name", "policy_group=policy_group"} {
+	for _, want := range []string{"platform_version=platform_version", "policy_name=policy_name", "policy_group=policy_group"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("-f filter lacks %q", want)
 		}
@@ -278,7 +268,7 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 		t.Fatalf("hosts = %+v", hs)
 	}
 	h := hs[0]
-	if h.Name != "devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal" || h.attr("chef.platform") != "" {
+	if h.Name != "devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal" {
 		t.Errorf("host = %+v", h)
 	}
 	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.248.0.112" {

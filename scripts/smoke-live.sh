@@ -117,7 +117,7 @@ fi
 if command -v knife >/dev/null 2>&1; then
   step "chef: raw knife partial-search JSON shape (first 1500 bytes)"
   # shellcheck disable=SC2086
-  knife search node '*:*' -F json -f name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,chef_environment=chef_environment,run_list=run_list,tags=tags ${HH_LIVE_KNIFE_ARGS:-} \
+  knife search node '*:*' -F json -f name=name,fqdn=fqdn,ipaddress=ipaddress,chef_environment=chef_environment,run_list=run_list,tags=tags ${HH_LIVE_KNIFE_ARGS:-} \
     | preview 1500
   echo
 
