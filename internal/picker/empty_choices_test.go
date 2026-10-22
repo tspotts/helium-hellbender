@@ -1,0 +1,111 @@
+package picker
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/search"
+)
+
+func envRegionHost(name, env, region string) model.Host {
+	return model.Host{Name: name, Sources: []model.Provenance{{
+		Source: "inv", SourceType: "inventory", Scope: "s",
+		Attributes: map[string]string{"env": env, "region": region}}}}
+}
+
+// narrowing has three prod Hosts (two in a, one in b) and a dev Host in c.
+func narrowing() []model.Host {
+	return []model.Host{
+		envRegionHost("h1", "prod", "a"), envRegionHost("h2", "prod", "a"),
+		envRegionHost("h3", "prod", "b"), envRegionHost("h4", "dev", "c"),
+	}
+}
+
+// completingWithin is completing, where Choices count the Hosts the rest of the Query keeps.
+func completingWithin(hs []model.Host, query string, e EmptyChoices) Model {
+	v := search.NewVocabulary(hs)
+	m := New(func(q string) []model.Host { return search.Run(hs, search.Parse(q)) }, query)
+	m.SetComplete(func(term, rest string) []search.Completion {
+		return v.CompleteWithin(term, search.Kept(hs, search.Parse(rest)))
+	})
+	m.EmptyChoices = e
+	return m
+}
+
+func counted(m Model) []search.Completion { return m.complete.cands }
+
+func TestChoicesCountOnlyHostsTheRestOfTheQueryKeeps(t *testing.T) {
+	m := press(completingWithin(narrowing(), "env:prod region:", EmptyKeep), KeyTab)
+	want := []search.Completion{{Term: "region:a", Hosts: 2}, {Term: "region:b", Hosts: 1}, {Term: "region:c", Hosts: 0}}
+	if got := counted(m); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestTheTermBeingCompletedIsLeftOutOfTheRestEvenInTheMiddle(t *testing.T) {
+	var rests []string
+	m := New(func(q string) []model.Host { return nil }, "region: env:prod")
+	m.SetComplete(func(term, rest string) []search.Completion {
+		rests = append(rests, term+"|"+rest)
+		return []search.Completion{{Term: "region:a", Hosts: 1}}
+	})
+	m = press(m, KeyHome, KeyWordRight, KeyTab) // Caret just after "region:"
+	if m.Caret != len("region:") {
+		t.Fatalf("caret %d", m.Caret)
+	}
+	if got := rests[len(rests)-1]; got != "region:| env:prod" && got != "region:|env:prod" {
+		t.Fatalf("term|rest = %q", got)
+	}
+}
+
+func TestEmptyChoicesDimAreLastInFaintStyleAndCanBeAccepted(t *testing.T) {
+	m := press(completingWithin(narrowing(), "env:prod region:", EmptyDim), KeyTab)
+	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a", "region:b", "region:c"}) {
+		t.Fatalf("choices %v", got)
+	}
+	if view := m.View(80, 24); !strings.Contains(view, dimStyle.Render("c")) {
+		t.Fatalf("empty Choice is not faint:\n%q", view)
+	}
+	m = press(m, KeyShiftTab) // wraps to the last Choice
+	if ls := boxLines(m, 80, 24); !strings.Contains(strings.Join(ls, "\n"), "0 hosts") {
+		t.Fatalf("footer does not say 0 hosts:\n%s", strings.Join(ls, "\n"))
+	}
+	if len(m.Matches) != 0 {
+		t.Fatalf("Choice preview of an empty Choice has %d Hosts", len(m.Matches))
+	}
+	m = press(m, KeyEnter)
+	if m.Query != "env:prod region:c " {
+		t.Fatalf("query %q", m.Query)
+	}
+}
+
+func TestEmptyChoicesDimComeAfterNonEmptyOnesEvenAcrossPrefixAndContains(t *testing.T) {
+	hs := []model.Host{envRegionHost("h1", "prod", "xa"), envRegionHost("h2", "dev", "ab")}
+	m := press(completingWithin(hs, "env:prod region:a", EmptyDim), KeyTab)
+	if got := choices(m); !reflect.DeepEqual(got, []string{"region:xa", "region:ab"}) {
+		t.Fatalf("choices %v", got)
+	}
+}
+
+func TestEmptyChoicesHideLeavesThemOutAndNoneLeftMeansNoBox(t *testing.T) {
+	m := press(completingWithin(narrowing(), "env:prod region:", EmptyHide), KeyTab)
+	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a", "region:b"}) {
+		t.Fatalf("choices %v", got)
+	}
+	m = press(completingWithin(narrowing(), "env:dev region:a", EmptyHide), KeyTab)
+	if m.complete.open {
+		t.Fatalf("box opened with only empty Choices: %v", choices(m))
+	}
+}
+
+func TestEmptyChoicesKeepShowsThemLikeAnyOther(t *testing.T) {
+	m := press(completingWithin(narrowing(), "env:prod region:", EmptyKeep), KeyTab)
+	if view := m.View(80, 24); strings.Contains(view, dimStyle.Render("c")) {
+		t.Fatalf("empty Choice is faint under keep:\n%q", view)
+	}
+	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a", "region:b", "region:c"}) {
+		t.Fatalf("choices %v", got)
+	}
+}

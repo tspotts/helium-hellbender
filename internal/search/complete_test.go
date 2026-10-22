@@ -205,3 +205,61 @@ func TestCompleteDoesNotOfferAKeyNoHostHas(t *testing.T) {
 		t.Fatalf("no addresses: got %+v", got)
 	}
 }
+
+func TestCompleteWithinCountsOnlyKeptHostsAndOrdersByThoseCounts(t *testing.T) {
+	// web-01 and dev-01 are kept: both are us-east1, nobody kept is us-east4 or europe-west1
+	got := NewVocabulary(completeHosts).CompleteWithin("region:", []int{0, 3})
+	want := []Completion{{"region:us-east1", 2}, {"region:europe-west1", 0}, {"region:us-east4", 0}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestCompleteWithinCountsKeysOfKeptHosts(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	got := v.CompleteWithin("r", []int{0, 1, 2})
+	want := []Completion{{"region:", 3}, {"rack:", 0}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestCompleteWithinCountsBuiltInKeysAndSourceValues(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	if got, want := v.CompleteWithin("so", []int{3}), []Completion{{"source:", 1}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("key: got %+v, want %+v", got, want)
+	}
+	// only web-01 is kept: it is on inv (inventory); db-01's gcp Source is not
+	got := v.CompleteWithin("source:", []int{0})
+	want := []Completion{{"source:inv", 1}, {"source:inventory", 1}, {"source:gcp", 0}, {"source:gcp1", 0}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("values: got %+v, want %+v", got, want)
+	}
+}
+
+func TestCompleteWithinNoKeptHostsCountsEverythingZero(t *testing.T) {
+	got := NewVocabulary(completeHosts).CompleteWithin("env:", []int{})
+	want := []Completion{{"env:dev", 0}, {"env:prod", 0}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestCompleteWithinEveryHostEqualsComplete(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	all := []int{0, 1, 2, 3}
+	for _, term := range []string{"", "e", "env:", "region:us", "source:", "group:"} {
+		if got, want := v.CompleteWithin(term, all), v.Complete(term); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %+v, want %+v", term, got, want)
+		}
+	}
+}
+
+func TestKeptIsTheIndexesOfTheHostsAQueryKeeps(t *testing.T) {
+	if got, want := Kept(completeHosts, Parse("env:prod")), []int{0, 1, 2}; !slices.Equal(got, want) {
+		t.Errorf("env:prod: got %v, want %v", got, want)
+	}
+	if got, want := Kept(completeHosts, Parse("")), []int{0, 1, 2, 3}; !slices.Equal(got, want) {
+		t.Errorf("empty: got %v, want %v", got, want)
+	}
+}

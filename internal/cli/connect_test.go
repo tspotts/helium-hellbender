@@ -14,10 +14,16 @@ import (
 // the TTY check so Connect opens the (stubbed) picker.
 func pickerEnv(t *testing.T, stub func(picker.Model) (picker.Action, error)) {
 	t.Helper()
+	pickerEnvInv(t, "web1.example.com ansible_host=10.0.0.5\napp2.example.com ansible_host=10.0.0.6\ndb1.example.com\n", stub)
+}
+
+// pickerEnvInv is pickerEnv over an inventory file with the given contents.
+func pickerEnvInv(t *testing.T, contents string, stub func(picker.Model) (picker.Action, error)) {
+	t.Helper()
 	root := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
 	inv := filepath.Join(root, "inv.ini")
-	os.WriteFile(inv, []byte("web1.example.com ansible_host=10.0.0.5\napp2.example.com ansible_host=10.0.0.6\ndb1.example.com\n"), 0o600)
+	os.WriteFile(inv, []byte(contents), 0o600)
 	cfg := filepath.Join(root, "config.toml")
 	os.WriteFile(cfg, []byte("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\""+inv+"\"]\n"), 0o600)
 	t.Setenv("HH_CONFIG", cfg)
@@ -226,6 +232,56 @@ func TestPickerCompletesOnTabUnlessPickerAutocompleteIsOff(t *testing.T) {
 			boxed := strings.Contains(opened.View(80, 24), "type to narrow")
 			if hint != c.want || boxed != c.want {
 				t.Errorf("hint shown %v, Tab opens the box %v; want both %v", hint, boxed, c.want)
+			}
+		})
+	}
+}
+
+// Choices count the Hosts the rest of the Query keeps, and picker_empty_choices
+// decides how Choices no kept Host has are shown.
+func TestPickerChoicesCountHostsTheRestOfTheQueryKeepsAndHonourPickerEmptyChoices(t *testing.T) {
+	const inv = "a1 ansible_host=10.0.0.1 env=prod region=east\na2 ansible_host=10.0.0.2 env=prod region=east\n" +
+		"b1 ansible_host=10.0.0.3 env=prod region=west\nc1 ansible_host=10.0.0.4 env=dev region=north\n"
+	for _, c := range []struct {
+		setting string
+		want    []string
+	}{
+		{"", []string{"region:east", "region:west", "region:north"}},
+		{"dim", []string{"region:east", "region:west", "region:north"}},
+		{"hide", []string{"region:east", "region:west"}},
+		{"keep", []string{"region:east", "region:west", "region:north"}},
+	} {
+		t.Run("setting="+c.setting, func(t *testing.T) {
+			var got picker.Model
+			pickerEnvInv(t, inv, func(m picker.Model) (picker.Action, error) {
+				got = m
+				return picker.Action{Kind: picker.ActionCancel}, nil
+			})
+			if c.setting != "" {
+				f, err := os.OpenFile(os.Getenv("HH_CONFIG"), os.O_APPEND|os.O_WRONLY, 0o600)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.WriteString("\n[settings]\npicker_empty_choices = \"" + c.setting + "\"\n")
+				f.Close()
+			}
+			connectWith("env:prod", "region:")
+			m := got
+			m, _ = m.Update(picker.Key{Kind: picker.KeyTab})
+			view := m.View(80, 24)
+			last := -1
+			for _, w := range c.want {
+				i := strings.Index(view, strings.TrimPrefix(w, "region:"))
+				if i < last || i < 0 {
+					t.Fatalf("want %v in order, view:\n%s", c.want, view)
+				}
+				last = i
+			}
+			if !strings.Contains(view, "2 hosts") && !strings.Contains(view, "previewing") {
+				t.Errorf("no count in view:\n%s", view)
+			}
+			if c.setting == "hide" && strings.Contains(view, "north") {
+				t.Errorf("empty Choice shown under hide:\n%s", view)
 			}
 		})
 	}
