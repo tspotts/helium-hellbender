@@ -444,11 +444,12 @@ func AttributeField(key string) Field { return Field{kind: attributeField, key: 
 
 // Highlight marks, per rune of text, the characters the query matched in the
 // field f. A fuzzy term marks its first substring occurrence; failing that, and
-// only when subsequence is true, the first greedy subsequence match, as Run
+// only in a Host name (NameField), the first greedy subsequence match, as Run
 // scores it. A Filter term marks the part of the value it matched, only in a
 // field its key applies to: the whole value for an exact match, the substring
 // otherwise. Keys are never marked.
-func (q Query) Highlight(text string, subsequence bool, f Field) []bool {
+func (q Query) Highlight(text string, f Field) []bool {
+	subsequence := f.kind == nameField
 	lower := []rune(fold(text))
 	marks := make([]bool, len(lower))
 	for _, t := range q.terms {
