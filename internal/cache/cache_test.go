@@ -486,6 +486,86 @@ INSERT INTO scopes (source, scope, status, last_attempt, last_success) VALUES ('
 	c2.Close()
 }
 
+// certsB is a database machine as GCP's internal DNS and Relbase's host column
+// both name it.
+const certsB = "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
+
+// fillGCPScopes applies n GCP Scopes of three unrelated hosts each and returns
+// the row count a later apply must stay under: a full rebuild rewrites the
+// links, Host and membership of every stored Observation, at least 3 rows
+// each, so writing n*3 rows or more means the Hosts were rebuilt.
+func fillGCPScopes(t *testing.T, c *Cache, n int) (limit int) {
+	t.Helper()
+	const perScope = 3
+	for i := 0; i < n; i++ {
+		s := fmt.Sprintf("p%d", i)
+		var obs []model.Observation
+		for h := 0; h < perScope; h++ {
+			o := ob("gcp", "gcp", s, fmt.Sprintf("host%d-%d", i, h), "", ip(fmt.Sprintf("10.%d.0.%d", i, h)))
+			o.Project = s
+			obs = append(obs, o)
+		}
+		if err := c.ApplyScope("gcp", model.ScopeResult{Scope: s, Status: model.StatusOK, Observations: obs}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return n * perScope
+}
+
+// applyCertsB stores src's Observation of certsB: GCP's with an internal IP,
+// Relbase's with the FQDN as its only Address.
+func applyCertsB(t *testing.T, c *Cache, src string) {
+	t.Helper()
+	var o model.Observation
+	switch src {
+	case "gcp":
+		o = ob("gcp", "gcp", "etsy-mysql-dev", certsB, "", ip("10.248.0.5"))
+		o.Project = "etsy-mysql-dev"
+	case "relbase":
+		o = ob("relbase", "relbase", "relbase", certsB, "", model.Address{Kind: model.KindName, Value: certsB})
+	}
+	if err := c.ApplyScope(src, model.ScopeResult{Scope: o.Scope, Status: model.StatusOK, Observations: []model.Observation{o}}, now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// hostNamed returns the one Host named name.
+func hostNamed(t *testing.T, c *Cache, name string) model.Host {
+	t.Helper()
+	hs, err := c.Hosts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []model.Host
+	for _, h := range hs {
+		if h.Name == name {
+			found = append(found, h)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%d Hosts named %s in %v", len(found), name, hostNames(t, c))
+	}
+	return found[0]
+}
+
+// A Relbase Observation carries no IP: it links to the GCP Observation of the
+// same machine through their shared FQDN, and applying its Scope merges the
+// two without rebuilding every Host.
+func TestApplyingARelbaseScopeMergesWithTheCachedGCPObservationByFQDN(t *testing.T) {
+	c, _ := open(t)
+	limit := fillGCPScopes(t, c, 50)
+	applyCertsB(t, c, "gcp")
+
+	written := rowsWritten(t, c, func() { applyCertsB(t, c, "relbase") })
+	if written >= limit {
+		t.Errorf("applying one Relbase Scope wrote %d rows; a full rebuild would write over %d", written, 3*limit)
+	}
+	if h := hostNamed(t, c, certsB); len(h.Sources) != 2 || h.Sources[0].SourceType != "gcp" || h.Sources[1].SourceType != "relbase" {
+		t.Errorf("sources = %+v, want gcp then relbase", h.Sources)
+	}
+	sameAsFullMerge(t, c, "after the relbase apply")
+}
+
 func TestHostsStoredBeforeSourcesKeptAddressesAndLabelsAreRebuiltOnRead(t *testing.T) {
 	c, _ := open(t)
 	o := ob("gcp", "gcp", "proj", "web1", "", ip("10.0.0.1"))
