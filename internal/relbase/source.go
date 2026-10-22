@@ -14,9 +14,14 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
+// DefaultTimeout bounds the whole GET, headers and body, when Options.Timeout
+// is zero.
+const DefaultTimeout = 30 * time.Second
+
 // Options configures one Relbase Source.
 type Options struct {
-	URL string // the complete /mysqld endpoint
+	URL     string        // the complete /mysqld endpoint
+	Timeout time.Duration // zero means DefaultTimeout
 	// Due, when set, is asked whether the Scope should be fetched; when it
 	// says no, Relbase is not contacted and nothing is fetched.
 	Due model.ScopeFilter
@@ -44,7 +49,13 @@ func Fetch(source string, opts Options) model.Fetched {
 }
 
 func run(source string, opts Options) ([]model.Observation, error) {
-	resp, err := http.Get(opts.URL)
+	timeout := opts.Timeout
+	if timeout == 0 {
+		timeout = DefaultTimeout
+	}
+	// No credentials: Relbase answers anonymous GETs.
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Get(opts.URL)
 	if err != nil {
 		return nil, fmt.Errorf("GET %s: %w", opts.URL, err)
 	}
