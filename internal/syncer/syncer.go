@@ -263,23 +263,26 @@ func (ex exclusion) matches(name string) bool {
 }
 
 // exclusionFingerprint identifies what filters a Source's data: its Exclusion
-// and, for Chef, its search query. The Exclusion list is a set, so order
-// carries no meaning. Nothing configured gives "", which is also what a Source
-// with no recorded fingerprint reads as: unfiltered Sources never look
-// changed. A Source with no query hashes the list alone, as it always has, so
-// adding this field does not invalidate existing caches.
+// and what narrows what is fetched, the Chef search query or a relbase url
+// and query. The Exclusion list is a set, so order carries no meaning.
+// Nothing configured gives "", which is also what a Source with no recorded
+// fingerprint reads as: unfiltered Sources never look changed. A Source with
+// no query hashes the list alone, as it always has, so adding a field does
+// not invalidate existing caches; url is hashed only when set, and only
+// relbase sets it.
 func exclusionFingerprint(src config.Source) string {
-	if len(src.ExcludeHosts) == 0 && src.Query == "" {
+	if len(src.ExcludeHosts) == 0 && src.Query == "" && src.URL == "" {
 		return ""
 	}
 	l := append([]string{}, src.ExcludeHosts...)
 	sort.Strings(l)
 	var v any = l
-	if src.Query != "" {
+	if src.Query != "" || src.URL != "" {
 		v = struct {
 			Exclude []string `json:"exclude"`
 			Query   string   `json:"query"`
-		}{l, src.Query}
+			URL     string   `json:"url,omitempty"`
+		}{l, src.Query, src.URL}
 	}
 	b, _ := json.Marshal(v)
 	sum := sha256.Sum256(b)

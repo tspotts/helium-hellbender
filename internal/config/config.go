@@ -95,7 +95,10 @@ type Source struct {
 	Profile string `toml:"profile"`
 	Config  string `toml:"config"`
 	Knife   string `toml:"knife"`
-	Query   string `toml:"query"`
+
+	// chef and relbase: what narrows the Source. A Chef search query, or a
+	// raw query string (no leading "?") appended to a relbase url.
+	Query string `toml:"query"`
 
 	// relbase
 	URL string `toml:"url"` // the complete /mysqld endpoint
@@ -246,7 +249,7 @@ var typedKeys = []struct {
 	{"profile", func(s Source) bool { return s.Profile != "" }, []string{"chef"}},
 	{"config", func(s Source) bool { return s.Config != "" }, []string{"chef"}},
 	{"knife", func(s Source) bool { return s.Knife != "" }, []string{"chef"}},
-	{"query", func(s Source) bool { return s.Query != "" }, []string{"chef"}},
+	{"query", func(s Source) bool { return s.Query != "" }, []string{"chef", "relbase"}},
 	{"url", func(s Source) bool { return s.URL != "" }, []string{"relbase"}},
 }
 
@@ -265,6 +268,8 @@ func foreignKeys(s Source) []string {
 // http(s), and a path ending in /mysqld with no trailing slash. Any query
 // string is ignored by the path rule. Other Relbase endpoints return other
 // shapes, so a bare base URL is rejected here rather than failing at Sync.
+// Narrowing has one place: a url with its own query string and a query
+// together are rejected, so nothing is merged silently.
 func validateRelbase(s Source) error {
 	if s.URL == "" {
 		return errors.New("url is required")
@@ -278,6 +283,9 @@ func validateRelbase(s Source) error {
 	}
 	if !strings.HasSuffix(u.Path, "/mysqld") {
 		return fmt.Errorf("url %q must be the complete /mysqld endpoint (.../mysqld, no trailing slash)", s.URL)
+	}
+	if u.RawQuery != "" && strings.TrimSpace(s.Query) != "" {
+		return fmt.Errorf("url %q already has a query string; set query or put it in url, not both", s.URL)
 	}
 	return nil
 }
