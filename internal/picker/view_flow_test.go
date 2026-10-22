@@ -11,9 +11,9 @@ import (
 
 // flowLines is the stripped View of a picker over five copies of h, drawing
 // tiles in the given flow and layout.
-func flowLines(h model.Host, flow TileFlow, layout settings.Layout, width, height int) []string {
+func flowLines(h model.Host, flow settings.TileFlow, layout settings.Layout, width, height int) []string {
 	m := New(fixedHosts(h, h, h, h, h), "x")
-	m.TileFlow = flow
+	m.Options.TileFlow = flow
 	m.Options.Layout = layout
 	return strings.Split(strings.TrimRight(strip(m.View(width, height)), "\n"), "\n")
 }
@@ -84,7 +84,7 @@ func drawnTiles(lines []string) int {
 }
 
 func TestTileFlowDefaultsToStrips(t *testing.T) {
-	if New(fixedHosts(), "").TileFlow != TileFlowStrips {
+	if New(fixedHosts(), "").Options.TileFlow != settings.TileFlowStrips {
 		t.Errorf("default flow is not strips")
 	}
 }
@@ -94,7 +94,7 @@ func TestColumnsDrawAShortTileAtItsOwnHeightAndStartTheNextRightBelowIt(t *testi
 		t.Run(c.name, func(t *testing.T) {
 			// A budget of 14 holds chef (8) and inventory (6) in the first column;
 			// gcp (13) does not fit under them and starts the second.
-			lines := flowLines(chefInvGcp(), TileFlowColumns, c.layout, 100, c.height)
+			lines := flowLines(chefInvGcp(), settings.TileFlowColumns, c.layout, 100, c.height)
 			out := strings.Join(lines, "\n")
 			chef, inv, gcp := lineIndex(lines, "│  CHEF"), lineIndex(lines, "│  INVENTORY"), lineIndex(lines, "│  GCP")
 			if chef < 0 || inv < 0 || gcp != chef {
@@ -118,7 +118,7 @@ func TestColumnsLeaveOutTilesThatDoNotFitAcrossAndCountThem(t *testing.T) {
 	for _, c := range flowCases {
 		t.Run(c.name, func(t *testing.T) {
 			// chef (27), gcp (28) and inventory (15) need three columns, 72 cells.
-			lines := flowLines(inventoryHost(), TileFlowColumns, c.layout, narrowWidth(c.layout), c.height)
+			lines := flowLines(inventoryHost(), settings.TileFlowColumns, c.layout, narrowWidth(c.layout), c.height)
 			out := strings.Join(lines, "\n")
 			if lineIndex(lines, "│  CHEF") < 0 || lineIndex(lines, "│  GCP") < 0 {
 				t.Errorf("chef and gcp should be drawn:\n%s", out)
@@ -135,7 +135,7 @@ func TestColumnsNeverReorder(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			// With a budget of 15 inventory would fit under chef, but it is the
 			// last tile and columns never go back to an earlier one.
-			lines := flowLines(inventoryHost(), TileFlowColumns, c.layout, narrowWidth(c.layout), c.height+1)
+			lines := flowLines(inventoryHost(), settings.TileFlowColumns, c.layout, narrowWidth(c.layout), c.height+1)
 			out := strings.Join(lines, "\n")
 			if strings.Contains(out, "INVENTORY") || !strings.Contains(out, "+1 more sources") {
 				t.Errorf("want inventory left out, not backfilled:\n%s", out)
@@ -148,7 +148,7 @@ func TestColumnsLeaveOutEveryTileAfterOneThatDoesNotFit(t *testing.T) {
 	// The third column does not fit across, so nothing after it is placed
 	// either, even a tile narrow enough to.
 	h := manyHost()
-	lines := flowLines(h, TileFlowColumns, settings.LayoutStacked, 60, 25)
+	lines := flowLines(h, settings.TileFlowColumns, settings.LayoutStacked, 60, 25)
 	out := strings.Join(lines, "\n")
 	tiles := sourceTiles(h)
 	seenGap := false
@@ -170,7 +170,7 @@ func TestPackedColumnsPlaceALaterSmallTileInTheGapUnderAnEarlierColumn(t *testin
 			// Same host and budget as the columns test above: gcp (13) is placed
 			// before inventory, and the 14-line balanced height leaves inventory
 			// room under chef.
-			lines := flowLines(inventoryHost(), TileFlowPackedColumns, c.layout, narrowWidth(c.layout), c.height+1)
+			lines := flowLines(inventoryHost(), settings.TileFlowPackedColumns, c.layout, narrowWidth(c.layout), c.height+1)
 			out := strings.Join(lines, "\n")
 			chef, gcp, inv := lineIndex(lines, "│  CHEF"), lineIndex(lines, "│  GCP"), lineIndex(lines, "│  INVENTORY")
 			if chef < 0 || gcp != chef || inv-chef != 8 {
@@ -188,7 +188,7 @@ func TestPackedColumnsCountATileThatFitsNowhere(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			// A budget of 13 cannot hold inventory under chef (8+6), and a
 			// third column does not fit across 60 cells.
-			lines := flowLines(inventoryHost(), TileFlowPackedColumns, c.layout, narrowWidth(c.layout), c.height-1)
+			lines := flowLines(inventoryHost(), settings.TileFlowPackedColumns, c.layout, narrowWidth(c.layout), c.height-1)
 			out := strings.Join(lines, "\n")
 			if strings.Contains(out, "INVENTORY") || !strings.Contains(out, "+1 more sources") {
 				t.Errorf("want inventory counted in the Overflow line:\n%s", out)
@@ -199,9 +199,9 @@ func TestPackedColumnsCountATileThatFitsNowhere(t *testing.T) {
 
 // manyLines renders h as the only Host in the list, which leaves the tiles the
 // most room a terminal of that size can give them.
-func manyLines(h model.Host, flow TileFlow, width, height int) []string {
+func manyLines(h model.Host, flow settings.TileFlow, width, height int) []string {
 	m := New(fixedHosts(h), "x")
-	m.TileFlow = flow
+	m.Options.TileFlow = flow
 	m.Options.Layout = settings.LayoutStacked
 	return strings.Split(strings.TrimRight(strip(m.View(width, height)), "\n"), "\n")
 }
@@ -231,7 +231,7 @@ func columnsOnTopRow(lines []string) (top, n int) {
 func TestPackedColumnsUseThreeColumnsAndCountTheTileThatFitsNowhere(t *testing.T) {
 	// cmdb is 49 cells wide: no height places it beside two other columns, so
 	// the flow balances nothing and the Overflow line counts it.
-	lines := manyLines(manyHost(), TileFlowPackedColumns, 100, 38)
+	lines := manyLines(manyHost(), settings.TileFlowPackedColumns, 100, 38)
 	out := strings.Join(lines, "\n")
 	if _, n := columnsOnTopRow(lines); n != 3 {
 		t.Errorf("%d columns, want 3:\n%s", n, out)
@@ -242,7 +242,7 @@ func TestPackedColumnsUseThreeColumnsAndCountTheTileThatFitsNowhere(t *testing.T
 }
 
 func TestPackedColumnsBalanceToSimilarHeightWhenEveryTileFits(t *testing.T) {
-	lines := manyLines(withoutSource(manyHost(), "cmdb"), TileFlowPackedColumns, 100, 40)
+	lines := manyLines(withoutSource(manyHost(), "cmdb"), settings.TileFlowPackedColumns, 100, 40)
 	out := strings.Join(lines, "\n")
 	if strings.Contains(out, "more sources") {
 		t.Fatalf("want every tile drawn:\n%s", out)
@@ -257,15 +257,15 @@ func TestPackedColumnsBalanceToSimilarHeightWhenEveryTileFits(t *testing.T) {
 }
 
 func TestPackedColumnsShowMoreTilesThanColumnsWhenSpaceIsTight(t *testing.T) {
-	cols := drawnTiles(manyLines(manyHost(), TileFlowColumns, 60, 25))
-	packed := drawnTiles(manyLines(manyHost(), TileFlowPackedColumns, 60, 25))
+	cols := drawnTiles(manyLines(manyHost(), settings.TileFlowColumns, 60, 25))
+	packed := drawnTiles(manyLines(manyHost(), settings.TileFlowPackedColumns, 60, 25))
 	if packed <= cols {
 		t.Errorf("packed-columns drew %d tiles, columns %d", packed, cols)
 	}
 }
 
 func TestBothFlowsCutATileTallerThanTheBudget(t *testing.T) {
-	for _, flow := range []TileFlow{TileFlowColumns, TileFlowPackedColumns} {
+	for _, flow := range []settings.TileFlow{settings.TileFlowColumns, settings.TileFlowPackedColumns} {
 		for _, c := range flowCases {
 			t.Run(fmt.Sprintf("%d/%s", flow, c.name), func(t *testing.T) {
 				// A budget of 8 holds chef whole; gcp (13) is cut to it.
@@ -290,12 +290,12 @@ func TestBothFlowsCutATileTallerThanTheBudget(t *testing.T) {
 func TestBothFlowsKeepToTheHeightAndTheMinimumTileHeight(t *testing.T) {
 	hosts := map[string]model.Host{"many": manyHost(), "many fields": manyFieldsHost(), "tiled": tiledHost()}
 	for name, h := range hosts {
-		for _, flow := range []TileFlow{TileFlowColumns, TileFlowPackedColumns} {
+		for _, flow := range []settings.TileFlow{settings.TileFlowColumns, settings.TileFlowPackedColumns} {
 			for _, layout := range []settings.Layout{settings.LayoutStacked, settings.LayoutSideBySide, settings.LayoutAuto} {
 				for _, width := range []int{20, 40, 60, 100, 140} {
 					for height := 1; height <= 50; height++ {
 						m := New(fixedHosts(h, h, h, h, h), "x")
-						m.TileFlow, m.Options.Layout = flow, layout
+						m.Options.TileFlow, m.Options.Layout = flow, layout
 						lines := strings.Split(strings.TrimRight(strip(m.View(width, height)), "\n"), "\n")
 						if len(lines) > height {
 							t.Fatalf("%s flow=%d layout=%d w=%d h=%d: %d lines", name, flow, layout, width, height, len(lines))
@@ -320,7 +320,7 @@ func TestBothFlowsKeepToTheHeightAndTheMinimumTileHeight(t *testing.T) {
 }
 
 func TestAutoReflowsTheTilesOnEveryFrame(t *testing.T) {
-	for _, flow := range []TileFlow{TileFlowColumns, TileFlowPackedColumns} {
+	for _, flow := range []settings.TileFlow{settings.TileFlowColumns, settings.TileFlowPackedColumns} {
 		for _, tc := range []struct {
 			width  int
 			layout settings.Layout
