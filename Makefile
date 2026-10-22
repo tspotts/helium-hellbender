@@ -27,6 +27,8 @@ cross:
 
 # Opt-in: run make check and make cross before every push.
 hooks:
+	@command -v git-lfs >/dev/null || { echo "git-lfs not found: brew install git-lfs (demo images live in Git LFS)" >&2; exit 1; }
+	git lfs install --local --skip-repo
 	git config core.hooksPath scripts/hooks
 
 # Opt-in, uses real credentials: make smoke HH=/path/to/hh
