@@ -42,12 +42,25 @@ func Parse(q string) Query {
 	return out
 }
 
+// separators are the characters that split a Filter term's key from its value.
+const separators = ":="
+
+// SplitTerm splits a Term at its first separator into key, separator and
+// value; ok is false for a Term with none.
+func SplitTerm(t string) (key, sep, value string, ok bool) {
+	i := strings.IndexAny(t, separators)
+	if i < 0 {
+		return t, "", "", false
+	}
+	return t[:i], t[i : i+1], t[i+1:], true
+}
+
 func parseFilter(t string) (filter, bool) {
-	i := strings.IndexAny(t, ":=")
-	if i <= 0 {
+	key, _, value, ok := SplitTerm(t)
+	if !ok || key == "" {
 		return filter{}, false
 	}
-	f := filter{key: t[:i], value: t[i+1:]}
+	f := filter{key: key, value: value}
 	if v, ok := strings.CutSuffix(f.value, "$"); ok {
 		f.value, f.exact = v, true
 	}

@@ -61,7 +61,7 @@ func NewVocabulary(hosts []model.Host) *Vocabulary {
 // add records that Host i has key k with value val. A key a built-in key
 // shadows is skipped: Search never reaches it.
 func (v *Vocabulary) add(k, val string, i int) {
-	if k == "" || builtin[normalizeKey(k)] != "" || strings.ContainsAny(k, " \t\n:=") {
+	if k == "" || builtin[normalizeKey(k)] != "" || strings.ContainsAny(k, " \t\n"+separators) {
 		return
 	}
 	v.keys[k] = addHost(v.keys[k], i)
@@ -85,11 +85,11 @@ func addHost(hosts []int, i int) []int {
 // Matching ignores case; the key and separator come back as typed. Most common
 // first, ties by name.
 func (v *Vocabulary) Complete(term string) []Completion {
-	i := strings.IndexAny(term, ":=")
-	if i < 0 {
+	key, sep, value, ok := SplitTerm(term)
+	if !ok {
 		return v.completeKey(term)
 	}
-	return v.completeValue(term[:i], term[i:i+1], term[i+1:])
+	return v.completeValue(key, sep, value)
 }
 
 func (v *Vocabulary) completeKey(typed string) []Completion {
