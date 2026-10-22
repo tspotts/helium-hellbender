@@ -30,7 +30,7 @@ func (a *app) cmdSearch(args []string) int {
 		return code
 	}
 	for _, u := range search.UnknownKeys(loaded.hosts, search.Parse(strings.Join(terms, " "))) {
-		fmt.Fprintln(a.err, unknownKeyMessage(u))
+		fmt.Fprintln(a.err, "hh: "+u.Message())
 	}
 
 	if asJSON {
@@ -78,22 +78,8 @@ func searchHosts(all []model.Host, query string) []model.Host {
 func unknownKeyHinter(hosts []model.Host) picker.HintFunc {
 	return func(query string) string {
 		for _, u := range search.UnknownKeys(hosts, search.Parse(query)) {
-			return describeUnknownKey("unknown key", u)
+			return u.Message()
 		}
 		return ""
 	}
-}
-
-// unknownKeyMessage is the stderr line for a Filter term key that matches
-// nothing in the Cache.
-func unknownKeyMessage(u search.UnknownKey) string {
-	return "hh: " + describeUnknownKey("unknown filter key", u)
-}
-
-// describeUnknownKey is what, quoting the key and the suggestion when there is one.
-func describeUnknownKey(what string, u search.UnknownKey) string {
-	if u.Suggestion == "" {
-		return fmt.Sprintf("%s %q", what, u.Key)
-	}
-	return fmt.Sprintf("%s %q (did you mean %q?)", what, u.Key, u.Suggestion)
 }
