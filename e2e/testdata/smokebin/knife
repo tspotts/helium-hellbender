@@ -1,6 +1,7 @@
 #!/bin/sh
-# Fake knife for scripts/smoke-live.sh. Like the real one it dies on a -f
-# entry that is not key=path. Prints the file named by FAKE_KNIFE_OUT.
+# Fake knife for scripts/smoke-live.sh. It dies on a -f entry that is not
+# key=path, a guess at the real one (UNVERIFIED). Prints the file named by
+# FAKE_KNIFE_OUT.
 while [ $# -gt 0 ]; do
   if [ "$1" = "-f" ]; then
     shift

@@ -1,0 +1,77 @@
+# Generated demo fleet: one row per Observation. Edit this table to add hosts.
+# Columns (tab-separated): source, fqdn, ip, groups, vars. A source is `chef`
+# or `inv:<file>` (one inventory file, so one Scope). Groups apply to inv rows
+# only and become Labels; vars are space-separated key=value, or - for none.
+# UNVERIFIED: guessed shape. Invented hosts, not a recording of any real fleet.
+chef	web-01.prod.example.com	10.10.0.11	-	policy_name=web policy_group=prod platform_version=22.04
+inv:ansible-prod	web-01.prod.example.com	10.10.0.11	web,prod	region=us-east1 ansible_user=deploy
+inv:ansible-web	web-01.prod.example.com	10.10.0.11	frontend	canary=true
+chef	web-02.prod.example.com	10.10.0.12	-	policy_name=web policy_group=prod platform_version=22.04
+inv:ansible-prod	web-02.prod.example.com	10.10.0.12	web,prod	region=us-east1 ansible_user=deploy
+inv:ansible-web	web-02.prod.example.com	10.10.0.12	frontend	canary=true
+chef	web-03.prod.example.com	10.10.0.13	-	policy_name=web policy_group=prod platform_version=22.04
+inv:ansible-prod	web-03.prod.example.com	10.10.0.13	web,prod	region=us-east1 ansible_user=deploy
+inv:ansible-web	web-03.prod.example.com	10.10.0.13	frontend	canary=true
+chef	web-04.stage.example.com	10.20.0.14	-	policy_name=web policy_group=stage platform_version=22.04
+inv:ansible-nonprod	web-04.stage.example.com	10.20.0.14	web,stage	region=us-central1 ansible_user=deploy
+chef	web-05.stage.example.com	10.20.0.15	-	policy_name=web policy_group=stage platform_version=22.04
+inv:ansible-nonprod	web-05.stage.example.com	10.20.0.15	web,stage	region=us-central1 ansible_user=deploy
+chef	app-01.prod.example.com	10.10.0.16	-	policy_name=app policy_group=prod platform_version=22.04
+inv:ansible-prod	app-01.prod.example.com	10.10.0.16	app,prod	region=us-east1 ansible_user=deploy
+chef	app-02.prod.example.com	10.10.0.17	-	policy_name=app policy_group=prod platform_version=22.04
+inv:ansible-prod	app-02.prod.example.com	10.10.0.17	app,prod	region=us-east1 ansible_user=deploy
+chef	app-03.prod.example.com	10.10.0.18	-	policy_name=app policy_group=prod platform_version=22.04
+inv:ansible-prod	app-03.prod.example.com	10.10.0.18	app,prod	region=us-east1 ansible_user=deploy
+chef	app-04.prod.example.com	10.10.0.19	-	policy_name=app policy_group=prod platform_version=22.04
+inv:ansible-prod	app-04.prod.example.com	10.10.0.19	app,prod	region=us-east1 ansible_user=deploy
+chef	app-05.stage.example.com	10.20.0.20	-	policy_name=app policy_group=stage platform_version=22.04
+inv:ansible-nonprod	app-05.stage.example.com	10.20.0.20	app,stage	region=us-central1 ansible_user=deploy
+chef	db-01.prod.example.com	10.10.0.21	-	policy_name=db policy_group=prod platform_version=20.04
+inv:ansible-prod	db-01.prod.example.com	10.10.0.21	db,prod	region=us-east1 ansible_user=deploy
+chef	db-02.prod.example.com	10.10.0.22	-	policy_name=db policy_group=prod platform_version=20.04
+inv:ansible-prod	db-02.prod.example.com	10.10.0.22	db,prod	region=us-east1 ansible_user=deploy
+chef	db-03.prod.example.com	10.10.0.23	-	policy_name=db policy_group=prod platform_version=20.04
+inv:ansible-prod	db-03.prod.example.com	10.10.0.23	db,prod	region=us-east1 ansible_user=deploy
+chef	db-04.stage.example.com	10.20.0.24	-	policy_name=db policy_group=stage platform_version=20.04
+inv:ansible-nonprod	db-04.stage.example.com	10.20.0.24	db,stage	region=us-central1 ansible_user=deploy
+chef	cache-01.prod.example.com	10.10.0.25	-	policy_name=cache policy_group=prod platform_version=22.04
+inv:ansible-prod	cache-01.prod.example.com	10.10.0.25	cache,prod	region=us-east1 ansible_user=deploy
+chef	cache-02.prod.example.com	10.10.0.26	-	policy_name=cache policy_group=prod platform_version=22.04
+inv:ansible-prod	cache-02.prod.example.com	10.10.0.26	cache,prod	region=us-east1 ansible_user=deploy
+chef	search-01.prod.example.com	10.10.0.27	-	policy_name=search policy_group=prod platform_version=22.04
+inv:ansible-prod	search-01.prod.example.com	10.10.0.27	search,prod	region=us-east1 ansible_user=deploy
+chef	search-02.prod.example.com	10.10.0.28	-	policy_name=search policy_group=prod platform_version=22.04
+inv:ansible-prod	search-02.prod.example.com	10.10.0.28	search,prod	region=us-east1 ansible_user=deploy
+chef	queue-01.prod.example.com	10.10.0.29	-	policy_name=queue policy_group=prod platform_version=22.04
+inv:ansible-prod	queue-01.prod.example.com	10.10.0.29	queue,prod	region=us-east1 ansible_user=deploy
+chef	lb-01.prod.example.com	10.10.0.30	-	policy_name=lb policy_group=prod platform_version=22.04
+inv:ansible-prod	lb-01.prod.example.com	10.10.0.30	lb,prod	region=us-east1 ansible_user=deploy
+chef	lb-02.stage.example.com	10.20.0.31	-	policy_name=lb policy_group=stage platform_version=22.04
+inv:ansible-nonprod	lb-02.stage.example.com	10.20.0.31	lb,stage	region=us-central1 ansible_user=deploy
+chef	bastion-01.ops.example.com	10.30.0.32	-	policy_name=bastion policy_group=ops platform_version=22.04
+inv:ansible-nonprod	bastion-01.ops.example.com	10.30.0.32	ops	region=us-east1 ansible_user=deploy
+chef	mon-01.ops.example.com	10.30.0.33	-	policy_name=mon policy_group=ops platform_version=22.04
+inv:ansible-nonprod	mon-01.ops.example.com	10.30.0.33	ops	region=us-central1 ansible_user=deploy
+chef	log-01.ops.example.com	10.30.0.34	-	policy_name=log policy_group=ops platform_version=22.04
+inv:ansible-nonprod	log-01.ops.example.com	10.30.0.34	ops	region=us-central1 ansible_user=deploy
+chef	build-01.ci.example.com	10.40.0.35	-	policy_name=build policy_group=ci platform_version=20.04
+inv:ansible-nonprod	build-01.ci.example.com	10.40.0.35	ci	region=us-central1 ansible_user=deploy
+chef	build-02.ci.example.com	10.40.0.36	-	policy_name=build policy_group=ci platform_version=20.04
+inv:ansible-nonprod	build-02.ci.example.com	10.40.0.36	ci	region=us-central1 ansible_user=deploy
+chef	lab-01.lab.example.com	10.50.0.37	-	policy_name=lab policy_group=lab platform_version=18.04
+inv:ansible-nonprod	lab-01.lab.example.com	10.50.0.37	lab	region=us-west1 ansible_user=deploy
+chef	lab-02.lab.example.com	10.50.0.38	-	policy_name=lab policy_group=lab platform_version=18.04
+inv:ansible-nonprod	lab-02.lab.example.com	10.50.0.38	lab	region=us-west1 ansible_user=deploy
+chef	lab-03.lab.example.com	10.50.0.39	-	policy_name=lab policy_group=lab platform_version=18.04
+inv:ansible-nonprod	lab-03.lab.example.com	10.50.0.39	lab	region=us-west1 ansible_user=deploy
+# Dedicated host for the tile_flow demo: observed by Chef and seven inventory
+# Scopes (mesh-a..g, in tile order) whose tiles differ in height, so the three
+# flows arrange them differently and some are left out.
+chef	mesh-01.prod.example.com	10.60.0.40	-	policy_name=mesh policy_group=prod platform_version=22.04 run_list=base,mesh
+inv:mesh-a-core	mesh-01.prod.example.com	10.60.0.40	core	env=prod
+inv:mesh-b-edge	mesh-01.prod.example.com	10.60.0.40	edge	region=us-east1 tier=edge zone=a owner=net lb=l7
+inv:mesh-c-net	mesh-01.prod.example.com	10.60.0.40	net	vlan=210
+inv:mesh-d-obs	mesh-01.prod.example.com	10.60.0.40	obs	scrape=15s retention=30d
+inv:mesh-e-sec	mesh-01.prod.example.com	10.60.0.40	sec	scan=weekly
+inv:mesh-f-data	mesh-01.prod.example.com	10.60.0.40	data	shard=4 replica=2 backup=nightly engine=pg15 owner=dba role=primary
+inv:mesh-g-ci	mesh-01.prod.example.com	10.60.0.40	ci	runner=small

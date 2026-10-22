@@ -41,12 +41,13 @@ var (
 	cyanStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#4DE1FF")).Bold(true).Underline(true)
 )
 
-// animated reports whether the style changes over time, so the driver should
-// advance Model.Phase on a tick.
+// Animated reports whether the style changes over time, so the driver should
+// advance Model.Phase on a tick. scripts/demo asks for it, through
+// `hh __highlights`, to choose a GIF or a still for a style.
 //
 // The static styles are listed explicitly; any other style is animated, so a
 // new style inserted anywhere in the list cannot change which are.
-func animated(s settings.Highlight) bool {
+func Animated(s settings.Highlight) bool {
 	switch s {
 	case settings.HighlightUnderline, settings.HighlightAmber, settings.HighlightPill,
 		settings.HighlightOrchid, settings.HighlightCyan, settings.HighlightSunset,
