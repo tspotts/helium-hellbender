@@ -1,0 +1,164 @@
+package e2e
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// fakeLFS writes a git-lfs shim that appends its argv and stdin to a log and
+// exits with code. The real pre-push hook that `git lfs install` writes is
+// `git lfs pre-push "$@"`, which git dispatches to this binary.
+func fakeLFS(t *testing.T, code string) (dir, log string) {
+	t.Helper()
+	dir = t.TempDir()
+	log = filepath.Join(dir, "lfs.log")
+	script := "#!/bin/sh\n" +
+		"echo \"ARGV: $*\" >> '" + log + "'\n" +
+		"while IFS= read -r l; do echo \"STDIN: $l\" >> '" + log + "'; done\n" +
+		"exit " + code + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "git-lfs"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir, log
+}
+
+func TestDemoImagesAreLFSButMascotIsNot(t *testing.T) {
+	root := repoRoot(t)
+	for path, want := range map[string]string{
+		"docs/assets/demo.gif":     "lfs",
+		"docs/assets/demo.png":     "lfs",
+		"docs/assets/mascot.svg":   "unspecified",
+		"docs/demo.tape":           "unspecified",
+		"docs/other/elsewhere.gif": "unspecified",
+	} {
+		out := gitIn(t, root, "check-attr", "filter", "--", path)
+		if !strings.HasSuffix(out, ": "+want) {
+			t.Errorf("%s: got %q, want filter %s", path, out, want)
+		}
+	}
+}
+
+// docsOnlyPush builds a repo whose second commit only touches docs/, and
+// runs the repo's pre-push hook for that push with lfsDir first on PATH.
+func docsOnlyPush(t *testing.T, lfsDir string) (string, error) {
+	t.Helper()
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q")
+	gitIn(t, repo, "config", "user.email", "t@example.com")
+	gitIn(t, repo, "config", "user.name", "t")
+	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	base := gitIn(t, repo, "rev-parse", "HEAD")
+	if err := os.MkdirAll(filepath.Join(repo, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "docs", "a.md"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "docs")
+	head := gitIn(t, repo, "rev-parse", "HEAD")
+
+	cmd := exec.Command(filepath.Join(repoRoot(t), "scripts", "hooks", "pre-push"), "origin", "git@example.com:o/r.git")
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "PATH="+lfsDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Stdin = strings.NewReader("refs/heads/topic " + head + " refs/heads/topic " + base + "\n")
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func TestPrePushHandsDocsOnlyPushToLFSFirst(t *testing.T) {
+	dir, log := fakeLFS(t, "0")
+	out, err := docsOnlyPush(t, dir)
+	if err != nil {
+		t.Fatalf("hook failed: %v\n%s", err, out)
+	}
+	contains(t, out, "docs-only, skipping checks")
+	b, _ := os.ReadFile(log)
+	got := string(b)
+	contains(t, got, "ARGV: pre-push origin git@example.com:o/r.git\n")
+	contains(t, got, "STDIN: refs/heads/topic ")
+}
+
+func TestPrePushAbortsWhenLFSUploadFails(t *testing.T) {
+	dir, _ := fakeLFS(t, "1")
+	out, err := docsOnlyPush(t, dir)
+	if err == nil {
+		t.Fatalf("hook succeeded despite LFS failure:\n%s", out)
+	}
+	notContains(t, out, "docs-only, skipping checks")
+}
+
+func makeHooks(t *testing.T, path string) (string, error) {
+	t.Helper()
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q")
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "Makefile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "Makefile"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("make", "hooks")
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "PATH="+path)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return string(out), err
+	}
+	return string(out) + "\nhooksPath=" + gitIn(t, repo, "config", "core.hooksPath"), nil
+}
+
+func TestMakeHooksFailsClearlyWithoutGitLFS(t *testing.T) {
+	bin := t.TempDir()
+	for _, tool := range []string{"git", "make"} {
+		p, err := exec.LookPath(tool)
+		if err != nil {
+			t.Skip(tool + " not installed")
+		}
+		if err := os.Symlink(p, filepath.Join(bin, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := makeHooks(t, bin)
+	if err == nil {
+		t.Fatalf("make hooks succeeded without git-lfs:\n%s", out)
+	}
+	contains(t, out, "git-lfs not found")
+	contains(t, out, "brew install git-lfs")
+}
+
+func TestMakeHooksInstallsLFSFiltersWithoutTouchingHooks(t *testing.T) {
+	dir, log := fakeLFS(t, "0")
+	out, err := makeHooks(t, dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err != nil {
+		t.Fatalf("make hooks: %v\n%s", err, out)
+	}
+	contains(t, out, "hooksPath=scripts/hooks")
+	b, _ := os.ReadFile(log)
+	// --skip-repo: LFS must not write .git/hooks/pre-push over ours.
+	contains(t, string(b), "ARGV: install --local --skip-repo\n")
+}
