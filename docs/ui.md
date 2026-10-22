@@ -183,6 +183,10 @@ Each tile is as wide as its content needs (badge, title, rows, Labels group, plu
 | Enter | choose the Selection and Connect |
 | Esc, Ctrl-C | cancel: "no host chosen", exit code 1 |
 
+## Filter terms
+
+A Filter term is `field:value` or `field=value`. The two separators are interchangeable (`group=web` and `group:web` match the same Hosts), and the first one in the Term splits the field from the value. There is no escape: `url:http://x` has the field `url`, `a=b:c` has the field `a` and the value `b:c`, and `a:b=c` has the field `a` and the value `b=c`. Search, Highlight, the unknown-key hint and the Completion box's Choices all read a Term this way. A Query may mix both separators.
+
 ## Completion box
 
 With `picker_autocomplete` on (the default), Tab completes the Filter term before the Caret, when the Caret is at the end of that term. A grid box under the Query line lists the choices, and the Host list previews the highlighted one. Nothing is offered while you type: `na` should find `name-01`, not offer `name:`.
