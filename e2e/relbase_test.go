@@ -421,3 +421,44 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 		}
 	}
 }
+
+// The url must be the complete /mysqld endpoint: other Relbase endpoints
+// return other shapes, so a bare base URL or a trailing slash fails at config
+// load, before any Sync, and the error names the .../mysqld form.
+func TestRelbaseURLIsValidatedAtConfigLoad(t *testing.T) {
+	t.Parallel()
+	relbase := func(url string) string {
+		return "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n"
+	}
+	cases := []struct{ name, config, want string }{
+		{"missing", "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\n", `source "relbase": url is required`},
+		{"relative", relbase("relbase.example/mysqld"), "absolute http(s)"},
+		{"non-http", relbase("ftp://relbase.example/mysqld"), "absolute http(s)"},
+		{"bare base URL", relbase("https://relbase.example"), ".../mysqld"},
+		{"another endpoint", relbase("https://relbase.example/etsyweb"), ".../mysqld"},
+		{"trailing slash", relbase("https://relbase.example/mysqld/"), ".../mysqld"},
+		{"url on inventory", "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"x\"]\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "inventory"`},
+		{"url on gcp", "[[source]]\nname = \"g\"\ntype = \"gcp\"\nprojects = [\"p\"]\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "gcp"`},
+		{"url on chef", "[[source]]\nname = \"c\"\ntype = \"chef\"\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "chef"`},
+	}
+	for _, c := range cases {
+		e := newEnv(t)
+		e.writeConfig(c.config)
+		r := e.runC("sync")
+		if r.code != 1 {
+			t.Errorf("%s: exit = %d, want 1 (config error): %+v", c.name, r.code, r)
+			continue
+		}
+		if !strings.Contains(r.stderr, c.want) {
+			t.Errorf("%s: stderr = %q, want it to contain %q", c.name, r.stderr, c.want)
+		}
+	}
+
+	// The path rule ignores a query string and accepts /mysqld under a prefix.
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.relbaseConfig(f.url("/api/mysqld?db_class=etsy_certs"), "")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Errorf("url with a prefix and a query string: %+v", r)
+	}
+}
