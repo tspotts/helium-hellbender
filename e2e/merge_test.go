@@ -80,7 +80,7 @@ func TestSourcesNeverOverrideEachOther(t *testing.T) {
 	e := newEnv(t)
 	e.fakeKnife(chefFixture, 0)
 	inv := e.writeFile("inv/a.ini", "web1 ansible_host=10.1.2.3 env=live\n")
-	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\n[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\n[[source]]\nname = \"chef\"\ntype = \"chef_search\"\n")
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}

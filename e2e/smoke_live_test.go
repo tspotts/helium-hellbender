@@ -24,11 +24,13 @@ func smokeRun(t *testing.T, e *env, f *fakeGCP, extra ...string) (string, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// UNVERIFIED: guessed shape (chefFixture rows served for every knife query)
+	// UNVERIFIED: guessed shape (chefFixture rows served for every knife search;
+	// chefListFixture, a recording, for knife node list)
 	knifeOut := e.writeFile("knife-out.json", chefFixture)
+	knifeListOut := e.writeFile("knife-list-out.json", chefListFixture)
 	e.writeConfig(`[[source]]
 name = "chef"
-type = "chef"
+type = "chef_search"
 
 [[source]]
 name = "gcp"
@@ -46,6 +48,7 @@ projects = ["proj-a"]
 		"PATH=" + bin + ":" + os.Getenv("PATH"),
 		"REAL_CURL=" + realCurl,
 		"FAKE_KNIFE_OUT=" + knifeOut,
+		"FAKE_KNIFE_LIST_OUT=" + knifeListOut,
 		"HH_GCP_ENDPOINT=" + f.srv.URL,
 		"HH_CONFIG=" + e.config,
 	}, e.extraEnv...)
@@ -81,12 +84,14 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 		"== gcp: Resource Manager v3", "== gcp: hh sync against a scratch config",
 		"== chef: raw knife partial-search JSON shape", "== chef: row count",
 		"== chef: nodes with unset", "== chef: tags and run_list shapes",
+		"== chef: raw knife node list JSON shape", "== chef: node list count",
 		"== chef: hh view of Chef Hosts", "== done",
 	} {
 		contains(t, out, section)
 	}
 	notContains(t, out, "skipped")
 	contains(t, out, "results = 4 rows = 4")
+	contains(t, out, "listed = 4 searched = 4")
 	contains(t, out, "web-1")
 	if !strings.Contains(strings.Join(f.requests, "\n"), "Bearer fake-adc-token /compute/v1/projects/proj-off") {
 		t.Errorf("curl sections did not reach the fake GCP server: %v", f.requests)

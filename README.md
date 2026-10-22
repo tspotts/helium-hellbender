@@ -21,7 +21,7 @@
 | --- | --- |
 | `ssh` on your `PATH` | Always. `hh` hands the connection to it. |
 | `gcloud` | Only for `gcp` Sources. `hh` runs `gcloud auth application-default print-access-token` once per Sync and stores no credentials. |
-| `knife` | Only for `chef` Sources. Chef authentication, profile and config are knife's own. |
+| `knife` | Only for `chef_search` and `chef_list` Sources. Chef authentication, profile and config are knife's own. |
 | Go (version in `go.mod`) | Only to build from source. No C toolchain is needed. |
 
 ## Install
@@ -47,7 +47,7 @@ Tagging `v*` publishes tar.gz archives for darwin and linux (amd64 and arm64) to
    ```toml
    [[source]]
    name = "chef"
-   type = "chef"
+   type = "chef_search"
    ```
 
    If the file is missing, `hh` prints its path and an example config, then exits.

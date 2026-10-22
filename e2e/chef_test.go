@@ -37,7 +37,7 @@ func (e *env) fakeKnife(out string, code int) string {
 }
 
 func (e *env) chefConfig(extra string) {
-	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef\"\n" + extra)
+	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef_search\"\n" + extra)
 }
 
 type jsonHost struct {
@@ -49,6 +49,7 @@ type jsonHost struct {
 	} `json:"addresses"`
 	Labels  []string `json:"labels"`
 	Sources []struct {
+		SourceType string            `json:"source_type"`
 		Attributes map[string]string `json:"attributes"`
 	} `json:"sources"`
 }
@@ -282,5 +283,133 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 	}
 	if len(e.searchJSON("chef.policy_name=devdbfailover")) != 1 {
 		t.Error("policy_name Attribute did not match")
+	}
+}
+
+// A recording of `knife node list -F json` from the live Chef server
+// (2026-10-22), cut to four entries; hostnames replaced with example.com
+// names. A JSON array of node names, nothing else.
+const chefListFixture = `[
+  "a9a5ee186d2a",
+  "web1.us-central1-c.c.example-web-prod.internal",
+  "batch-vm.us-central1-f.c.example-data-prod.internal",
+  "test-sandbox.us-central1-b.c.example-ml-dev.internal"
+]`
+
+func (e *env) chefListConfig(extra string) {
+	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef_list\"\n" + extra)
+}
+
+func TestChefListSourceYieldsNameOnlyHosts(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.fakeKnife(chefListFixture, 0)
+	e.chefListConfig("")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	hs := e.searchJSON("web1")
+	if len(hs) != 1 {
+		t.Fatalf("hosts = %+v", hs)
+	}
+	h := hs[0]
+	if h.Name != "web1.us-central1-c.c.example-web-prod.internal" {
+		t.Errorf("host = %+v", h)
+	}
+	if len(h.Addresses) != 0 {
+		t.Errorf("addresses = %+v, want none: a node list carries none", h.Addresses)
+	}
+	if len(h.Sources) != 1 || h.Sources[0].SourceType != "chef" {
+		t.Errorf("sources = %+v, want one chef Observation", h.Sources)
+	}
+	if len(h.Sources[0].Attributes) != 0 {
+		t.Errorf("attributes = %+v, want none: a node list carries none", h.Sources[0].Attributes)
+	}
+	if len(e.searchJSON("a9a5ee186d2a")) != 1 {
+		t.Error("short node name dropped")
+	}
+}
+
+func TestChefListOptionsPassedToKnife(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	argv := e.fakeKnife(chefListFixture, 0)
+	e.chefListConfig("profile = \"prod\"\nconfig = \"/etc/knife.rb\"\n")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	b, _ := os.ReadFile(argv)
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) < 4 || strings.Join(lines[:4], "|") != "node|list|-F|json" {
+		t.Errorf("argv = %q, want node list -F json first", lines)
+	}
+	s := "\n" + string(b)
+	for _, want := range []string{"\n--profile\nprod\n", "\n--config\n/etc/knife.rb\n"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("argv missing %q:\n%s", want, b)
+		}
+	}
+	if strings.Contains(s, "\n-f\n") || strings.Contains(s, "\nsearch\n") {
+		t.Errorf("argv has search-only arguments:\n%s", b)
+	}
+}
+
+func TestChefListHonoursExcludeHosts(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.fakeKnife(chefListFixture, 0)
+	e.chefListConfig("exclude_hosts = [\"^test-\"]\n")
+	r := e.runC("sync")
+	if r.code != 0 || !strings.Contains(r.stdout, "1 excluded") {
+		t.Fatalf("%+v", r)
+	}
+	if r := e.runC("search", "--json", "test-sandbox"); r.code != 3 {
+		t.Errorf("excluded node still found: %+v", r)
+	}
+}
+
+func TestChefListKnifeFailureIsReported(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.fakeKnife("", 1)
+	e.chefListConfig("")
+	r := e.runC("sync")
+	if r.code == 0 || !strings.Contains(r.stdout+r.stderr, "401 Unauthorized") {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestChefListRejectsQuery(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.fakeKnife(chefListFixture, 0)
+	e.chefListConfig("query = \"role:web\"\n")
+	r := e.runC("sync")
+	if r.code == 0 || !strings.Contains(r.stderr, "query not valid for type \"chef_list\"") {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestChefTypeWithoutMethodIsRejected(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
+	r := e.runC("sync")
+	if r.code == 0 || !strings.Contains(r.stderr, "unsupported type \"chef\"") {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestChefListHostConnectsByName(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.fakeKnife(chefListFixture, 0)
+	e.chefListConfig("")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	r := e.runC("connect", "--dry-run", "web1")
+	if r.code != 0 || !strings.Contains(r.stdout, "web1.us-central1-c.c.example-web-prod.internal") {
+		t.Errorf("%+v", r)
 	}
 }

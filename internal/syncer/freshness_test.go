@@ -103,7 +103,7 @@ func TestFreshnessBackgroundWork(t *testing.T) {
 		{"all fresh", freshCfg(a), []cache.ScopeStatus{scope("a", "s", model.StatusOK, time.Minute, time.Minute)}, false},
 		{"a due scope", freshCfg(a), []cache.ScopeStatus{scope("a", "s", model.StatusOK, 13*time.Hour, 13*time.Hour)}, true},
 		{"only backed-off scopes", freshCfg(a), []cache.ScopeStatus{scope("a", "s", model.StatusFailed, 10*time.Minute, time.Minute)}, false},
-		{"configured source with no cached scopes", freshCfg(a, config.Source{Name: "new", Type: "chef"}), []cache.ScopeStatus{scope("a", "s", model.StatusOK, time.Minute, time.Minute)}, true},
+		{"configured source with no cached scopes", freshCfg(a, config.Source{Name: "new", Type: "chef_search"}), []cache.ScopeStatus{scope("a", "s", model.StatusOK, time.Minute, time.Minute)}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

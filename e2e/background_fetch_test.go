@@ -100,7 +100,7 @@ func TestBackgroundSyncDoesNotRunKnifeForFreshChefScope(t *testing.T) {
 func TestBackgroundSyncRunsKnifeForStaleChefScope(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.writeConfig("[settings]\nretry_after = \"0s\"\n[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
+	e.writeConfig("[settings]\nretry_after = \"0s\"\n[[source]]\nname = \"chef\"\ntype = \"chef_search\"\n")
 	argv := e.fakeKnife("", 1)
 	e.syncThenForgetKnife(argv) // fails -> Stale
 
