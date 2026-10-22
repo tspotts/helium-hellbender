@@ -363,8 +363,9 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	}
 
 	// An enabled legacy row: the name is the FQDN, its one Address is that
-	// name, and its Attributes are exactly the seven values the adapter keeps:
-	// mysql_role, db_number and port are not among them.
+	// name, and its Attributes are exactly the six values the adapter keeps:
+	// mysql_role, db_number and port are not among them, and neither is
+	// vitess_tablet_types, which the tablet_type Labels already carry.
 	h := hs["devdbcerts001b"]
 	if h.Name != certsB {
 		t.Errorf("name = %q, want %q", h.Name, certsB)
@@ -378,7 +379,6 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	wantAttrs := map[string]string{
 		"enabled": "true", "side": "B", "db_class": "etsy_certs",
 		"dataset": "etsy_certs", "zone": "us-central1-c", "is_vitess_native": "false",
-		"vitess_tablet_types": "master",
 	}
 	if got := h.Sources[0].Attributes; !maps.Equal(got, wantAttrs) {
 		t.Errorf("attributes = %v, want exactly %v", got, wantAttrs)
@@ -389,7 +389,7 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 
 	// The disabled side of the same database is its own Host.
 	h = hs["devdbcerts001a"]
-	if h.attr("enabled") != "false" || h.attr("side") != "A" || h.attr("vitess_tablet_types") != "replica" {
+	if h.attr("enabled") != "false" || h.attr("side") != "A" || h.attr("vitess_tablet_types") != "" {
 		t.Errorf("disabled row attributes = %v", h.Sources[0].Attributes)
 	}
 	if got := strings.Join(h.Labels, " "); got != "db=etsy_certs_A keyrange=- tablet_type=replica" {
