@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // drawnListRows counts the Host list rows in a View: the lines that start with
@@ -25,12 +26,12 @@ func TestHostListRowsEqualsTheRowsViewDraws(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		hs = append(hs, named(fmt.Sprintf("host-%02d", i)))
 	}
-	for name, layout := range map[string]Layout{"stacked": LayoutStacked, "side-by-side": LayoutSideBySide} {
+	for name, layout := range map[string]settings.Layout{"stacked": settings.LayoutStacked, "side-by-side": settings.LayoutSideBySide} {
 		for _, width := range []int{40, 80, 120} {
 			for _, height := range []int{1, 2, 3, 4, 5, 8, 12, 24, 50} {
 				for _, cursor := range []int{0, 7, 29} {
 					m := New(fixedHosts(hs...), "")
-					m.Layout = layout
+					m.Options.Layout = layout
 					m.Cursor = cursor
 					got, want := m.HostListRows(width, height), drawnListRows(m.View(width, height))
 					if got != want {
