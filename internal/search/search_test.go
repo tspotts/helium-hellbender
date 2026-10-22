@@ -116,20 +116,24 @@ func marked(text string, marks []bool) string {
 func TestHighlight(t *testing.T) {
 	cases := []struct {
 		query, text string
-		subseq      bool
+		field       Field
 		want        string
 	}{
-		{"web", "my-web1.example.com", true, "my-WEB1.example.com"},
-		{"wb1", "web1.example.com", true, "WeB1.example.com"},
-		{"wb1", "web1.example.com", false, "web1.example.com"},
-		{"WEB ex", "web1.example.com", true, "WEB1.EXample.com"},
-		{"env:prod web", "web1", true, "WEB1"},
-		{"zzz", "web1", true, "web1"},
-		{"", "web1", true, "web1"},
+		{"web", "my-web1.example.com", NameField, "my-WEB1.example.com"},
+		{"wb1", "web1.example.com", NameField, "WeB1.example.com"},
+		// Only a Host name is matched as a subsequence.
+		{"wb1", "web1.example.com", AddrField, "web1.example.com"},
+		{"wb1", "web1", SourceField, "web1"},
+		{"wb1", "env=web1", LabelField, "env=web1"},
+		{"wb1", "web1", AttributeField("chef.name"), "web1"},
+		{"WEB ex", "web1.example.com", NameField, "WEB1.EXample.com"},
+		{"env:prod web", "web1", NameField, "WEB1"},
+		{"zzz", "web1", NameField, "web1"},
+		{"", "web1", NameField, "web1"},
 	}
 	for _, c := range cases {
-		if got := marked(c.text, Parse(c.query).Highlight(c.text, c.subseq, NameField)); got != c.want {
-			t.Errorf("Highlight(%q, %q, %v) = %q, want %q", c.query, c.text, c.subseq, got, c.want)
+		if got := marked(c.text, Parse(c.query).Highlight(c.text, c.field)); got != c.want {
+			t.Errorf("Highlight(%q, %q, %v) = %q, want %q", c.query, c.text, c.field, got, c.want)
 		}
 	}
 }
@@ -173,7 +177,7 @@ func TestHighlightAgreesWithMultibyteMatch(t *testing.T) {
 		{"mnc", "café-münchen", "café-MüNChen"},
 		{"é", "ã©", "ã©"},
 	} {
-		if got := marked(c.text, Parse(c.query).Highlight(c.text, true, NameField)); got != c.want {
+		if got := marked(c.text, Parse(c.query).Highlight(c.text, NameField)); got != c.want {
 			t.Errorf("Highlight(%q, %q) = %q, want %q", c.query, c.text, got, c.want)
 		}
 	}
@@ -405,7 +409,7 @@ func TestHighlightFilterTerms(t *testing.T) {
 		{"free term unchanged", "web", NameField, "my-web1", "my-WEB1"},
 	}
 	for _, c := range cases {
-		if got := marked(c.text, Parse(c.query).Highlight(c.text, false, c.field)); got != c.want {
+		if got := marked(c.text, Parse(c.query).Highlight(c.text, c.field)); got != c.want {
 			t.Errorf("%s: Highlight(%q, %q) = %q, want %q", c.name, c.query, c.text, got, c.want)
 		}
 	}
@@ -440,7 +444,7 @@ func TestFilterTermSplitsAtTheFirstSeparator(t *testing.T) {
 		}
 		// Highlight reads the value the way Search does.
 		q := Parse(tt.term)
-		if got := marked(tt.value, q.Highlight(tt.value, false, AttributeField(tt.key))); got != strings.ToUpper(tt.value) {
+		if got := marked(tt.value, q.Highlight(tt.value, AttributeField(tt.key))); got != strings.ToUpper(tt.value) {
 			t.Errorf("Highlight(%q) on the value = %q, want %q", tt.term, got, strings.ToUpper(tt.value))
 		}
 		// UnknownKeys checks the key Search uses, not text after a later separator.
@@ -453,10 +457,10 @@ func TestFilterTermSplitsAtTheFirstSeparator(t *testing.T) {
 // Highlight and UnknownKeys see the key a Filter term has, not a later separator.
 func TestHighlightAndUnknownKeysAgreeWithSearchOnTheKey(t *testing.T) {
 	// "a" is a Label key, but "a:b" and "b" are not keys.
-	if got := marked("a=b:c", Parse("a=b:c").Highlight("a=b:c", false, LabelField)); got != "a=B:C" {
+	if got := marked("a=b:c", Parse("a=b:c").Highlight("a=b:c", LabelField)); got != "a=B:C" {
 		t.Errorf("Highlight label = %q, want a=B:C", got)
 	}
-	if got := marked("b=c", Parse("a:b=c").Highlight("b=c", false, LabelField)); got != "b=c" {
+	if got := marked("b=c", Parse("a:b=c").Highlight("b=c", LabelField)); got != "b=c" {
 		t.Errorf("Highlight of another key = %q, want it unmarked", got)
 	}
 	if got := UnknownKeys(sepHosts(), Parse("zz=a:b")); !reflect.DeepEqual(got, []UnknownKey{{Key: "zz"}}) {
