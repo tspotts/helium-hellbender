@@ -48,7 +48,7 @@ type Settings struct {
 }
 
 // HighlightStyles are the valid picker_highlight values, in docs order.
-var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer", "rainbow", "tide", "borealis", "lava", "pulse", "scanner", "sparkle"}
+var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer", "rainbow", "tide", "borealis", "lava", "pulse", "scanner", "sparkle", "matrix", "fire", "disco", "heartbeat", "glitch", "neon", "comet", "frost", "wave"}
 
 // Source is one configured [[source]] entry. Fields are the union across
 // Source types (inventory, gcp, chef); Load rejects keys that do not belong to

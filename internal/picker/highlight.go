@@ -31,6 +31,15 @@ const (
 	HighlightPulse                    // animated: the match breathes between dim violet and gold
 	HighlightScanner                  // animated: a white spotlight sweeps back and forth
 	HighlightSparkle                  // animated: amber with characters twinkling white
+	HighlightMatrix                   // animated: green characters flickering like falling code
+	HighlightFire                     // animated: every character flickers between red and gold
+	HighlightDisco                    // animated: every character jumps to a new hue, slowly
+	HighlightHeartbeat                // animated: the match beats twice, then rests
+	HighlightGlitch                   // animated: cyan, with cells glitching magenta and white
+	HighlightNeon                     // animated: a pink sign that now and then flickers out
+	HighlightComet                    // animated: a white-hot head with a fading tail, looping
+	HighlightFrost                    // animated: icy blue shimmer with white sparkles
+	HighlightWave                     // animated: a travelling swell of brightness
 )
 
 // gradientPeriod is how many cells one pass through a gradient spans.
@@ -43,6 +52,7 @@ var gradients = map[HighlightStyle][]string{
 	HighlightAurora:  {"#5CFFA8", "#3DDBD9", "#4D9CFF", "#B08CFF", "#4D9CFF", "#3DDBD9", "#5CFFA8"},
 	HighlightOcean:   {"#3A6FF7", "#2CC4F0", "#7DF5D0", "#2CC4F0", "#3A6FF7"},
 	HighlightEmber:   {"#FF4D4D", "#FF8A3D", "#FFD23F", "#FF8A3D", "#FF4D4D"},
+	HighlightFrost:   {"#8FD3FF", "#E8F8FF", "#8FD3FF"},
 	HighlightRainbow: {"#FF5C5C", "#FFD23F", "#5CFF8A", "#3DDBD9", "#4D7CFF", "#C45CFF", "#FF5C5C"},
 }
 
@@ -82,13 +92,69 @@ func (s HighlightStyle) render(run string, start, phase int) string {
 		return boldFg(blend("#7A5FB0", "#FFD866", w)).Render(run)
 	}
 	if stops, ok := gradients[s]; ok {
+		sparkles := s == HighlightFrost
 		dir := 1
 		if s == HighlightLava {
 			dir = -1
 		}
-		return perRune(run, func(i int) string { return gradientColor(stops, start+i+dir*phase) })
+		return perRune(run, func(i int) string {
+			if sparkles && twinkle(start+i, phase/2) {
+				return "#FFFFFF"
+			}
+			return gradientColor(stops, start+i+dir*phase)
+		})
 	}
 	switch s {
+	case HighlightMatrix:
+		return perRune(run, func(i int) string {
+			return blend("#0B4F1A", "#B6FFB0", float64(cellHash(start+i, phase/3)%100)/99)
+		})
+	case HighlightFire:
+		return perRune(run, func(i int) string {
+			return gradientColor(gradients[HighlightEmber], int(cellHash(start+i, phase/2)%gradientPeriod))
+		})
+	case HighlightDisco:
+		// A new hue every third step (about four a second) keeps the flashing gentle.
+		return perRune(run, func(i int) string {
+			return gradientColor(gradients[HighlightRainbow], int(cellHash(start+i, phase/3)%gradientPeriod))
+		})
+	case HighlightHeartbeat:
+		// A 14-step cycle: a full beat at step 0 and a softer one at step 3.
+		x := float64(phase % 14)
+		w := math.Max(math.Exp(-x*x/1.5), 0.7*math.Exp(-(x-3)*(x-3)/1.5))
+		return boldFg(blend("#8A1C3C", "#FF4D6D", w)).Render(run)
+	case HighlightGlitch:
+		return perRune(run, func(i int) string {
+			h := cellHash(start+i, phase/2)
+			switch {
+			case h%9 != 0:
+				return "#4DE1FF"
+			case h&0x100 == 0:
+				return "#FF2E93"
+			}
+			return "#FFFFFF"
+		})
+	case HighlightNeon:
+		if cellHash(0, phase/2)%17 == 0 {
+			return boldFg("#5A2A52").Render(run)
+		}
+		return boldFg("#FF5FD2").Render(run)
+	case HighlightComet:
+		return perRune(run, func(i int) string {
+			behind := ((phase-(start+i))%32 + 32) % 32
+			if behind >= 10 {
+				return "#5A3A3A"
+			}
+			if behind == 0 {
+				return "#FFFFFF"
+			}
+			return blend("#FFB347", "#5A3A3A", float64(behind)/10)
+		})
+	case HighlightWave:
+		return perRune(run, func(i int) string {
+			w := (1 + math.Sin(2*math.Pi*float64(start+i-phase)/12)) / 2
+			return blend("#B8860B", "#FFF3B0", w)
+		})
 	case HighlightScanner:
 		return perRune(run, func(i int) string {
 			d := math.Abs(float64(start + i - pingPong(phase, 32)))
@@ -154,11 +220,14 @@ func pingPong(step, n int) int {
 }
 
 // twinkle is a stable pseudo-random choice per cell and step, about one cell
-// in seven, so a sparkle needs no state between frames.
-func twinkle(cell, step int) bool {
+// in seven, so the sparkling styles need no state between frames.
+func twinkle(cell, step int) bool { return cellHash(cell, step)%7 == 0 }
+
+// cellHash mixes a cell and a step into a stable pseudo-random number.
+func cellHash(cell, step int) uint32 {
 	h := uint32(cell)*2654435761 ^ uint32(step)*40503
 	h ^= h >> 15
 	h *= 2246822519
 	h ^= h >> 13
-	return h%7 == 0
+	return h
 }

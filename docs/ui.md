@@ -50,8 +50,17 @@ The `picker_highlight` setting picks how the Highlight is drawn. Every style is 
 | `"pulse"` | The whole match breathes between dim violet and gold. |
 | `"scanner"` | A white spotlight sweeps back and forth across a violet match. |
 | `"sparkle"` | Amber, with characters twinkling white. |
+| `"matrix"` | Green characters flickering in brightness, like falling code. |
+| `"fire"` | Every character flickers between red and gold. |
+| `"disco"` | Every character jumps to a new hue about four times a second. |
+| `"heartbeat"` | The match beats twice, then rests, in red and pink. |
+| `"glitch"` | Cyan, with a few characters glitching magenta or white. |
+| `"neon"` | A pink sign that now and then flickers dim. |
+| `"comet"` | A white-hot head with a fading orange tail, looping along the text. |
+| `"frost"` | Icy blue shimmer with white sparkles. |
+| `"wave"` | A swell of gold brightness travelling along the text. |
 
-The animated styles redraw the screen on a tick while the Picker is open.
+The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`) change at most about six times a second, but pick a steady style if flicker bothers you.
 
 Gradients need a colour terminal; on fewer colours the terminal approximates them.
 
