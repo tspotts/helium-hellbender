@@ -27,9 +27,7 @@ func narrowing() []model.Host {
 func completingWithin(hs []model.Host, query string, e EmptyChoices) Model {
 	v := search.NewVocabulary(hs)
 	m := New(func(q string) []model.Host { return search.Run(hs, search.Parse(q)) }, query)
-	m.SetComplete(func(term, rest string) []search.Completion {
-		return v.CompleteWithin(term, search.Kept(hs, search.Parse(rest)))
-	})
+	m.SetComplete(v.CompleteIn)
 	m.EmptyChoices = e
 	return m
 }
