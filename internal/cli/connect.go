@@ -109,7 +109,6 @@ func (a *app) cmdConnect(args []string) int {
 		pickerRan = true
 		m.Options = a.cfg.Settings.PickerOptions()
 		m.TileFlow = pickerTileFlow(a.cfg.Settings.TileFlow)
-		m.Highlight = pickerHighlight(a.cfg.Settings.PickerHighlight)
 		m.Footer = staleFooter(a, loaded)
 		m.SetHint(unknownKeyHinter(loaded.hosts))
 		if a.cfg.Settings.PickerAutocomplete {
@@ -167,13 +166,6 @@ func (a *app) execSSH(cmd connect.Command) int {
 // config.TileFlows lists the names in the same order as the constants.
 func pickerTileFlow(setting string) picker.TileFlow {
 	return picker.TileFlow(max(slices.Index(config.TileFlows, setting), 0))
-}
-
-// pickerHighlight maps the validated picker_highlight setting to the Picker's
-// HighlightStyle; config.HighlightStyles lists the names in the same order as
-// the constants.
-func pickerHighlight(setting string) picker.HighlightStyle {
-	return picker.HighlightStyle(max(slices.Index(config.HighlightStyles, setting), 0))
 }
 
 // pickerEmptyChoices maps the validated picker_empty_choices setting to the
