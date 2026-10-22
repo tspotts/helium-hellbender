@@ -36,12 +36,12 @@ func TestSyncFetchesSourcesConcurrently(t *testing.T) {
 	a, b := e.rendezvousKnife("a", "b"), e.rendezvousKnife("b", "a")
 	e.writeConfig(fmt.Sprintf(`[[source]]
 name = "chef-a"
-type = "chef"
+type = "chef_search"
 knife = %q
 
 [[source]]
 name = "chef-b"
-type = "chef"
+type = "chef_search"
 knife = %q
 `, a, b))
 

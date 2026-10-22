@@ -1,5 +1,6 @@
 // Package chef is the Chef Source adapter. It shells out to
-// `knife search node` and reuses the user's existing knife configuration.
+// `knife search node` or `knife node list` and reuses the user's existing
+// knife configuration.
 package chef
 
 import (
@@ -19,7 +20,7 @@ type Options struct {
 	Profile string // knife --profile
 	Config  string // knife --config
 	Knife   string // knife binary, default "knife"
-	Query   string // search query, default "*:*"
+	Query   string // search query, default "*:*"; Fetch only
 	Timeout time.Duration
 	// Due, when set, is asked whether the Scope should be fetched; when it
 	// says no, knife is not run and nothing is fetched.
@@ -30,9 +31,19 @@ type Options struct {
 // knife requires key=path pairs; bare attribute names crash it.
 const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform_version=platform_version,policy_name=policy_name,policy_group=policy_group"
 
-// Fetch runs knife and turns every node into an Observation. The Scope is the
-// Source name: one Source is one Chef server.
+// Fetch runs `knife search node` and turns every node into an Observation.
+// The Scope is the Source name: one Source is one Chef server.
 func Fetch(source string, opts Options) model.Fetched {
+	return fetch(source, opts, search)
+}
+
+// FetchList runs `knife node list`, which reports node names only, so every
+// Observation has a name and nothing else. Query is ignored.
+func FetchList(source string, opts Options) model.Fetched {
+	return fetch(source, opts, list)
+}
+
+func fetch(source string, opts Options, run func(string, Options) ([]model.Observation, error)) model.Fetched {
 	out := model.Fetched{Exists: []string{source}, Authoritative: true}
 	if opts.Due != nil && !opts.Due(source) {
 		return out
@@ -50,21 +61,39 @@ func Fetch(source string, opts Options) model.Fetched {
 	return out
 }
 
-func run(source string, opts Options) ([]model.Observation, error) {
+func search(source string, opts Options) ([]model.Observation, error) {
 	// Chef rejects a query with leading or trailing whitespace, which a TOML
 	// multi-line string leaves behind.
-	knife, query := opts.Knife, strings.TrimSpace(opts.Query)
-	if knife == "" {
-		knife = "knife"
-	}
+	query := strings.TrimSpace(opts.Query)
 	if query == "" {
 		query = "*:*"
+	}
+	out, err := runKnife(opts, "search", "node", query, "-F", "json", "-f", filter)
+	if err != nil {
+		return nil, err
+	}
+	return parse(source, out)
+}
+
+func list(source string, opts Options) ([]model.Observation, error) {
+	out, err := runKnife(opts, "node", "list", "-F", "json")
+	if err != nil {
+		return nil, err
+	}
+	return parseList(source, out)
+}
+
+// runKnife runs knife with args plus the Profile and Config options and
+// returns its stdout.
+func runKnife(opts Options, args ...string) ([]byte, error) {
+	knife := opts.Knife
+	if knife == "" {
+		knife = "knife"
 	}
 	timeout := opts.Timeout
 	if timeout == 0 {
 		timeout = 5 * time.Minute
 	}
-	args := []string{"search", "node", query, "-F", "json", "-f", filter}
 	if opts.Profile != "" {
 		args = append(args, "--profile", opts.Profile)
 	}
@@ -83,7 +112,7 @@ func run(source string, opts Options) ([]model.Observation, error) {
 		}
 		return nil, fmt.Errorf("knife failed: %s", msg)
 	}
-	return parse(source, stdout.Bytes())
+	return stdout.Bytes(), nil
 }
 
 type node struct {
@@ -137,6 +166,22 @@ func parse(source string, out []byte) ([]model.Observation, error) {
 			return nil, fmt.Errorf("knife row %d has no name", i)
 		}
 		obs = append(obs, observe(source, n))
+	}
+	return obs, nil
+}
+
+// parseList reads `knife node list -F json`: an array of node names.
+func parseList(source string, out []byte) ([]model.Observation, error) {
+	var names []string
+	if err := json.Unmarshal(out, &names); err != nil {
+		return nil, fmt.Errorf("parse knife output: %w", err)
+	}
+	obs := make([]model.Observation, 0, len(names))
+	for i, name := range names {
+		if name == "" {
+			return nil, fmt.Errorf("knife node %d has no name", i)
+		}
+		obs = append(obs, model.Observation{Source: source, Scope: source, Name: name})
 	}
 	return obs, nil
 }
