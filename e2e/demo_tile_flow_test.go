@@ -49,7 +49,7 @@ func TestTileFlowTapeShowsEachConfigLineBeforeItsRun(t *testing.T) {
 	// followed by a run of the picker on the same host.
 	pos := 0
 	for _, flow := range []string{"strips", "columns", "packed-columns"} {
-		line := `tile_flow = \"` + flow + `\"`
+		line := `tile_flow = "` + flow + `"`
 		i := strings.Index(src[pos:], line)
 		if i < 0 {
 			t.Fatalf("tape has no visible %q after offset %d", line, pos)

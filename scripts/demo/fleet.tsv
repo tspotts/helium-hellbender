@@ -64,3 +64,14 @@ chef	lab-02.lab.example.com	10.50.0.38	-	policy_name=lab policy_group=lab platfo
 inv:ansible-nonprod	lab-02.lab.example.com	10.50.0.38	lab	region=us-west1 ansible_user=deploy
 chef	lab-03.lab.example.com	10.50.0.39	-	policy_name=lab policy_group=lab platform_version=18.04
 inv:ansible-nonprod	lab-03.lab.example.com	10.50.0.39	lab	region=us-west1 ansible_user=deploy
+# Dedicated host for the tile_flow demo: observed by Chef and seven inventory
+# Scopes (mesh-a..g, in tile order) whose tiles differ in height, so the three
+# flows arrange them differently and some are left out.
+chef	mesh-01.prod.example.com	10.60.0.40	-	policy_name=mesh policy_group=prod platform_version=22.04 run_list=base,mesh
+inv:mesh-a-core	mesh-01.prod.example.com	10.60.0.40	core	env=prod
+inv:mesh-b-edge	mesh-01.prod.example.com	10.60.0.40	edge	region=us-east1 tier=edge zone=a owner=net lb=l7
+inv:mesh-c-net	mesh-01.prod.example.com	10.60.0.40	net	vlan=210
+inv:mesh-d-obs	mesh-01.prod.example.com	10.60.0.40	obs	scrape=15s retention=30d
+inv:mesh-e-sec	mesh-01.prod.example.com	10.60.0.40	sec	scan=weekly
+inv:mesh-f-data	mesh-01.prod.example.com	10.60.0.40	data	shard=4 replica=2 backup=nightly engine=pg15 owner=dba role=primary
+inv:mesh-g-ci	mesh-01.prod.example.com	10.60.0.40	ci	runner=small
