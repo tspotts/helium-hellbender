@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -531,5 +532,88 @@ func TestRelbaseFailuresKeepCachedHostsAndMarkTheScopeStale(t *testing.T) {
 		if status, stale, hosts := e.relbaseScope(); status != "failed" || !stale || hosts != 5 {
 			t.Errorf("%s: scope = %s stale=%v hosts=%d, want failed, stale, 5 cached hosts", c.name, status, stale, hosts)
 		}
+	}
+}
+
+// relbaseFixtureWithout is the fixture with the rows whose host starts with
+// prefix removed, as Relbase would answer after those hosts left it.
+func relbaseFixtureWithout(t *testing.T, prefix string) string {
+	t.Helper()
+	var doc struct {
+		Status string            `json:"status"`
+		Data   []json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(relbaseFixture), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var kept []json.RawMessage
+	for _, raw := range doc.Data {
+		var r struct {
+			Host string `json:"host"`
+		}
+		if err := json.Unmarshal(raw, &r); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(r.Host, prefix) {
+			kept = append(kept, raw)
+		}
+	}
+	doc.Data = kept
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// The row set is authoritative: Sync reflects what Relbase says now, so a
+// host that left Relbase is gone and a success with no rows empties the Scope.
+func TestRelbaseSyncPrunesHostsRelbaseNoLongerLists(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.relbaseConfig(f.url("/mysqld"), "")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("first sync: %+v", r)
+	}
+
+	f.set(200, relbaseFixtureWithout(t, "devdbtickets001a"))
+	r := e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("second sync: %+v", r)
+	}
+	contains(t, r.stdout, "relbase: ok (1 scopes, 4 hosts)")
+	hs := e.relbaseHosts()
+	if _, gone := hs["devdbtickets001a"]; gone || len(hs) != 4 {
+		t.Errorf("hosts after the row left Relbase = %v", slices.Sorted(maps.Keys(hs)))
+	}
+
+	f.set(200, `{"status":"success","data":[]}`)
+	r = e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("empty sync: %+v", r)
+	}
+	contains(t, r.stdout, "relbase: ok (1 scopes, 0 hosts)")
+	if r := e.runC("search", "devdbcerts001b"); r.code != 3 || strings.Contains(r.stdout, "devdbcerts001b") {
+		t.Errorf("search after an empty success: %+v, want no match (exit 3)", r)
+	}
+	if status, stale, hosts := e.relbaseScope(); status != "ok" || stale || hosts != 0 {
+		t.Errorf("scope = %s stale=%v hosts=%d, want ok, fresh, 0 hosts", status, stale, hosts)
+	}
+}
+
+func TestRelbaseExcludeHostsDropsRowsByName(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.relbaseConfig(f.url("/mysqld"), "exclude_hosts = [\"^devdbcerts\"]\n")
+	r := e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	contains(t, r.stdout, "relbase: ok (1 scopes, 3 hosts, 2 excluded)")
+	hs := e.relbaseHosts()
+	if got := slices.Sorted(maps.Keys(hs)); strings.Join(got, " ") != "devdbfailover001b devdbindexshard001a devdbtickets001a" {
+		t.Errorf("hosts = %v", got)
 	}
 }
