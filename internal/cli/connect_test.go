@@ -198,3 +198,35 @@ func TestConnectProbesOnlyWhenConnectingByName(t *testing.T) {
 		})
 	}
 }
+
+// The Picker offers Tab completion when picker_autocomplete is on (the default)
+// and not when it is off.
+func TestPickerCompletesOnTabUnlessPickerAutocompleteIsOff(t *testing.T) {
+	for _, c := range []struct {
+		name, setting string
+		want          bool
+	}{{"default", "", true}, {"on", "[settings]\npicker_autocomplete = true\n", true}, {"off", "[settings]\npicker_autocomplete = false\n", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			var got picker.Model
+			pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+				got = m
+				return picker.Action{Kind: picker.ActionCancel}, nil
+			})
+			if c.setting != "" {
+				f, err := os.OpenFile(os.Getenv("HH_CONFIG"), os.O_APPEND|os.O_WRONLY, 0o600)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.WriteString("\n" + c.setting)
+				f.Close()
+			}
+			connectWith("example")
+			hint := strings.Contains(got.View(80, 24), "tab: complete")
+			opened, _ := got.Update(picker.Key{Kind: picker.KeyTab})
+			boxed := strings.Contains(opened.View(80, 24), "type to narrow")
+			if hint != c.want || boxed != c.want {
+				t.Errorf("hint shown %v, Tab opens the box %v; want both %v", hint, boxed, c.want)
+			}
+		})
+	}
+}
