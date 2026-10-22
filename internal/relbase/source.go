@@ -20,7 +20,10 @@ const DefaultTimeout = 30 * time.Second
 
 // Options configures one Relbase Source.
 type Options struct {
-	URL     string        // the complete /mysqld endpoint
+	URL string // the complete /mysqld endpoint
+	// Query, when set, is a raw query string without a leading "?", appended
+	// to URL with "?" so Relbase narrows the row set itself.
+	Query   string
 	Timeout time.Duration // zero means DefaultTimeout
 	// Due, when set, is asked whether the Scope should be fetched; when it
 	// says no, Relbase is not contacted and nothing is fetched.
@@ -53,21 +56,25 @@ func run(source string, opts Options) ([]model.Observation, error) {
 	if timeout == 0 {
 		timeout = DefaultTimeout
 	}
+	target := opts.URL
+	if opts.Query != "" {
+		target += "?" + opts.Query
+	}
 	// No credentials: Relbase answers anonymous GETs.
 	client := &http.Client{Timeout: timeout}
-	resp, err := client.Get(opts.URL)
+	resp, err := client.Get(target)
 	if err != nil {
-		return nil, fmt.Errorf("GET %s: %w", opts.URL, err)
+		return nil, fmt.Errorf("GET %s: %w", target, err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("GET %s: %w", opts.URL, err)
+		return nil, fmt.Errorf("GET %s: %w", target, err)
 	}
 	// A non-2xx answer fails the Scope whatever its body says: Relbase's
 	// error pages are not /mysqld payloads.
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("GET %s: HTTP %s", opts.URL, resp.Status)
+		return nil, fmt.Errorf("GET %s: HTTP %s", target, resp.Status)
 	}
 	return parse(source, body)
 }
