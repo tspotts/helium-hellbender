@@ -18,6 +18,8 @@ type Completion struct {
 // Vocabulary is every Filter term key and value of a set of Hosts, indexed
 // once so a keystroke only looks things up.
 type Vocabulary struct {
+	// hosts are the Hosts indexed, so the rest of a Query can be run over them.
+	hosts []model.Host
 	// keys maps a folded key to the Hosts that have it, by index, ascending.
 	keys map[string][]int
 	// values maps a folded key to its folded values, each with the Hosts that have it.
@@ -31,6 +33,7 @@ type Vocabulary struct {
 // there when some Host has them; Label and Attribute keys as the Hosts carry them.
 func NewVocabulary(hosts []model.Host) *Vocabulary {
 	v := &Vocabulary{
+		hosts:      hosts,
 		keys:       map[string][]int{},
 		values:     map[string]map[string][]int{},
 		enumerated: map[string]map[string][]int{},
@@ -92,6 +95,13 @@ func addHost(hosts []int, i int) []int {
 // first, ties by name.
 func (v *Vocabulary) Complete(term string) []Completion {
 	return v.complete(term, nil)
+}
+
+// CompleteIn lists the ways to finish term in the context of rest, the Query
+// without that Term: Complete counting only the Hosts rest keeps. A Choice no
+// kept Host has is still listed, with a count of 0.
+func (v *Vocabulary) CompleteIn(term, rest string) []Completion {
+	return v.CompleteWithin(term, Kept(v.hosts, Parse(rest)))
 }
 
 // CompleteWithin is Complete counting only the Hosts at the kept indexes (of
