@@ -365,7 +365,6 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	// An enabled legacy row: the name is the FQDN, its one Address is that
 	// name, and its Attributes are exactly the ten values the adapter keeps.
 	h := hs["devdbcerts001b"]
-	const certsB = "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
 	if h.Name != certsB {
 		t.Errorf("name = %q, want %q", h.Name, certsB)
 	}
@@ -534,7 +533,7 @@ func TestRelbaseFailuresKeepCachedHostsAndMarkTheScopeStale(t *testing.T) {
 		contains(t, r.stdout, c.want)
 
 		r = e.runC("search", "devdbcerts001b")
-		contains(t, r.stdout, "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal")
+		contains(t, r.stdout, certsB)
 		contains(t, r.stdout, "relbase (stale)")
 		if status, stale, hosts := e.relbaseScope(); status != "failed" || !stale || hosts != 5 {
 			t.Errorf("%s: scope = %s stale=%v hosts=%d, want failed, stale, 5 cached hosts", c.name, status, stale, hosts)
