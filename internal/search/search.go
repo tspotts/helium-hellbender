@@ -121,6 +121,17 @@ func Run(hosts []model.Host, q Query) []model.Host {
 	return out
 }
 
+// Kept is the index in hosts of each Host q keeps, ascending.
+func Kept(hosts []model.Host, q Query) []int {
+	out := []int{}
+	for i, h := range hosts {
+		if _, ok := match(h, q); ok {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
 func match(h model.Host, q Query) (rank, bool) {
 	for _, f := range q.filters {
 		if !filterMatches(h, f) {
