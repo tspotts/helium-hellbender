@@ -57,33 +57,14 @@ type Settings struct {
 }
 
 // PickerOptions resolves the enum settings the Picker takes. Load has already
-// validated them, so a name that does not parse falls back to its default.
+// validated them, and each Parse returns its default alongside an error, so a
+// name that does not parse falls back to its default.
 func (s Settings) PickerOptions() settings.PickerOptions {
-	layout, err := settings.ParseLayout(s.PickerLayout)
-	if err != nil {
-		layout = settings.DefaultLayout
-	}
-	flow, err := settings.ParseTileFlow(s.TileFlow)
-	if err != nil {
-		flow = settings.DefaultTileFlow
-	}
-	highlight, err := settings.ParseHighlight(s.PickerHighlight)
-	if err != nil {
-		highlight = settings.DefaultHighlight
-	}
-	empty, err := settings.ParseEmptyChoices(s.PickerEmptyChoices)
-	if err != nil {
-		empty = settings.DefaultEmptyChoices
-	}
+	layout, _ := settings.ParseLayout(s.PickerLayout)
+	flow, _ := settings.ParseTileFlow(s.TileFlow)
+	highlight, _ := settings.ParseHighlight(s.PickerHighlight)
+	empty, _ := settings.ParseEmptyChoices(s.PickerEmptyChoices)
 	return settings.PickerOptions{Layout: layout, TileFlow: flow, Highlight: highlight, EmptyChoices: empty}
-}
-
-// wantList joins names as "a, b or c" for an error message.
-func wantList(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
 
 // Source is one configured [[source]] entry. Fields are the union across

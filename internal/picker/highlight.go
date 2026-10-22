@@ -43,7 +43,18 @@ var (
 
 // animated reports whether the style changes over time, so the driver should
 // advance Model.Phase on a tick.
-func animated(s settings.Highlight) bool { return s >= settings.HighlightShimmer }
+//
+// The static styles are listed explicitly; any other style is animated, so a
+// new style inserted anywhere in the list cannot change which are.
+func animated(s settings.Highlight) bool {
+	switch s {
+	case settings.HighlightUnderline, settings.HighlightAmber, settings.HighlightPill,
+		settings.HighlightOrchid, settings.HighlightCyan, settings.HighlightSunset,
+		settings.HighlightAurora, settings.HighlightOcean, settings.HighlightEmber:
+		return false
+	}
+	return true
+}
 
 // render draws one run of matched text. start is the run's rune offset in its
 // string and phase the animation step; both only matter to gradients.

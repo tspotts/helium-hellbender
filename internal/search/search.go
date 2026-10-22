@@ -302,8 +302,8 @@ type builtinKey struct {
 	name    string
 	aliases []string
 	// enumerated keys match whole values; the others match substrings.
-	enumerated bool
-	field      Field
+	enumerated  bool
+	highlightIn Field
 	// values are a Host's raw values for the key.
 	values func(model.Host) []string
 }
@@ -312,14 +312,14 @@ type builtinKey struct {
 // keys win over labels and Attributes of the same name.
 var builtinKeys = []builtinKey{
 	{
-		name:   "name",
-		field:  NameField,
-		values: func(h model.Host) []string { return append([]string{h.Name}, h.Aliases...) },
+		name:        "name",
+		highlightIn: NameField,
+		values:      func(h model.Host) []string { return append([]string{h.Name}, h.Aliases...) },
 	},
 	{
-		name:       "source",
-		enumerated: true,
-		field:      SourceField,
+		name:        "source",
+		enumerated:  true,
+		highlightIn: SourceField,
 		values: func(h model.Host) []string {
 			var out []string
 			for _, s := range h.Sources {
@@ -329,9 +329,9 @@ var builtinKeys = []builtinKey{
 		},
 	},
 	{
-		name:    "addr",
-		aliases: []string{"address", "ip"},
-		field:   AddrField,
+		name:        "addr",
+		aliases:     []string{"address", "ip"},
+		highlightIn: AddrField,
 		values: func(h model.Host) []string {
 			var out []string
 			for _, a := range h.Addresses {
@@ -356,7 +356,8 @@ func lookupBuiltin(key string) (builtinKey, bool) {
 // length: the whole value for an exact or enumerated key, else the first
 // substring occurrence. value is already folded.
 func (f filter) span(value string) (at, n int, ok bool) {
-	if b, ok := lookupBuiltin(f.key); f.exact || ok && b.enumerated {
+	b, isBuiltin := lookupBuiltin(f.key)
+	if f.exact || (isBuiltin && b.enumerated) {
 		return 0, utf8.RuneCountInString(value), value == f.value
 	}
 	i := strings.Index(value, f.value)
@@ -501,7 +502,7 @@ func (q Query) Highlight(text string, f Field) []bool {
 // key for a LabelField.
 func (f Field) applies(flt filter, key string) bool {
 	if b, ok := lookupBuiltin(flt.key); ok {
-		return f.kind == b.field.kind
+		return f.kind == b.highlightIn.kind
 	}
 	switch f.kind {
 	case labelField:
