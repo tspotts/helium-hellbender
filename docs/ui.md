@@ -173,7 +173,7 @@ Each tile is as wide as its content needs (badge, title, rows, Labels group, plu
 | --- | --- |
 | type, Backspace, Delete | edit the Query; the Host list re-runs Search on every edit |
 | Left / Right (Ctrl-B / Ctrl-F), Home / End (Ctrl-A / Ctrl-E) | move the Caret |
-| Ctrl-Left / Ctrl-Right, Alt-B / Alt-F | move the Caret by word (letters and digits) |
+| Ctrl-Left / Ctrl-Right, Alt-Left / Alt-Right, Alt-B / Alt-F | move the Caret by word (letters and digits) |
 | Ctrl-W | delete the term before the Caret (whitespace-delimited) |
 | Ctrl-U / Ctrl-K | delete from the Caret to the start / end of the Query |
 | Ctrl-D | delete the character under the Caret |

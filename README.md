@@ -150,12 +150,14 @@ A Host has a name, aliases, addresses, labels and `sources` (plus `"unaddressed"
 | --- | --- |
 | Type, Backspace, Delete | Edit the query; the search re-runs on every edit |
 | Up / Down, Ctrl-P / Ctrl-N | Move the selection |
+| PgUp / PgDn | Move the selection by one page; stops at the first or last host |
 | Enter | Connect to the selected host |
 | Esc, Ctrl-C | Cancel (exit 1) |
 | Ctrl-W | Delete the previous term |
+| Ctrl-D | Delete the character under the caret |
 | Ctrl-U / Ctrl-K | Delete to the start / end of the line |
 | Left / Right, Home / End | Move the caret (Ctrl-B/F and Ctrl-A/E also work) |
-| Alt-B / Alt-F | Move by word |
+| Ctrl-Left / Ctrl-Right, Alt-Left / Alt-Right, Alt-B / Alt-F | Move by word |
 
 See [docs/ui.md](docs/ui.md) for the layout.
 
