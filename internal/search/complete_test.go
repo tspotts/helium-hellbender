@@ -1,0 +1,189 @@
+package search
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
+)
+
+// src is one Source's Observation of a Host with the given Attributes.
+func src(source, typ string, attrs map[string]string) model.Provenance {
+	return model.Provenance{Source: source, SourceType: typ, Scope: "s", Attributes: attrs}
+}
+
+var completeHosts = []model.Host{
+	{Name: "web-01", Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.1"}},
+		Labels:  []string{"group=web", "group=edge"},
+		Sources: []model.Provenance{src("inv", "inventory", map[string]string{"env": "prod", "region": "us-east1", "chef.policy_name": "web"})}},
+	{Name: "web-02",
+		Labels:  []string{"group=web"},
+		Sources: []model.Provenance{src("inv", "inventory", map[string]string{"env": "prod", "region": "us-east4"})}},
+	{Name: "db-01",
+		Labels: []string{"group=db"},
+		// two Sources both say env=prod: the Host still counts once
+		Sources: []model.Provenance{
+			src("inv", "inventory", map[string]string{"env": "prod", "region": "europe-west1"}),
+			src("gcp1", "gcp", map[string]string{"env": "prod", "region": "europe-west1"})}},
+	{Name: "dev-01",
+		Sources: []model.Provenance{src("inv", "inventory", map[string]string{"env": "dev", "region": "us-east1", "rack": "r1"})}},
+}
+
+func terms(cs []Completion) []string {
+	var out []string
+	for _, c := range cs {
+		out = append(out, c.Term)
+	}
+	return out
+}
+
+func TestCompleteKeysByPrefixMostCommonFirstEndingInASeparator(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	got := v.Complete("r")
+	want := []Completion{{"region:", 4}, {"rack:", 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestCompleteKeysAreCaseInsensitive(t *testing.T) {
+	if got := terms(NewVocabulary(completeHosts).Complete("RE")); !reflect.DeepEqual(got, []string{"region:"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestCompleteOffersTheBuiltInKeys(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	for _, c := range []struct {
+		term string
+		want Completion
+	}{
+		{"nam", Completion{"name:", 4}},
+		{"sour", Completion{"source:", 4}},
+		{"ad", Completion{"addr:", 1}}, // only web-01 has an address
+	} {
+		got := v.Complete(c.term)
+		if len(got) == 0 || got[0] != c.want {
+			t.Errorf("%q: got %+v, want first %+v", c.term, got, c.want)
+		}
+	}
+}
+
+func TestCompleteAnEmptyTermListsEveryKey(t *testing.T) {
+	got := terms(NewVocabulary(completeHosts).Complete(""))
+	for _, want := range []string{"env:", "region:", "group:", "chef.policy_name:", "rack:", "name:", "source:", "addr:"} {
+		found := false
+		for _, g := range got {
+			found = found || g == want
+		}
+		if !found {
+			t.Errorf("missing %q in %v", want, got)
+		}
+	}
+}
+
+func TestCompleteValuesCountEachHostOnceAndOrderMostCommonFirst(t *testing.T) {
+	got := NewVocabulary(completeHosts).Complete("env:")
+	want := []Completion{{"env:prod", 3}, {"env:dev", 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestCompleteValuesPrefixMatchesComeBeforeSubstringMatches(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	// "east" is a substring of us-east1 and us-east4 only, most common first
+	if got := terms(v.Complete("region:east")); !reflect.DeepEqual(got, []string{"region:us-east1", "region:us-east4"}) {
+		t.Errorf("substring: got %v", got)
+	}
+	// europe-west1 starts with "e"; the us-east regions only contain it
+	want := []string{"region:europe-west1", "region:us-east1", "region:us-east4"}
+	if got := terms(v.Complete("region:e")); !reflect.DeepEqual(got, want) {
+		t.Errorf("prefix first: got %v, want %v", got, want)
+	}
+}
+
+func TestCompleteKeepsTheKeyAsTypedAndEitherSeparator(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	if got := terms(v.Complete("ENV:pr")); !reflect.DeepEqual(got, []string{"ENV:prod"}) {
+		t.Errorf("case: got %v", got)
+	}
+	if got := terms(v.Complete("group=w")); !reflect.DeepEqual(got, []string{"group=web"}) {
+		t.Errorf("equals: got %v", got)
+	}
+}
+
+func TestCompleteSkipsAValueThatIsAlreadyWhole(t *testing.T) {
+	if got := NewVocabulary(completeHosts).Complete("env:prod"); len(got) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestCompleteValuesOfALabelKeyCountHostsOnceEvenWithTwoLabels(t *testing.T) {
+	got := NewVocabulary(completeHosts).Complete("group:")
+	want := []Completion{{"group:web", 2}, {"group:db", 1}, {"group:edge", 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestCompleteValuesUseTheSameKeyMatchingAsSearch(t *testing.T) {
+	// chef.policy_name is matched by "policy_name", "policy-name" and the whole key
+	v := NewVocabulary(completeHosts)
+	for _, key := range []string{"policy_name:", "policy-name:", "chef.policy_name:"} {
+		if got := terms(v.Complete(key)); !reflect.DeepEqual(got, []string{key + "web"}) {
+			t.Errorf("%s: got %v", key, got)
+		}
+	}
+}
+
+func TestCompleteSourceValuesAreSourceNamesAndTypes(t *testing.T) {
+	got := terms(NewVocabulary(completeHosts).Complete("source:"))
+	want := []string{"source:inv", "source:inventory", "source:gcp", "source:gcp1"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	have := map[string]bool{}
+	for _, g := range got {
+		have[g] = true
+	}
+	for _, w := range want {
+		if !have[w] {
+			t.Errorf("missing %q in %v", w, got)
+		}
+	}
+}
+
+func TestCompleteOffersNoValuesForNameOrAddr(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	for _, term := range []string{"name:", "addr:", "ip:", "address:"} {
+		if got := v.Complete(term); len(got) != 0 {
+			t.Errorf("%s: got %+v", term, got)
+		}
+	}
+}
+
+func TestCompleteSkipsValuesWithWhitespaceAndUnknownKeys(t *testing.T) {
+	hosts := []model.Host{{Name: "a", Sources: []model.Provenance{src("s", "inventory", map[string]string{"note": "two words", "k": "ok"})}}}
+	v := NewVocabulary(hosts)
+	if got := v.Complete("note:"); len(got) != 0 {
+		t.Errorf("whitespace value: got %+v", got)
+	}
+	if got := v.Complete("nokey:"); len(got) != 0 {
+		t.Errorf("unknown key: got %+v", got)
+	}
+	if got := terms(v.Complete("k:")); !reflect.DeepEqual(got, []string{"k:ok"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestCompleteDoesNotOfferAKeyNoHostHas(t *testing.T) {
+	if got := NewVocabulary(nil).Complete(""); len(got) != 0 {
+		t.Fatalf("no Hosts: got %+v", got)
+	}
+	// none of completeHosts has a "color"; only web-01 has an address
+	hosts := []model.Host{{Name: "a", Sources: []model.Provenance{src("s", "inventory", nil)}}}
+	if got := NewVocabulary(hosts).Complete("ad"); len(got) != 0 {
+		t.Fatalf("no addresses: got %+v", got)
+	}
+}
