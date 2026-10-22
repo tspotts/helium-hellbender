@@ -162,7 +162,7 @@ The "Source / Scope" line under the Tile badge.
 _Avoid_: Tile header, tile name
 
 **Tile row**:
-One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
+One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A `name` address that only repeats the Observation's own name gets no Tile row: the Host header already shows it. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
 _Avoid_: Line, entry, property
 
 **Labels group**:

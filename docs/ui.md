@@ -112,7 +112,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge.
+Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, its Labels group and then every Attribute, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one): the Host header already shows it.
 
 ## Tile flows
 
