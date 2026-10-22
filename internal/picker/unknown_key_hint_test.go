@@ -63,3 +63,15 @@ func TestNoHintFuncNoHint(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// The hint reads the key through Parse, so "=" and ":" hint alike, and a later
+// separator in the value does not change the key.
+func TestQueryLineHintsTheSameKeyForEitherSeparator(t *testing.T) {
+	for _, q := range []string{"environmnt:prod", "environmnt=prod", "environmnt=a:b", "environmnt:a=b"} {
+		m := New(engine, q)
+		m.SetHint(unknownKeyHint)
+		if got := queryLine(m, 80); !strings.Contains(got, "unknown key environmnt") {
+			t.Errorf("%q: query line %q", q, got)
+		}
+	}
+}
