@@ -199,8 +199,20 @@ func TestPickerEmptyChoicesDefaultsToDimAndAcceptsItsThreeValues(t *testing.T) {
 
 func TestPickerEmptyChoicesRejectsUnknownValue(t *testing.T) {
 	_, err := load(t, "[settings]\npicker_empty_choices=\"fade\"\n")
-	if err == nil || !strings.Contains(err.Error(), "picker_empty_choices") || !strings.Contains(err.Error(), `"fade"`) ||
-		!strings.Contains(err.Error(), "dim, hide or keep") {
-		t.Errorf("err = %v", err)
+	want := `picker_empty_choices: unknown mode "fade" (want dim, hide or keep)`
+	if err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("err = %v, want suffix %s", err, want)
+	}
+}
+
+func TestPickerOptionsCarryPickerEmptyChoices(t *testing.T) {
+	for name, want := range map[string]settings.EmptyChoices{"dim": settings.EmptyChoicesDim, "hide": settings.EmptyChoicesHide, "keep": settings.EmptyChoicesKeep} {
+		cfg, err := load(t, "[settings]\npicker_empty_choices=\""+name+"\"\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Settings.PickerOptions().EmptyChoices; got != want {
+			t.Errorf("%s: got %v, want %v", name, got, want)
+		}
 	}
 }
