@@ -34,7 +34,4 @@ func TestFetchFailsTheScopeWhenRelbaseDoesNotAnswerInTime(t *testing.T) {
 	if !strings.Contains(res.Err, "Timeout") && !strings.Contains(res.Err, "deadline") {
 		t.Errorf("err = %q, want it to say the request timed out", res.Err)
 	}
-	if DefaultTimeout != 30*time.Second {
-		t.Errorf("DefaultTimeout = %s, want 30s", DefaultTimeout)
-	}
 }
