@@ -320,7 +320,7 @@ func filterMatches(h model.Host, f filter) bool {
 	}
 	key := normalizeKey(f.key)
 	for _, l := range h.Labels {
-		if k, v, ok := strings.Cut(fold(l), "="); ok && keyMatches(k, key) && eq(v) {
+		if k, v, ok := cutLabel(fold(l)); ok && keyMatches(k, key) && eq(v) {
 			return true
 		}
 	}
@@ -331,6 +331,9 @@ func filterMatches(h model.Host, f filter) bool {
 	}
 	return false
 }
+
+// cutLabel splits a label, "key=value", into its key and value.
+func cutLabel(label string) (key, value string, ok bool) { return strings.Cut(label, "=") }
 
 // normalizeKey treats "-", "_" and "." as the same separator.
 func normalizeKey(k string) string {
@@ -416,7 +419,7 @@ func (q Query) Highlight(text string, subsequence bool, f Field) []bool {
 	for _, flt := range q.filters {
 		value, off := fold(text), 0
 		if f.kind == labelField {
-			k, v, ok := strings.Cut(value, "=")
+			k, v, ok := cutLabel(value)
 			if !ok || !f.applies(flt, k) {
 				continue
 			}
@@ -496,7 +499,7 @@ func UnknownKeys(hosts []model.Host, q Query) []UnknownKey {
 	}
 	for _, h := range hosts {
 		for _, l := range h.Labels {
-			if k, _, ok := strings.Cut(fold(l), "="); ok {
+			if k, _, ok := cutLabel(fold(l)); ok {
 				add(k)
 			}
 		}
