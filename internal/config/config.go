@@ -4,10 +4,12 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,8 +70,8 @@ func (s Settings) PickerOptions() settings.PickerOptions {
 }
 
 // Source is one configured [[source]] entry. Fields are the union across
-// Source types (inventory, gcp, chef); Load rejects keys that do not belong to
-// the Source's type.
+// Source types (inventory, gcp, chef, relbase); Load rejects keys that do not
+// belong to the Source's type (see typedKeys).
 type Source struct {
 	Name       string   `toml:"name"`
 	Type       string   `toml:"type"`
@@ -94,6 +96,9 @@ type Source struct {
 	Config  string `toml:"config"`
 	Knife   string `toml:"knife"`
 	Query   string `toml:"query"`
+
+	// relbase
+	URL string `toml:"url"` // the complete /mysqld endpoint
 }
 
 type Config struct {
@@ -210,6 +215,10 @@ func Load(path string) (*Config, error) {
 				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
 			}
 		case "chef":
+		case "relbase":
+			if err := validateRelbase(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
 		default:
 			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
 		}
@@ -217,33 +226,60 @@ func Load(path string) (*Config, error) {
 	return cfg, nil
 }
 
-// foreignKeys lists the keys set on s that belong to a different Source type.
+// typedKeys is every config key that belongs to particular Source types: how
+// to tell it is set, and the types it is valid on. Keys valid on every type
+// (name, type, stale_after, exclude_hosts) are not listed. Adding a key, or
+// allowing one on another type, is one entry here.
+var typedKeys = []struct {
+	key   string
+	set   func(Source) bool
+	types []string
+}{
+	{"paths", func(s Source) bool { return len(s.Paths) > 0 }, []string{"inventory"}},
+	{"projects", func(s Source) bool { return len(s.Projects) > 0 }, []string{"gcp"}},
+	{"folders", func(s Source) bool { return len(s.Folders) > 0 }, []string{"gcp"}},
+	{"organizations", func(s Source) bool { return len(s.Organizations) > 0 }, []string{"gcp"}},
+	{"include", func(s Source) bool { return len(s.Include) > 0 }, []string{"gcp"}},
+	{"exclude", func(s Source) bool { return len(s.Exclude) > 0 }, []string{"gcp"}},
+	{"quota_project", func(s Source) bool { return s.QuotaProject != "" }, []string{"gcp"}},
+	{"workers", func(s Source) bool { return s.Workers != 0 }, []string{"gcp"}},
+	{"profile", func(s Source) bool { return s.Profile != "" }, []string{"chef"}},
+	{"config", func(s Source) bool { return s.Config != "" }, []string{"chef"}},
+	{"knife", func(s Source) bool { return s.Knife != "" }, []string{"chef"}},
+	{"query", func(s Source) bool { return s.Query != "" }, []string{"chef"}},
+	{"url", func(s Source) bool { return s.URL != "" }, []string{"relbase"}},
+}
+
+// foreignKeys lists the keys set on s that are not valid on its Source type.
 func foreignKeys(s Source) []string {
-	set := map[string][]string{}
-	add := func(typ string, isSet bool, key string) {
-		if isSet {
-			set[typ] = append(set[typ], key)
-		}
-	}
-	add("inventory", len(s.Paths) > 0, "paths")
-	add("gcp", len(s.Projects) > 0, "projects")
-	add("gcp", len(s.Folders) > 0, "folders")
-	add("gcp", len(s.Organizations) > 0, "organizations")
-	add("gcp", len(s.Include) > 0, "include")
-	add("gcp", len(s.Exclude) > 0, "exclude")
-	add("gcp", s.QuotaProject != "", "quota_project")
-	add("gcp", s.Workers != 0, "workers")
-	add("chef", s.Profile != "", "profile")
-	add("chef", s.Config != "", "config")
-	add("chef", s.Knife != "", "knife")
-	add("chef", s.Query != "", "query")
 	var bad []string
-	for _, typ := range []string{"inventory", "gcp", "chef"} {
-		if typ != s.Type {
-			bad = append(bad, set[typ]...)
+	for _, k := range typedKeys {
+		if k.set(s) && !slices.Contains(k.types, s.Type) {
+			bad = append(bad, k.key)
 		}
 	}
 	return bad
+}
+
+// validateRelbase checks that url is the complete /mysqld endpoint: absolute,
+// http(s), and a path ending in /mysqld with no trailing slash. Any query
+// string is ignored by the path rule. Other Relbase endpoints return other
+// shapes, so a bare base URL is rejected here rather than failing at Sync.
+func validateRelbase(s Source) error {
+	if s.URL == "" {
+		return errors.New("url is required")
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil {
+		return fmt.Errorf("url %q: %w", s.URL, err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("url %q must be an absolute http(s) URL", s.URL)
+	}
+	if !strings.HasSuffix(u.Path, "/mysqld") {
+		return fmt.Errorf("url %q must be the complete /mysqld endpoint (.../mysqld, no trailing slash)", s.URL)
+	}
+	return nil
 }
 
 func validateGCP(s Source) error {
