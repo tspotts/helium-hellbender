@@ -37,3 +37,24 @@ func TestBuiltinKeyAddedToTheTableMatches(t *testing.T) {
 		}
 	}
 }
+
+// A Built-in key that keeps Hosts highlights too: the same table entry drives
+// both, so a key cannot match a Host and mark nothing.
+func TestBuiltinKeyAddedToTheTableHighlights(t *testing.T) {
+	saved := builtinKeys
+	t.Cleanup(func() { builtinKeys = saved })
+	builtinKeys = append(slices.Clone(builtinKeys), builtinKey{
+		name:    "region",
+		aliases: []string{"rgn"},
+		field:   AddrField,
+		values:  func(h model.Host) []string { return nil },
+	})
+	for _, q := range []string{"region:east", "rgn:east"} {
+		if got := marked("us-east-1", Parse(q).Highlight("us-east-1", AddrField)); got != "us-EAST-1" {
+			t.Errorf("Highlight(%q) = %q, want us-EAST-1", q, got)
+		}
+		if got := marked("us-east-1", Parse(q).Highlight("us-east-1", NameField)); got != "us-east-1" {
+			t.Errorf("Highlight(%q) on a name = %q, want nothing marked", q, got)
+		}
+	}
+}
