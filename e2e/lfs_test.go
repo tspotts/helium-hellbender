@@ -17,10 +17,24 @@ func repoRoot(t *testing.T) string {
 	return root
 }
 
+// cleanGitEnv is os.Environ without GIT_* variables. `git push` runs the
+// pre-push hook, and so `make check`, with GIT_DIR and GIT_INDEX_FILE set;
+// leaking them would make these tests commit into the real repository.
+func cleanGitEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GIT_") {
+			env = append(env, kv)
+		}
+	}
+	return env
+}
+
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
+	cmd.Env = cleanGitEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -83,7 +97,7 @@ func docsOnlyPush(t *testing.T, lfsDir string) (string, error) {
 
 	cmd := exec.Command(filepath.Join(repoRoot(t), "scripts", "hooks", "pre-push"), "origin", "git@example.com:o/r.git")
 	cmd.Dir = repo
-	cmd.Env = append(os.Environ(), "PATH="+lfsDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Env = append(cleanGitEnv(), "PATH="+lfsDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cmd.Stdin = strings.NewReader("refs/heads/topic " + head + " refs/heads/topic " + base + "\n")
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -124,7 +138,7 @@ func makeHooks(t *testing.T, path string) (string, error) {
 	}
 	cmd := exec.Command("make", "hooks")
 	cmd.Dir = repo
-	cmd.Env = append(os.Environ(), "PATH="+path)
+	cmd.Env = append(cleanGitEnv(), "PATH="+path)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), err
