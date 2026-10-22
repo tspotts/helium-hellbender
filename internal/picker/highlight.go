@@ -3,6 +3,7 @@ package picker
 import (
 	"fmt"
 	"math"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
@@ -51,6 +52,7 @@ const (
 	HighlightSynthwave                // animated: pink, purple and blue, sweeping along the text
 	HighlightToxic                    // animated: lime, green and violet, sweeping along the text
 	HighlightGilded                   // animated: gold with a white glint that sweeps past now and then
+	HighlightCursor                   // animated: a light green block cursor bouncing across the text
 )
 
 // gradientPeriod is how many cells one pass through a gradient spans.
@@ -295,4 +297,27 @@ func cellHash(cell, step int) uint32 {
 	h *= 2246822519
 	h ^= h >> 13
 	return h
+}
+
+const cursorGreen = "#B6F5A8"
+
+// renderCursor draws rs with a light green block cursor at the cell phase
+// puts it, bouncing from the first character to the last and back. Unlike the
+// other styles it also covers unmatched characters, so the cursor is seen
+// moving through the whole text; matched characters are bold light green.
+func renderCursor(rs []rune, marks []bool, phase int) string {
+	at := pingPong(phase/2, max(len(rs)-1, 1))
+	cursor := lipgloss.NewStyle().Foreground(lipgloss.Color("#0B3D0B")).Background(lipgloss.Color(cursorGreen)).Bold(true)
+	var b strings.Builder
+	for i, r := range rs {
+		switch {
+		case i == at:
+			b.WriteString(cursor.Render(string(r)))
+		case marks[i]:
+			b.WriteString(boldFg(cursorGreen).Render(string(r)))
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }

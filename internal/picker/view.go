@@ -533,6 +533,13 @@ func highlight(s string, marks []bool, width int, hs HighlightStyle, phase int) 
 		n := fitRunes(rs, width-1)
 		rs, marks, cut = rs[:n], marks[:n], true
 	}
+	if hs == HighlightCursor {
+		out := renderCursor(rs, marks, phase)
+		if cut {
+			out += "~"
+		}
+		return out
+	}
 	var b strings.Builder
 	for i := 0; i < len(rs); {
 		j := i
