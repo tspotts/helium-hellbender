@@ -106,8 +106,8 @@ func TestPickerHighlightDefaultsToUnderlineAndAcceptsEveryStyle(t *testing.T) {
 }
 
 func TestPickerHighlightRejectsUnknownStyle(t *testing.T) {
-	_, err := load(t, "[settings]\npicker_highlight=\"rainbow\"\n")
-	if err == nil || !strings.Contains(err.Error(), "picker_highlight") || !strings.Contains(err.Error(), `"rainbow"`) {
+	_, err := load(t, "[settings]\npicker_highlight=\"neon\"\n")
+	if err == nil || !strings.Contains(err.Error(), "picker_highlight") || !strings.Contains(err.Error(), `"neon"`) {
 		t.Errorf("err = %v", err)
 	}
 }

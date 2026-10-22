@@ -43,6 +43,15 @@ The `picker_highlight` setting picks how the Highlight is drawn. Every style is 
 | `"ocean"` | Gradient from deep blue through cyan to seafoam. |
 | `"ember"` | Gradient from red through orange to gold. |
 | `"shimmer"` | The `"sunset"` gradient, moving along the text about twelve steps a second. |
+| `"rainbow"` | Every hue, moving along the text. |
+| `"tide"` | The `"ocean"` gradient, moving along the text. |
+| `"borealis"` | The `"aurora"` gradient, moving along the text. |
+| `"lava"` | The `"ember"` gradient, moving the other way. |
+| `"pulse"` | The whole match breathes between dim violet and gold. |
+| `"scanner"` | A white spotlight sweeps back and forth across a violet match. |
+| `"sparkle"` | Amber, with characters twinkling white. |
+
+The animated styles redraw the screen on a tick while the Picker is open.
 
 Gradients need a colour terminal; on fewer colours the terminal approximates them.
 

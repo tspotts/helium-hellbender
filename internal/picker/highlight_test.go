@@ -19,7 +19,7 @@ func withColor(t *testing.T) {
 func TestEveryHighlightStyleKeepsTheMatchedTextAndItsWidth(t *testing.T) {
 	withColor(t)
 	marks := []bool{false, true, true, false, true, true}
-	for hs := HighlightUnderline; hs <= HighlightShimmer; hs++ {
+	for hs := HighlightUnderline; hs <= HighlightSparkle; hs++ {
 		got := highlight("web-01", marks, 6, hs, 3)
 		if ansi.Strip(got) != "web-01" {
 			t.Errorf("style %d: text = %q", hs, ansi.Strip(got))
@@ -42,17 +42,57 @@ func TestGradientColoursEveryMatchedCharacterDifferently(t *testing.T) {
 }
 
 func TestGradientWrapsWithoutASeam(t *testing.T) {
-	for _, s := range []HighlightStyle{HighlightSunset, HighlightAurora, HighlightOcean, HighlightEmber} {
+	for _, s := range []HighlightStyle{HighlightSunset, HighlightAurora, HighlightOcean, HighlightEmber, HighlightRainbow} {
 		if a, b := gradientColor(gradients[s], 0), gradientColor(gradients[s], gradientPeriod); a != b {
 			t.Errorf("style %d: %s != %s", s, a, b)
 		}
 	}
 }
 
-func TestOnlyShimmerIsAnimated(t *testing.T) {
-	for hs := HighlightUnderline; hs <= HighlightShimmer; hs++ {
-		if hs.Animated() != (hs == HighlightShimmer) {
+func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
+	for hs := HighlightUnderline; hs <= HighlightSparkle; hs++ {
+		if hs.Animated() != (hs >= HighlightShimmer) {
 			t.Errorf("style %d: Animated = %v", hs, hs.Animated())
+		}
+	}
+}
+
+func TestEveryAnimatedStyleChangesWithPhase(t *testing.T) {
+	withColor(t)
+	marks := []bool{true, true, true, true, true, true, true, true}
+	for hs := HighlightShimmer; hs <= HighlightSparkle; hs++ {
+		seen := map[string]bool{}
+		for phase := 0; phase < 48; phase++ {
+			seen[highlight("abcdefgh", marks, 8, hs, phase)] = true
+		}
+		if len(seen) < 2 {
+			t.Errorf("style %d: 48 phases drew %d distinct frames", hs, len(seen))
+		}
+	}
+}
+
+func TestEveryAnimatedStyleIsAFunctionOfPhaseAlone(t *testing.T) {
+	withColor(t)
+	marks := []bool{true, true, true, true}
+	for hs := HighlightShimmer; hs <= HighlightSparkle; hs++ {
+		if highlight("abcd", marks, 4, hs, 9) != highlight("abcd", marks, 4, hs, 9) {
+			t.Errorf("style %d: same phase drew different frames", hs)
+		}
+	}
+}
+
+func TestPulseColoursTheWholeRunAlike(t *testing.T) {
+	withColor(t)
+	got := highlight("abcd", []bool{true, true, true, true}, 4, HighlightPulse, 6)
+	if n := strings.Count(got, "\x1b[1;38;2;"); n != 1 {
+		t.Errorf("styled runs = %d in %q", n, got)
+	}
+}
+
+func TestPingPongBouncesWithinItsRange(t *testing.T) {
+	for step, want := range map[int]int{0: 0, 5: 5, 8: 8, 9: 7, 15: 1, 16: 0, 17: 1} {
+		if got := pingPong(step, 8); got != want {
+			t.Errorf("pingPong(%d, 8) = %d, want %d", step, got, want)
 		}
 	}
 }
