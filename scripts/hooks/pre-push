@@ -7,6 +7,13 @@ zero=0000000000000000000000000000000000000000
 docs_only='\.md$|^docs/|^LICENSE$'
 run=0
 
+# Hand every push to LFS first, before any docs-only skip, so a push of only
+# new images never leaves pointer files on the remote without their objects.
+# `make hooks` installs LFS filters with --skip-repo so LFS never overwrites
+# this hook; this call is the pre-push step it would have run.
+input=$(cat)
+printf '%s\n' "$input" | git lfs pre-push "$@"
+
 while read -r _ local_sha _ remote_sha; do
 	[ "$local_sha" = "$zero" ] && continue # branch deletion
 	base=$remote_sha
@@ -18,7 +25,7 @@ while read -r _ local_sha _ remote_sha; do
 		printf '%s\n' "$files" | grep -qvE "$docs_only"; then
 		run=1
 	fi
-done
+done <<<"$input"
 
 if [ "$run" = 0 ]; then
 	echo "pre-push: markdown/docs-only, skipping checks"
