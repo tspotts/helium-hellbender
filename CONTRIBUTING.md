@@ -16,7 +16,7 @@ House rules, from [CODING_STANDARDS.md](CODING_STANDARDS.md):
 
 `make smoke HH=/path/to/hh` runs `scripts/smoke-live.sh` against real GCP, Chef and inventory. It needs your credentials and is opt-in; CI normally runs the same script only against fakes.
 
-Demo GIFs and PNGs under `docs/assets/` are stored in Git LFS (the mascot SVG and text sources are not). Install [git-lfs](https://git-lfs.com) and run `git lfs install` once to see the images; without it a plain clone shows small pointer files instead. `make hooks` needs `git-lfs` and fails with a message if it is missing. The pre-push hook hands every push to LFS first, even docs-only ones.
+Demo GIFs and PNGs under `docs/assets/` are in Git LFS: install [git-lfs](https://git-lfs.com) and run `git lfs install` once, or a clone shows pointer files. `make hooks` needs it, and the pre-push hook hands every push to LFS first.
 
 `make demos` (manual; needs `vhs`, `ffmpeg` and `ttyd`) re-records every `docs/assets/demos/*.tape` into the GIF beside it, against an offline demo fleet: a throwaway home and config under `/tmp/hh-demo`, hosts generated from `scripts/demo/fleet.tsv`, a fake `knife` and a fake `ssh` that prints a banner. To add a demo, drop a `NAME.tape` next to the others that starts like `teaser.tape` (`Output`, then `Source scripts/demo/settings.tape` and `Source scripts/demo/prelude.tape`); no script or Makefile edit is needed. Shared look (theme, font, frame rate, size) lives in `scripts/demo/settings.tape`; more hosts go in `fleet.tsv`. Each GIF must stay under about 1.5 MB (`DEMO_MAX_BYTES`).
 
