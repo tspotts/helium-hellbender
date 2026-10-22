@@ -31,9 +31,7 @@ func regionHosts(n int) []model.Host {
 func completing(hs []model.Host, query string) Model {
 	m := New(func(q string) []model.Host { return search.Run(hs, search.Parse(q)) }, query)
 	v := search.NewVocabulary(hs)
-	m.SetComplete(func(term, rest string) []search.Completion {
-		return v.CompleteWithin(term, search.Kept(hs, search.Parse(rest)))
-	})
+	m.SetComplete(v.CompleteIn)
 	return m
 }
 
