@@ -91,3 +91,23 @@ func TestPickerLayoutRejectsUnknownValue(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestPickerHighlightDefaultsToUnderlineAndAcceptsEveryStyle(t *testing.T) {
+	cfg, err := load(t, "")
+	if err != nil || cfg.Settings.PickerHighlight != "underline" {
+		t.Fatalf("default = %q, %v", cfg.Settings.PickerHighlight, err)
+	}
+	for _, v := range HighlightStyles {
+		cfg, err := load(t, "[settings]\npicker_highlight=\""+v+"\"\n")
+		if err != nil || cfg.Settings.PickerHighlight != v {
+			t.Errorf("%s: got %q, %v", v, cfg.Settings.PickerHighlight, err)
+		}
+	}
+}
+
+func TestPickerHighlightRejectsUnknownStyle(t *testing.T) {
+	_, err := load(t, "[settings]\npicker_highlight=\"rainbow\"\n")
+	if err == nil || !strings.Contains(err.Error(), "picker_highlight") || !strings.Contains(err.Error(), `"rainbow"`) {
+		t.Errorf("err = %v", err)
+	}
+}
