@@ -8,11 +8,12 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // ErrNotFound means no config file exists at the resolved path.
@@ -44,7 +45,7 @@ type Settings struct {
 	TileFlow string `toml:"tile_flow"`
 
 	// PickerHighlight names how the Picker draws the Highlight; see
-	// HighlightStyles.
+	// settings.HighlightNames.
 	PickerHighlight string `toml:"picker_highlight"`
 
 	// PickerAutocomplete turns on Tab completion of Filter terms in the Picker.
@@ -55,24 +56,15 @@ type Settings struct {
 	PickerEmptyChoices string `toml:"picker_empty_choices"`
 }
 
-// HighlightStyles are the valid picker_highlight values, in docs order.
-var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer", "rainbow", "tide", "borealis", "lava", "pulse", "scanner", "sparkle", "matrix", "fire", "disco", "heartbeat", "glitch", "neon", "comet", "frost", "wave", "plasma", "lightning", "candle", "stardust", "ripple", "barber", "marquee", "synthwave", "toxic", "gilded", "cursor"}
-
-// EmptyChoiceModes are the valid picker_empty_choices values, in the order of the picker.EmptyChoices constants.
-var EmptyChoiceModes = []string{"dim", "hide", "keep"}
-
-// PickerLayouts are the valid picker_layout values, in the order of the picker.Layout constants.
-var PickerLayouts = []string{"stacked", "side-by-side", "auto"}
-
-// TileFlows are the valid tile_flow values, in the order of the picker.TileFlow constants.
-var TileFlows = []string{"strips", "columns", "packed-columns"}
-
-// wantList joins names as "a, b or c" for an error message.
-func wantList(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+// PickerOptions resolves the enum settings the Picker takes. Load has already
+// validated them, and each Parse returns its default alongside an error, so a
+// name that does not parse falls back to its default.
+func (s Settings) PickerOptions() settings.PickerOptions {
+	layout, _ := settings.ParseLayout(s.PickerLayout)
+	flow, _ := settings.ParseTileFlow(s.TileFlow)
+	highlight, _ := settings.ParseHighlight(s.PickerHighlight)
+	empty, _ := settings.ParseEmptyChoices(s.PickerEmptyChoices)
+	return settings.PickerOptions{Layout: layout, TileFlow: flow, Highlight: highlight, EmptyChoices: empty}
 }
 
 // Source is one configured [[source]] entry. Fields are the union across
@@ -154,12 +146,12 @@ func Load(path string) (*Config, error) {
 		WarnStale:       true,
 		RetryAfter:      Duration{Duration: time.Hour},
 		ProbeSSHConfig:  true,
-		PickerLayout:    "stacked",
-		TileFlow:        "strips",
-		PickerHighlight: "underline",
+		PickerLayout:    settings.DefaultLayout.String(),
+		TileFlow:        settings.DefaultTileFlow.String(),
+		PickerHighlight: settings.DefaultHighlight.String(),
 
 		PickerAutocomplete: true,
-		PickerEmptyChoices: "dim",
+		PickerEmptyChoices: settings.DefaultEmptyChoices.String(),
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
@@ -179,17 +171,17 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("%s: address_preference: unknown address kind %q (want ansible_host, internal, external or name)", path, k)
 		}
 	}
-	if !slices.Contains(PickerLayouts, cfg.Settings.PickerLayout) {
-		return nil, fmt.Errorf("%s: picker_layout: unknown layout %q (want %s)", path, cfg.Settings.PickerLayout, wantList(PickerLayouts))
+	if _, err := settings.ParseLayout(cfg.Settings.PickerLayout); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if !slices.Contains(TileFlows, cfg.Settings.TileFlow) {
-		return nil, fmt.Errorf("%s: tile_flow: unknown flow %q (want %s)", path, cfg.Settings.TileFlow, wantList(TileFlows))
+	if _, err := settings.ParseTileFlow(cfg.Settings.TileFlow); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if !slices.Contains(HighlightStyles, cfg.Settings.PickerHighlight) {
-		return nil, fmt.Errorf("%s: picker_highlight: unknown style %q (want %s)", path, cfg.Settings.PickerHighlight, strings.Join(HighlightStyles, ", "))
+	if _, err := settings.ParseHighlight(cfg.Settings.PickerHighlight); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if !slices.Contains(EmptyChoiceModes, cfg.Settings.PickerEmptyChoices) {
-		return nil, fmt.Errorf("%s: picker_empty_choices: unknown value %q (want %s)", path, cfg.Settings.PickerEmptyChoices, wantList(EmptyChoiceModes))
+	if _, err := settings.ParseEmptyChoices(cfg.Settings.PickerEmptyChoices); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	seen := map[string]bool{}
 	for i, s := range cfg.Sources {

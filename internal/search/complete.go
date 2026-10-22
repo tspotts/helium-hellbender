@@ -18,33 +18,42 @@ type Completion struct {
 // Vocabulary is every Filter term key and value of a set of Hosts, indexed
 // once so a keystroke only looks things up.
 type Vocabulary struct {
+	// hosts are the Hosts indexed, so the rest of a Query can be run over them.
+	hosts []model.Host
 	// keys maps a folded key to the Hosts that have it, by index, ascending.
 	keys map[string][]int
 	// values maps a folded key to its folded values, each with the Hosts that have it.
 	values map[string]map[string][]int
-	// sources maps a Source name or type to the Hosts that have it.
-	sources map[string][]int
+	// enumerated maps an enumerated Built-in key to its folded values, each
+	// with the Hosts that have it.
+	enumerated map[string]map[string][]int
 }
 
 // NewVocabulary indexes the keys and values of hosts. The built-in keys are
 // there when some Host has them; Label and Attribute keys as the Hosts carry them.
 func NewVocabulary(hosts []model.Host) *Vocabulary {
 	v := &Vocabulary{
-		keys:    map[string][]int{},
-		values:  map[string]map[string][]int{},
-		sources: map[string][]int{},
+		hosts:      hosts,
+		keys:       map[string][]int{},
+		values:     map[string]map[string][]int{},
+		enumerated: map[string]map[string][]int{},
 	}
 	for i, h := range hosts {
-		v.keys["name"] = addHost(v.keys["name"], i)
-		if len(h.Addresses) > 0 {
-			v.keys["addr"] = addHost(v.keys["addr"], i)
-		}
-		if len(h.Sources) > 0 {
-			v.keys["source"] = addHost(v.keys["source"], i)
-		}
-		for _, s := range h.Sources {
-			v.sources[fold(s.Source)] = addHost(v.sources[fold(s.Source)], i)
-			v.sources[fold(s.SourceType)] = addHost(v.sources[fold(s.SourceType)], i)
+		for _, b := range builtinKeys {
+			vals := b.values(h)
+			if len(vals) == 0 {
+				continue
+			}
+			v.keys[b.name] = addHost(v.keys[b.name], i)
+			if !b.enumerated {
+				continue
+			}
+			if v.enumerated[b.name] == nil {
+				v.enumerated[b.name] = map[string][]int{}
+			}
+			for _, val := range vals {
+				v.enumerated[b.name][fold(val)] = addHost(v.enumerated[b.name][fold(val)], i)
+			}
 		}
 		for _, l := range h.Labels {
 			if k, val, ok := cutLabel(fold(l)); ok {
@@ -61,7 +70,7 @@ func NewVocabulary(hosts []model.Host) *Vocabulary {
 // add records that Host i has key k with value val. A key a built-in key
 // shadows is skipped: Search never reaches it.
 func (v *Vocabulary) add(k, val string, i int) {
-	if k == "" || builtin[normalizeKey(k)] != "" || strings.ContainsAny(k, " \t\n"+separators) {
+	if k == "" || isBuiltin(normalizeKey(k)) || strings.ContainsAny(k, " \t\n"+separators) {
 		return
 	}
 	v.keys[k] = addHost(v.keys[k], i)
@@ -86,6 +95,13 @@ func addHost(hosts []int, i int) []int {
 // first, ties by name.
 func (v *Vocabulary) Complete(term string) []Completion {
 	return v.complete(term, nil)
+}
+
+// CompleteIn lists the ways to finish term in the context of rest, the Query
+// without that Term: Complete counting only the Hosts rest keeps. A Choice no
+// kept Host has is still listed, with a count of 0.
+func (v *Vocabulary) CompleteIn(term, rest string) []Completion {
+	return v.CompleteWithin(term, Kept(v.hosts, Parse(rest)))
 }
 
 // CompleteWithin is Complete counting only the Hosts at the kept indexes (of
@@ -163,15 +179,15 @@ func (v *Vocabulary) completeValue(key, sep, typed string, kept map[int]struct{}
 // finds it: the built-in key, or any key it is, or is a suffix of whole
 // segments of.
 func (v *Vocabulary) valueCounts(key string, kept map[int]struct{}) map[string]int {
-	switch builtin[key] {
-	case "source":
+	if b, ok := lookupBuiltin(key); ok {
+		if !b.enumerated {
+			return nil
+		}
 		out := map[string]int{}
-		for s, hosts := range v.sources {
+		for s, hosts := range v.enumerated[b.name] {
 			out[s] = countIn(hosts, kept)
 		}
 		return out
-	case "name", "addr":
-		return nil
 	}
 	sets := map[string]map[int]struct{}{}
 	for k, vals := range v.values {
@@ -204,3 +220,6 @@ func sortCompletions(cs []Completion) {
 		return cs[i].Term < cs[j].Term
 	})
 }
+
+// isBuiltin reports whether key names a Built-in key.
+func isBuiltin(key string) bool { _, ok := lookupBuiltin(key); return ok }

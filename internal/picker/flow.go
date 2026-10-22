@@ -3,6 +3,8 @@ package picker
 import (
 	"sort"
 	"strings"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // sized is the tiles drawn at their own width and height, to be placed in
@@ -28,7 +30,7 @@ type placed struct {
 // tile, and a later tile may drop into a gap under an earlier column. Tiles left
 // out are summarised in a trailing Overflow line, for which a line is kept back
 // whenever tiles would be left out and tileMinHeight is still left for tiles.
-func renderColumns(tiles []tile, width, budget int, flow TileFlow, hl hlFunc) string {
+func renderColumns(tiles []tile, width, budget int, flow settings.TileFlow, hl hlFunc) string {
 	if budget < tileMinHeight {
 		return ""
 	}
@@ -67,7 +69,7 @@ func renderColumns(tiles []tile, width, budget int, flow TileFlow, hl hlFunc) st
 
 // placeColumns draws every tile at its own size and places as many as fit in
 // height lines, returning them with the count left out.
-func placeColumns(tiles []tile, width, height int, flow TileFlow, hl hlFunc) ([]placed, int) {
+func placeColumns(tiles []tile, width, height int, flow settings.TileFlow, hl hlFunc) ([]placed, int) {
 	s := sized{widths: make([]int, len(tiles)), boxes: make([][]string, len(tiles)), across: width}
 	tallest := 0
 	for i, t := range tiles {
@@ -76,7 +78,7 @@ func placeColumns(tiles []tile, width, height int, flow TileFlow, hl hlFunc) ([]
 		s.boxes[i] = strings.Split(tileBox(t, s.widths[i], body, len(body)+2), "\n")
 		tallest = max(tallest, len(s.boxes[i]))
 	}
-	if flow != TileFlowPackedColumns {
+	if flow != settings.TileFlowPackedColumns {
 		return s.fill(height)
 	}
 	for h := tallest; h < height; h++ {

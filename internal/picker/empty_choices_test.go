@@ -7,6 +7,7 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 func envRegionHost(name, env, region string) model.Host {
@@ -24,20 +25,18 @@ func narrowing() []model.Host {
 }
 
 // completingWithin is completing, where Choices count the Hosts the rest of the Query keeps.
-func completingWithin(hs []model.Host, query string, e EmptyChoices) Model {
+func completingWithin(hs []model.Host, query string, e settings.EmptyChoices) Model {
 	v := search.NewVocabulary(hs)
 	m := New(func(q string) []model.Host { return search.Run(hs, search.Parse(q)) }, query)
-	m.SetComplete(func(term, rest string) []search.Completion {
-		return v.CompleteWithin(term, search.Kept(hs, search.Parse(rest)))
-	})
-	m.EmptyChoices = e
+	m.SetComplete(v.CompleteIn)
+	m.Options.EmptyChoices = e
 	return m
 }
 
 func counted(m Model) []search.Completion { return m.complete.cands }
 
 func TestChoicesCountOnlyHostsTheRestOfTheQueryKeeps(t *testing.T) {
-	m := press(completingWithin(narrowing(), "env:prod region:", EmptyKeep), KeyTab)
+	m := press(completingWithin(narrowing(), "env:prod region:", settings.EmptyChoicesKeep), KeyTab)
 	want := []search.Completion{{Term: "region:a", Hosts: 2}, {Term: "region:b", Hosts: 1}, {Term: "region:c", Hosts: 0}}
 	if got := counted(m); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -58,7 +57,7 @@ func TestTheTermBeingCompletedIsLeftOutOfTheRestEvenInTheMiddle(t *testing.T) {
 }
 
 func TestEmptyChoicesDimAreLastInFaintStyleAndCanBeAccepted(t *testing.T) {
-	m := press(completingWithin(narrowing(), "env:prod region:", EmptyDim), KeyTab)
+	m := press(completingWithin(narrowing(), "env:prod region:", settings.EmptyChoicesDim), KeyTab)
 	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a", "region:b", "region:c"}) {
 		t.Fatalf("choices %v", got)
 	}
@@ -80,25 +79,25 @@ func TestEmptyChoicesDimAreLastInFaintStyleAndCanBeAccepted(t *testing.T) {
 
 func TestEmptyChoicesDimComeAfterNonEmptyOnesEvenAcrossPrefixAndContains(t *testing.T) {
 	hs := []model.Host{envRegionHost("h1", "prod", "xa"), envRegionHost("h2", "dev", "ab")}
-	m := press(completingWithin(hs, "env:prod region:a", EmptyDim), KeyTab)
+	m := press(completingWithin(hs, "env:prod region:a", settings.EmptyChoicesDim), KeyTab)
 	if got := choices(m); !reflect.DeepEqual(got, []string{"region:xa", "region:ab"}) {
 		t.Fatalf("choices %v", got)
 	}
 }
 
 func TestEmptyChoicesHideLeavesThemOutAndNoneLeftMeansNoBox(t *testing.T) {
-	m := press(completingWithin(narrowing(), "env:prod region:", EmptyHide), KeyTab)
+	m := press(completingWithin(narrowing(), "env:prod region:", settings.EmptyChoicesHide), KeyTab)
 	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a", "region:b"}) {
 		t.Fatalf("choices %v", got)
 	}
-	m = press(completingWithin(narrowing(), "env:dev region:a", EmptyHide), KeyTab)
+	m = press(completingWithin(narrowing(), "env:dev region:a", settings.EmptyChoicesHide), KeyTab)
 	if m.complete.open {
 		t.Fatalf("box opened with only empty Choices: %v", choices(m))
 	}
 }
 
 func TestEmptyChoicesKeepShowsThemLikeAnyOther(t *testing.T) {
-	m := press(completingWithin(narrowing(), "env:prod region:", EmptyKeep), KeyTab)
+	m := press(completingWithin(narrowing(), "env:prod region:", settings.EmptyChoicesKeep), KeyTab)
 	if view := m.View(80, 24); strings.Contains(view, dimStyle.Render("c")) {
 		t.Fatalf("empty Choice is faint under keep:\n%q", view)
 	}
@@ -108,7 +107,7 @@ func TestEmptyChoicesKeepShowsThemLikeAnyOther(t *testing.T) {
 }
 
 func TestMidQueryTermCountsTheHostsTheTermsAfterItKeep(t *testing.T) {
-	m := press(completingWithin(narrowing(), "region: env:prod", EmptyKeep),
+	m := press(completingWithin(narrowing(), "region: env:prod", settings.EmptyChoicesKeep),
 		KeyHome, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyTab)
 	want := []search.Completion{{Term: "region:a", Hosts: 2}, {Term: "region:b", Hosts: 1}, {Term: "region:c", Hosts: 0}}
 	if got := counted(m); !reflect.DeepEqual(got, want) {
@@ -122,15 +121,28 @@ func TestBuiltInSourceValuesAndKeysCountKeptHosts(t *testing.T) {
 	dev.Sources = []model.Provenance{{Source: "gcp1", SourceType: "gcp", Scope: "s",
 		Attributes: map[string]string{"env": "dev", "region": "a", "rack": "r1"}}}
 	hs := []model.Host{prod, dev}
-	m := press(completingWithin(hs, "env:prod source:", EmptyKeep), KeyTab)
+	m := press(completingWithin(hs, "env:prod source:", settings.EmptyChoicesKeep), KeyTab)
 	want := []search.Completion{{Term: "source:inv", Hosts: 1}, {Term: "source:inventory", Hosts: 1},
 		{Term: "source:gcp", Hosts: 0}, {Term: "source:gcp1", Hosts: 0}}
 	if got := counted(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("source values: got %+v, want %+v", got, want)
 	}
-	m = press(completingWithin(hs, "env:prod r", EmptyKeep), KeyTab)
+	m = press(completingWithin(hs, "env:prod r", settings.EmptyChoicesKeep), KeyTab)
 	want = []search.Completion{{Term: "region:", Hosts: 1}, {Term: "rack:", Hosts: 0}}
 	if got := counted(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("keys: got %+v, want %+v", got, want)
+	}
+}
+
+// Without a completion function there is no Completion box, so the mode has no
+// visible effect.
+func TestEmptyChoicesModeHasNoEffectWithoutACompletionFunction(t *testing.T) {
+	base := press(New(func(q string) []model.Host { return nil }, "env:prod region:"), KeyTab).View(80, 24)
+	for _, e := range []settings.EmptyChoices{settings.EmptyChoicesDim, settings.EmptyChoicesHide, settings.EmptyChoicesKeep} {
+		m := New(func(q string) []model.Host { return nil }, "env:prod region:")
+		m.Options.EmptyChoices = e
+		if got := press(m, KeyTab).View(80, 24); got != base {
+			t.Errorf("%v changes the view without a completion function", e)
+		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // wideHost carries double-width characters (CJK, emoji) everywhere text is shown.
@@ -64,7 +65,7 @@ func TestClipNeverSplitsADoubleWidthCharacter(t *testing.T) {
 
 func TestHighlightClipsByCellsAndKeepsMarksOnTheRightCharacters(t *testing.T) {
 	marks := []bool{false, true, false, false}
-	got := highlight("a日本語", marks, 6, HighlightUnderline, 0)
+	got := highlight("a日本語", marks, 6, settings.HighlightUnderline, 0)
 	if strip(got) != "a日本~" {
 		t.Fatalf("got %q", strip(got))
 	}
@@ -74,7 +75,7 @@ func TestHighlightClipsByCellsAndKeepsMarksOnTheRightCharacters(t *testing.T) {
 	if strings.Contains(got, hlStyle.Render("本")) {
 		t.Errorf("mark leaked onto 本: %q", got)
 	}
-	if w := ansi.StringWidth(strip(highlight("日本語", []bool{false, false, false}, 4, HighlightUnderline, 0))); w > 4 {
+	if w := ansi.StringWidth(strip(highlight("日本語", []bool{false, false, false}, 4, settings.HighlightUnderline, 0))); w > 4 {
 		t.Errorf("width %d", w)
 	}
 }
@@ -101,10 +102,10 @@ func TestQueryLineKeepsTheCaretCellVisibleOnDoubleWidthText(t *testing.T) {
 
 func TestTileFlowsMeasureColumnsInCellsForDoubleWidthText(t *testing.T) {
 	h := wideHost()
-	for _, flow := range []TileFlow{TileFlowColumns, TileFlowPackedColumns} {
+	for _, flow := range []settings.TileFlow{settings.TileFlowColumns, settings.TileFlowPackedColumns} {
 		for width := 20; width <= 120; width++ {
 			m := New(fixedHosts(h), "x")
-			m.TileFlow = flow
+			m.Options.TileFlow = flow
 			for _, line := range strings.Split(m.View(width, 60), "\n") {
 				if w := ansi.StringWidth(strip(line)); w > width {
 					t.Fatalf("flow=%d w=%d: line is %d cells: %q", flow, width, w, strip(line))
@@ -114,8 +115,8 @@ func TestTileFlowsMeasureColumnsInCellsForDoubleWidthText(t *testing.T) {
 		// Every tile's left border continues straight down, in cells: a column
 		// measured in bytes or runes would shift it.
 		m := New(fixedHosts(h), "x")
-		m.TileFlow = flow
-		m.Layout = LayoutStacked
+		m.Options.TileFlow = flow
+		m.Options.Layout = settings.LayoutStacked
 		lines := strings.Split(strip(m.View(100, 80)), "\n")
 		for i := 0; i+1 < len(lines); i++ {
 			for c := 0; c < 100; c++ {

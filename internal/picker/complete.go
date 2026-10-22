@@ -9,23 +9,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // CompleteFunc returns the Choices (search.Completion) of the Filter term at the Caret, best
 // first, or none. rest is the Query without that Term; Choices count the Hosts it keeps.
 type CompleteFunc func(term, rest string) []search.Completion
-
-// EmptyChoices is how the Completion box shows a Choice that no kept Host has.
-type EmptyChoices int
-
-const (
-	// EmptyDim shows them faint, after the others.
-	EmptyDim EmptyChoices = iota
-	// EmptyHide leaves them out of the box.
-	EmptyHide
-	// EmptyKeep shows them like any other Choice.
-	EmptyKeep
-)
 
 // The Completion box is gridCols columns of up to gridRows rows, one page at a
 // time, filled down then across. Below boxMinHeight lines it is one line, and
@@ -95,7 +84,7 @@ func (m Model) candidates() []search.Completion {
 	if m.complete.f == nil {
 		return nil
 	}
-	if r := []rune(m.Query); m.Caret < len(r) && !unicode.IsSpace(r[m.Caret]) {
+	if _, end := search.TermAt(m.Query, m.Caret); end > m.Caret {
 		return nil
 	}
 	start, term := m.termBeforeCaret()
@@ -104,9 +93,9 @@ func (m Model) candidates() []search.Completion {
 	return m.shown(m.complete.f(term, rest))
 }
 
-// shown is cs as the box lists them under EmptyChoices.
+// shown is cs as the box lists them under Options.EmptyChoices.
 func (m Model) shown(cs []search.Completion) []search.Completion {
-	if m.EmptyChoices == EmptyKeep {
+	if m.Options.EmptyChoices == settings.EmptyChoicesKeep {
 		return cs
 	}
 	var full, empty []search.Completion
@@ -117,7 +106,7 @@ func (m Model) shown(cs []search.Completion) []search.Completion {
 			full = append(full, c)
 		}
 	}
-	if m.EmptyChoices == EmptyHide {
+	if m.Options.EmptyChoices == settings.EmptyChoicesHide {
 		return full
 	}
 	return append(full, empty...)
@@ -345,7 +334,7 @@ func (m Model) completionBox(width, height int) []string {
 				break
 			}
 			text := clip(m.choiceText(c.cands[i]), cell-2)
-			if m.EmptyChoices == EmptyDim && c.cands[i].Hosts == 0 {
+			if m.Options.EmptyChoices == settings.EmptyChoicesDim && c.cands[i].Hosts == 0 {
 				text = dimStyle.Render(text)
 			}
 			pad := strings.Repeat(" ", max(cell-2-ansi.StringWidth(text), 0))

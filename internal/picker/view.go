@@ -11,6 +11,7 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // Matched characters are drawn bold and underlined, which survives terminals
@@ -147,21 +148,21 @@ func (m Model) queryLine(width int) string {
 
 // sideBySideAt reports whether a terminal of this width is drawn side by side.
 func (m Model) sideBySideAt(width int) bool {
-	return m.Layout == LayoutSideBySide || (m.Layout == LayoutAuto && width >= sideBySideMinWidth)
+	return m.Options.Layout == settings.LayoutSideBySide || (m.Options.Layout == settings.LayoutAuto && width >= sideBySideMinWidth)
 }
 
 // fieldIn returns the func that draws one row's text in w cells: prefix plus
 // value with the query's matches in value marked, clipped to w as a whole.
-func (m Model) fieldIn(q search.Query, w int) func(prefix, value string, subsequence bool) string {
-	return func(prefix, value string, subsequence bool) string {
-		return prefix + m.highlight(value, q.Highlight(value, subsequence, search.NameField), max(w-lipgloss.Width(prefix), 0))
+func (m Model) fieldIn(q search.Query, w int) func(prefix, value string) string {
+	return func(prefix, value string) string {
+		return prefix + m.highlight(value, q.Highlight(value, search.NameField), max(w-lipgloss.Width(prefix), 0))
 	}
 }
 
 // hlIn returns the hlFunc that marks q's matches in a value that is not a Host name.
 func (m Model) hlIn(q search.Query) hlFunc {
 	return func(f search.Field, value string, room int) string {
-		return m.highlight(value, q.Highlight(value, false, f), room)
+		return m.highlight(value, q.Highlight(value, f), room)
 	}
 }
 
@@ -197,7 +198,7 @@ func (m Model) visibleRows(room int) int {
 
 // View renders the picker for a terminal of the given size, using "\n" line
 // breaks: the query prompt, one line per Host, the highlighted Host's header
-// and one Source tile per Source, laid out in the Model's TileFlow, and the
+// and one Source tile per Source, laid out in the Model's Options.TileFlow, and the
 // footer. It never returns more than height lines. The query line and the
 // Selection stay; space is given up in this order: tile rows, tiles, the Host
 // detail, Host list rows down to the Selection, then below 4 lines the Match
@@ -237,7 +238,7 @@ func (m Model) View(width, height int) string {
 // hostRows is the Host list rows that fit in rows lines, scrolled so the
 // Selection is the last row once it would fall below them. field draws one
 // row's text.
-func (m Model) hostRows(field func(prefix, value string, subsequence bool) string, rows int) []string {
+func (m Model) hostRows(field func(prefix, value string) string, rows int) []string {
 	var out []string
 	start := 0
 	if m.Cursor >= rows {
@@ -248,7 +249,7 @@ func (m Model) hostRows(field func(prefix, value string, subsequence bool) strin
 		if i == m.Cursor {
 			marker = accent.Render("▌ ")
 		}
-		out = append(out, field(marker, m.Matches[i].Name, true))
+		out = append(out, field(marker, m.Matches[i].Name))
 	}
 	return out
 }
@@ -294,18 +295,18 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 
 // detail is the header and tiles for h, as at most budget lines. The tiles go
 // before the header does.
-func (m Model) detail(h model.Host, width, budget int, field func(prefix, value string, subsequence bool) string, hl hlFunc) []string {
+func (m Model) detail(h model.Host, width, budget int, field func(prefix, value string) string, hl hlFunc) []string {
 	if budget < 1 {
 		return nil
 	}
-	header := boldStyle.Render(field("", h.Name, true))
+	header := boldStyle.Render(field("", h.Name))
 	if len(h.Aliases) > 0 {
 		if room := width - ansi.StringWidth(h.Name); room > 0 {
 			header += dimStyle.Render(clip("  aka "+strings.Join(h.Aliases, ", "), room))
 		}
 	}
 	tiles := sourceTiles(h)
-	if t := renderTiles(tiles, width, budget-1, m.TileFlow, hl); t != "" {
+	if t := renderTiles(tiles, width, budget-1, m.Options.TileFlow, hl); t != "" {
 		return append([]string{header}, strings.Split(t, "\n")...)
 	}
 	return []string{header}
@@ -316,14 +317,14 @@ func (m Model) detail(h model.Host, width, budget int, field func(prefix, value 
 // content needs, up to a cap. TileFlowStrips fills Tile strips whose tiles share
 // a height; the other flows draw each tile at its own size in Tile columns.
 // Tiles left out are summarised in a trailing Overflow line.
-func renderTiles(tiles []tile, width, budget int, flow TileFlow, hl hlFunc) string {
+func renderTiles(tiles []tile, width, budget int, flow settings.TileFlow, hl hlFunc) string {
 	if len(tiles) == 0 {
 		if budget < 1 {
 			return ""
 		}
 		return dimStyle.Render("no sources")
 	}
-	if flow != TileFlowStrips {
+	if flow != settings.TileFlowStrips {
 		return renderColumns(tiles, width, budget, flow, hl)
 	}
 	return renderStrips(tiles, width, budget, hl)
@@ -582,7 +583,7 @@ func fitRunes(rs []rune, room int) int {
 // with the runes marked in marks drawn in style hs at animation step phase.
 // Clipping happens before styling so an escape sequence is never cut, and
 // never splits a double-width character.
-func highlight(s string, marks []bool, width int, hs HighlightStyle, phase int) string {
+func highlight(s string, marks []bool, width int, hs settings.Highlight, phase int) string {
 	rs := []rune(s)
 	cut := false
 	if ansi.StringWidth(s) > width {
@@ -592,7 +593,7 @@ func highlight(s string, marks []bool, width int, hs HighlightStyle, phase int) 
 		n := fitRunes(rs, width-1)
 		rs, marks, cut = rs[:n], marks[:n], true
 	}
-	if hs == HighlightCursor {
+	if hs == settings.HighlightCursor {
 		out := renderCursor(rs, marks, phase)
 		if cut {
 			out += "~"
@@ -606,7 +607,7 @@ func highlight(s string, marks []bool, width int, hs HighlightStyle, phase int) 
 			j++
 		}
 		if marks[i] {
-			b.WriteString(hs.render(string(rs[i:j]), i, phase))
+			b.WriteString(renderHighlight(hs, string(rs[i:j]), i, phase))
 		} else {
 			b.WriteString(string(rs[i:j]))
 		}
@@ -619,7 +620,7 @@ func highlight(s string, marks []bool, width int, hs HighlightStyle, phase int) 
 }
 
 func (m Model) highlight(s string, marks []bool, width int) string {
-	return highlight(s, marks, width, m.Highlight, m.Phase)
+	return highlight(s, marks, width, m.Options.Highlight, m.Phase)
 }
 
 // clip returns s in at most width cells, ending in "~" when cut.

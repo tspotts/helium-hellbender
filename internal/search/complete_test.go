@@ -263,3 +263,21 @@ func TestKeptIsTheIndexesOfTheHostsAQueryKeeps(t *testing.T) {
 		t.Errorf("empty: got %v, want %v", got, want)
 	}
 }
+
+func TestCompleteInCountsHostsTheRestOfTheQueryKeeps(t *testing.T) {
+	v := NewVocabulary(completeHosts)
+	for _, c := range []struct {
+		name, term, rest string
+		want             []Completion
+	}{
+		{"empty rest counts every Host", "env:", "", []Completion{{"env:prod", 3}, {"env:dev", 1}}},
+		{"rest narrows the counts", "env:", "region:us-east1", []Completion{{"env:dev", 1}, {"env:prod", 1}}},
+		{"Empty Choice stays, counted 0", "env:", "region:us-east4", []Completion{{"env:prod", 1}, {"env:dev", 0}}},
+		{"keys follow the rest too", "r", "region:us-east4", []Completion{{"region:", 1}, {"rack:", 0}}},
+		{"rest with a built-in key", "env:", "name:web", []Completion{{"env:prod", 2}, {"env:dev", 0}}},
+	} {
+		if got := v.CompleteIn(c.term, c.rest); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}
