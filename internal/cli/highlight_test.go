@@ -46,8 +46,8 @@ func TestPickerLayoutMapsEveryConfigName(t *testing.T) {
 		"side-by-side": picker.LayoutSideBySide,
 		"auto":         picker.LayoutAuto,
 	}
-	if len(want) != len(config.PickerLayouts) {
-		t.Fatalf("%d names in test, %d in config", len(want), len(config.PickerLayouts))
+	if len(want) != len(config.PickerLayouts) || len(want) != int(picker.LayoutCount) {
+		t.Fatalf("%d names in test, %d in config, %d Layouts", len(want), len(config.PickerLayouts), picker.LayoutCount)
 	}
 	for _, name := range config.PickerLayouts {
 		if got, ok := want[name]; !ok || pickerLayout(name) != got {
@@ -62,8 +62,8 @@ func TestPickerTileFlowMapsEveryConfigName(t *testing.T) {
 		"columns":        picker.TileFlowColumns,
 		"packed-columns": picker.TileFlowPackedColumns,
 	}
-	if len(want) != len(config.TileFlows) {
-		t.Fatalf("%d names in test, %d in config", len(want), len(config.TileFlows))
+	if len(want) != len(config.TileFlows) || len(want) != int(picker.TileFlowCount) {
+		t.Fatalf("%d names in test, %d in config, %d Tile flows", len(want), len(config.TileFlows), picker.TileFlowCount)
 	}
 	for _, name := range config.TileFlows {
 		if got, ok := want[name]; !ok || pickerTileFlow(name) != got {
