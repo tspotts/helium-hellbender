@@ -112,10 +112,10 @@ func sourceTiles(h model.Host) []tile {
 
 // View renders the picker for a terminal of the given size, using "\n" line
 // breaks: the query prompt, one line per Host, the highlighted Host's header
-// and one provenance tile per Source, and the footer. It never returns more
-// than height lines. The query line, match count and key hints stay; space is
-// given up in this order: tile rows, tiles, the legend and Host detail, then
-// Host list rows (never the Selection).
+// and one provenance tile per Source, laid out in the Model's TileFlow, and the
+// footer. It never returns more than height lines. The query line, match count
+// and key hints stay; space is given up in this order: tile rows, tiles, the
+// legend and Host detail, then Host list rows (never the Selection).
 func (m Model) View(width, height int) string {
 	if width < 20 {
 		width = 20
@@ -267,27 +267,37 @@ func (m Model) detail(h model.Host, width, budget int, field func(prefix, value 
 	}
 	legend := dimStyle.Render(clip("★ value this Host uses  · value another Source overrode", width))
 	tiles := sourceTiles(h)
-	if t := renderTiles(tiles, width, budget-2, hl); t != "" {
+	if t := renderTiles(tiles, width, budget-2, m.TileFlow, hl); t != "" {
 		return append([]string{header, legend}, strings.Split(t, "\n")...)
 	}
-	if t := renderTiles(tiles, width, budget-1, hl); t != "" {
+	if t := renderTiles(tiles, width, budget-1, m.TileFlow, hl); t != "" {
 		return append([]string{header}, strings.Split(t, "\n")...)
 	}
 	return []string{header}
 }
 
-// renderTiles lays the tiles out in Tile strips of at most budget lines, or
-// returns "" when not even one tile fits. Each tile is as wide as its content
-// needs, up to a cap; tiles that do not fit across continue in a further strip
-// below, in the same order. Tiles left out are summarised in a trailing
-// Overflow line.
-func renderTiles(tiles []tile, width, budget int, hl hlFunc) string {
+// renderTiles lays the tiles out in at most budget lines using the given Tile
+// flow, or returns "" when not even one tile fits. Each tile is as wide as its
+// content needs, up to a cap. TileFlowStrips fills Tile strips whose tiles share
+// a height; the other flows draw each tile at its own size in Tile columns.
+// Tiles left out are summarised in a trailing Overflow line.
+func renderTiles(tiles []tile, width, budget int, flow TileFlow, hl hlFunc) string {
 	if len(tiles) == 0 {
 		if budget < 1 {
 			return ""
 		}
 		return dimStyle.Render("no sources")
 	}
+	if flow != TileFlowStrips {
+		return renderColumns(tiles, width, budget, flow, hl)
+	}
+	return renderStrips(tiles, width, budget, hl)
+}
+
+// renderStrips is the strips flow: tiles that do not fit across continue in a
+// further Tile strip below, in the same order, and the tiles in a strip share
+// the height of its tallest.
+func renderStrips(tiles []tile, width, budget int, hl hlFunc) string {
 	widths := make([]int, len(tiles))
 	for i, t := range tiles {
 		widths[i] = min(tileWidth(t), tileCap(width))
@@ -311,9 +321,14 @@ func renderTiles(tiles []tile, width, budget int, hl hlFunc) string {
 		drawn += len(strips[si])
 	}
 	if hidden := len(tiles) - drawn; hidden > 0 && budget-sum(heights) >= 1 {
-		out = append(out, dimStyle.Render(fmt.Sprintf("+%d more sources", hidden)))
+		out = append(out, overflowLine(hidden))
 	}
 	return strings.Join(out, "\n")
+}
+
+// overflowLine is the dim "+N more sources" line under the tiles.
+func overflowLine(hidden int) string {
+	return dimStyle.Render(fmt.Sprintf("+%d more sources", hidden))
 }
 
 func sum(xs []int) int {
