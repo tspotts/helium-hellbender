@@ -134,7 +134,7 @@ One bordered card for each Source that observed the Selection, showing every Att
 _Avoid_: Metadata tile, provenance tile, card, panel
 
 **Tile flow**:
-How the Host detail arranges Source tiles. The user chooses it in config: strips (the default), columns, or packed-columns. In columns and packed-columns every tile is drawn at exactly the width and height its content needs. Tiles are placed in Source priority order, except that packed-columns lets a later, smaller tile drop into a gap under an earlier column.
+How the Host detail arranges Source tiles. The user chooses it in config: strips (the default), columns, or packed-columns. In columns and packed-columns every tile is drawn at exactly the width and height its content needs. Tiles are placed in the fixed tile order (inventory, chef, gcp, then Source name, Scope, name), except that packed-columns lets a later, smaller tile drop into a gap under an earlier column.
 _Avoid_: Tile layout (Layout is where the Host detail sits)
 
 **Tile strip**:

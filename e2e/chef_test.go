@@ -47,11 +47,14 @@ type jsonHost struct {
 		Kind  string `json:"kind"`
 		Value string `json:"value"`
 	} `json:"addresses"`
-	Labels     []string          `json:"labels"`
-	Env        string            `json:"environment"`
-	OS         string            `json:"os"`
-	Attributes map[string]string `json:"attributes"`
+	Labels  []string `json:"labels"`
+	Sources []struct {
+		Attributes map[string]string `json:"attributes"`
+	} `json:"sources"`
 }
+
+// attr is the Attribute k of the Host's first Source.
+func (h jsonHost) attr(k string) string { return h.Sources[0].Attributes[k] }
 
 func (e *env) searchJSON(q string) []jsonHost {
 	e.t.Helper()
@@ -79,7 +82,7 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 		t.Fatalf("hosts = %+v", hs)
 	}
 	h := hs[0]
-	if h.Name != "web1.prod.example.com" || h.Env != "prod" || h.OS != "ubuntu" {
+	if h.Name != "web1.prod.example.com" || h.attr("chef.environment") != "prod" || h.attr("chef.platform") != "ubuntu" {
 		t.Errorf("host = %+v", h)
 	}
 	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.1.2.3" {
@@ -91,8 +94,8 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 			t.Errorf("labels %q missing %q", got, want)
 		}
 	}
-	if h.Attributes["chef.policy_name"] != "web" || h.Attributes["chef.policy_group"] != "prod" {
-		t.Errorf("attributes = %+v", h.Attributes)
+	if h.attr("chef.policy_name") != "web" || h.attr("chef.policy_group") != "prod" {
+		t.Errorf("attributes = %+v", h.Sources[0].Attributes)
 	}
 	if strings.Contains(got, "nginx") {
 		t.Errorf("recipe leaked into labels: %q", got)
@@ -141,7 +144,7 @@ func TestChefSourceParsesLiveKnifeRowShape(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	hs := e.searchJSON("async-worker")
-	if len(hs) != 1 || hs[0].Name != "async-worker-red-xftf.us-central1-c.c.etsy-async-compute-prod.internal" || hs[0].Env != "stable" {
+	if len(hs) != 1 || hs[0].Name != "async-worker-red-xftf.us-central1-c.c.etsy-async-compute-prod.internal" || hs[0].attr("chef.environment") != "stable" {
 		t.Fatalf("hosts = %+v", hs)
 	}
 	if len(hs[0].Addresses) != 1 || hs[0].Addresses[0].Value != "10.249.192.37" {
@@ -165,7 +168,7 @@ func TestChefNodeWithoutFqdnOrIPIsKeptUnaddressed(t *testing.T) {
 		if len(hs) != 1 {
 			t.Fatalf("%s: hosts = %+v", name, hs)
 		}
-		if hs[0].Name != name || len(hs[0].Addresses) != 0 || hs[0].Attributes["chef.unaddressed"] != "true" {
+		if hs[0].Name != name || len(hs[0].Addresses) != 0 || hs[0].attr("chef.unaddressed") != "true" {
 			t.Errorf("%s: host = %+v", name, hs[0])
 		}
 	}
@@ -275,7 +278,7 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 		t.Fatalf("hosts = %+v", hs)
 	}
 	h := hs[0]
-	if h.Name != "devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal" || h.Env != "stable" || h.OS != "" {
+	if h.Name != "devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal" || h.attr("chef.environment") != "stable" || h.attr("chef.platform") != "" {
 		t.Errorf("host = %+v", h)
 	}
 	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.248.0.112" {
@@ -284,8 +287,8 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 	if got := strings.Join(h.Labels, ","); got != "chef-policy=devdbfailover" {
 		t.Errorf("labels = %q", got)
 	}
-	if h.Attributes["chef.policy_group"] != "stable" || h.Attributes["chef.unaddressed"] != "" {
-		t.Errorf("attributes = %+v", h.Attributes)
+	if h.attr("chef.policy_group") != "stable" || h.attr("chef.unaddressed") != "" {
+		t.Errorf("attributes = %+v", h.Sources[0].Attributes)
 	}
 	if len(e.searchJSON("chef-policy=devdbfailover")) != 1 {
 		t.Error("chef-policy label did not match")

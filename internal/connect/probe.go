@@ -36,8 +36,6 @@ func RunSSH(argv []string) ([]byte, error) {
 // sshConfigMatch is the result of probing one name.
 type sshConfigMatch struct {
 	matched bool
-	user    bool // a name-specific block sets the user
-	port    bool // a name-specific block sets the port
 }
 
 // probeArgv builds `ssh -G ... target` with the same user@host and
@@ -74,14 +72,8 @@ func probeSSHConfig(probe ProbeFunc, name, queryUser string, passthrough []strin
 
 	a, b := parseG(named), parseG(unmatched)
 	var m sshConfigMatch
-	for _, k := range diffKeys(a, b) {
+	if len(diffKeys(a, b)) > 0 {
 		m.matched = true
-		switch k {
-		case "user":
-			m.user = true
-		case "port":
-			m.port = true
-		}
 	}
 	if h := a["hostname"]; len(h) > 0 && !strings.EqualFold(h[0], name) {
 		m.matched = true // a HostName entry

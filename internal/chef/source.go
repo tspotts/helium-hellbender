@@ -148,10 +148,14 @@ func parse(source string, out []byte) ([]model.Observation, error) {
 func observe(source string, n node) model.Observation {
 	o := model.Observation{
 		Source: source, Scope: source,
-		Name:        n.Name,
-		Environment: n.Environment,
-		OS:          n.Platform,
-		Attributes:  map[string]string{"chef.node_name": n.Name},
+		Name:       n.Name,
+		Attributes: map[string]string{"chef.node_name": n.Name},
+	}
+	if n.Environment != "" {
+		o.Attributes["chef.environment"] = n.Environment
+	}
+	if n.Platform != "" {
+		o.Attributes["chef.platform"] = n.Platform
 	}
 	if n.FQDN != "" {
 		o.Name = n.FQDN

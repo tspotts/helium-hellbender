@@ -25,13 +25,14 @@ func TestViewNoLineIsWiderThanTheWidth(t *testing.T) {
 	}
 }
 
-func TestViewKeepsLegendAndKeyHintsWhenTheyFit(t *testing.T) {
+func TestViewKeepsKeyHintsAndDrawsNoLegend(t *testing.T) {
 	m := New(fixedHosts(tiledHost()), "x")
 	out := strip(m.View(100, 40))
-	for _, want := range []string{"★ value this Host uses  · value another Source overrode", "enter: connect  esc: cancel"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("missing %q in:\n%s", want, out)
-		}
+	if !strings.Contains(out, "enter: connect  esc: cancel") {
+		t.Fatalf("missing key hints in:\n%s", out)
+	}
+	if strings.Contains(out, "value this Host uses") {
+		t.Fatalf("legend drawn:\n%s", out)
 	}
 }
 

@@ -33,9 +33,9 @@ func lineIndex(lines []string, sub string) int {
 
 func TestTilesAreAsWideAsTheirContentAndLeftAligned(t *testing.T) {
 	// chef's widest line is its 23-cell title (inner 23, tile 27); gcp's is
-	// "environment production" (inner 24, tile 28).
+	// "environment production" (inner 22, tile 26).
 	lines := viewLines(tiledHost(), 100, 40)
-	want := "╭" + strings.Repeat("─", 25) + "╮ ╭" + strings.Repeat("─", 26) + "╮"
+	want := "╭" + strings.Repeat("─", 25) + "╮ ╭" + strings.Repeat("─", 24) + "╮"
 	if i := lineIndex(lines, want); i < 0 || !strings.HasPrefix(lines[i], "╭") {
 		t.Fatalf("want left-aligned tile tops %q in:\n%s", want, strings.Join(lines, "\n"))
 	}
@@ -67,24 +67,24 @@ func TestTilesInOneStripShareAHeight(t *testing.T) {
 
 func TestALaterStripIsDrawnOnlyAtItsMinimumHeightAndTheFirstNeverShrinks(t *testing.T) {
 	// The first strip needs 13 lines and the inventory strip 6, so the tile
-	// budget is 18 at height 28 and 19 at height 29.
-	out := strings.Join(viewLines(inventoryHost(), 60, 28), "\n")
+	// budget is 18 at height 27 and 19 at height 28.
+	out := strings.Join(viewLines(inventoryHost(), 60, 27), "\n")
 	if strings.Contains(out, "INVENTORY") || !strings.Contains(out, "+1 more sources") {
-		t.Errorf("h=28: want an Overflow line instead of the second strip:\n%s", out)
+		t.Errorf("h=27: want an Overflow line instead of the second strip:\n%s", out)
 	}
 	if strings.Contains(out, "more fields") || !strings.Contains(out, "zone us-central1-a") {
-		t.Errorf("h=28: the first strip must keep all its rows:\n%s", out)
+		t.Errorf("h=27: the first strip must keep all its rows:\n%s", out)
 	}
-	out = strings.Join(viewLines(inventoryHost(), 60, 29), "\n")
+	out = strings.Join(viewLines(inventoryHost(), 60, 28), "\n")
 	if !strings.Contains(out, "INVENTORY") || strings.Contains(out, "more sources") {
-		t.Errorf("h=29: want the second strip:\n%s", out)
+		t.Errorf("h=28: want the second strip:\n%s", out)
 	}
 }
 
 func TestTheOverflowLineIsKeptEvenWhenTheFirstStripFillsTheBudget(t *testing.T) {
 	// A tile budget of 13 is exactly what the first strip needs: it gives up
 	// one row so the cut-off inventory tile is still reported.
-	out := strings.Join(viewLines(inventoryHost(), 60, 23), "\n")
+	out := strings.Join(viewLines(inventoryHost(), 60, 22), "\n")
 	if strings.Contains(out, "INVENTORY") || !strings.Contains(out, "+1 more sources") {
 		t.Errorf("want the Overflow line:\n%s", out)
 	}

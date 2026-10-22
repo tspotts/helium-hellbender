@@ -3,29 +3,38 @@
 package search
 
 import (
-	"regexp"
+	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-var filterRe = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_-]*):(.+)$`)
-
 // Query is a parsed search query.
 type Query struct {
 	terms   []string
-	filters [][2]string // lowercased key, value
+	filters []filter
 }
 
-// Parse splits a query on whitespace into fuzzy terms and key:value filters.
+// filter is a Filter term: a folded key and value, and whether the value must
+// match whole instead of as a substring.
+type filter struct {
+	key, value string
+	exact      bool
+}
+
+// Parse splits a query on whitespace into Free terms and Filter terms. The
+// first ":" or "=" of a term splits the field from the value, which is
+// everything after it; a term with no separator, an empty field or an empty
+// value is a Free term. A trailing "$" on the value asks for an exact match
+// and is not part of the value.
 func Parse(q string) Query {
 	var out Query
-	for _, t := range strings.Fields(strings.ToLower(q)) {
-		if m := filterRe.FindStringSubmatch(t); m != nil {
-			out.filters = append(out.filters, [2]string{m[1], m[2]})
+	for _, t := range strings.Fields(fold(q)) {
+		if f, ok := parseFilter(t); ok {
+			out.filters = append(out.filters, f)
 		} else {
 			out.terms = append(out.terms, t)
 		}
@@ -33,22 +42,56 @@ func Parse(q string) Query {
 	return out
 }
 
+func parseFilter(t string) (filter, bool) {
+	i := strings.IndexAny(t, ":=")
+	if i <= 0 {
+		return filter{}, false
+	}
+	f := filter{key: t[:i], value: t[i+1:]}
+	if v, ok := strings.CutSuffix(f.value, "$"); ok {
+		f.value, f.exact = v, true
+	}
+	return f, f.value != ""
+}
+
+// Ranking tiers of one Term, best first.
+const (
+	tierNameSubstring   = iota // substring of the name or an alias
+	tierNameSubsequence        // subsequence of the name or an alias
+	tierMetaSubstring          // substring of an address, label, Source or Attribute
+	tierNameTypo               // within one edit of part of the name or an alias
+)
+
+// minTypoLen is the shortest Free term that tolerates a typo.
+const minTypoLen = 4
+
+// rank orders matching Hosts: tier first (a Host takes its worst Term's tier),
+// then the runes the subsequence matches span.
+type rank struct{ tier, span int }
+
+func (a rank) less(b rank) bool {
+	if a.tier != b.tier {
+		return a.tier < b.tier
+	}
+	return a.span < b.span
+}
+
 // Run returns the matching Hosts, best matches first (ties by name).
 func Run(hosts []model.Host, q Query) []model.Host {
 	type scored struct {
 		h model.Host
-		s int
+		r rank
 	}
 	var res []scored
 	for _, h := range hosts {
-		s, ok := match(h, q)
+		r, ok := match(h, q)
 		if ok {
-			res = append(res, scored{h, s})
+			res = append(res, scored{h, r})
 		}
 	}
 	sort.SliceStable(res, func(i, j int) bool {
-		if res[i].s != res[j].s {
-			return res[i].s < res[j].s
+		if res[i].r != res[j].r {
+			return res[i].r.less(res[j].r)
 		}
 		return res[i].h.Name < res[j].h.Name
 	})
@@ -59,77 +102,92 @@ func Run(hosts []model.Host, q Query) []model.Host {
 	return out
 }
 
-func match(h model.Host, q Query) (int, bool) {
+func match(h model.Host, q Query) (rank, bool) {
 	for _, f := range q.filters {
-		if !filterMatches(h, f[0], f[1]) {
-			return 0, false
+		if !filterMatches(h, f) {
+			return rank{}, false
 		}
 	}
+	var total rank
 	if len(q.terms) == 0 {
-		return 0, true
+		return total, true
 	}
 	hay := haystack(h)
-	total := 0
 	for _, t := range q.terms {
-		best, ok := -1, false
-		for _, f := range hay {
-			s, m := fuzzy(f.text, t, f.fuzzy)
-			if m && (!ok || s < best) {
-				best, ok = s, true
-			}
-		}
+		r, ok := termRank(hay, t)
 		if !ok {
-			return 0, false
+			return rank{}, false
 		}
-		total += best
+		total.tier = max(total.tier, r.tier)
+		total.span += r.span
 	}
 	return total, true
 }
 
-type field struct {
-	text  string
-	fuzzy bool // names tolerate subsequence matches; other fields need substrings
+// termRank is the best rank of a Free term over the Host's fields.
+func termRank(hay []field, term string) (rank, bool) {
+	best, ok := rank{}, false
+	consider := func(r rank) {
+		if !ok || r.less(best) {
+			best, ok = r, true
+		}
+	}
+	for _, f := range hay {
+		switch {
+		case strings.Contains(f.text, term):
+			if f.name {
+				consider(rank{tier: tierNameSubstring})
+			} else {
+				consider(rank{tier: tierMetaSubstring})
+			}
+		case f.name:
+			if span, ok := subsequenceSpan(f.text, term); ok {
+				consider(rank{tier: tierNameSubsequence, span: span})
+			}
+		}
+	}
+	if ok {
+		return best, true
+	}
+	if utf8.RuneCountInString(term) >= minTypoLen {
+		for _, f := range hay {
+			if f.name && withinOneEdit(f.text, term) {
+				return rank{tier: tierNameTypo}, true
+			}
+		}
+	}
+	return rank{}, false
 }
 
-// haystack is every searchable string of a Host, lowercased.
+type field struct {
+	text string
+	name bool // a name or alias: tolerates subsequence and typo matches; other fields need substrings
+}
+
+// haystack is every searchable string of a Host, folded.
 func haystack(h model.Host) []field {
-	out := []field{{strings.ToLower(h.Name), true}}
+	out := []field{{fold(h.Name), true}}
 	for _, a := range h.Aliases {
-		out = append(out, field{strings.ToLower(a), true})
+		out = append(out, field{fold(a), true})
 	}
 	for _, a := range h.Addresses {
-		out = append(out, field{strings.ToLower(a.Value), false})
+		out = append(out, field{fold(a.Value), false})
 	}
 	for _, l := range h.Labels {
-		out = append(out, field{strings.ToLower(l), false})
+		out = append(out, field{fold(l), false})
 	}
 	for _, s := range h.Sources {
-		out = append(out, field{strings.ToLower(s.Source), false}, field{strings.ToLower(s.Name), true})
-	}
-	for _, e := range []string{h.Environment, h.OS, h.SSHUser} {
-		if e != "" {
-			out = append(out, field{strings.ToLower(e), false})
-		}
-	}
-	// Every observed value is searchable, not only the Source-priority winner.
-	for _, vals := range h.Observed {
-		for _, o := range vals {
-			out = append(out, field{strings.ToLower(o.Value), false})
-		}
+		out = append(out, field{fold(s.Source), false}, field{fold(s.Name), true})
 	}
 	for _, kv := range attributePairs(h) {
-		out = append(out, field{strings.ToLower(kv[0] + "=" + kv[1]), false})
+		out = append(out, field{fold(kv[0] + "=" + kv[1]), false})
 	}
 	return out
 }
 
-// attributePairs is every raw attribute of the Host: the merged set plus each
-// Source's own, so values hidden by a higher-priority Source stay searchable.
+// attributePairs is every Attribute of the Host, as each Source collected it.
 func attributePairs(h model.Host) [][2]string {
 	var out [][2]string
-	for k, v := range h.Attributes {
-		out = append(out, [2]string{k, v})
-	}
 	for _, s := range h.Sources {
 		for k, v := range s.Attributes {
 			out = append(out, [2]string{k, v})
@@ -138,33 +196,17 @@ func attributePairs(h model.Host) [][2]string {
 	return out
 }
 
-// observedAny reports whether the winning value or any observed value of
-// field satisfies eq.
-func observedAny(h model.Host, field, winner string, eq func(string) bool) bool {
-	if winner != "" && eq(winner) {
-		return true
-	}
-	for _, o := range h.Observed[field] {
-		if eq(o.Value) {
-			return true
-		}
-	}
-	return false
-}
+// fold is the one case folding Parse, Run and Highlight share.
+func fold(s string) string { return strings.Map(unicode.ToLower, s) }
 
-// fuzzy reports whether term is a substring (score 0) or subsequence (score
-// = extra characters spanned, plus 1) of field.
-func fuzzy(field, term string, subsequence bool) (int, bool) {
-	if strings.Contains(field, term) {
-		return 0, true
-	}
-	if !subsequence {
-		return 0, false
-	}
+// subsequenceSpan reports whether term is a subsequence of field, and if so
+// the extra runes it spans, plus 1. Both are already folded.
+func subsequenceSpan(field, term string) (int, bool) {
+	fr, tr := []rune(field), []rune(term)
 	i, first := 0, -1
 	last := 0
-	for j := 0; j < len(field) && i < len(term); j++ {
-		if field[j] == term[i] {
+	for j := 0; j < len(fr) && i < len(tr); j++ {
+		if fr[j] == tr[i] {
 			if first < 0 {
 				first = j
 			}
@@ -172,70 +214,131 @@ func fuzzy(field, term string, subsequence bool) (int, bool) {
 			i++
 		}
 	}
-	if i < len(term) {
+	if i < len(tr) {
 		return 0, false
 	}
-	return 1 + (last - first + 1 - len(term)), true
+	return 1 + (last - first + 1 - len(tr)), true
 }
 
-// filterMatches reports whether any observed value for key equals value.
-func filterMatches(h model.Host, key, value string) bool {
-	eq := func(s string) bool { return strings.ToLower(s) == value }
-	switch key {
-	case "env", "environment":
-		if observedAny(h, "environment", h.Environment, eq) {
-			return true
-		}
-	case "os":
-		if observedAny(h, "os", h.OS, eq) {
-			return true
-		}
-	case "user":
-		if observedAny(h, "ssh_user", h.SSHUser, eq) {
-			return true
-		}
-	case "port":
-		w := ""
-		if h.SSHPort != 0 {
-			w = strconv.Itoa(h.SSHPort)
-		}
-		if observedAny(h, "ssh_port", w, eq) {
-			return true
-		}
-	case "source":
-		for _, s := range h.Sources {
-			if eq(s.Source) || eq(s.SourceType) {
+// withinOneEdit reports whether some part of field is one insertion, deletion,
+// substitution or adjacent transposition away from term.
+func withinOneEdit(field, term string) bool {
+	fr, tr := []rune(field), []rune(term)
+	for n := len(tr) - 1; n <= len(tr)+1; n++ {
+		for start := 0; start+n <= len(fr); start++ {
+			if oneEditApart(fr[start:start+n], tr) {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// oneEditApart reports whether a and b differ by exactly one edit.
+func oneEditApart(a, b []rune) bool {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	switch len(b) - len(a) {
+	case 0:
+		diff := -1
+		for i := range a {
+			if a[i] == b[i] {
+				continue
+			}
+			if diff < 0 {
+				diff = i
+				continue
+			}
+			// a second mismatch: only an adjacent swap is still one edit
+			return diff == i-1 && a[diff] == b[i] && a[i] == b[diff] && slices.Equal(a[i+1:], b[i+1:])
+		}
+		return diff >= 0
+	case 1:
+		i := 0
+		for i < len(a) && a[i] == b[i] {
+			i++
+		}
+		return slices.Equal(a[i:], b[i+1:])
+	}
+	return false
+}
+
+// enumerated lists the built-in keys whose values come from a closed set, so
+// they match whole; the other keys match substrings.
+var enumerated = map[string]bool{"source": true}
+
+// builtin maps a built-in key, and its aliases, to the one the switch in
+// filterMatches knows. Built-in keys win over labels and Attributes of the same name.
+var builtin = map[string]string{
+	"name": "name", "source": "source", "addr": "addr", "address": "addr", "ip": "addr",
+}
+
+// filterMatches reports whether h satisfies the Filter term: the built-in key,
+// or any label or Attribute whose key ends with the term's key.
+func filterMatches(h model.Host, f filter) bool {
+	exact := f.exact || enumerated[f.key]
+	eq := func(s string) bool {
+		if exact {
+			return s == f.value
+		}
+		return strings.Contains(s, f.value)
+	}
+	switch builtin[f.key] {
+	case "source":
+		for _, s := range h.Sources {
+			if eq(fold(s.Source)) || eq(fold(s.SourceType)) {
+				return true
+			}
+		}
+		return false
 	case "name":
-		if eq(h.Name) {
+		if eq(fold(h.Name)) {
 			return true
 		}
 		for _, a := range h.Aliases {
-			if eq(a) {
+			if eq(fold(a)) {
 				return true
 			}
 		}
-	case "addr", "address", "ip":
+		return false
+	case "addr":
 		for _, a := range h.Addresses {
-			if eq(a.Value) {
+			if eq(fold(a.Value)) {
 				return true
 			}
 		}
+		return false
 	}
+	key := normalizeKey(f.key)
 	for _, l := range h.Labels {
-		l = strings.ToLower(l)
-		if l == key+"="+value {
+		if k, v, ok := strings.Cut(fold(l), "="); ok && keyMatches(k, key) && eq(v) {
 			return true
 		}
 	}
 	for _, kv := range attributePairs(h) {
-		if strings.ToLower(kv[0]) == key && eq(kv[1]) {
+		if keyMatches(fold(kv[0]), key) && eq(fold(kv[1])) {
 			return true
 		}
 	}
 	return false
+}
+
+// normalizeKey treats "-", "_" and "." as the same separator.
+func normalizeKey(k string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '-' || r == '_' {
+			return '.'
+		}
+		return r
+	}, k)
+}
+
+// keyMatches reports whether key, normalized, is want or ends with ".want":
+// a suffix of whole dot-separated segments.
+func keyMatches(key, want string) bool {
+	key = normalizeKey(key)
+	return key == want || strings.HasSuffix(key, "."+want)
 }
 
 // Highlight marks, per rune of text, the characters the query's fuzzy terms
@@ -243,12 +346,8 @@ func filterMatches(h model.Host, key, value string) bool {
 // when subsequence is true, the first greedy subsequence match, as Run scores
 // it. Key:value filters mark nothing.
 func (q Query) Highlight(text string, subsequence bool) []bool {
-	rs := []rune(text)
-	lower := make([]rune, len(rs))
-	for i, r := range rs {
-		lower[i] = unicode.ToLower(r)
-	}
-	marks := make([]bool, len(rs))
+	lower := []rune(fold(text))
+	marks := make([]bool, len(lower))
 	for _, t := range q.terms {
 		tr := []rune(t)
 		if at := indexRunes(lower, tr); at >= 0 {
@@ -290,4 +389,111 @@ func indexRunes(hay, needle []rune) int {
 		}
 	}
 	return -1
+}
+
+// UnknownKey is a Filter term key that no built-in key, label or Attribute of
+// any Host matches, with the nearest known key when one is close.
+type UnknownKey struct {
+	Key        string
+	Suggestion string
+}
+
+// UnknownKeys lists the Filter term keys of q that match nothing in hosts, each
+// once, in query order. An empty host set knows nothing, so it reports none. A
+// Free term has no key: only a term with a separator and a value is checked.
+func UnknownKeys(hosts []model.Host, q Query) []UnknownKey {
+	if len(q.filters) == 0 || len(hosts) == 0 {
+		return nil
+	}
+	var cands []string // original spellings of every known key
+	known := map[string]bool{}
+	add := func(k string) {
+		cands = append(cands, k)
+		n := normalizeKey(k)
+		known[n] = true
+		for i := 0; i < len(n); i++ {
+			if n[i] == '.' {
+				known[n[i+1:]] = true
+			}
+		}
+	}
+	for k := range builtin {
+		add(k)
+	}
+	for _, h := range hosts {
+		for _, l := range h.Labels {
+			if k, _, ok := strings.Cut(fold(l), "="); ok {
+				add(k)
+			}
+		}
+		for _, kv := range attributePairs(h) {
+			add(fold(kv[0]))
+		}
+	}
+	var out []UnknownKey
+	seen := map[string]bool{}
+	for _, f := range q.filters {
+		if seen[f.key] || known[normalizeKey(f.key)] {
+			continue
+		}
+		seen[f.key] = true
+		out = append(out, UnknownKey{Key: f.key, Suggestion: nearestKey(cands, f.key)})
+	}
+	return out
+}
+
+// nearestKey is the known key (or its trailing dot-separated segments) closest
+// to key, or "" when none is within a couple of edits. A key that only needs
+// more characters to match counts as one edit away, so a half-typed key still
+// gets a completion.
+func nearestKey(cands []string, key string) string {
+	want := []rune(normalizeKey(key))
+	limit := 2
+	if len(want) < 5 {
+		limit = 1
+	}
+	best, bestD := "", limit+1
+	for _, c := range cands {
+		for i := range c {
+			if i > 0 && c[i-1] != '-' && c[i-1] != '_' && c[i-1] != '.' {
+				continue
+			}
+			s := c[i:]
+			got := []rune(normalizeKey(s))
+			d := editDistance(got, want)
+			if len(want) >= 3 && len(got) > len(want) && slices.Equal(got[:len(want)], want) {
+				d = min(d, 1)
+			}
+			if d < bestD || d == bestD && d <= limit && (len(s) < len(best) || len(s) == len(best) && s < best) {
+				best, bestD = s, d
+			}
+		}
+	}
+	return best
+}
+
+// editDistance is the Damerau-Levenshtein distance (optimal string alignment)
+// of a and b: insertions, deletions, substitutions and adjacent swaps.
+func editDistance(a, b []rune) int {
+	prev2 := make([]int, len(b)+1)
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				cur[j] = min(cur[j], prev2[j-2]+1)
+			}
+		}
+		prev2, prev, cur = prev, cur, prev2
+	}
+	return prev[len(b)]
 }

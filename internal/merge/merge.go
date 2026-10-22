@@ -6,14 +6,13 @@ import (
 	"encoding/json"
 	"net/netip"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-// DefaultPriority is the default Source priority, by Source type.
-var DefaultPriority = []string{"inventory", "chef", "gcp"}
+// tileOrder is the order of a Host's Source tiles, by Source type.
+var tileOrder = map[string]int{"inventory": 0, "chef": 1, "gcp": 2}
 
 const typeGCP = "gcp"
 
@@ -24,10 +23,9 @@ type Merged struct {
 	Members []int
 }
 
-// Hosts merges Observations into Hosts. priority lists Source types, most
-// preferred first, and decides which value wins a scalar conflict.
-func Hosts(obs []model.Observation, priority []string) []model.Host {
-	ms := Merge(obs, priority)
+// Hosts merges Observations into Hosts.
+func Hosts(obs []model.Observation) []model.Host {
+	ms := Merge(obs)
 	hosts := make([]model.Host, len(ms))
 	for i, m := range ms {
 		hosts[i] = m.Host
@@ -37,15 +35,7 @@ func Hosts(obs []model.Observation, priority []string) []model.Host {
 
 // Merge is Hosts that also reports which Observations make up each Host, in
 // the same order as Hosts.
-func Merge(obs []model.Observation, priority []string) []Merged {
-	if len(priority) == 0 {
-		priority = DefaultPriority
-	}
-	rank := map[string]int{}
-	for i, t := range priority {
-		rank[t] = i
-	}
-
+func Merge(obs []model.Observation) []Merged {
 	canon, orig := canonical(obs)
 	clusters := cluster(canon)
 
@@ -56,7 +46,7 @@ func Merge(obs []model.Observation, priority []string) []Merged {
 			idx[i] = orig[m]
 		}
 		sort.Ints(idx)
-		out = append(out, Merged{Host: build(canon, members, rank), Members: idx})
+		out = append(out, Merged{Host: build(canon, members), Members: idx})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return lessHost(out[i].Host, out[j].Host) })
 	return out
@@ -318,7 +308,7 @@ func qualification(n string) int {
 	return strings.Count(n, ".")
 }
 
-func build(obs []model.Observation, members []int, rank map[string]int) model.Host {
+func build(obs []model.Observation, members []int) model.Host {
 	ms := make([]model.Observation, len(members))
 	for i, m := range members {
 		ms[i] = obs[m]
@@ -398,13 +388,13 @@ func build(obs []model.Observation, members []int, rank map[string]int) model.Ho
 	}
 	sort.Strings(h.Labels)
 
-	// Provenance and scalars: Source priority decides, ties broken by Source
-	// name, Scope and name so the outcome is deterministic.
-	byPriority := append([]model.Observation{}, ms...)
-	sort.SliceStable(byPriority, func(i, j int) bool {
-		a, b := byPriority[i], byPriority[j]
-		ra, oka := rank[a.SourceType]
-		rb, okb := rank[b.SourceType]
+	// Source tiles: inventory, chef, gcp, then Source name, Scope and name, so
+	// the order is deterministic.
+	bySource := append([]model.Observation{}, ms...)
+	sort.SliceStable(bySource, func(i, j int) bool {
+		a, b := bySource[i], bySource[j]
+		ra, oka := tileOrder[a.SourceType]
+		rb, okb := tileOrder[b.SourceType]
 		if oka != okb {
 			return oka
 		}
@@ -419,52 +409,9 @@ func build(obs []model.Observation, members []int, rank map[string]int) model.Ho
 		}
 		return a.Name < b.Name
 	})
-	prov := func(o model.Observation) model.Provenance {
-		return model.Provenance{Source: o.Source, SourceType: o.SourceType, Scope: o.Scope, Name: o.Name,
-			Addresses: o.Addresses, Labels: o.Labels, Attributes: o.Attributes}
-	}
-	for _, o := range byPriority {
-		h.Sources = append(h.Sources, prov(o))
-	}
-
-	h.Observed = map[string][]model.Observed{}
-	add := func(field, value string, o model.Observation) {
-		if value != "" {
-			h.Observed[field] = append(h.Observed[field], model.Observed{Value: value, Provenance: prov(o)})
-		}
-	}
-	for _, o := range byPriority {
-		add("environment", o.Environment, o)
-		add("os", o.OS, o)
-		add("ssh_user", o.SSHUser, o)
-		if o.SSHPort != 0 {
-			add("ssh_port", strconv.Itoa(o.SSHPort), o)
-		}
-	}
-	if len(h.Observed) == 0 {
-		h.Observed = nil
-	}
-	for _, o := range byPriority {
-		if h.Environment == "" {
-			h.Environment = o.Environment
-		}
-		if h.OS == "" {
-			h.OS = o.OS
-		}
-		if h.SSHUser == "" {
-			h.SSHUser = o.SSHUser
-		}
-		if h.SSHPort == 0 {
-			h.SSHPort = o.SSHPort
-		}
-		for k, v := range o.Attributes {
-			if h.Attributes == nil {
-				h.Attributes = map[string]string{}
-			}
-			if _, ok := h.Attributes[k]; !ok {
-				h.Attributes[k] = v
-			}
-		}
+	for _, o := range bySource {
+		h.Sources = append(h.Sources, model.Provenance{Source: o.Source, SourceType: o.SourceType, Scope: o.Scope,
+			Name: o.Name, Addresses: o.Addresses, Labels: o.Labels, Attributes: o.Attributes})
 	}
 	return h
 }

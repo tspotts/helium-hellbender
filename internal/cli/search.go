@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/picker"
 	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
@@ -24,9 +25,12 @@ func (a *app) cmdSearch(args []string) int {
 	}
 
 	// --json output stays clean of the stale warning.
-	_, hosts, code := a.loadAndSearch(terms, !asJSON)
+	loaded, hosts, code := a.loadAndSearch(terms, !asJSON)
 	if code != ExitOK {
 		return code
+	}
+	for _, u := range search.UnknownKeys(loaded.hosts, search.Parse(strings.Join(terms, " "))) {
+		fmt.Fprintln(a.err, unknownKeyMessage(u))
 	}
 
 	if asJSON {
@@ -67,4 +71,27 @@ func (a *app) loadAndSearch(terms []string, warn bool) (loaded loadResult, match
 // Connect and the picker.
 func searchHosts(all []model.Host, query string) []model.Host {
 	return search.Run(all, search.Parse(query))
+}
+
+// unknownKeyHinter is the Picker's Query line hint: the first Filter term key
+// of the query that matches nothing in hosts.
+func unknownKeyHinter(hosts []model.Host) picker.HintFunc {
+	return func(query string) string {
+		for _, u := range search.UnknownKeys(hosts, search.Parse(query)) {
+			if u.Suggestion == "" {
+				return fmt.Sprintf("unknown key %q", u.Key)
+			}
+			return fmt.Sprintf("unknown key %q (did you mean %q?)", u.Key, u.Suggestion)
+		}
+		return ""
+	}
+}
+
+// unknownKeyMessage is the stderr line for a Filter term key that matches
+// nothing in the Cache.
+func unknownKeyMessage(u search.UnknownKey) string {
+	if u.Suggestion == "" {
+		return fmt.Sprintf("hh: unknown filter key %q", u.Key)
+	}
+	return fmt.Sprintf("hh: unknown filter key %q (did you mean %q?)", u.Key, u.Suggestion)
 }

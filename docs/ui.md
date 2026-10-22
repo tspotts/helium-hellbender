@@ -18,9 +18,8 @@ With `"auto"` the width is checked on every frame, so resizing the window switch
  │ ❯ web prod█
  │   3/3
  │ ▌ web-01.prod.example.com │ web-01.prod.example.com  aka web-01, w1
- │   web-02.prod.example.com │ ★ value this Host uses  · value another Source overrode
- │   web-03.prod.example.com │ ╭─────────────────────────╮ ╭──────────────────────────╮
- │                           │ │  CHEF                   │ │  GCP  STALE              │
+ │   web-02.prod.example.com │ ╭─────────────────────────╮ ╭──────────────────────────╮
+ │   web-03.prod.example.com │ │  CHEF                   │ │  GCP  STALE              │
  │                           │ ╰─────────────────────────╯ ╰──────────────────────────╯
  │ enter: connect  esc: cancel
 ```
@@ -88,14 +87,13 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │   web-03.prod.example.com
  │                                                   ← blank separator
  │ web-01.prod.example.com  aka web-01, w1           ← Host detail: Host header (FQDN + aliases)
- │ ★ value this Host uses  · value another Source overrode   ← Legend
  │ ╭─────────────────────────╮ ╭──────────────────────────╮
  │ │  CHEF                   │ │  GCP  STALE              │  ← Tile strip: Source tiles, one per Source/Scope
  │ │ chef / chef.example.com │ │ gcp / proj               │  ←   Tile badge, Tile title
  │ │                         │ │                          │
- │ │ ★ environment prod      │ │ · environment production │  ←   Tile rows: ★ Winning value,
- │ │ ★ last_run 4m ago       │ │ ★ os debian-12           │  ←   · overridden value
- │ │ ★ policy_group stable   │ │ ★ labels                 │
+ │ │ environment prod        │ │ environment production   │  ←   Tile rows: every Attribute of the Source's
+ │ │ last_run 4m ago         │ │ os debian-12             │  ←   Observation, as collected
+ │ │ policy_group stable     │ │ labels                   │
  │ │                         │ │ ╭──────────────────────╮ │  ←   Labels group (nested box)
  │ │                         │ │ │ team=storage         │ │
  │ │                         │ │ ╰──────────────────────╯ │
@@ -104,7 +102,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │ │  INVENTORY  │                                           ← next Tile strip: tiles that did not fit across
  │ │ inv / s     │
  │ │             │
- │ │ ★ a 1       │
+ │ │ a 1         │
  │ ╰─────────────╯
  │ +1 more sources                                   ← Overflow line (no room for another strip)
  │ 1 scope(s) stale: results may be outdated (run hh sync)  ← Footer (only when there is a warning)
@@ -124,7 +122,7 @@ The `tile_flow` setting picks how the Source tiles are arranged. It applies in b
 | `"columns"` | Tile columns, greedy: every tile at its own size; fill a column downward, then start the next column to the right. |
 | `"packed-columns"` | Tile columns of balanced height, with backfill. |
 
-In both column flows a tile is as wide and as tall as its content needs (a tile taller than the space is cut with "+N more fields", and none is drawn below the minimum height), tiles in a column have no gap rows between them, and columns are one cell apart. Tiles are placed in Source priority order, so the highest-priority Source is top-left. Tiles that cannot be placed are counted in a dim "+N more sources" line under the columns.
+In both column flows a tile is as wide and as tall as its content needs (a tile taller than the space is cut with "+N more fields", and none is drawn below the minimum height), tiles in a column have no gap rows between them, and columns are one cell apart. Tiles are placed in the fixed tile order (inventory, chef, gcp, then Source name, Scope, name), so an inventory tile is top-left. Tiles that cannot be placed are counted in a dim "+N more sources" line under the columns.
 
 `columns` fills the first column to the full height; when the next tile does not fit in what remains, it starts a new column. If the new column does not fit across, that tile and every later one are left out, so tiles never reorder.
 
@@ -140,7 +138,7 @@ In both column flows a tile is as wide and as tall as its content needs (a tile 
  +2 more sources
 ```
 
-`packed-columns` first finds the smallest column height, from the tallest tile up to the available height, at which every tile can be placed; if none does, it uses the full height. It then places each tile in priority order in the first column, left to right, with room for it and no narrower than the tile (the last column may widen if it still fits across), else in a new column; a tile that fits nowhere is left out. A later, smaller tile can therefore land in a gap under an earlier column, so tiles are not strictly in priority order in this flow.
+`packed-columns` first finds the smallest column height, from the tallest tile up to the available height, at which every tile can be placed; if none does, it uses the full height. It then places each tile in tile order in the first column, left to right, with room for it and no narrower than the tile (the last column may widen if it still fits across), else in a new column; a tile that fits nowhere is left out. A later, smaller tile can therefore land in a gap under an earlier column, so tiles are not strictly in tile order in this flow.
 
 ```
  ╭─────────────────────────╮ ╭──────────────────────╮ ╭────────────────────╮
@@ -160,10 +158,10 @@ In the side-by-side Layout the Host list is not squeezed by the Host detail, so 
 
 1. Tile rows (cut, with "+N more fields")
 2. Tiles (cut, with "+N more sources")
-3. Legend, then the rest of the Host detail
+3. The rest of the Host detail
 4. Host list rows, down to the Selection (the list prefers 3 rows)
 
-Each tile is as wide as its content needs (badge, title, rows, Labels group, plus border and padding), left-aligned, and capped at about half the width (never below 20 columns, so a tile stays readable in a narrow pane); past the cap, values wrap under the field name and are then clipped. In the `strips` flow, tiles that do not fit across flow into a further Tile strip below, in the same order, so the highest-priority Source stays leftmost, and tiles in a strip share a height. The first strip gets the height it needs and never shrinks for a later one; a later strip is drawn only if it fits at the minimum tile height in what remains, otherwise "+N more sources" is shown. A line is kept back for that note whenever tiles would be left out, even if it costs the last strip a row; only when the first strip is already at the minimum height is the note left out. The column flows keep the same note rule against the full height: a line is kept back whenever tiles would be left out, unless that leaves less than the minimum tile height for tiles.
+Each tile is as wide as its content needs (badge, title, rows, Labels group, plus border and padding), left-aligned, and capped at about half the width (never below 20 columns, so a tile stays readable in a narrow pane); past the cap, values wrap under the field name and are then clipped. In the `strips` flow, tiles that do not fit across flow into a further Tile strip below, in the same order, so the first Source in tile order stays leftmost, and tiles in a strip share a height. The first strip gets the height it needs and never shrinks for a later one; a later strip is drawn only if it fits at the minimum tile height in what remains, otherwise "+N more sources" is shown. A line is kept back for that note whenever tiles would be left out, even if it costs the last strip a row; only when the first strip is already at the minimum height is the note left out. The column flows keep the same note rule against the full height: a line is kept back whenever tiles would be left out, unless that leaves less than the minimum tile height for tiles.
 
 ## Keys
 
