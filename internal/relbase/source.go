@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -22,7 +23,8 @@ const DefaultTimeout = 30 * time.Second
 type Options struct {
 	URL string // the complete /mysqld endpoint
 	// Query, when set, is a raw query string without a leading "?", appended
-	// to URL with "?" so Relbase narrows the row set itself.
+	// to URL with "?" so Relbase narrows the row set itself. Surrounding
+	// whitespace is trimmed.
 	Query   string
 	Timeout time.Duration // zero means DefaultTimeout
 	// Due, when set, is asked whether the Scope should be fetched; when it
@@ -56,9 +58,11 @@ func run(source string, opts Options) ([]model.Observation, error) {
 	if timeout == 0 {
 		timeout = DefaultTimeout
 	}
+	// A TOML multi-line string carries surrounding whitespace; trim it, as
+	// Chef's query is trimmed.
 	target := opts.URL
-	if opts.Query != "" {
-		target += "?" + opts.Query
+	if q := strings.TrimSpace(opts.Query); q != "" {
+		target += "?" + q
 	}
 	// No credentials: Relbase answers anonymous GETs.
 	client := &http.Client{Timeout: timeout}
