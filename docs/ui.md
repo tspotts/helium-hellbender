@@ -69,7 +69,7 @@ The `picker_highlight` setting picks how the Highlight is drawn. Every style is 
 | `"synthwave"` | Gradient from pink through purple to blue, moving along the text. |
 | `"toxic"` | Gradient from lime through green to violet, moving along the text. |
 | `"gilded"` | Gold, with a white glint that sweeps past now and then. |
-| `"cursor"` | A light green block cursor bouncing across the text, matched characters in light green. It also passes over unmatched characters. |
+| `"cursor"` | A deep green block cursor bouncing along the matched characters only, which are bold green. Unmatched characters are never covered. |
 
 The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you.
 

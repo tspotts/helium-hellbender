@@ -97,16 +97,17 @@ func TestPingPongBouncesWithinItsRange(t *testing.T) {
 	}
 }
 
-func TestCursorBouncesAcrossTheWholeTextIncludingUnmatchedCharacters(t *testing.T) {
+func TestCursorBouncesAlongTheMatchedCharactersOnly(t *testing.T) {
 	withColor(t)
-	marks := []bool{false, false, true, false}
+	// Matches at 1, 2 and 4 of "abcde": the cursor never lands on a, d or e.
+	marks := []bool{false, true, true, false, true}
 	at := func(phase int) int {
-		got := highlight("abcd", marks, 4, HighlightCursor, phase)
-		if ansi.Strip(got) != "abcd" {
+		got := highlight("abcde", marks, 5, HighlightCursor, phase)
+		if ansi.Strip(got) != "abcde" {
 			t.Fatalf("phase %d: text = %q", phase, ansi.Strip(got))
 		}
-		for i, r := range "abcd" {
-			if strings.Contains(got, "48;2;182;245;168m"+string(r)) {
+		for i, r := range "abcde" {
+			if strings.Contains(got, "48;2;30;158;67m"+string(r)) {
 				return i
 			}
 		}
@@ -114,13 +115,26 @@ func TestCursorBouncesAcrossTheWholeTextIncludingUnmatchedCharacters(t *testing.
 		return -1
 	}
 	var path []int
-	for phase := 0; phase < 14; phase += 2 {
+	for phase := 0; phase < 12; phase += 2 {
 		path = append(path, at(phase))
 	}
-	want := []int{0, 1, 2, 3, 2, 1, 0}
+	want := []int{1, 2, 4, 2, 1, 2}
 	for i := range want {
 		if path[i] != want[i] {
 			t.Fatalf("cursor path = %v, want %v", path, want)
+		}
+	}
+}
+
+func TestCursorIsAbsentWithoutAMatchAndStaysOnASingleMatch(t *testing.T) {
+	withColor(t)
+	if got := highlight("abc", []bool{false, false, false}, 3, HighlightCursor, 4); strings.Contains(got, "\x1b[") {
+		t.Errorf("no match drew styling: %q", got)
+	}
+	for phase := 0; phase < 6; phase++ {
+		got := highlight("abc", []bool{false, true, false}, 3, HighlightCursor, phase)
+		if !strings.Contains(got, "48;2;30;158;67mb") {
+			t.Errorf("phase %d: cursor left the only match: %q", phase, got)
 		}
 	}
 }
