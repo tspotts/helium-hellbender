@@ -12,7 +12,9 @@ func TestPickerHighlightMapsEveryConfigName(t *testing.T) {
 		"underline": picker.HighlightUnderline, "amber": picker.HighlightAmber, "pill": picker.HighlightPill,
 		"orchid": picker.HighlightOrchid, "cyan": picker.HighlightCyan, "sunset": picker.HighlightSunset,
 		"aurora": picker.HighlightAurora, "ocean": picker.HighlightOcean, "ember": picker.HighlightEmber,
-		"shimmer": picker.HighlightShimmer,
+		"shimmer": picker.HighlightShimmer, "rainbow": picker.HighlightRainbow, "tide": picker.HighlightTide,
+		"borealis": picker.HighlightBorealis, "lava": picker.HighlightLava, "pulse": picker.HighlightPulse,
+		"scanner": picker.HighlightScanner, "sparkle": picker.HighlightSparkle,
 	}
 	if len(want) != len(config.HighlightStyles) {
 		t.Fatalf("%d names in test, %d in config", len(want), len(config.HighlightStyles))
