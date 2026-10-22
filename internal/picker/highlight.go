@@ -7,52 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
-)
 
-// HighlightStyle is how the Picker draws the Highlight: the characters of a
-// Host list row, Host header or Source tile that matched the Query.
-type HighlightStyle int
-
-const (
-	// HighlightUnderline is bold and underlined, which survives terminals and
-	// themes where colour does not.
-	HighlightUnderline HighlightStyle = iota
-	HighlightAmber                    // amber, bold, underlined
-	HighlightPill                     // dark text on a yellow background
-	HighlightOrchid                   // pink text on a dim purple background
-	HighlightCyan                     // cyan, bold, underlined
-	HighlightSunset                   // gradient: purple, pink, orange, yellow
-	HighlightAurora                   // gradient: green, teal, blue, violet
-	HighlightOcean                    // gradient: deep blue, cyan, seafoam
-	HighlightEmber                    // gradient: red, orange, gold
-	HighlightShimmer                  // HighlightSunset, sweeping along the text
-	HighlightRainbow                  // animated: every hue, sweeping along the text
-	HighlightTide                     // HighlightOcean, sweeping along the text
-	HighlightBorealis                 // HighlightAurora, sweeping along the text
-	HighlightLava                     // HighlightEmber, sweeping the other way
-	HighlightPulse                    // animated: the match breathes between dim violet and gold
-	HighlightScanner                  // animated: a white spotlight sweeps back and forth
-	HighlightSparkle                  // animated: amber with characters twinkling white
-	HighlightMatrix                   // animated: green characters flickering like falling code
-	HighlightFire                     // animated: every character flickers between red and gold
-	HighlightDisco                    // animated: every character jumps to a new hue, slowly
-	HighlightHeartbeat                // animated: the match beats twice, then rests
-	HighlightGlitch                   // animated: cyan, with cells glitching magenta and white
-	HighlightNeon                     // animated: a pink sign that now and then flickers out
-	HighlightComet                    // animated: a white-hot head with a fading tail, looping
-	HighlightFrost                    // animated: icy blue shimmer with white sparkles
-	HighlightWave                     // animated: a travelling swell of brightness
-	HighlightPlasma                   // animated: drifting interference of two sine waves, in every hue
-	HighlightLightning                // animated: dim storm blue with sudden white flashes
-	HighlightCandle                   // animated: a warm glow that wavers smoothly
-	HighlightStardust                 // animated: violet with gold and white stars
-	HighlightRipple                   // animated: rings of light spreading from the middle of the match
-	HighlightBarber                   // animated: red, white and blue stripes rolling along
-	HighlightMarquee                  // animated: chaser lights running along the text
-	HighlightSynthwave                // animated: pink, purple and blue, sweeping along the text
-	HighlightToxic                    // animated: lime, green and violet, sweeping along the text
-	HighlightGilded                   // animated: gold with a white glint that sweeps past now and then
-	HighlightCursor                   // animated: a deep green block cursor bouncing along the matched text
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // gradientPeriod is how many cells one pass through a gradient spans.
@@ -60,22 +16,22 @@ const gradientPeriod = 16
 
 // gradients are cyclic colour stops: the last stop repeats the first so a
 // gradient has no seam where it wraps.
-var gradients = map[HighlightStyle][]string{
-	HighlightSunset:    {"#C792EA", "#EE82B0", "#FF8F6B", "#FFD866", "#FF8F6B", "#EE82B0", "#C792EA"},
-	HighlightAurora:    {"#5CFFA8", "#3DDBD9", "#4D9CFF", "#B08CFF", "#4D9CFF", "#3DDBD9", "#5CFFA8"},
-	HighlightOcean:     {"#3A6FF7", "#2CC4F0", "#7DF5D0", "#2CC4F0", "#3A6FF7"},
-	HighlightEmber:     {"#FF4D4D", "#FF8A3D", "#FFD23F", "#FF8A3D", "#FF4D4D"},
-	HighlightSynthwave: {"#FF3CAC", "#784BA0", "#2B86C5", "#784BA0", "#FF3CAC"},
-	HighlightToxic:     {"#B6FF3C", "#2BD67B", "#7A2CFF", "#2BD67B", "#B6FF3C"},
-	HighlightFrost:     {"#8FD3FF", "#E8F8FF", "#8FD3FF"},
-	HighlightRainbow:   {"#FF5C5C", "#FFD23F", "#5CFF8A", "#3DDBD9", "#4D7CFF", "#C45CFF", "#FF5C5C"},
+var gradients = map[settings.Highlight][]string{
+	settings.HighlightSunset:    {"#C792EA", "#EE82B0", "#FF8F6B", "#FFD866", "#FF8F6B", "#EE82B0", "#C792EA"},
+	settings.HighlightAurora:    {"#5CFFA8", "#3DDBD9", "#4D9CFF", "#B08CFF", "#4D9CFF", "#3DDBD9", "#5CFFA8"},
+	settings.HighlightOcean:     {"#3A6FF7", "#2CC4F0", "#7DF5D0", "#2CC4F0", "#3A6FF7"},
+	settings.HighlightEmber:     {"#FF4D4D", "#FF8A3D", "#FFD23F", "#FF8A3D", "#FF4D4D"},
+	settings.HighlightSynthwave: {"#FF3CAC", "#784BA0", "#2B86C5", "#784BA0", "#FF3CAC"},
+	settings.HighlightToxic:     {"#B6FF3C", "#2BD67B", "#7A2CFF", "#2BD67B", "#B6FF3C"},
+	settings.HighlightFrost:     {"#8FD3FF", "#E8F8FF", "#8FD3FF"},
+	settings.HighlightRainbow:   {"#FF5C5C", "#FFD23F", "#5CFF8A", "#3DDBD9", "#4D7CFF", "#C45CFF", "#FF5C5C"},
 }
 
 func init() {
-	gradients[HighlightShimmer] = gradients[HighlightSunset]
-	gradients[HighlightTide] = gradients[HighlightOcean]
-	gradients[HighlightBorealis] = gradients[HighlightAurora]
-	gradients[HighlightLava] = gradients[HighlightEmber]
+	gradients[settings.HighlightShimmer] = gradients[settings.HighlightSunset]
+	gradients[settings.HighlightTide] = gradients[settings.HighlightOcean]
+	gradients[settings.HighlightBorealis] = gradients[settings.HighlightAurora]
+	gradients[settings.HighlightLava] = gradients[settings.HighlightEmber]
 }
 
 var (
@@ -85,31 +41,31 @@ var (
 	cyanStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#4DE1FF")).Bold(true).Underline(true)
 )
 
-// Animated reports whether the style changes over time, so the driver should
+// animated reports whether the style changes over time, so the driver should
 // advance Model.Phase on a tick.
-func (s HighlightStyle) Animated() bool { return s >= HighlightShimmer }
+func animated(s settings.Highlight) bool { return s >= settings.HighlightShimmer }
 
 // render draws one run of matched text. start is the run's rune offset in its
 // string and phase the animation step; both only matter to gradients.
-func (s HighlightStyle) render(run string, start, phase int) string {
+func renderHighlight(s settings.Highlight, run string, start, phase int) string {
 	switch s {
-	case HighlightAmber:
+	case settings.HighlightAmber:
 		return amberStyle.Render(run)
-	case HighlightPill:
+	case settings.HighlightPill:
 		return pillStyle.Render(run)
-	case HighlightOrchid:
+	case settings.HighlightOrchid:
 		return orchidStyle.Render(run)
-	case HighlightCyan:
+	case settings.HighlightCyan:
 		return cyanStyle.Render(run)
-	case HighlightPulse:
+	case settings.HighlightPulse:
 		// One colour for the whole run, breathing with a 24-step cycle.
 		w := (1 + math.Sin(2*math.Pi*float64(phase)/24)) / 2
 		return boldFg(blend("#7A5FB0", "#FFD866", w)).Render(run)
 	}
 	if stops, ok := gradients[s]; ok {
-		sparkles := s == HighlightFrost
+		sparkles := s == settings.HighlightFrost
 		dir := 1
-		if s == HighlightLava {
+		if s == settings.HighlightLava {
 			dir = -1
 		}
 		return perRune(run, func(i int) string {
@@ -120,25 +76,25 @@ func (s HighlightStyle) render(run string, start, phase int) string {
 		})
 	}
 	switch s {
-	case HighlightMatrix:
+	case settings.HighlightMatrix:
 		return perRune(run, func(i int) string {
 			return blend("#0B4F1A", "#B6FFB0", float64(cellHash(start+i, phase/3)%100)/99)
 		})
-	case HighlightFire:
+	case settings.HighlightFire:
 		return perRune(run, func(i int) string {
-			return gradientColor(gradients[HighlightEmber], int(cellHash(start+i, phase/2)%gradientPeriod))
+			return gradientColor(gradients[settings.HighlightEmber], int(cellHash(start+i, phase/2)%gradientPeriod))
 		})
-	case HighlightDisco:
+	case settings.HighlightDisco:
 		// A new hue every third step (about four a second) keeps the flashing gentle.
 		return perRune(run, func(i int) string {
-			return gradientColor(gradients[HighlightRainbow], int(cellHash(start+i, phase/3)%gradientPeriod))
+			return gradientColor(gradients[settings.HighlightRainbow], int(cellHash(start+i, phase/3)%gradientPeriod))
 		})
-	case HighlightHeartbeat:
+	case settings.HighlightHeartbeat:
 		// A 14-step cycle: a full beat at step 0 and a softer one at step 3.
 		x := float64(phase % 14)
 		w := math.Max(math.Exp(-x*x/1.5), 0.7*math.Exp(-(x-3)*(x-3)/1.5))
 		return boldFg(blend("#8A1C3C", "#FF4D6D", w)).Render(run)
-	case HighlightGlitch:
+	case settings.HighlightGlitch:
 		return perRune(run, func(i int) string {
 			h := cellHash(start+i, phase/2)
 			switch {
@@ -149,12 +105,12 @@ func (s HighlightStyle) render(run string, start, phase int) string {
 			}
 			return "#FFFFFF"
 		})
-	case HighlightNeon:
+	case settings.HighlightNeon:
 		if cellHash(0, phase/2)%17 == 0 {
 			return boldFg("#5A2A52").Render(run)
 		}
 		return boldFg("#FF5FD2").Render(run)
-	case HighlightComet:
+	case settings.HighlightComet:
 		return perRune(run, func(i int) string {
 			behind := ((phase-(start+i))%32 + 32) % 32
 			if behind >= 10 {
@@ -165,18 +121,18 @@ func (s HighlightStyle) render(run string, start, phase int) string {
 			}
 			return blend("#FFB347", "#5A3A3A", float64(behind)/10)
 		})
-	case HighlightWave:
+	case settings.HighlightWave:
 		return perRune(run, func(i int) string {
 			w := (1 + math.Sin(2*math.Pi*float64(start+i-phase)/12)) / 2
 			return blend("#B8860B", "#FFF3B0", w)
 		})
-	case HighlightPlasma:
+	case settings.HighlightPlasma:
 		return perRune(run, func(i int) string {
 			c := float64(start + i)
 			v := math.Sin(c/3+float64(phase)/5) + math.Sin(c/5-float64(phase)/7)
-			return gradientColor(gradients[HighlightRainbow], int((v+2)/4*(gradientPeriod-0.01)))
+			return gradientColor(gradients[settings.HighlightRainbow], int((v+2)/4*(gradientPeriod-0.01)))
 		})
-	case HighlightLightning:
+	case settings.HighlightLightning:
 		switch cellHash(0, phase/2) % 11 {
 		case 0:
 			return boldFg("#F2F7FF").Render(run)
@@ -184,13 +140,13 @@ func (s HighlightStyle) render(run string, start, phase int) string {
 			return boldFg("#9DB7FF").Render(run)
 		}
 		return boldFg("#4A5A86").Render(run)
-	case HighlightCandle:
+	case settings.HighlightCandle:
 		// Smooth noise: ease between a random level per two steps.
 		k := phase / 2
 		a, b := float64(cellHash(0, k)%100)/99, float64(cellHash(0, k+1)%100)/99
 		w := a + (b-a)*float64(phase%2)/2
 		return boldFg(blend("#C2571A", "#FFD27A", w)).Render(run)
-	case HighlightStardust:
+	case settings.HighlightStardust:
 		return perRune(run, func(i int) string {
 			switch r := cellHash(start+i, phase/3) % 10; {
 			case r == 0:
@@ -200,34 +156,34 @@ func (s HighlightStyle) render(run string, start, phase int) string {
 			}
 			return "#8F6FD6"
 		})
-	case HighlightRipple:
+	case settings.HighlightRipple:
 		mid := utf8.RuneCountInString(run) / 2
 		return perRune(run, func(i int) string {
 			d := math.Abs(float64(i - mid))
 			return blend("#0E5A78", "#7DF5FF", (1+math.Sin(2*math.Pi*(d-float64(phase))/10))/2)
 		})
-	case HighlightBarber:
+	case settings.HighlightBarber:
 		stripes := []string{"#FF4D4D", "#FFFFFF", "#4D7CFF"}
 		return perRune(run, func(i int) string { return stripes[((start+i-phase)%6+6)%6/2] })
-	case HighlightMarquee:
+	case settings.HighlightMarquee:
 		return perRune(run, func(i int) string {
 			if ((start+i-phase/2)%3+3)%3 == 0 {
 				return "#FFE08A"
 			}
 			return "#8A6A1E"
 		})
-	case HighlightGilded:
+	case settings.HighlightGilded:
 		glint := phase%48 - 8
 		return perRune(run, func(i int) string {
 			d := math.Abs(float64(start + i - glint))
 			return blend("#C9962B", "#FFFFFF", math.Max(0, 1-d/3))
 		})
-	case HighlightScanner:
+	case settings.HighlightScanner:
 		return perRune(run, func(i int) string {
 			d := math.Abs(float64(start + i - pingPong(phase, 32)))
 			return blend("#6B5B95", "#FFFFFF", math.Max(0, 1-d/4))
 		})
-	case HighlightSparkle:
+	case settings.HighlightSparkle:
 		return perRune(run, func(i int) string {
 			if twinkle(start+i, phase/2) {
 				return "#FFFFFF"

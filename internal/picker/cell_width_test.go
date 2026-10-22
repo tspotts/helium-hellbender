@@ -65,7 +65,7 @@ func TestClipNeverSplitsADoubleWidthCharacter(t *testing.T) {
 
 func TestHighlightClipsByCellsAndKeepsMarksOnTheRightCharacters(t *testing.T) {
 	marks := []bool{false, true, false, false}
-	got := highlight("a日本語", marks, 6, HighlightUnderline, 0)
+	got := highlight("a日本語", marks, 6, settings.HighlightUnderline, 0)
 	if strip(got) != "a日本~" {
 		t.Fatalf("got %q", strip(got))
 	}
@@ -75,7 +75,7 @@ func TestHighlightClipsByCellsAndKeepsMarksOnTheRightCharacters(t *testing.T) {
 	if strings.Contains(got, hlStyle.Render("本")) {
 		t.Errorf("mark leaked onto 本: %q", got)
 	}
-	if w := ansi.StringWidth(strip(highlight("日本語", []bool{false, false, false}, 4, HighlightUnderline, 0))); w > 4 {
+	if w := ansi.StringWidth(strip(highlight("日本語", []bool{false, false, false}, 4, settings.HighlightUnderline, 0))); w > 4 {
 		t.Errorf("width %d", w)
 	}
 }
