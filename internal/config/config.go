@@ -66,7 +66,7 @@ func wantList(names []string) string {
 }
 
 // Source is one configured [[source]] entry. Fields are the union across
-// Source types (inventory, gcp, chef_search, chef_list); Load rejects keys that do not belong to
+// Source types (inventory, gcp, chef); Load rejects keys that do not belong to
 // the Source's type.
 type Source struct {
 	Name       string   `toml:"name"`
@@ -201,7 +201,7 @@ func Load(path string) (*Config, error) {
 			if err := validateGCP(s); err != nil {
 				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
 			}
-		case "chef_search", "chef_list":
+		case "chef":
 		default:
 			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
 		}
@@ -209,26 +209,32 @@ func Load(path string) (*Config, error) {
 	return cfg, nil
 }
 
-// foreignKeys lists the keys set on s that do not belong to its type.
+// foreignKeys lists the keys set on s that belong to a different Source type.
 func foreignKeys(s Source) []string {
-	var bad []string
-	check := func(isSet bool, key string, types ...string) {
-		if isSet && !slices.Contains(types, s.Type) {
-			bad = append(bad, key)
+	set := map[string][]string{}
+	add := func(typ string, isSet bool, key string) {
+		if isSet {
+			set[typ] = append(set[typ], key)
 		}
 	}
-	check(len(s.Paths) > 0, "paths", "inventory")
-	check(len(s.Projects) > 0, "projects", "gcp")
-	check(len(s.Folders) > 0, "folders", "gcp")
-	check(len(s.Organizations) > 0, "organizations", "gcp")
-	check(len(s.Include) > 0, "include", "gcp")
-	check(len(s.Exclude) > 0, "exclude", "gcp")
-	check(s.QuotaProject != "", "quota_project", "gcp")
-	check(s.Workers != 0, "workers", "gcp")
-	check(s.Profile != "", "profile", "chef_search", "chef_list")
-	check(s.Config != "", "config", "chef_search", "chef_list")
-	check(s.Knife != "", "knife", "chef_search", "chef_list")
-	check(s.Query != "", "query", "chef_search")
+	add("inventory", len(s.Paths) > 0, "paths")
+	add("gcp", len(s.Projects) > 0, "projects")
+	add("gcp", len(s.Folders) > 0, "folders")
+	add("gcp", len(s.Organizations) > 0, "organizations")
+	add("gcp", len(s.Include) > 0, "include")
+	add("gcp", len(s.Exclude) > 0, "exclude")
+	add("gcp", s.QuotaProject != "", "quota_project")
+	add("gcp", s.Workers != 0, "workers")
+	add("chef", s.Profile != "", "profile")
+	add("chef", s.Config != "", "config")
+	add("chef", s.Knife != "", "knife")
+	add("chef", s.Query != "", "query")
+	var bad []string
+	for _, typ := range []string{"inventory", "gcp", "chef"} {
+		if typ != s.Type {
+			bad = append(bad, set[typ]...)
+		}
+	}
 	return bad
 }
 
