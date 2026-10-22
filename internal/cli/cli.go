@@ -91,6 +91,8 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.cmdClearCache(rest[1:])
 		case "completion":
 			return a.cmdCompletion(rest[1:])
+		case "__highlights":
+			return a.cmdHighlights()
 		case "__complete":
 			a.loadConfigQuietly(path) // no config: Source and Host names are just empty
 			return a.cmdComplete(rest[1:])

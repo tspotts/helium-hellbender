@@ -28,7 +28,7 @@ The rest of this page describes the Stacked layout; the side-by-side Layout show
 
 ## Highlight styles
 
-The `picker_highlight` setting picks how the Highlight is drawn. Every style is bold or otherwise emphasised; only `"underline"` is meant for terminals and themes without colour.
+The `picker_highlight` setting picks how the Highlight is drawn. Every style is bold or otherwise emphasised; only `"underline"` is meant for terminals and themes without colour. See every style in action in the [Highlight style gallery](highlight-gallery.md).
 
 | `picker_highlight` | Look |
 | --- | --- |
