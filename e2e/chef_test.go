@@ -40,15 +40,20 @@ func (e *env) chefConfig(extra string) {
 	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef\"\n" + extra)
 }
 
+// jsonHost is the part of a `hh search --json` Host the tests read.
 type jsonHost struct {
-	Name      string `json:"name"`
-	Aliases   []string
-	Addresses []struct {
+	Name        string   `json:"name"`
+	Aliases     []string `json:"aliases"`
+	Unaddressed bool     `json:"unaddressed"`
+	Addresses   []struct {
 		Kind  string `json:"kind"`
 		Value string `json:"value"`
 	} `json:"addresses"`
 	Labels  []string `json:"labels"`
 	Sources []struct {
+		Source     string            `json:"source"`
+		SourceType string            `json:"source_type"`
+		Name       string            `json:"name"`
 		Attributes map[string]string `json:"attributes"`
 	} `json:"sources"`
 }

@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,37 +51,8 @@ func (e *env) oneFakePATH() {
 	e.extraEnv = append(e.extraEnv, "PATH="+filepath.Join(e.root, "bin")+":"+filepath.Join(e.root, "fakebin")+":"+os.Getenv("PATH"))
 }
 
-// fqdnHost is the part of a `hh search --json` Host these tests read.
-type fqdnHost struct {
-	Name        string   `json:"name"`
-	Aliases     []string `json:"aliases"`
-	Unaddressed bool     `json:"unaddressed"`
-	Addresses   []struct {
-		Kind  string `json:"kind"`
-		Value string `json:"value"`
-	} `json:"addresses"`
-	Sources []struct {
-		Source     string `json:"source"`
-		SourceType string `json:"source_type"`
-		Name       string `json:"name"`
-	} `json:"sources"`
-}
-
-func searchFQDN(t *testing.T, e *env, q string) []fqdnHost {
-	t.Helper()
-	r := e.runC("search", "--json", q)
-	if r.code != 0 {
-		t.Fatalf("search %q: %+v", q, r)
-	}
-	var hs []fqdnHost
-	if err := json.Unmarshal([]byte(r.stdout), &hs); err != nil {
-		t.Fatalf("%v\n%s", err, r.stdout)
-	}
-	return hs
-}
-
 // tiles is the Host's Source tiles as "type/source", in order.
-func (h fqdnHost) tiles() string {
+func (h jsonHost) tiles() string {
 	var out []string
 	for _, s := range h.Sources {
 		out = append(out, s.SourceType+"/"+s.Source)
@@ -111,7 +81,7 @@ func TestGCPRelbaseAndChefObservationsOfOneFQDNAreOneHost(t *testing.T) {
 
 	// The FQDN: its short name is one edit from the A side's, so as a Free
 	// term it would match both.
-	hs := searchFQDN(t, e, certsB)
+	hs := e.searchJSON(certsB)
 	if len(hs) != 1 {
 		t.Fatalf("want one Host for %s, got %+v", certsB, hs)
 	}
@@ -161,7 +131,7 @@ func TestSourceTilesSortInventoryChefGCPRelbase(t *testing.T) {
 		t.Fatalf("sync: %+v", r)
 	}
 
-	hs := searchFQDN(t, e, certsB)
+	hs := e.searchJSON(certsB)
 	if len(hs) != 1 {
 		t.Fatalf("want one Host for %s, got %+v", certsB, hs)
 	}
@@ -184,7 +154,7 @@ func TestRelbaseABSidesAreTwoHostsAndARelbaseOnlyHostConnectsByFQDN(t *testing.T
 	}
 
 	// The database's Relbase Attribute finds both sides, the merged one too.
-	hs := searchFQDN(t, e, "db_class:etsy_certs")
+	hs := e.searchJSON("db_class:etsy_certs")
 	if len(hs) != 2 || hs[0].Name != certsA || hs[1].Name != certsB {
 		t.Fatalf("want the A and B sides as two Hosts, got %+v", hs)
 	}
