@@ -1,0 +1,173 @@
+package search
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
+)
+
+// Completion is one way to finish a Filter term: the whole Term to put in
+// place of the one typed, and the number of Hosts that have that key or that
+// key and value.
+type Completion struct {
+	Term  string
+	Hosts int
+}
+
+// Vocabulary is every Filter term key and value of a set of Hosts, indexed
+// once so a keystroke only looks things up.
+type Vocabulary struct {
+	// keys maps a folded key to the Hosts that have it, by index, ascending.
+	keys map[string][]int
+	// values maps a folded key to its folded values, each with the Hosts that have it.
+	values map[string]map[string][]int
+	// sources maps a Source name or type to the Hosts that have it.
+	sources map[string][]int
+}
+
+// NewVocabulary indexes the keys and values of hosts. The built-in keys are
+// there when some Host has them; Label and Attribute keys as the Hosts carry them.
+func NewVocabulary(hosts []model.Host) *Vocabulary {
+	v := &Vocabulary{
+		keys:    map[string][]int{},
+		values:  map[string]map[string][]int{},
+		sources: map[string][]int{},
+	}
+	for i, h := range hosts {
+		v.keys["name"] = addHost(v.keys["name"], i)
+		if len(h.Addresses) > 0 {
+			v.keys["addr"] = addHost(v.keys["addr"], i)
+		}
+		if len(h.Sources) > 0 {
+			v.keys["source"] = addHost(v.keys["source"], i)
+		}
+		for _, s := range h.Sources {
+			v.sources[fold(s.Source)] = addHost(v.sources[fold(s.Source)], i)
+			v.sources[fold(s.SourceType)] = addHost(v.sources[fold(s.SourceType)], i)
+		}
+		for _, l := range h.Labels {
+			if k, val, ok := cutLabel(fold(l)); ok {
+				v.add(k, val, i)
+			}
+		}
+		for _, kv := range attributePairs(h) {
+			v.add(fold(kv[0]), fold(kv[1]), i)
+		}
+	}
+	return v
+}
+
+// add records that Host i has key k with value val. A key a built-in key
+// shadows is skipped: Search never reaches it.
+func (v *Vocabulary) add(k, val string, i int) {
+	if k == "" || builtin[normalizeKey(k)] != "" || strings.ContainsAny(k, " \t\n:=") {
+		return
+	}
+	v.keys[k] = addHost(v.keys[k], i)
+	if v.values[k] == nil {
+		v.values[k] = map[string][]int{}
+	}
+	v.values[k][val] = addHost(v.values[k][val], i)
+}
+
+// addHost appends Host i once: Hosts are indexed in order, so a repeat is the last.
+func addHost(hosts []int, i int) []int {
+	if n := len(hosts); n > 0 && hosts[n-1] == i {
+		return hosts
+	}
+	return append(hosts, i)
+}
+
+// Complete lists the ways to finish term, the Term before the Caret: every key
+// when it is empty, the keys it prefixes when it has no separator, else the
+// values of its key that it prefixes and then those that merely contain it.
+// Matching ignores case; the key and separator come back as typed. Most common
+// first, ties by name.
+func (v *Vocabulary) Complete(term string) []Completion {
+	i := strings.IndexAny(term, ":=")
+	if i < 0 {
+		return v.completeKey(term)
+	}
+	return v.completeValue(term[:i], term[i:i+1], term[i+1:])
+}
+
+func (v *Vocabulary) completeKey(typed string) []Completion {
+	typed = fold(typed)
+	var out []Completion
+	for k, hosts := range v.keys {
+		if strings.HasPrefix(k, typed) {
+			out = append(out, Completion{k + ":", len(hosts)})
+		}
+	}
+	sortCompletions(out)
+	return out
+}
+
+func (v *Vocabulary) completeValue(key, sep, typed string) []Completion {
+	if key == "" {
+		return nil
+	}
+	want := fold(typed)
+	counts := v.valueCounts(normalizeKey(fold(key)))
+	var prefix, contains []Completion
+	for val, n := range counts {
+		if val == want || strings.ContainsAny(val, " \t\n") {
+			continue
+		}
+		c := Completion{key + sep + val, n}
+		switch {
+		case strings.HasPrefix(val, want):
+			prefix = append(prefix, c)
+		case strings.Contains(val, want):
+			contains = append(contains, c)
+		}
+	}
+	sortCompletions(prefix)
+	sortCompletions(contains)
+	return append(prefix, contains...)
+}
+
+// valueCounts is, for a normalized key, each value of the key and the number of
+// Hosts with it. The key is found the way Search finds it: the built-in key, or
+// any key it is, or is a suffix of whole segments of.
+func (v *Vocabulary) valueCounts(key string) map[string]int {
+	switch builtin[key] {
+	case "source":
+		out := map[string]int{}
+		for s, hosts := range v.sources {
+			out[s] = len(hosts)
+		}
+		return out
+	case "name", "addr":
+		return nil
+	}
+	sets := map[string]map[int]struct{}{}
+	for k, vals := range v.values {
+		if !keyMatches(k, key) {
+			continue
+		}
+		for val, hosts := range vals {
+			if sets[val] == nil {
+				sets[val] = map[int]struct{}{}
+			}
+			for _, h := range hosts {
+				sets[val][h] = struct{}{}
+			}
+		}
+	}
+	out := make(map[string]int, len(sets))
+	for val, hosts := range sets {
+		out[val] = len(hosts)
+	}
+	return out
+}
+
+func sortCompletions(cs []Completion) {
+	sort.Slice(cs, func(i, j int) bool {
+		if cs[i].Hosts != cs[j].Hosts {
+			return cs[i].Hosts > cs[j].Hosts
+		}
+		return cs[i].Term < cs[j].Term
+	})
+}
