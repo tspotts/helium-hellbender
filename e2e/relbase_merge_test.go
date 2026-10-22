@@ -109,7 +109,9 @@ func TestGCPRelbaseAndChefObservationsOfOneFQDNAreOneHost(t *testing.T) {
 	contains(t, r.stdout, "chef: ok (1 scopes, 1 hosts)")
 	contains(t, r.stdout, "relbase: ok (1 scopes, 5 hosts)")
 
-	hs := searchFQDN(t, e, "devdbcerts001b")
+	// The FQDN: its short name is one edit from the A side's, so as a Free
+	// term it would match both.
+	hs := searchFQDN(t, e, certsB)
 	if len(hs) != 1 {
 		t.Fatalf("want one Host for %s, got %+v", certsB, hs)
 	}
@@ -132,7 +134,7 @@ func TestGCPRelbaseAndChefObservationsOfOneFQDNAreOneHost(t *testing.T) {
 	}
 	// The table shows one row for it.
 	rows := 0
-	for _, l := range strings.Split(e.runC("search", "devdbcerts001b").stdout, "\n") {
+	for _, l := range strings.Split(e.runC("search", certsB).stdout, "\n") {
 		if strings.HasPrefix(l, certsB) {
 			rows++
 		}
@@ -159,7 +161,7 @@ func TestSourceTilesSortInventoryChefGCPRelbase(t *testing.T) {
 		t.Fatalf("sync: %+v", r)
 	}
 
-	hs := searchFQDN(t, e, "devdbcerts001b")
+	hs := searchFQDN(t, e, certsB)
 	if len(hs) != 1 {
 		t.Fatalf("want one Host for %s, got %+v", certsB, hs)
 	}
