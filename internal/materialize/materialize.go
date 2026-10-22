@@ -106,9 +106,11 @@ func (m *Materializer) insertMerged(q DB, from []Stored) error {
 	return nil
 }
 
+// insertLinks stores the keys (IPs and qualified names) through which the
+// Observation links to others.
 func insertLinks(q DB, id int64, o model.Observation) error {
-	for _, ip := range merge.LinkIPs(o) {
-		if _, err := q.Exec(`INSERT INTO obs_ips (obs_id, ip) VALUES (?,?)`, id, ip); err != nil {
+	for _, key := range merge.LinkKeys(o) {
+		if _, err := q.Exec(`INSERT INTO obs_ips (obs_id, ip) VALUES (?,?)`, id, key); err != nil {
 			return err
 		}
 	}
@@ -133,7 +135,7 @@ func queryIDs[T int64 | string](q DB, query string, args ...any) (map[T]bool, er
 }
 
 // linkedTo returns seeds and every stored Observation linked to them through
-// shared IPs, directly or not, reading only the links involved.
+// shared keys, directly or not, reading only the links involved.
 func linkedTo(q DB, seeds IDSet) (IDSet, error) {
 	seen := IDSet{}
 	seenIP := map[string]bool{}
@@ -203,7 +205,7 @@ func (m *Materializer) Begin(q DB, removed IDSet) (Change, error) {
 
 // Commit brings the materialized Hosts up to date after the edits: the added
 // Observations (already in the observations table) are linked, then only
-// Observations linked by shared IPs to what was removed or added are
+// Observations linked by shared keys to what was removed or added are
 // re-merged, and the Hosts built from them replaced. Other Hosts stay.
 func (m *Materializer) Commit(q DB, ch Change, added []Stored) error {
 	if ch.full {
