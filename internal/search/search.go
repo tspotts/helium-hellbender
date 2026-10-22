@@ -3,6 +3,7 @@
 package search
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -531,6 +532,16 @@ func indexRunes(hay, needle []rune) int {
 type UnknownKey struct {
 	Key        string
 	Suggestion string
+}
+
+// Message is the one wording of an unknown Filter term key, quoting the key
+// and the suggestion when there is one. The cli shows it on the Picker's Query
+// line and, after "hh: ", on stderr.
+func (u UnknownKey) Message() string {
+	if u.Suggestion == "" {
+		return fmt.Sprintf("unknown filter key %q", u.Key)
+	}
+	return fmt.Sprintf("unknown filter key %q (did you mean %q?)", u.Key, u.Suggestion)
 }
 
 // UnknownKeys lists the Filter term keys of q that match nothing in hosts, each
