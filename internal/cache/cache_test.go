@@ -486,7 +486,7 @@ INSERT INTO scopes (source, scope, status, last_attempt, last_success) VALUES ('
 	c2.Close()
 }
 
-// certsB is a database machine as GCP's internal DNS and Relbase's host column
+// certsB is a database Host as GCP's internal DNS and Relbase's host column
 // both name it.
 const certsB = "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
 
@@ -549,8 +549,8 @@ func hostNamed(t *testing.T, c *Cache, name string) model.Host {
 }
 
 // A Relbase Observation carries no IP: it links to the GCP Observation of the
-// same machine through their shared FQDN, and applying its Scope merges the
-// two without rebuilding every Host.
+// same Host through their shared FQDN, and applying its Scope merges the two
+// without rebuilding every Host.
 func TestApplyingARelbaseScopeMergesWithTheCachedGCPObservationByFQDN(t *testing.T) {
 	c, _ := open(t)
 	limit := fillGCPScopes(t, c, 50)

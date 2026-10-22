@@ -363,7 +363,7 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	}
 
 	// An enabled legacy row: the name is the FQDN, its one Address is that
-	// name, and exactly the ten kept fields are Attributes.
+	// name, and its Attributes are exactly the ten values the adapter keeps.
 	h := hs["devdbcerts001b"]
 	const certsB = "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
 	if h.Name != certsB {
