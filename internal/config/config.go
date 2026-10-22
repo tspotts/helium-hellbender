@@ -46,7 +46,7 @@ type Settings struct {
 	TileFlow string `toml:"tile_flow"`
 
 	// PickerHighlight names how the Picker draws the Highlight; see
-	// HighlightStyles.
+	// settings.HighlightNames.
 	PickerHighlight string `toml:"picker_highlight"`
 
 	// PickerAutocomplete turns on Tab completion of Filter terms in the Picker.
@@ -56,9 +56,6 @@ type Settings struct {
 	// shows an Empty Choice; see Empty Choice in GLOSSARY.md.
 	PickerEmptyChoices string `toml:"picker_empty_choices"`
 }
-
-// HighlightStyles are the valid picker_highlight values, in docs order.
-var HighlightStyles = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer", "rainbow", "tide", "borealis", "lava", "pulse", "scanner", "sparkle", "matrix", "fire", "disco", "heartbeat", "glitch", "neon", "comet", "frost", "wave", "plasma", "lightning", "candle", "stardust", "ripple", "barber", "marquee", "synthwave", "toxic", "gilded", "cursor"}
 
 // EmptyChoiceModes are the valid picker_empty_choices values, in the order of the picker.EmptyChoices constants.
 var EmptyChoiceModes = []string{"dim", "hide", "keep"}
@@ -74,7 +71,11 @@ func (s Settings) PickerOptions() settings.PickerOptions {
 	if err != nil {
 		flow = settings.DefaultTileFlow
 	}
-	return settings.PickerOptions{Layout: layout, TileFlow: flow}
+	highlight, err := settings.ParseHighlight(s.PickerHighlight)
+	if err != nil {
+		highlight = settings.DefaultHighlight
+	}
+	return settings.PickerOptions{Layout: layout, TileFlow: flow, Highlight: highlight}
 }
 
 // wantList joins names as "a, b or c" for an error message.
@@ -166,7 +167,7 @@ func Load(path string) (*Config, error) {
 		ProbeSSHConfig:  true,
 		PickerLayout:    settings.DefaultLayout.String(),
 		TileFlow:        settings.DefaultTileFlow.String(),
-		PickerHighlight: "underline",
+		PickerHighlight: settings.DefaultHighlight.String(),
 
 		PickerAutocomplete: true,
 		PickerEmptyChoices: "dim",
@@ -195,8 +196,8 @@ func Load(path string) (*Config, error) {
 	if _, err := settings.ParseTileFlow(cfg.Settings.TileFlow); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if !slices.Contains(HighlightStyles, cfg.Settings.PickerHighlight) {
-		return nil, fmt.Errorf("%s: picker_highlight: unknown style %q (want %s)", path, cfg.Settings.PickerHighlight, strings.Join(HighlightStyles, ", "))
+	if _, err := settings.ParseHighlight(cfg.Settings.PickerHighlight); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if !slices.Contains(EmptyChoiceModes, cfg.Settings.PickerEmptyChoices) {
 		return nil, fmt.Errorf("%s: picker_empty_choices: unknown value %q (want %s)", path, cfg.Settings.PickerEmptyChoices, wantList(EmptyChoiceModes))

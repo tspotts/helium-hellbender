@@ -19,6 +19,7 @@ func enumSettings() []enumSetting {
 	return []enumSetting{
 		{key: "picker_layout", names: LayoutNames(), uiTable: true},
 		{key: "tile_flow", names: TileFlowNames(), uiTable: true},
+		{key: "picker_highlight", names: HighlightNames(), uiTable: true},
 	}
 }
 

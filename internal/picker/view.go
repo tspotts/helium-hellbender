@@ -583,7 +583,7 @@ func fitRunes(rs []rune, room int) int {
 // with the runes marked in marks drawn in style hs at animation step phase.
 // Clipping happens before styling so an escape sequence is never cut, and
 // never splits a double-width character.
-func highlight(s string, marks []bool, width int, hs HighlightStyle, phase int) string {
+func highlight(s string, marks []bool, width int, hs settings.Highlight, phase int) string {
 	rs := []rune(s)
 	cut := false
 	if ansi.StringWidth(s) > width {
@@ -593,7 +593,7 @@ func highlight(s string, marks []bool, width int, hs HighlightStyle, phase int) 
 		n := fitRunes(rs, width-1)
 		rs, marks, cut = rs[:n], marks[:n], true
 	}
-	if hs == HighlightCursor {
+	if hs == settings.HighlightCursor {
 		out := renderCursor(rs, marks, phase)
 		if cut {
 			out += "~"
@@ -607,7 +607,7 @@ func highlight(s string, marks []bool, width int, hs HighlightStyle, phase int) 
 			j++
 		}
 		if marks[i] {
-			b.WriteString(hs.render(string(rs[i:j]), i, phase))
+			b.WriteString(renderHighlight(hs, string(rs[i:j]), i, phase))
 		} else {
 			b.WriteString(string(rs[i:j]))
 		}
@@ -620,7 +620,7 @@ func highlight(s string, marks []bool, width int, hs HighlightStyle, phase int) 
 }
 
 func (m Model) highlight(s string, marks []bool, width int) string {
-	return highlight(s, marks, width, m.Highlight, m.Phase)
+	return highlight(s, marks, width, m.Options.Highlight, m.Phase)
 }
 
 // clip returns s in at most width cells, ending in "~" when cut.
