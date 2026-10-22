@@ -54,7 +54,7 @@ type Fetched struct {
 // Observation is one Source's record of a Host, tagged with Source and Scope.
 type Observation struct {
 	Source     string            `json:"source"`
-	SourceType string            `json:"source_type,omitempty"` // inventory, chef or gcp; orders Source tiles
+	SourceType string            `json:"source_type,omitempty"` // inventory, chef, gcp or relbase; orders Source tiles in that order (merge.tileOrder)
 	Scope      string            `json:"scope"`
 	Project    string            `json:"project,omitempty"` // GCP project ID; implied domain c.<project>.internal for conflict checks
 	Name       string            `json:"name"`

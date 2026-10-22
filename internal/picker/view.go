@@ -27,7 +27,7 @@ var (
 
 // sourceColors tints a Source's tile by its type; other types are grey.
 var sourceColors = map[string]lipgloss.Color{
-	"gcp": "#4285F4", "chef": "#F18B21", "inventory": "#3FB950",
+	"gcp": "#4285F4", "chef": "#F18B21", "inventory": "#3FB950", "relbase": "#26C6DA",
 }
 
 func sourceColor(typ string) lipgloss.Color {
