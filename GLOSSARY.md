@@ -177,6 +177,18 @@ _Avoid_: Truncation notice, "more" line
 The warning line above the Key hints, such as the notice that cached data is Stale. It is absent when there is nothing to warn about.
 _Avoid_: Status bar, banner, warning bar
 
+**Completion**:
+A Filter term key or value the Picker offers for the Term at the Caret when the user presses Tab. Each carries the number of Hosts that have it.
+_Avoid_: Suggestion, autocomplete (as the noun; it is the `picker_autocomplete` setting name only)
+
+**Completion box**:
+The grid of Completions drawn under the Query line, three columns of up to six rows, one page at a time. Closed by Esc, a Caret move, or when nothing matches.
+_Avoid_: Dropdown, popup
+
+**Preview**:
+The Host list, Highlight, Host detail and Match count drawn for the Query with the Completion box's Selection in place of the Term, while the box is open.
+_Avoid_: Live filter
+
 **Key hints**:
 The last line of the Picker, listing the keys to choose a Host (Connect) and to cancel.
 _Avoid_: Status bar, help line, shortcuts
