@@ -12,9 +12,10 @@ import (
 // PickerOptions are the resolved enum settings the Picker is built with. The
 // zero value is every setting's default.
 type PickerOptions struct {
-	Layout    Layout
-	TileFlow  TileFlow
-	Highlight Highlight
+	Layout       Layout
+	TileFlow     TileFlow
+	Highlight    Highlight
+	EmptyChoices EmptyChoices
 }
 
 // wantList joins names as "a, b or c" for an error message.
