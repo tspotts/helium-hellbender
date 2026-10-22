@@ -120,7 +120,6 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.fail(err)
 		}
 		defer c.Close()
-		c.SetPriority(cfg.Settings.SourcePriority)
 		if err := syncer.PruneRemoved(cfg, c); err != nil {
 			return a.fail(err)
 		}

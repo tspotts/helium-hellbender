@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite"
 )
 
 // seedCompletionEnv syncs an inventory Source with two Hosts, one of which
@@ -334,15 +337,18 @@ func readCacheFiles(t *testing.T, e *env) string {
 }
 
 // Completion must not write to the Cache, even when a Sync would rebuild the
-// merged Hosts because the Source priority changed.
+// merged Hosts because they were stored under another layout.
 func TestCompleteDoesNotWriteToTheCache(t *testing.T) {
 	t.Parallel()
 	e := seedCompletionEnv(t)
-	cfg, err := os.ReadFile(e.config)
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(e.root, "xdg-cache", "hh", "cache.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.writeConfig("[settings]\nsource_priority = [\"gcp\", \"chef\", \"inventory\"]\n\n" + string(cfg))
+	if _, err := db.Exec(`UPDATE meta SET value='stale' WHERE key='hosts_layout'`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
 
 	before := readCacheFiles(t, e)
 	for _, words := range [][]string{{""}, {"sync", ""}, {"connect", "web"}} {

@@ -21,7 +21,6 @@ var (
 	dimStyle   = lipgloss.NewStyle().Faint(true)
 	boldStyle  = lipgloss.NewStyle().Bold(true)
 	accent     = lipgloss.NewStyle().Foreground(lipgloss.Color("#C792EA")).Bold(true)
-	winStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFD866")).Bold(true)
 	staleStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF6B6B")).Bold(true)
 )
 
@@ -39,6 +38,10 @@ func sourceColor(typ string) lipgloss.Color {
 
 const (
 	tileGap = 1
+	// hintGap is the blank cells between the query and its hint; queryMinRoom
+	// the room the query keeps, below which the hint is left out.
+	hintGap      = 2
+	queryMinRoom = 20
 	// tileCapFloor keeps the half-width cap from squeezing tiles to nothing in a
 	// narrow pane. It is a limit on the cap, not a minimum tile width.
 	tileCapFloor = 20
@@ -55,11 +58,9 @@ const (
 	tileMinHeight = 6
 )
 
-// tileRow is one value a Source reports. Won marks the value the merged Host
-// shows, as opposed to one a higher-priority Source overrode.
+// tileRow is one value a Source reports.
 type tileRow struct {
 	Field, Value string
-	Won          bool
 	Values       []string // the labels row only: one entry per label, in order
 }
 
@@ -74,27 +75,17 @@ type tile struct {
 // are the labels.
 const labelsField = "labels"
 
-var scalarFields = []string{"environment", "os", "ssh_user", "ssh_port"}
-
-// sourceTiles returns one tile per Source of h: its scalar Observations first,
-// then its attributes in key order.
+// sourceTiles returns one tile per Source of h: its addresses and labels, then
+// every Attribute its Observation carries, in key order.
 func sourceTiles(h model.Host) []tile {
 	var out []tile
-	claimed := map[string]bool{} // attribute keys a higher-priority Source already reports
 	for _, p := range h.Sources {
 		t := tile{Source: p.Source, Type: p.SourceType, Scope: p.Scope, Stale: p.Stale}
-		for _, f := range scalarFields {
-			for i, o := range h.Observed[f] {
-				if o.Provenance.Source == p.Source && o.Provenance.Scope == p.Scope {
-					t.Rows = append(t.Rows, tileRow{Field: f, Value: o.Value, Won: i == 0})
-				}
-			}
-		}
 		for _, a := range p.Addresses {
-			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value, Won: true})
+			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value})
 		}
 		if len(p.Labels) > 0 {
-			t.Rows = append(t.Rows, tileRow{Field: labelsField, Values: p.Labels, Won: true})
+			t.Rows = append(t.Rows, tileRow{Field: labelsField, Values: p.Labels})
 		}
 		keys := make([]string, 0, len(p.Attributes))
 		for k := range p.Attributes {
@@ -102,8 +93,7 @@ func sourceTiles(h model.Host) []tile {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k], Won: !claimed[k]})
-			claimed[k] = true
+			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k]})
 		}
 		out = append(out, t)
 	}
@@ -121,7 +111,7 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 		height = 1
 	}
 	head = []string{
-		accent.Render("❯ ") + m.queryWindow(width-2),
+		m.queryLine(width),
 		dimStyle.Render(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))),
 	}
 	tail = []string{dimStyle.Render(clip("enter: connect  esc: cancel", width))}
@@ -135,6 +125,16 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 		tail = nil
 	}
 	return width, head, tail, height - len(head) - len(tail)
+}
+
+// queryLine is the prompt and the query, then the hint when it fits beside a
+// query of at least queryMinRoom cells.
+func (m Model) queryLine(width int) string {
+	prompt := accent.Render("❯ ")
+	if hw := ansi.StringWidth(m.hint); hw > 0 && width-2-hintGap-hw >= queryMinRoom {
+		return prompt + m.queryWindow(width-2-hintGap-hw) + strings.Repeat(" ", hintGap) + dimStyle.Render(m.hint)
+	}
+	return prompt + m.queryWindow(width-2)
 }
 
 // sideBySideAt reports whether a terminal of this width is drawn side by side.
@@ -187,10 +187,10 @@ func (m Model) visibleRows(room int) int {
 
 // View renders the picker for a terminal of the given size, using "\n" line
 // breaks: the query prompt, one line per Host, the highlighted Host's header
-// and one provenance tile per Source, laid out in the Model's TileFlow, and the
+// and one Source tile per Source, laid out in the Model's TileFlow, and the
 // footer. It never returns more than height lines. The query line, match count
 // and key hints stay; space is given up in this order: tile rows, tiles, the
-// legend and Host detail, then Host list rows (never the Selection).
+// Host detail, then Host list rows (never the Selection).
 func (m Model) View(width, height int) string {
 	width, head, tail, room := m.chrome(width, height)
 	q := search.Parse(m.Query)
@@ -281,8 +281,8 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 	return b.String()
 }
 
-// detail is the header and tiles for h, as at most budget lines. The legend
-// goes before the header does, and the tiles before the legend.
+// detail is the header and tiles for h, as at most budget lines. The tiles go
+// before the header does.
 func (m Model) detail(h model.Host, width, budget int, field func(prefix, value string, subsequence bool) string, hl hlFunc) []string {
 	if budget < 1 {
 		return nil
@@ -293,11 +293,7 @@ func (m Model) detail(h model.Host, width, budget int, field func(prefix, value 
 			header += dimStyle.Render(clip("  aka "+strings.Join(h.Aliases, ", "), room))
 		}
 	}
-	legend := dimStyle.Render(clip("★ value this Host uses  · value another Source overrode", width))
 	tiles := sourceTiles(h)
-	if t := renderTiles(tiles, width, budget-2, m.TileFlow, hl); t != "" {
-		return append([]string{header, legend}, strings.Split(t, "\n")...)
-	}
 	if t := renderTiles(tiles, width, budget-1, m.TileFlow, hl); t != "" {
 		return append([]string{header}, strings.Split(t, "\n")...)
 	}
@@ -434,7 +430,7 @@ func rowLabel(t tile, r tileRow) string { return strings.TrimPrefix(r.Field, t.S
 const (
 	tileChrome     = 4 // border and padding of a tile
 	badgeChrome    = 2 // padding of a Tile badge
-	rowMarkChrome  = 2 // the ★ or · mark and its space before a row
+	rowIndent      = 2 // indent of a value moved to the line under its field name
 	labelBoxChrome = 4 // border and padding of the nested Labels group
 )
 
@@ -449,13 +445,13 @@ func tileWidth(t tile) int {
 	inner = max(inner, ansi.StringWidth(t.Source+" / "+t.Scope))
 	for _, r := range t.Rows {
 		if r.Field == labelsField {
-			inner = max(inner, rowMarkChrome+ansi.StringWidth(labelsField))
+			inner = max(inner, ansi.StringWidth(labelsField))
 			for _, l := range r.Values {
 				inner = max(inner, ansi.StringWidth(l)+labelBoxChrome)
 			}
 			continue
 		}
-		inner = max(inner, rowMarkChrome+ansi.StringWidth(rowLabel(t, r))+1+ansi.StringWidth(r.Value))
+		inner = max(inner, ansi.StringWidth(rowLabel(t, r))+1+ansi.StringWidth(r.Value))
 	}
 	return inner + tileChrome
 }
@@ -516,22 +512,18 @@ func tileBox(t tile, w int, lines []string, height int) string {
 
 // rowLines is the lines one row of tile t takes, in a tile of inner width.
 func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
-	mark := dimStyle.Render("·")
-	if r.Won {
-		mark = winStyle.Render("★")
-	}
 	if r.Field == labelsField {
 		// a nested box: the border and padding take 4 of the tile's inner width
 		box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#555555")).
 			Padding(0, 1).Width(inner - 2).
 			Render(strings.Join(labelLines(r.Values, inner-4, hl), "\n"))
-		return append([]string{mark + " " + dimStyle.Render(labelsField)}, strings.Split(box, "\n")...)
+		return append([]string{dimStyle.Render(labelsField)}, strings.Split(box, "\n")...)
 	}
 	label := rowLabel(t, r)
-	if ansi.StringWidth(label)+1+ansi.StringWidth(r.Value) <= inner-2 {
-		return []string{mark + " " + dimStyle.Render(label) + " " + hl(r.Value, inner-2)}
+	if ansi.StringWidth(label)+1+ansi.StringWidth(r.Value) <= inner {
+		return []string{dimStyle.Render(label) + " " + hl(r.Value, inner)}
 	}
-	return []string{mark + " " + dimStyle.Render(clip(label, inner-2)), "  " + hl(r.Value, inner-2)}
+	return []string{dimStyle.Render(clip(label, inner)), strings.Repeat(" ", rowIndent) + hl(r.Value, inner-rowIndent)}
 }
 
 // hlFunc returns value clipped to room cells with the query's matches marked.

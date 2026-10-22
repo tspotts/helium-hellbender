@@ -3,14 +3,13 @@
 // transaction that changes them, so readers see old or new state, never a mix.
 //
 // The tables live in the Cache's database. This package reads the
-// observations table (id, data) and the meta key "priority", and writes
+// observations table (id, data) and the meta key "hosts_layout", and writes
 // nothing else.
 package materialize
 
 import (
 	"database/sql"
 	"encoding/json"
-	"strings"
 
 	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -42,30 +41,15 @@ type Stored struct {
 // IDSet is a set of Observation ids.
 type IDSet map[int64]bool
 
-// Materializer merges stored Observations into Hosts under a Source priority.
-type Materializer struct {
-	priority []string
-}
+// Materializer merges stored Observations into Hosts.
+type Materializer struct{}
 
-// New returns a Materializer merging under the given priority (Source types,
-// most preferred first).
-func New(priority []string) *Materializer { return &Materializer{priority: priority} }
-
-// SetPriority changes the priority. Hosts built under a different priority
-// are rebuilt on the next write or read.
-func (m *Materializer) SetPriority(p []string) { m.priority = p }
-
-// Priority returns the priority Hosts are merged under.
-func (m *Materializer) Priority() []string { return m.priority }
+// New returns a Materializer.
+func New() *Materializer { return &Materializer{} }
 
 // layoutVersion changes whenever what hosts, host_members or obs_ips hold
 // changes, so Hosts stored under an older layout are rebuilt once.
-const layoutVersion = "v4"
-
-// priorityKey names the materialized state: layout plus Source priority.
-func (m *Materializer) priorityKey() string {
-	return layoutVersion + "|" + strings.Join(m.priority, ",")
-}
+const layoutVersion = "v5"
 
 // rebuildHosts re-derives every merged Host from the stored Observations and
 // replaces the materialized Hosts. Callers run it inside the transaction that
@@ -88,8 +72,8 @@ func (m *Materializer) rebuildHosts(q DB) error {
 	if err := m.insertMerged(q, all); err != nil {
 		return err
 	}
-	_, err = q.Exec(`INSERT INTO meta (key, value) VALUES ('priority', ?)
-		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, m.priorityKey())
+	_, err = q.Exec(`INSERT INTO meta (key, value) VALUES ('hosts_layout', ?)
+		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, layoutVersion)
 	return err
 }
 
@@ -100,7 +84,7 @@ func (m *Materializer) insertMerged(q DB, from []Stored) error {
 	for i, s := range from {
 		obs[i] = s.Obs
 	}
-	for _, m := range merge.Merge(obs, m.priority) {
+	for _, m := range merge.Merge(obs) {
 		b, err := json.Marshal(m.Host)
 		if err != nil {
 			return err
@@ -200,7 +184,7 @@ type Change struct {
 func (m *Materializer) Begin(q DB, removed IDSet) (Change, error) {
 	ch := Change{removed: removed}
 	var have string
-	if err := q.QueryRow(`SELECT value FROM meta WHERE key='priority'`).Scan(&have); err != nil || have != m.priorityKey() {
+	if err := q.QueryRow(`SELECT value FROM meta WHERE key='hosts_layout'`).Scan(&have); err != nil || have != layoutVersion {
 		ch.full = true
 	} else {
 		linked, err := linkedTo(q, removed)
@@ -288,12 +272,12 @@ func (m *Materializer) Commit(q DB, ch Change, added []Stored) error {
 }
 
 // Hosts returns the materialized merged Hosts, rebuilding them first when they
-// were built under another priority or layout. Provenance Stale flags are not
+// were built under another layout. Provenance Stale flags are not
 // stored: they depend on the clock and are applied by the caller.
 func (m *Materializer) Hosts(db *sql.DB) ([]model.Host, error) {
 	var have string
-	err := db.QueryRow(`SELECT value FROM meta WHERE key='priority'`).Scan(&have)
-	if err != nil && err != sql.ErrNoRows || have != m.priorityKey() {
+	err := db.QueryRow(`SELECT value FROM meta WHERE key='hosts_layout'`).Scan(&have)
+	if err != nil && err != sql.ErrNoRows || have != layoutVersion {
 		tx, err := db.Begin()
 		if err != nil {
 			return nil, err

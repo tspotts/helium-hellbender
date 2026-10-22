@@ -26,7 +26,11 @@ func open(t *testing.T) (*Cache, string) {
 }
 
 func ob(src, typ, scope, name, env string, addrs ...model.Address) model.Observation {
-	return model.Observation{Source: src, SourceType: typ, Scope: scope, Name: name, Environment: env, Addresses: addrs}
+	o := model.Observation{Source: src, SourceType: typ, Scope: scope, Name: name, Addresses: addrs}
+	if env != "" {
+		o.Attributes = map[string]string{"environment": env}
+	}
+	return o
 }
 
 var now = time.Unix(1_700_000_000, 0)
@@ -72,7 +76,7 @@ func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs, _ := c.Hosts()
-	if len(hs) != 1 || len(hs[0].Sources) != 2 || hs[0].Environment != "prod" {
+	if len(hs) != 1 || len(hs[0].Sources) != 2 || hs[0].Sources[1].Attributes["environment"] != "prod" {
 		t.Fatalf("after second scope: %+v", hs)
 	}
 
@@ -107,12 +111,18 @@ func TestPruneScopesRebuildsHosts(t *testing.T) {
 	}
 }
 
-func TestMaterializedHostsFollowSourcePriorityChange(t *testing.T) {
+func TestCacheFromAnOlderLayoutOpensEmptyWithEveryScopeDue(t *testing.T) {
 	c, p := open(t)
 	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "a", "live", ip("10.0.0.1"))}}, now)
-	c.ApplyScope("gcp", model.ScopeResult{Scope: "p1", Status: model.StatusOK, Observations: []model.Observation{ob("gcp", "gcp", "p1", "a", "production", ip("10.0.0.1"))}}, now)
-	if hs, _ := c.Hosts(); hs[0].Environment != "live" {
-		t.Fatalf("default priority: %+v", hs[0])
+	if hs, _ := c.Hosts(); len(hs) != 1 {
+		t.Fatalf("hosts = %+v", hs)
+	}
+	// Recreate a Cache written before the layout key existed, under Source priority.
+	for _, q := range []string{`DELETE FROM meta WHERE key IN ('layout', 'hosts_layout')`,
+		`INSERT INTO meta (key, value) VALUES ('priority', 'v4|inventory,chef,gcp')`} {
+		if _, err := c.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	c.Close()
 
@@ -121,13 +131,33 @@ func TestMaterializedHostsFollowSourcePriorityChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c2.Close()
-	c2.SetPriority([]string{"gcp", "inventory"})
-	hs, err := c2.Hosts()
+	if hs, err := c2.Hosts(); err != nil || len(hs) != 0 {
+		t.Fatalf("hosts = %+v, %v", hs, err)
+	}
+	if obs, _ := c2.Observations(); len(obs) != 0 {
+		t.Fatalf("observations = %+v", obs)
+	}
+	// No Scope is recorded, so every Scope is Due on the next Sync.
+	if scopes, err := c2.Scopes(); err != nil || len(scopes) != 0 {
+		t.Fatalf("scopes = %+v, %v", scopes, err)
+	}
+}
+
+func TestCacheOfTheCurrentLayoutKeepsItsDataOnReopen(t *testing.T) {
+	c, p := open(t)
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))}}, now)
+	c.Close()
+
+	c2, err := Open(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hs[0].Environment != "production" {
-		t.Fatalf("new priority not applied: %+v", hs[0])
+	defer c2.Close()
+	if got := hostNames(t, c2); !eq(got, []string{"a"}) {
+		t.Fatalf("hosts = %v", got)
+	}
+	if scopes, _ := c2.Scopes(); len(scopes) != 1 {
+		t.Fatalf("scopes = %+v", scopes)
 	}
 }
 
@@ -141,7 +171,7 @@ func sameAsFullMerge(t *testing.T, c *Cache, step string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := merge.Hosts(obs, c.hosts.Priority())
+	want := merge.Hosts(obs)
 	if len(got) == 0 && len(want) == 0 {
 		return
 	}
@@ -178,14 +208,13 @@ func randomScope(r *rand.Rand, ref scopeRef) []model.Observation {
 }
 
 func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
-	priorities := [][]string{nil, {"gcp", "chef", "inventory"}, {"chef", "gcp"}}
 	for seed := int64(0); seed < 40; seed++ {
 		r := rand.New(rand.NewSource(seed))
 		c, _ := open(t)
 		for step := 0; step < 30; step++ {
 			ref := scopeRefs[r.Intn(len(scopeRefs))]
 			var err error
-			switch r.Intn(9) {
+			switch r.Intn(8) {
 			case 0:
 				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusFailed, Err: "boom"}, now)
 			case 1:
@@ -195,10 +224,6 @@ func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
 				err = c.PruneScopes("gcp", []string{"p0", "p1"})
 			case 3:
 				err = c.PruneSources([]string{"gcp", "inv"})
-			case 4:
-				if p := priorities[r.Intn(len(priorities))]; p != nil {
-					c.SetPriority(p)
-				}
 			default:
 				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusOK, Observations: randomScope(r, ref)}, now)
 			}
@@ -279,7 +304,7 @@ func TestHostsStoredUnderAnOlderLayoutAreRebuiltOnTheNextApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Recreate a cache written before IP links were stored.
-	for _, q := range []string{`DELETE FROM obs_ips`, `DELETE FROM host_members`, `UPDATE meta SET value='v2|inventory,chef,gcp' WHERE key='priority'`} {
+	for _, q := range []string{`DELETE FROM obs_ips`, `DELETE FROM host_members`, `UPDATE meta SET value='v2' WHERE key='hosts_layout'`} {
 		if _, err := c.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -437,6 +462,8 @@ func TestSyncDurationOfCacheFromBeforeTheColumnIsUnknown(t *testing.T) {
   status TEXT NOT NULL, last_attempt INTEGER NOT NULL, last_success INTEGER NOT NULL DEFAULT 0,
   error TEXT NOT NULL DEFAULT '', host_count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (source, scope));
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO meta (key, value) VALUES ('layout', '` + layout + `');
 INSERT INTO scopes (source, scope, status, last_attempt, last_success) VALUES ('inv', '/a.ini', 'ok', 1, 1);`); err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +506,7 @@ func TestHostsStoredBeforeSourcesKeptAddressesAndLabelsAreRebuiltOnRead(t *testi
 	old, _ := json.Marshal(h)
 	for _, q := range []struct{ sql, arg string }{
 		{`UPDATE hosts SET data=?`, string(old)},
-		{`UPDATE meta SET value=? WHERE key='priority'`, "v3|inventory,chef,gcp"},
+		{`UPDATE meta SET value=? WHERE key='hosts_layout'`, "v3"},
 	} {
 		if _, err := c.db.Exec(q.sql, q.arg); err != nil {
 			t.Fatal(err)

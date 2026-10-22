@@ -18,7 +18,7 @@ func flowLines(h model.Host, flow TileFlow, layout Layout, width, height int) []
 }
 
 // flowCase is one Layout with the terminal height that gives the tiles a
-// budget of 14 lines (stacked: height-9; side by side: height-5) and a width
+// budget of 14 lines (stacked: height-8; side by side: height-4) and a width
 // at which the pane is 60 cells wide when narrow, 100 when wide.
 type flowCase struct {
 	name   string
@@ -27,8 +27,8 @@ type flowCase struct {
 }
 
 var flowCases = []flowCase{
-	{"stacked", LayoutStacked, 23},
-	{"side-by-side", LayoutSideBySide, 19},
+	{"stacked", LayoutStacked, 22},
+	{"side-by-side", LayoutSideBySide, 18},
 }
 
 // narrowWidth is a terminal width at which the tile area is 60 cells wide.
@@ -67,11 +67,7 @@ func manyHost() model.Host {
 		{Source: "k8s", SourceType: "kubernetes", Scope: "gke-prod-1", Attributes: map[string]string{
 			"k8s.node": "gke-prod-1-pool-a-7f3", "k8s.pool": "pool-a", "k8s.version": "1.31.2", "k8s.taints": "none", "k8s.pods": "37"}},
 	}
-	h := model.Host{Name: "many-001.example.com", Environment: "prod", Sources: srcs, Observed: map[string][]model.Observed{}}
-	for _, s := range srcs {
-		h.Observed["environment"] = append(h.Observed["environment"], model.Observed{Value: "prod", Provenance: s})
-	}
-	return h
+	return model.Host{Name: "many-001.example.com", Sources: srcs}
 }
 
 // drawnTiles is how many of manyHost's tiles appear in lines, found by the
@@ -234,9 +230,9 @@ func columnsOnTopRow(lines []string) (top, n int) {
 func TestPackedColumnsUseThreeColumnsAndCountTheTileThatFitsNowhere(t *testing.T) {
 	// cmdb is 49 cells wide: no height places it beside two other columns, so
 	// the flow balances nothing and the Overflow line counts it.
-	lines := manyLines(manyHost(), TileFlowPackedColumns, 100, 40)
+	lines := manyLines(manyHost(), TileFlowPackedColumns, 100, 38)
 	out := strings.Join(lines, "\n")
-	if _, n := columnsOnTopRow(lines[lineIndex(lines, "value this Host uses"):]); n != 3 {
+	if _, n := columnsOnTopRow(lines); n != 3 {
 		t.Errorf("%d columns, want 3:\n%s", n, out)
 	}
 	if drawnTiles(lines) != 7 || lineIndex(lines, "+1 more sources") < 0 {
@@ -250,7 +246,7 @@ func TestPackedColumnsBalanceToSimilarHeightWhenEveryTileFits(t *testing.T) {
 	if strings.Contains(out, "more sources") {
 		t.Fatalf("want every tile drawn:\n%s", out)
 	}
-	start := lineIndex(lines, "value this Host uses") + 1
+	start, _ := columnsOnTopRow(lines)
 	end := lineIndex(lines, "enter: connect")
 	// The 31-line budget is not used up: the smallest height that places every
 	// tile is gcp (19 lines) with vault (7) under it.

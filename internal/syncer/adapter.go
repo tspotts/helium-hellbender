@@ -54,7 +54,5 @@ func (chefAdapter) fetch(src config.Source, req request) fetched {
 type inventoryAdapter struct{}
 
 func (inventoryAdapter) fetch(src config.Source, req request) fetched {
-	return fetched{Fetched: inventory.Fetch(src.Name, src.Paths, inventory.Options{
-		EnvironmentVar: src.EnvironmentVar, OSVar: src.OSVar,
-	}, req.due)}
+	return fetched{Fetched: inventory.Fetch(src.Name, src.Paths, req.due)}
 }

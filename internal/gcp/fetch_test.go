@@ -27,7 +27,7 @@ func TestRunningInstanceBecomesObservation(t *testing.T) {
 	})
 
 	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{
-		Projects: []string{"proj-a"}, EnvironmentLabels: []string{"env", "environment"}, OSLabel: "os",
+		Projects: []string{"proj-a"},
 	}, f.client())
 
 	if len(res.Scopes) != 1 {
@@ -41,7 +41,7 @@ func TestRunningInstanceBecomesObservation(t *testing.T) {
 		t.Fatalf("obs = %+v", sc.Observations)
 	}
 	o := sc.Observations[0]
-	if o.Source != "gcp" || o.Scope != "proj-a" || o.Name != "web-1.us-central1-a.c.proj-a.internal" || o.Environment != "prod" || o.OS != "debian" {
+	if o.Source != "gcp" || o.Scope != "proj-a" || o.Name != "web-1.us-central1-a.c.proj-a.internal" {
 		t.Errorf("obs = %+v", o)
 	}
 	if len(o.Addresses) != 2 ||

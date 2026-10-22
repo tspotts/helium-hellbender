@@ -9,35 +9,26 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-func obs(field, value, source string) model.Observed {
-	return model.Observed{Value: value, Provenance: model.Provenance{Source: source}}
-}
-
 // fixedHosts is a fixed Host set in the shape the Merger produces.
 func fixedHosts() []model.Host {
 	return []model.Host{
 		{
 			Name: "web1.corp.example.com", Aliases: []string{"web1", "web1.example.com"},
-			Addresses:   []model.Address{{Kind: model.KindAnsibleHost, Value: "34.1.1.1"}, {Kind: model.KindInternal, Value: "10.0.0.1"}},
-			Labels:      []string{"chef-tag=web", "group=web", "team=web"},
-			Environment: "live", OS: "ubuntu", SSHUser: "admin", SSHPort: 2222,
+			Addresses: []model.Address{{Kind: model.KindAnsibleHost, Value: "34.1.1.1"}, {Kind: model.KindInternal, Value: "10.0.0.1"}},
+			Labels:    []string{"chef-tag=web", "group=web", "team=web"},
 			Sources: []model.Provenance{
-				{Source: "inv", SourceType: "inventory", Name: "web1.example.com"},
-				{Source: "chef", SourceType: "chef", Name: "web1.corp.example.com", Attributes: map[string]string{"run_list": "role[web]"}},
+				{Source: "inv", SourceType: "inventory", Name: "web1.example.com",
+					Attributes: map[string]string{"environment": "live", "ansible_user": "admin", "ansible_port": "2222"}},
+				{Source: "chef", SourceType: "chef", Name: "web1.corp.example.com",
+					Attributes: map[string]string{"run_list": "role[web]", "chef.environment": "prod", "chef.platform": "ubuntu"}},
 				{Source: "gcp-p1", SourceType: "gcp", Name: "web1", Attributes: map[string]string{"zone": "us-east1-b"}},
-			},
-			Observed: map[string][]model.Observed{
-				"environment": {obs("environment", "live", "inv"), obs("environment", "prod", "chef"), obs("environment", "production", "gcp-p1")},
-				"os":          {obs("os", "ubuntu", "chef"), obs("os", "debian", "gcp-p1")},
-				"ssh_user":    {obs("ssh_user", "admin", "inv"), obs("ssh_user", "svc", "gcp-p1")},
-				"ssh_port":    {obs("ssh_port", "2222", "inv"), obs("ssh_port", "22", "gcp-p1")},
 			},
 		},
 		{
 			Name: "db1", Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
-			Labels: []string{"group=db"}, Environment: "prod",
-			Sources:  []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "db1"}},
-			Observed: map[string][]model.Observed{"environment": {obs("environment", "prod", "inv")}},
+			Labels: []string{"group=db"},
+			Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "db1",
+				Attributes: map[string]string{"environment": "prod"}}},
 		},
 		{Name: "10.1.2.3", Addresses: []model.Address{{Kind: model.KindName, Value: "10.1.2.3"}},
 			Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "10.1.2.3"}}},
@@ -65,23 +56,23 @@ func TestSearchOverFixedHosts(t *testing.T) {
 		{"role[web]", []string{"web1.corp.example.com"}},        // raw per-Source attribute
 		{"us-east1-b", []string{"web1.corp.example.com"}},       // attribute of a lower-priority Source
 		{"10.1.2.3", []string{"10.1.2.3"}},
-		{"web prod", []string{"web1.corp.example.com"}},        // terms are ANDed; prod is a non-winning value
-		{"web db1", []string{}},                                // AND with no overlap
-		{"wb1", []string{"web1.corp.example.com"}},             // fuzzy name
-		{"env:live", []string{"web1.corp.example.com"}},        // winning value
-		{"env:prod", []string{"db1", "web1.corp.example.com"}}, // any observed value
-		{"env:production", []string{"web1.corp.example.com"}},
+		{"web prod", []string{"web1.corp.example.com"}}, // terms are ANDed; prod is an Attribute value
+		{"web db1", []string{}},                         // AND with no overlap
+		{"wb1", []string{"web1.corp.example.com"}},      // fuzzy name
+		{"environment:live", []string{"web1.corp.example.com"}},
+		{"environment:prod", []string{"db1", "web1.corp.example.com"}}, // chef.environment ends with environment
+		{"chef.environment:prod", []string{"web1.corp.example.com"}},
 		{"environment:prod group:db", []string{"db1"}},
-		{"os:debian", []string{"web1.corp.example.com"}},
-		{"user:svc", []string{"web1.corp.example.com"}},
-		{"port:22", []string{"web1.corp.example.com"}},
+		{"ansible_user:admin", []string{"web1.corp.example.com"}},
+		{"ansible_port:2222", []string{"web1.corp.example.com"}},
+		{"env:prod", []string{}}, // the env shorthand is gone
 		{"group:web", []string{"web1.corp.example.com"}},
 		{"chef-tag:web", []string{"web1.corp.example.com"}},
 		{"source:gcp-p1", []string{"web1.corp.example.com"}},
 		{"source:inventory", []string{"10.1.2.3", "db1", "web1.corp.example.com"}},
 		{"name:web1", []string{"web1.corp.example.com"}},
 		{"zone:us-east1-b", []string{"web1.corp.example.com"}},
-		{"env:staging", []string{}},
+		{"environment:staging", []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.query, func(t *testing.T) {
@@ -138,5 +129,219 @@ func TestHighlight(t *testing.T) {
 		if got := marked(c.text, Parse(c.query).Highlight(c.text, c.subseq)); got != c.want {
 			t.Errorf("Highlight(%q, %q, %v) = %q, want %q", c.query, c.text, c.subseq, got, c.want)
 		}
+	}
+}
+
+func TestSubsequenceMatchesMultibyteNames(t *testing.T) {
+	hosts := []model.Host{{Name: "café-münchen"}, {Name: "東京-サーバー"}, {Name: "ã©"}}
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"cfé", []string{"café-münchen"}},
+		{"mnc", []string{"café-münchen"}},
+		{"東サ", []string{"東京-サーバー"}},
+		{"京バ", []string{"東京-サーバー"}},
+		{"CAFÉ", []string{"café-münchen"}},
+		{"ÜN", []string{"café-münchen"}},
+		// é is the bytes C3 A9; ã© holds C3 ... A9 but no é.
+		{"é", []string{"café-münchen"}},
+	} {
+		if got := names(Run(hosts, Parse(tt.query))); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("Run(%q) = %v, want %v", tt.query, got, tt.want)
+		}
+	}
+}
+
+// A subsequence match is scored by the runes it spans, so a tighter span
+// ranks first however many bytes those runes take.
+func TestSubsequenceSpanCountsRunes(t *testing.T) {
+	// "ab" spans 5 runes in aéééb and 6 in axxxxb, but 8 bytes against 6.
+	hosts := []model.Host{{Name: "axxxxb"}, {Name: "aéééb"}}
+	if got := names(Run(hosts, Parse("ab"))); !reflect.DeepEqual(got, []string{"aéééb", "axxxxb"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// Highlight marks the characters the subsequence match used, rune for rune.
+func TestHighlightAgreesWithMultibyteMatch(t *testing.T) {
+	for _, c := range []struct{ query, text, want string }{
+		{"cfé", "café-münchen", "CaFÉ-münchen"},
+		{"ÜN", "café-münchen", "café-mÜNchen"},
+		{"mnc", "café-münchen", "café-MüNChen"},
+		{"é", "ã©", "ã©"},
+	} {
+		if got := marked(c.text, Parse(c.query).Highlight(c.text, true)); got != c.want {
+			t.Errorf("Highlight(%q, %q) = %q, want %q", c.query, c.text, got, c.want)
+		}
+	}
+}
+
+func filterHosts() []model.Host {
+	return []model.Host{
+		{
+			Name: "counter1.example.com", Labels: []string{"chef-policy=countercache", "policy=a:b"},
+			Sources: []model.Provenance{{Source: "chef", SourceType: "chef", Name: "counter1",
+				Attributes: map[string]string{"chef.policy_name": "countercache", "url": "http://x=y"}}},
+		},
+		{
+			Name: "pre1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "pre1",
+				Attributes: map[string]string{"environment": "preprod"}}},
+		},
+		{
+			Name: "prod1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "prod1",
+				Attributes: map[string]string{"environment": "prod"}}},
+		},
+		{
+			Name: "bar", Sources: []model.Provenance{{Source: "chef", SourceType: "chef", Name: "bar",
+				Attributes: map[string]string{"chef.name": "foo"}}},
+		},
+		{Name: "web", Aliases: []string{"web-alias"}},
+		{Name: "web1"},
+	}
+}
+
+func TestFilterTerms(t *testing.T) {
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"policy-name=countercache", []string{"counter1.example.com"}},
+		{"policy_name:countercache", []string{"counter1.example.com"}},
+		{"chef.policy_name:countercache", []string{"counter1.example.com"}},
+		{"chef-policy:counter", []string{"counter1.example.com"}}, // substring of a label value
+		{"policy_name:COUNTER", []string{"counter1.example.com"}},
+		{"policy:a:b", []string{"counter1.example.com"}},
+		{"policy=a:b", []string{"counter1.example.com"}},     // splits at =
+		{"url:http://x=y", []string{"counter1.example.com"}}, // splits at :
+		{"environment:prod", []string{"pre1", "prod1"}},      // open-ended keys match substrings
+		{"environment:prod$", []string{"prod1"}},             // $ forces exact
+		{"name:web$", []string{"web"}},                       // exact on name
+		{"name:web-alias$", []string{"web"}},                 // exact on an alias
+		{"name:web", []string{"web", "web1"}},                // substring on name
+		{"name:foo", []string{}},                             // the built-in wins over chef.name
+		{"chef.name:foo", []string{"bar"}},
+		{"source:chef", []string{"bar", "counter1.example.com"}}, // enumerated: exact
+		{"source:che", []string{}},
+		{"source:CHEF", []string{"bar", "counter1.example.com"}},
+		{"olicy_name:countercache", []string{}}, // a suffix is whole dot-separated segments
+	} {
+		got := sorted(names(Run(filterHosts(), Parse(tt.query))))
+		if !reflect.DeepEqual(got, tt.want) && !(len(got) == 0 && len(tt.want) == 0) {
+			t.Errorf("Run(%q) = %v, want %v", tt.query, got, tt.want)
+		}
+	}
+}
+
+// A Term with no separator, an empty field or an empty value is a Free term.
+func TestMalformedFilterTermsAreFree(t *testing.T) {
+	hosts := []model.Host{{Name: "a=b"}, {Name: "x:"}, {Name: ":y"}, {Name: "web$"}}
+	for _, tt := range []struct{ query, want string }{
+		{"a=", "a=b"}, {"=b", "a=b"}, {"x:", "x:"}, {":y", ":y"}, {"web$", "web$"}, {"name:$", ""},
+	} {
+		got := names(Run(hosts, Parse(tt.query)))
+		if tt.want == "" && len(got) == 0 || len(got) == 1 && got[0] == tt.want {
+			continue
+		}
+		t.Errorf("Run(%q) = %v, want [%s]", tt.query, got, tt.want)
+	}
+}
+
+func typoHosts() []model.Host {
+	return []model.Host{
+		{Name: "web1", Aliases: []string{"frontend"}},
+		{Name: "db1", Labels: []string{"team=webs", "tier=backend"},
+			Sources: []model.Provenance{{Source: "inv", Name: "db1", Attributes: map[string]string{"role": "webs"}}}},
+	}
+}
+
+func TestTypoToleranceOnNamesAndAliases(t *testing.T) {
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"wbe1", []string{"web1"}},         // adjacent transposition
+		{"wex1", []string{"web1"}},         // substitution
+		{"wweb1", []string{"web1"}},        // insertion
+		{"fronted", []string{"web1"}},      // a dropped letter in the alias frontend
+		{"fxxnt", []string{}},              // two edits away
+		{"wbes", []string{}},               // labels and attributes get no typo tolerance
+		{"tema", []string{}},               // label key, no tolerance
+		{"wbe", []string{}},                // under 4 characters: no tolerance
+		{"wbe1 fronted", []string{"web1"}}, // every Term is still ANDed
+		{"wbe1 db1", []string{}},
+	} {
+		got := names(Run(typoHosts(), Parse(tt.query)))
+		if !reflect.DeepEqual(got, tt.want) && !(len(got) == 0 && len(tt.want) == 0) {
+			t.Errorf("Run(%q) = %v, want %v", tt.query, got, tt.want)
+		}
+	}
+}
+
+// Tiers, best first: name or alias substring, name or alias subsequence,
+// metadata substring, name or alias typo. Name breaks ties within a tier.
+func TestRankingTiers(t *testing.T) {
+	hosts := []model.Host{
+		{Name: "a-typo", Aliases: []string{"pyam9"}},
+		{Name: "b-label", Labels: []string{"team=paym"}},
+		{Name: "p-a-y-m2"},
+		{Name: "z-alias", Aliases: []string{"paym-x"}},
+		{Name: "xpaymx"},
+		{Name: "unrelated"},
+	}
+	want := []string{"xpaymx", "z-alias", "p-a-y-m2", "b-label", "a-typo"}
+	if got := names(Run(hosts, Parse("paym"))); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// With several Terms, a Host ranks by its worst Term.
+func TestRankingUsesWorstTerm(t *testing.T) {
+	hosts := []model.Host{
+		{Name: "a-host", Labels: []string{"team=blue"}},
+		{Name: "z-host"},
+	}
+	hosts[1].Aliases = []string{"blue-alias"}
+	if got := names(Run(hosts, Parse("host blue"))); !reflect.DeepEqual(got, []string{"z-host", "a-host"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func unknown(hosts []model.Host, query string) []UnknownKey {
+	return UnknownKeys(hosts, Parse(query))
+}
+
+func TestUnknownKeys(t *testing.T) {
+	hosts := filterHosts()
+	for _, tt := range []struct {
+		query string
+		want  []UnknownKey
+	}{
+		{"name:web source:chef addr:1 address:1 ip:1", nil},     // built-in keys
+		{"chef-policy:x policy:x", nil},                         // label keys
+		{"url:x environment:x", nil},                            // attribute keys
+		{"policy-name:x policy_name:x chef.policy_name:x", nil}, // normalized and suffix
+		{"policy-nmae:x", []UnknownKey{{Key: "policy-nmae", Suggestion: "policy_name"}}},
+		{"chef-polcy:x", []UnknownKey{{Key: "chef-polcy", Suggestion: "chef-policy"}}},
+		{"nmae:x", []UnknownKey{{Key: "nmae", Suggestion: "name"}}},
+		{"zzzzzzzz:x", []UnknownKey{{Key: "zzzzzzzz"}}},                                                                    // nothing close
+		{"policy-nmae:x policy-nmae=y zzz:1", []UnknownKey{{Key: "policy-nmae", Suggestion: "policy_name"}, {Key: "zzz"}}}, // each once, in order
+		// Free terms and half-typed Filter terms have no key to check.
+		{"chef-po", nil},
+		{"chef-policy:", nil},
+		{"chef-po:", nil},
+		{"web", nil},
+		{"chef-po:c", []UnknownKey{{Key: "chef-po", Suggestion: "chef-policy"}}}, // separator plus one character
+	} {
+		got := unknown(hosts, tt.query)
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("UnknownKeys(%q) = %+v, want %+v", tt.query, got, tt.want)
+		}
+	}
+}
+
+func TestUnknownKeysIgnoresAnEmptyCache(t *testing.T) {
+	if got := unknown(nil, "policy-nmae:x"); got != nil {
+		t.Fatalf("got %+v", got)
 	}
 }

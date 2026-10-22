@@ -1,12 +1,11 @@
-// Package connect resolves how to ssh to a Host: target address, user and
-// port, and the resulting ssh argv. When Options.Probe is set it asks ssh
+// Package connect resolves how to ssh to a Host: the target address, a user
+// typed with the query, and the resulting ssh argv. When Options.Probe is set it asks ssh
 // (`ssh -G`) whether a name-specific ssh config block applies.
 package connect
 
 import (
 	"fmt"
 	"net/netip"
-	"strconv"
 	"strings"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -30,9 +29,7 @@ type Options struct {
 // Command is a resolved ssh invocation.
 type Command struct {
 	Target      string
-	User        string // omitted when empty
-	Port        int    // omitted when 0
-	UserAtHost  bool   // render the user as user@target instead of -l
+	User        string // user@ given with the query; omitted when empty
 	Passthrough []string
 }
 
@@ -41,7 +38,7 @@ var kinds = map[string]bool{
 	model.KindExternal: true, model.KindName: true,
 }
 
-// Resolve picks the target, user and port for h.
+// Resolve picks the target for h. User and port are left to ssh config.
 func Resolve(h model.Host, o Options) (Command, error) {
 	c := Command{Passthrough: o.Passthrough}
 
@@ -76,8 +73,6 @@ func Resolve(h model.Host, o Options) (Command, error) {
 		}
 	}
 
-	ov := detectOverrides(o.Passthrough)
-	var cfg sshConfigMatch
 	// Probe-skip rule (spec #13, stories 13 and 78): the probe exists to honour
 	// a name-specific ssh config block, so it runs only when connecting by
 	// name: no --addr, or --addr name. --addr internal|external|ansible_host
@@ -92,20 +87,13 @@ func Resolve(h model.Host, o Options) (Command, error) {
 				return c, err
 			}
 			if m.matched {
-				cfg = m
 				c.Target = n
 				break
 			}
 		}
 	}
-	switch {
-	case o.QueryUser != "":
-		c.User, c.UserAtHost = o.QueryUser, true
-	case !ov.user && !cfg.user:
-		c.User = h.SSHUser
-	}
-	if !ov.port && !cfg.port {
-		c.Port = h.SSHPort
+	if o.QueryUser != "" {
+		c.User = o.QueryUser
 	}
 	return c, nil
 }
@@ -135,16 +123,9 @@ func addressOfKind(h model.Host, kind string) (string, bool) {
 // Argv renders the command as an ssh argv, starting with "ssh".
 func (c Command) Argv() []string {
 	argv := []string{"ssh"}
-	if c.Port != 0 {
-		argv = append(argv, "-p", strconv.Itoa(c.Port))
-	}
 	target := c.Target
 	if c.User != "" {
-		if c.UserAtHost {
-			target = c.User + "@" + target
-		} else {
-			argv = append(argv, "-l", c.User)
-		}
+		target = c.User + "@" + target
 	}
 	argv = append(argv, target)
 	return append(argv, c.Passthrough...)
@@ -166,54 +147,4 @@ func shellQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-type overrides struct{ user, port bool }
-
-// ssh options that take a value (OpenSSH).
-const valueFlags = "BbcDEeFIiJLlmOoPpQRSWw"
-
-// detectOverrides scans passthrough options (up to the first positional,
-// where the remote command begins) for -l, -p, -o User= and -o Port=.
-func detectOverrides(args []string) overrides {
-	var ov overrides
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if len(a) < 2 || a[0] != '-' {
-			break // remote command starts
-		}
-		if a == "--" {
-			break
-		}
-		for j := 1; j < len(a); j++ {
-			f := a[j]
-			if !strings.ContainsRune(valueFlags, rune(f)) {
-				continue // boolean flag in a cluster
-			}
-			val := a[j+1:]
-			if val == "" && i+1 < len(args) {
-				i++
-				val = args[i]
-			}
-			switch f {
-			case 'l':
-				ov.user = true
-			case 'p':
-				ov.port = true
-			case 'o':
-				key := strings.FieldsFunc(val, func(r rune) bool { return r == '=' || r == ' ' || r == '\t' })
-				if len(key) == 0 {
-					break
-				}
-				switch strings.ToLower(key[0]) {
-				case "user":
-					ov.user = true
-				case "port":
-					ov.port = true
-				}
-			}
-			break
-		}
-	}
-	return ov
 }

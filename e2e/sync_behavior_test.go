@@ -149,7 +149,7 @@ func TestBareHhWithoutTTYListsAllHostsAndExits4(t *testing.T) {
 func TestSearchTableColumns(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\nenvironment_var = \"env\"\npaths = [\"" +
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
 		e.writeFile("a.ini", "web1 ansible_host=10.0.0.1 env=prod\n") + "\"]\n")
 	e.runC("sync")
 	r := e.runC("search", "web1")
@@ -157,10 +157,10 @@ func TestSearchTableColumns(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("lines = %q", lines)
 	}
-	if got := strings.Fields(lines[0]); strings.Join(got, " ") != "NAME ADDRESS ENV SOURCES" {
+	if got := strings.Fields(lines[0]); strings.Join(got, " ") != "NAME ADDRESS SOURCES" {
 		t.Errorf("header = %q", lines[0])
 	}
-	if got := strings.Join(strings.Fields(lines[1]), " "); got != "web1 10.0.0.1 prod inv" {
+	if got := strings.Join(strings.Fields(lines[1]), " "); got != "web1 10.0.0.1 inv" {
 		t.Errorf("row = %q", got)
 	}
 }
@@ -168,14 +168,14 @@ func TestSearchTableColumns(t *testing.T) {
 func TestSearchFiltersMatchKeyValue(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\nenvironment_var = \"env\"\npaths = [\"" +
-		e.writeFile("a.ini", "web1 env=prod\nweb2 env=staging\n[db]\ndb1 env=prod\n") + "\"]\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
+		e.writeFile("a.ini", "web1 env=prod\napp2 env=staging\n[db]\ndb1 env=prod\n") + "\"]\n")
 	e.runC("sync")
 
 	r := e.runC("search", "env:prod")
 	contains(t, r.stdout, "web1")
 	contains(t, r.stdout, "db1")
-	notContains(t, r.stdout, "web2")
+	notContains(t, r.stdout, "app2")
 
 	r = e.runC("search", "web", "env:prod")
 	contains(t, r.stdout, "web1")

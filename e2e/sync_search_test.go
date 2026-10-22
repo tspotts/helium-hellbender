@@ -50,7 +50,7 @@ func TestSyncThenSearchAnsibleDocsInventory(t *testing.T) {
 
 	// children groups do not leak into labels beyond direct membership,
 	// but host2 is in two groups
-	r = e.runC("search", "--json", "host2")
+	r = e.runC("search", "--json", "name:host2$")
 	var hosts []map[string]any
 	if err := json.Unmarshal([]byte(r.stdout), &hosts); err != nil {
 		t.Fatalf("json: %v\n%s", err, r.stdout)
@@ -95,19 +95,26 @@ func TestInventoryUserPortAndIPOnlyEntries(t *testing.T) {
 		t.Fatalf("%v %s", err, r.stdout)
 	}
 	h := hosts[0]
-	if h["ssh_user"] != "dba" || h["ssh_port"].(float64) != 2222 {
-		t.Errorf("user/port: %v", h)
+	attrs := h["sources"].([]any)[0].(map[string]any)["attributes"].(map[string]any)
+	if attrs["ansible_user"] != "dba" || attrs["ansible_port"] != "2222" {
+		t.Errorf("user/port attributes: %v", attrs)
+	}
+	for _, k := range []string{"ssh_user", "ssh_port", "environment", "os", "attributes", "observed"} {
+		if _, ok := h[k]; ok {
+			t.Errorf("Host JSON has %q: %v", k, h)
+		}
 	}
 
 	r = e.runC("search", "--json", "db2")
 	json.Unmarshal([]byte(r.stdout), &hosts)
-	if hosts[0]["ssh_port"].(float64) != 2200 {
+	if hosts[0]["sources"].([]any)[0].(map[string]any)["attributes"].(map[string]any)["ansible_port"] != "2200" {
 		t.Errorf("host:port: %v", hosts[0])
 	}
 
 	r = e.runC("search", "--json", "::1")
 	json.Unmarshal([]byte(r.stdout), &hosts)
-	if len(hosts) != 1 || hosts[0]["name"] != "::1" || hosts[0]["ssh_port"].(float64) != 2022 {
+	if len(hosts) != 1 || hosts[0]["name"] != "::1" ||
+		hosts[0]["sources"].([]any)[0].(map[string]any)["attributes"].(map[string]any)["ansible_port"] != "2022" {
 		t.Errorf("ipv6: %v", hosts)
 	}
 }
