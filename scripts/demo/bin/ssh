@@ -1,0 +1,20 @@
+#!/bin/sh
+# Fake ssh for the demo environment. Answers `ssh -G` probes with a bare
+# hostname (so hh sees no ssh config block), and otherwise prints a short
+# connection banner and exits. DEMO_SSH_LOG, when set, receives the argv.
+# UNVERIFIED: guessed shape. The banner imitates no real server.
+if [ "$1" = "-G" ]; then
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in -l | -p) shift 2 ;; --) shift; break ;; -*) shift ;; *) break ;; esac
+  done
+  echo "hostname ${1#*@}"
+  exit 0
+fi
+[ -n "$DEMO_SSH_LOG" ] && for a in "$@"; do printf '%s\n' "$a"; done >>"$DEMO_SSH_LOG"
+for a in "$@"; do
+  case "$a" in -*) ;; *) target="$a"; break ;; esac
+done
+printf 'Connected to %s\n' "$target"
+printf 'Linux %s 6.1.0 x86_64 (demo, no real connection)\n' "${target%%.*}"
+exit 0

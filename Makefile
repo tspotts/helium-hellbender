@@ -1,4 +1,4 @@
-.PHONY: build vet test lint check cross hooks smoke
+.PHONY: build vet test lint check cross hooks smoke demos
 
 build:
 	CGO_ENABLED=0 go build -o hh ./cmd/hh
@@ -12,7 +12,7 @@ test:
 	go test -count=1 ./...
 
 lint:
-	shellcheck scripts/*.sh scripts/hooks/*
+	shellcheck scripts/*.sh scripts/hooks/* scripts/demo/*.sh scripts/demo/bin/*
 	shellcheck -s bash internal/cli/completion/hh.bash
 
 check: vet test lint
@@ -34,3 +34,10 @@ hooks:
 # Opt-in, uses real credentials: make smoke HH=/path/to/hh
 smoke: build
 	HH_LIVE=1 scripts/smoke-live.sh $(or $(HH),./hh)
+
+# Manual, outside check and cross: re-records every docs/assets/demos/*.tape
+# against the offline demo fleet. Needs vhs (brew install vhs).
+VHS ?= vhs
+demos:
+	@command -v $(VHS) >/dev/null || { echo "vhs not found: brew install vhs (it needs ffmpeg and ttyd)" >&2; exit 1; }
+	VHS=$(VHS) scripts/demo/run.sh
