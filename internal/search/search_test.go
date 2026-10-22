@@ -99,6 +99,8 @@ func sorted(s []string) []string {
 	return out
 }
 
+// marked upper-cases the marked runes, so a want of "env=PROD" says which runes
+// are marked and that the text keeps its own case everywhere else.
 func marked(text string, marks []bool) string {
 	var b strings.Builder
 	for i, r := range []rune(text) {
@@ -346,8 +348,6 @@ func TestUnknownKeysIgnoresAnEmptyCache(t *testing.T) {
 	}
 }
 
-// marked upper-cases the marked runes, so a want of "env=PROD" says which runes
-// are marked and that the text keeps its own case everywhere else.
 func TestHighlightFilterTerms(t *testing.T) {
 	cases := []struct {
 		name, query string

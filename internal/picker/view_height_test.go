@@ -44,9 +44,11 @@ func TestViewNeverExceedsHeightAndKeepsTheTopAndKeyHints(t *testing.T) {
 					if len(lines) > height {
 						t.Fatalf("%s footer=%q w=%d h=%d: %d lines", name, footer, width, height, len(lines))
 					}
-					if height >= 4 { // query, match count and key hints
-						if !strings.HasPrefix(strip(lines[0]), "❯ ") ||
-							!strings.Contains(out, "5/5") || !strings.Contains(out, "enter: connect") {
+					if !strings.HasPrefix(strip(lines[0]), "❯ ") {
+						t.Fatalf("%s footer=%q w=%d h=%d: lost the query line:\n%s", name, footer, width, height, strip(out))
+					}
+					if height >= 4 { // match count and key hints
+						if !strings.Contains(out, "5/5") || !strings.Contains(out, "enter: connect") {
 							t.Fatalf("%s footer=%q w=%d h=%d: lost query, count or hints:\n%s", name, footer, width, height, strip(out))
 						}
 					}
