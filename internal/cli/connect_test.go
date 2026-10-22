@@ -220,7 +220,7 @@ func TestPickerCompletesOnTabUnlessPickerAutocompleteIsOff(t *testing.T) {
 				f.WriteString("\n" + c.setting)
 				f.Close()
 			}
-			connectWith("example")
+			connectWith() // bare hh: the Picker opens on an empty Query
 			hint := strings.Contains(got.View(80, 24), "tab: complete")
 			opened, _ := got.Update(picker.Key{Kind: picker.KeyTab})
 			boxed := strings.Contains(opened.View(80, 24), "type to narrow")

@@ -46,6 +46,9 @@ type Settings struct {
 	// PickerHighlight names how the Picker draws the Highlight; see
 	// HighlightStyles.
 	PickerHighlight string `toml:"picker_highlight"`
+
+	// PickerAutocomplete turns on Tab completion of Filter terms in the Picker.
+	PickerAutocomplete bool `toml:"picker_autocomplete"`
 }
 
 // HighlightStyles are the valid picker_highlight values, in docs order.
@@ -147,6 +150,8 @@ func Load(path string) (*Config, error) {
 		PickerLayout:    "stacked",
 		TileFlow:        "strips",
 		PickerHighlight: "underline",
+
+		PickerAutocomplete: true,
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
