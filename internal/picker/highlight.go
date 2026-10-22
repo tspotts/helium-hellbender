@@ -52,7 +52,7 @@ const (
 	HighlightSynthwave                // animated: pink, purple and blue, sweeping along the text
 	HighlightToxic                    // animated: lime, green and violet, sweeping along the text
 	HighlightGilded                   // animated: gold with a white glint that sweeps past now and then
-	HighlightCursor                   // animated: a light green block cursor bouncing across the text
+	HighlightCursor                   // animated: a deep green block cursor bouncing along the matched text
 )
 
 // gradientPeriod is how many cells one pass through a gradient spans.
@@ -299,22 +299,34 @@ func cellHash(cell, step int) uint32 {
 	return h
 }
 
-const cursorGreen = "#B6F5A8"
+const (
+	cursorBg      = "#1E9E43" // the block
+	cursorMatchFg = "#4ADE80" // matched characters the block is not on
+)
 
-// renderCursor draws rs with a light green block cursor at the cell phase
-// puts it, bouncing from the first character to the last and back. Unlike the
-// other styles it also covers unmatched characters, so the cursor is seen
-// moving through the whole text; matched characters are bold light green.
+// renderCursor draws rs with a deep green block cursor bouncing along the
+// matched characters only, from the first to the last and back, one match per
+// step. Unmatched characters stay plain and are never covered; with no match
+// there is no cursor. Matched characters are bold green.
 func renderCursor(rs []rune, marks []bool, phase int) string {
-	at := pingPong(phase/2, max(len(rs)-1, 1))
-	cursor := lipgloss.NewStyle().Foreground(lipgloss.Color("#0B3D0B")).Background(lipgloss.Color(cursorGreen)).Bold(true)
+	var matched []int
+	for i := range rs {
+		if marks[i] {
+			matched = append(matched, i)
+		}
+	}
+	at := -1
+	if len(matched) > 0 {
+		at = matched[pingPong(phase/2, max(len(matched)-1, 1))%len(matched)]
+	}
+	cursor := lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color(cursorBg)).Bold(true)
 	var b strings.Builder
 	for i, r := range rs {
 		switch {
 		case i == at:
 			b.WriteString(cursor.Render(string(r)))
 		case marks[i]:
-			b.WriteString(boldFg(cursorGreen).Render(string(r)))
+			b.WriteString(boldFg(cursorMatchFg).Render(string(r)))
 		default:
 			b.WriteRune(r)
 		}
