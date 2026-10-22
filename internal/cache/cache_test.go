@@ -566,6 +566,35 @@ func TestApplyingARelbaseScopeMergesWithTheCachedGCPObservationByFQDN(t *testing
 	sameAsFullMerge(t, c, "after the relbase apply")
 }
 
+// A Cache materialized before names were link keys holds IP links only, so
+// its GCP Observation of certsB cannot be reached through the name. The next
+// apply notices the older layout and rebuilds every Host once; after that,
+// applies are incremental again.
+func TestCacheMaterializedBeforeNameLinksIsRebuiltOnce(t *testing.T) {
+	c, _ := open(t)
+	limit := fillGCPScopes(t, c, 50)
+	applyCertsB(t, c, "gcp")
+	// Recreate the previous layout, v5: IP links only, under its stamp.
+	if _, err := c.db.Exec(`DELETE FROM obs_ips WHERE ip=?`, certsB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.db.Exec(`UPDATE meta SET value='v5' WHERE key='hosts_layout'`); err != nil {
+		t.Fatal(err)
+	}
+
+	applyCertsB(t, c, "relbase")
+	if h := hostNamed(t, c, certsB); len(h.Sources) != 2 {
+		t.Errorf("sources = %+v, want gcp and relbase", h.Sources)
+	}
+	sameAsFullMerge(t, c, "after the layout upgrade")
+
+	// Rebuilt once: the next apply writes only the rows it is linked to.
+	written := rowsWritten(t, c, func() { applyCertsB(t, c, "relbase") })
+	if written >= limit {
+		t.Errorf("the apply after the upgrade wrote %d rows; a full rebuild would write over %d", written, 3*limit)
+	}
+}
+
 func TestHostsStoredBeforeSourcesKeptAddressesAndLabelsAreRebuiltOnRead(t *testing.T) {
 	c, _ := open(t)
 	o := ob("gcp", "gcp", "proj", "web1", "", ip("10.0.0.1"))
