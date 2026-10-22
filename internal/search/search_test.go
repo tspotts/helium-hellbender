@@ -373,6 +373,30 @@ func TestUnknownKeys(t *testing.T) {
 	}
 }
 
+// UnknownKey.Message is the one wording of an unknown Filter term key; the cli
+// prints it on stderr and in the Picker hint.
+func TestUnknownKeyMessage(t *testing.T) {
+	hosts := filterHosts()
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"zzzzzzzz:x", []string{`unknown filter key "zzzzzzzz"`}},
+		{"policy-nmae:x", []string{`unknown filter key "policy-nmae" (did you mean "policy_name"?)`}},
+		{"nmae:x", []string{`unknown filter key "nmae" (did you mean "name"?)`}},
+		// Known keys have no message: a Built-in key, an Attribute key, a Label key.
+		{"name:web source:chef addr:1 environment:x chef-policy:x", nil},
+	} {
+		var got []string
+		for _, u := range unknown(hosts, tt.query) {
+			got = append(got, u.Message())
+		}
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("messages for %q = %q, want %q", tt.query, got, tt.want)
+		}
+	}
+}
+
 func TestUnknownKeysIgnoresAnEmptyCache(t *testing.T) {
 	if got := unknown(nil, "policy-nmae:x"); got != nil {
 		t.Fatalf("got %+v", got)
