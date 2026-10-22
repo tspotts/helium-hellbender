@@ -25,6 +25,9 @@ func TestSourceKeysMustBelongToSourceType(t *testing.T) {
 		"paths on gcp":          "[[source]]\nname=\"a\"\ntype=\"gcp\"\nprojects=[\"p\"]\npaths=[\"x\"]\n",
 		"query on inventory":    "[[source]]\nname=\"a\"\ntype=\"inventory\"\npaths=[\"x\"]\nquery=\"q\"\n",
 		"workers on chef":       "[[source]]\nname=\"a\"\ntype=\"chef\"\nworkers=3\n",
+		"url on chef":           "[[source]]\nname=\"a\"\ntype=\"chef\"\nurl=\"https://r/mysqld\"\n",
+		// query narrows a Relbase Source only once the adapter sends it (#179).
+		"query on relbase": "[[source]]\nname=\"a\"\ntype=\"relbase\"\nurl=\"https://r/mysqld\"\nquery=\"q\"\n",
 	}
 	for name, body := range cases {
 		_, err := load(t, body)
@@ -37,7 +40,8 @@ func TestSourceKeysMustBelongToSourceType(t *testing.T) {
 func TestValidSourcesOfEachTypeLoad(t *testing.T) {
 	_, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\n"+
 		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nworkers=2\n"+
-		"[[source]]\nname=\"c\"\ntype=\"chef\"\nknife=\"k\"\nquery=\"q\"\n")
+		"[[source]]\nname=\"c\"\ntype=\"chef\"\nknife=\"k\"\nquery=\"q\"\n"+
+		"[[source]]\nname=\"r\"\ntype=\"relbase\"\nurl=\"https://relbase.example/mysqld\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
