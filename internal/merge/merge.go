@@ -11,8 +11,10 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-// tileOrder is the order of a Host's Source tiles, by Source type.
-var tileOrder = map[string]int{"inventory": 0, "chef": 1, "gcp": 2}
+// tileOrder is the order of a Host's Source tiles, by Source type: inventory,
+// chef, gcp, relbase. A type missing here sorts after them. It changes
+// together with the Observation.SourceType comment in model.
+var tileOrder = map[string]int{"inventory": 0, "chef": 1, "gcp": 2, "relbase": 3}
 
 const typeGCP = "gcp"
 
@@ -402,8 +404,8 @@ func build(obs []model.Observation, members []int) model.Host {
 	}
 	sort.Strings(h.Labels)
 
-	// Source tiles: inventory, chef, gcp, then Source name, Scope and name, so
-	// the order is deterministic.
+	// Source tiles: inventory, chef, gcp, relbase, then Source name, Scope and
+	// name, so the order is deterministic.
 	bySource := append([]model.Observation{}, ms...)
 	sort.SliceStable(bySource, func(i, j int) bool {
 		a, b := bySource[i], bySource[j]
