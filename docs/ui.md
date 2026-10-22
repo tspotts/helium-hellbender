@@ -176,6 +176,7 @@ Each tile is as wide as its content needs (badge, title, rows, Labels group, plu
 | Ctrl-U / Ctrl-K | delete from the Caret to the start / end of the Query |
 | Ctrl-D | delete the character under the Caret |
 | Up / Down (Ctrl-P / Ctrl-N) | move the Selection |
+| PgUp / PgDn | move the Selection by one page of Host list rows; stops at the first or last Host |
 | Enter | choose the Selection and Connect |
 | Esc, Ctrl-C | cancel: "no host chosen", exit code 1 |
 

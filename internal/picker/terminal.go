@@ -73,6 +73,10 @@ func keyFromMsg(k tea.KeyMsg) (Key, bool) {
 		return Key{Kind: KeyUp}, true
 	case tea.KeyDown, tea.KeyCtrlN:
 		return Key{Kind: KeyDown}, true
+	case tea.KeyPgUp:
+		return Key{Kind: KeyPageUp}, true
+	case tea.KeyPgDown:
+		return Key{Kind: KeyPageDown}, true
 	case tea.KeyEsc:
 		return Key{Kind: KeyEsc}, true
 	case tea.KeyCtrlC:
@@ -139,6 +143,9 @@ func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		p.m.CaretOn = true // a key press shows the caret
 		for _, k := range keysFromMsg(msg) {
+			if k.Kind == KeyPageUp || k.Kind == KeyPageDown {
+				k.Page = p.m.HostListRows(p.w, p.h)
+			}
 			var act Action
 			p.m, act = p.m.Update(k)
 			if act.Kind != ActionNone {
