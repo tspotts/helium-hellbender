@@ -112,7 +112,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge.
+Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge.
 
 ## Tile flows
 
@@ -126,7 +126,7 @@ The `tile_flow` setting picks how the Source tiles are arranged. It applies in b
 | `"columns"` | Tile columns, greedy: every tile at its own size; fill a column downward, then start the next column to the right. |
 | `"packed-columns"` | Tile columns of balanced height, with backfill. |
 
-In both column flows a tile is as wide and as tall as its content needs (a tile taller than the space is cut with "+N more fields", and none is drawn below the minimum height), tiles in a column have no gap rows between them, and columns are one cell apart. Tiles are placed in the fixed tile order (inventory, chef, gcp, then Source name, Scope, name), so an inventory tile is top-left. Tiles that cannot be placed are counted in a dim "+N more sources" line under the columns.
+In both column flows a tile is as wide and as tall as its content needs (a tile taller than the space is cut with "+N more fields", and none is drawn below the minimum height), tiles in a column have no gap rows between them, and columns are one cell apart. Tiles are placed in the fixed tile order (inventory, chef, gcp, relbase, then Source name, Scope, name), so an inventory tile is top-left. Tiles that cannot be placed are counted in a dim "+N more sources" line under the columns.
 
 `columns` fills the first column to the full height; when the next tile does not fit in what remains, it starts a new column. If the new column does not fit across, that tile and every later one are left out, so tiles never reorder.
 

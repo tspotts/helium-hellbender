@@ -15,7 +15,7 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 ## Tests
 
 - Test external behaviour: Sources in, Hosts out, the `ssh` command line out, exit codes, stdout and stderr. Internals stay free to change.
-- Fake at the outermost edge: a fake HTTP server for GCP, a fake `knife`, `ssh` and `gcloud` on `PATH`, real INI fixture files.
+- Fake at the outermost edge: a fake HTTP server for GCP and for Relbase, a fake `knife`, `ssh` and `gcloud` on `PATH`, real INI fixture files.
 - Build behaviour red-green, one slice at a time. Commit the failing test before the implementation so the order is visible in history.
 - Always run tests with `-count=1`. The e2e tests build the binary, and Go's test cache cannot see source changes, so a cached pass can be stale.
 
