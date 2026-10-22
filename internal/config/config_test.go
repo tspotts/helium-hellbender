@@ -150,3 +150,21 @@ func TestRemovedMergeKeysAreUnknown(t *testing.T) {
 		}
 	}
 }
+
+func TestPickerAutocompleteDefaultsToTrueAndAcceptsFalse(t *testing.T) {
+	cfg, err := load(t, "")
+	if err != nil || !cfg.Settings.PickerAutocomplete {
+		t.Fatalf("default = %v, %v", cfg.Settings.PickerAutocomplete, err)
+	}
+	cfg, err = load(t, "[settings]\npicker_autocomplete=false\n")
+	if err != nil || cfg.Settings.PickerAutocomplete {
+		t.Fatalf("false: got %v, %v", cfg.Settings.PickerAutocomplete, err)
+	}
+}
+
+func TestPickerAutocompleteRejectsANonBoolean(t *testing.T) {
+	_, err := load(t, "[settings]\npicker_autocomplete=\"yes\"\n")
+	if err == nil || !strings.Contains(err.Error(), "picker_autocomplete") {
+		t.Errorf("err = %v, want it to name picker_autocomplete", err)
+	}
+}

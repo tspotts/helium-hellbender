@@ -38,7 +38,8 @@ func TestKeysFromMsg(t *testing.T) {
 		{"ctrl-n", tea.KeyMsg{Type: tea.KeyCtrlN}, []Key{{Kind: KeyDown}}},
 		{"esc", tea.KeyMsg{Type: tea.KeyEsc}, []Key{{Kind: KeyEsc}}},
 		{"ctrl-c", tea.KeyMsg{Type: tea.KeyCtrlC}, []Key{{Kind: KeyCtrlC}}},
-		{"tab is unused", tea.KeyMsg{Type: tea.KeyTab}, []Key{}},
+		{"tab", tea.KeyMsg{Type: tea.KeyTab}, []Key{{Kind: KeyTab}}},
+		{"shift-tab", tea.KeyMsg{Type: tea.KeyShiftTab}, []Key{{Kind: KeyShiftTab}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := keysFromMsg(c.msg)
