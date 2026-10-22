@@ -292,7 +292,7 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 const chefListFixture = `[
   "a9a5ee186d2a",
   "web1.us-central1-c.c.example-web-prod.internal",
-  "worker-vm.us-central1-f.c.example-web-prod.internal",
+  "batch-vm.us-central1-f.c.example-data-prod.internal",
   "test-sandbox.us-central1-b.c.example-ml-dev.internal"
 ]`
 
@@ -316,10 +316,8 @@ func TestChefListSourceYieldsNameOnlyHosts(t *testing.T) {
 	if h.Name != "web1.us-central1-c.c.example-web-prod.internal" {
 		t.Errorf("host = %+v", h)
 	}
-	for _, a := range h.Addresses {
-		if a.Kind != "name" {
-			t.Errorf("address %+v: a node list carries no addresses", a)
-		}
+	if len(h.Addresses) != 0 {
+		t.Errorf("addresses = %+v, want none: a node list carries none", h.Addresses)
 	}
 	if len(h.Sources) != 1 || h.Sources[0].SourceType != "chef" {
 		t.Errorf("sources = %+v, want one chef Observation", h.Sources)
@@ -365,8 +363,8 @@ func TestChefListHonoursExcludeHosts(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.stdout, "1 excluded") {
 		t.Fatalf("%+v", r)
 	}
-	if hs := e.searchJSON("test-sandbox"); len(hs) != 0 {
-		t.Errorf("excluded node present: %+v", hs)
+	if r := e.runC("search", "--json", "test-sandbox"); r.code != 3 {
+		t.Errorf("excluded node still found: %+v", r)
 	}
 }
 
@@ -398,6 +396,20 @@ func TestChefTypeWithoutMethodIsRejected(t *testing.T) {
 	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
 	r := e.runC("sync")
 	if r.code == 0 || !strings.Contains(r.stderr, "unsupported type \"chef\"") {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestChefListHostConnectsByName(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.fakeKnife(chefListFixture, 0)
+	e.chefListConfig("")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	r := e.runC("connect", "--dry-run", "web1")
+	if r.code != 0 || !strings.Contains(r.stdout, "web1.us-central1-c.c.example-web-prod.internal") {
 		t.Errorf("%+v", r)
 	}
 }

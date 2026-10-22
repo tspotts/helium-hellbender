@@ -28,6 +28,8 @@ func (f *fakeAdapter) fetch(src config.Source, req request) fetched {
 	return fetched{Fetched: model.Fetched{Results: f.results, Exists: f.exists, Authoritative: f.authoritative}, state: f.state}
 }
 
+func (f *fakeAdapter) kind() string { return "fake" }
+
 // withAdapter registers a fake adapter under the Source type "fake".
 func withAdapter(t *testing.T, a adapter) {
 	t.Helper()
