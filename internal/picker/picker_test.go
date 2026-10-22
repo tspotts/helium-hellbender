@@ -198,6 +198,26 @@ func TestSourceTilesRepeatAnAttributeEverySourceReports(t *testing.T) {
 	}
 }
 
+// A Relbase or inventory Observation carries a name Address holding its own
+// name; drawing it would repeat the Host header, so the tile leaves it out. A
+// name Address that differs from the Observation's name still shows.
+func TestSourceTilesOmitANameAddressThatRepeatsTheObservationName(t *testing.T) {
+	h := model.Host{Name: "db1.example.com", Sources: []model.Provenance{
+		{Source: "relbase", SourceType: "relbase", Scope: "relbase", Name: "db1.example.com",
+			Addresses:  []model.Address{{Kind: model.KindName, Value: "db1.example.com"}},
+			Attributes: map[string]string{"side": "A"}},
+		{Source: "inv", SourceType: "inventory", Scope: "a.ini", Name: "db1",
+			Addresses: []model.Address{{Kind: model.KindName, Value: "db1.example.com"}}},
+	}}
+	tiles := sourceTiles(h)
+	if want := []tileRow{{Field: "side", Value: "A"}}; !reflect.DeepEqual(tiles[0].Rows, want) {
+		t.Errorf("relbase rows %+v, want %+v", tiles[0].Rows, want)
+	}
+	if want := []tileRow{{Field: "name", Value: "db1.example.com", Address: true}}; !reflect.DeepEqual(tiles[1].Rows, want) {
+		t.Errorf("inventory rows %+v, want %+v", tiles[1].Rows, want)
+	}
+}
+
 func TestViewShowsListAndFooter(t *testing.T) {
 	m := New(engine, "web1")
 	m.Footer = "1 scope is stale"

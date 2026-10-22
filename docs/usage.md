@@ -38,7 +38,7 @@ eval "$(hh completion zsh)"    # ~/.zshrc
 eval "$(hh completion bash)"   # ~/.bashrc
 ```
 
-Host names come from the Cache only, so TAB never starts a Sync, calls GCP, Chef or an inventory, or prints a warning. With no Cache yet it offers nothing. At most 300 Hosts are offered, matched by prefix. If you `alias hh=hstr`, run `unalias hh` first.
+Host names come from the Cache only, so TAB never starts a Sync, calls GCP, Chef, Relbase or an inventory, or prints a warning. With no Cache yet it offers nothing. At most 300 Hosts are offered, matched by prefix. If you `alias hh=hstr`, run `unalias hh` first.
 
 ## Queries
 
@@ -47,7 +47,7 @@ A query is split on whitespace into terms, and a Host must satisfy every term.
 **Filter terms** name a field and a value, as `key:value` or `key=value`. The first `:` or `=` splits the field from the value, so `policy=a:b` has the value `a:b` and `url:http://x=y` has the value `http://x=y`. A term with no separator, an empty field or an empty value is a free term instead.
 
 - Built-in keys: `name` (the name or an alias), `addr`, `address` and `ip` (any address) and `source` (a Source's name or type). A built-in key wins over a label or Attribute with the same name.
-- Any other key matches a label or an Attribute (a name and value a Source collected about the Host), such as `policy_group:prod`, `ansible_user:deploy` or `policy_name:counter`. `-`, `_` and `.` count as the same separator in a key, and a key matches the end of a longer one by whole dot-separated segments: `policy-name` and `policy_name` both find the Attribute `policy_name`. A Source adds no prefix to its keys: Chef's are `platform_version`, `policy_group`, `policy_name` and `unaddressed`, and the Host detail draws them as stored.
+- Any other key matches a label or an Attribute (a name and value a Source collected about the Host), such as `policy_group:prod`, `ansible_user:deploy`, `db_class:etsy_certs` or `tablet_type=master`. `-`, `_` and `.` count as the same separator in a key, and a key matches the end of a longer one by whole dot-separated segments: `policy-name` and `policy_name` both find the Attribute `policy_name`. A Source adds no prefix to its keys: Chef's are `platform_version`, `policy_group`, `policy_name` and `unaddressed`; Relbase's include `enabled`, `side`, `db_class` and `dataset`, with `db`, `keyrange` and `tablet_type` as labels (see [configuration.md](configuration.md#source)); and the Host detail draws them as stored.
 - Values match case-insensitively as substrings, except `source`, which matches the whole value. End a value with `$` to require a whole-value match for any key: `name:web1$`, `environment:prod$` (without it, `environment:prod` also finds `preprod`).
 - A key that no built-in key, label or Attribute in the Cache has is reported on stderr, with the nearest known key when one is close: `hh: unknown filter key "policy-nmae" (did you mean "policy_name"?)`. The picker shows the same wording (without the `hh: ` prefix) on the query line once the term has a separator and a value character. An empty Cache reports nothing.
 
@@ -55,7 +55,7 @@ A query is split on whitespace into terms, and a Host must satisfy every term.
 
 Results are ranked best first in fixed tiers: a name or alias that contains the term, a name or alias that contains its characters in order (`wb1` finds `web1`), a label, address or Attribute that contains it, then a name or alias within one typo. A Host takes the tier of its worst term, and ties go to the Host name.
 
-Sources never override one another. Each Source reports what it collected as Attributes, and the Host detail shows them in that Source's tile as collected. `environment`, `os`, `ssh_user` and `ssh_port` are not special: the inventory's `ansible_user` and `ansible_port` are Attributes, as are Chef's `policy_group` and `policy_name`.
+Sources never override one another. Observations from different Sources are one Host when they share an IP address or the same FQDN (a short name such as `web1` never links by name): a Relbase row and the GCP instance of that name are one Host with a tile each. Each Source reports what it collected as Attributes, and the Host detail shows them in that Source's tile as collected. `environment`, `os`, `ssh_user` and `ssh_port` are not special: the inventory's `ansible_user` and `ansible_port` are Attributes, as are Chef's `policy_group` and `policy_name` and Relbase's `enabled` and `db_class`.
 
 ## JSON output
 
@@ -84,7 +84,7 @@ Sources never override one another. Each Source reports what it collected as Att
 ]
 ```
 
-A Host has a name, aliases, addresses, labels and `sources` (plus `"unaddressed": true` when no Source knows an address). Each entry in `sources` is one Source's Observation, in tile order (inventory, chef, gcp, then Source name, Scope, name), with its own addresses, labels and `attributes`.
+A Host has a name, aliases, addresses, labels and `sources` (plus `"unaddressed": true` when no Source knows an address). Each entry in `sources` is one Source's Observation, in tile order (inventory, chef, gcp, relbase, then Source name, Scope, name), with its own addresses, labels and `attributes`.
 
 ## Connecting
 

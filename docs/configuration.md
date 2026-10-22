@@ -6,6 +6,7 @@ Back to the [README](../README.md).
 - [Sources](#source)
 - [Excluding hosts](#excluding-hosts)
 - [Narrowing a Chef Source](#narrowing-a-chef-source)
+- [Narrowing a Relbase Source](#narrowing-a-relbase-source)
 - [Files and environment](#files-and-environment)
 - [Upgrading](#upgrading)
 - [How syncing works](#how-syncing-works)
@@ -34,6 +35,12 @@ exclude_hosts = ["^test-"]
 name = "ansible"
 type = "inventory"
 paths = ["~/ansible/inventories/*.ini"]
+
+[[source]]
+name = "relbase"
+type = "relbase"
+url = "https://relbase.example.com/mysqld"
+query = "db_class=etsy_certs"
 ```
 
 ## `[settings]`
@@ -54,7 +61,7 @@ paths = ["~/ansible/inventories/*.ini"]
 
 ## `[[source]]`
 
-Every Source takes `name` (required, unique), `type` (`inventory`, `gcp` or `chef`), an optional `stale_after` override and an optional `exclude_hosts`.
+Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef` or `relbase`), an optional `stale_after` override and an optional `exclude_hosts`. A key that belongs to another type is a config error: `source "inv": url not valid for type "inventory"`.
 
 **`inventory`** reads Ansible INI files. `ansible_host`, group vars and children are honoured. Every host var is an Attribute, `ansible_user` and `ansible_port` included; `host:port` entries are reported as `ansible_port`.
 
@@ -80,6 +87,17 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp` or `che
 | `config` | Passed to knife as `--config`. |
 | `knife` | The knife binary. Default `knife`. |
 
+**`relbase`** reads Relbase's `/mysqld` endpoint (Relbase is Etsy's registry of MySQL/Vitess database hosts) with one anonymous GET per Sync: no tool, no credentials, a 30-second timeout. One Source is one Scope, named after the Source.
+
+| Key | Meaning |
+| --- | --- |
+| `url` | Required. The complete `/mysqld` endpoint: an absolute `http` or `https` URL whose path ends in `/mysqld`, such as `https://relbase.example.com/mysqld`. A base URL, another endpoint or a trailing slash is a config error that names the `.../mysqld` form. The path rule ignores a query string, so a URL with its own query string works when `query` is unset. |
+| `query` | Optional. A plain query string, without the leading `?`, appended to `url`: `db_class=etsy_certs&side=A`. See [Narrowing a Relbase Source](#narrowing-a-relbase-source). |
+
+Every row becomes a Host named by its `host` FQDN, with that name as its one address (`hh` resolves no IPs). Disabled rows are included, with `enabled` as an Attribute, so `enabled:true` keeps the live ones; the A and B sides of a database are separate Hosts. The Attributes are `enabled`, `side`, `db_class`, `dataset`, `zone` and `is_vitess_native`. The Labels are `db=<database>`, `keyrange=<range>` and `tablet_type=<type>`, one per database and tablet on the host; a row with no `vitess` entry has only its `db` Labels. The rest of the row (`mysql_role`, `db_number`, `port`, `vitess_tablet_types`, which the `tablet_type` Labels already carry, monitoring counters, read-only flags, freshness dates and so on) is dropped. A host that GCP or Chef also reports under the same FQDN is one Host, named by that FQDN, with a tile per Source.
+
+Failure is all-or-nothing: an answer that is not HTTP 2xx, has a `status` other than `success`, cannot be parsed, or does not arrive within the timeout fails the Scope, keeps the Hosts from the last good Sync and marks the Scope Stale (`hh sources` shows the error). A `success` answer is authoritative: a host that left Relbase is gone at the next Sync, and one with no rows empties the Scope. `hh sync` reports `relbase: ok (1 scopes, 40 hosts)`, with `, N excluded` when `exclude_hosts` dropped rows.
+
 ## Excluding hosts
 
 Any `[[source]]` may set `exclude_hosts`, a list of regexes. During Sync, an Observation whose name matches one is dropped and never reaches the Cache.
@@ -95,7 +113,7 @@ exclude_hosts = ["^test-", '\.sandbox\.']
 - The pattern is matched against the name that Source reports for the host, not the merged Host's FQDN. An inventory file may list short names.
 - The list applies to its own Source only. A host excluded from Chef still appears if another Source reports it; to hide it everywhere, add the pattern to each Source.
 - `hh sync` reports the number dropped: `chef: ok (3 scopes, 120 hosts, 4 excluded)`.
-- Editing the list, or a Chef Source's `query`, makes that Source's Scopes Stale, so the next background Sync (or `hh sync`) applies it.
+- Editing the list, a Chef or Relbase Source's `query`, or a Relbase Source's `url`, makes that Source's Scopes Stale, so the next background Sync (or `hh sync`) applies it.
 - This is separate from a `gcp` Source's `exclude`, which takes globs on project IDs.
 
 ## Narrowing a Chef Source
@@ -116,6 +134,26 @@ query = "name:*.etsy-mysql-* OR name:*.etsy-redis-*"
 - Test a query before syncing: `knife search node '<query>' -i` prints how many nodes match.
 - `query` and `exclude_hosts` combine: the query picks what is fetched, then `exclude_hosts` drops from that.
 
+## Narrowing a Relbase Source
+
+`exclude_hosts` drops rows after Relbase has returned them all. To fetch fewer, set `query` on a Relbase Source: a plain query string, as a browser shows it after the `?`. `hh` appends it to `url` with a `?` and sends it verbatim. Relbase evaluates it, so a narrow query also makes Sync faster and smaller.
+
+```toml
+[[source]]
+name = "relbase"
+type = "relbase"
+url = "https://relbase.example.com/mysqld"
+query = "db_class=etsy_certs&side=A"
+```
+
+- Write it without a leading `?`. Nothing is encoded or reordered, so encode any character that needs it yourself.
+- Narrowing has one place. A `url` that already carries a query string (a pasted browser URL such as `https://relbase.example.com/mysqld?db_class=etsy_certs`) works when `query` is unset and is sent unchanged. Setting both is a config error: `url "..." already has a query string; set query or put it in url, not both`.
+- Surrounding whitespace is ignored, so a TOML multi-line string (`query = """` ... `"""`) works. An empty `query` narrows nothing.
+- Relbase ignores a parameter name it does not know, so a misspelled parameter returns every row. `hh` does not warn about it.
+- A repeated parameter keeps only its last value (`side=A&side=B` means `side=B`), so there is no OR across values in one Source. For that, configure a second `relbase` Source with its own `query`; a host both return is one Host with a tile per Source.
+- A query that matches no row is a success with no rows, so it empties the Source: `hh sync` reports `relbase: ok (1 scopes, 0 hosts)` and no warning is given. Check a query first: `curl -s 'https://relbase.example.com/mysqld?db_class=etsy_certs&side=A'` shows the rows it would fetch.
+- `query` and `exclude_hosts` combine: the query picks what is fetched, then `exclude_hosts` drops from that.
+
 ## Files and environment
 
 | What | Default | Override |
@@ -130,6 +168,8 @@ The Cache is disposable. `hh clear-cache` deletes it and `hh sync` refills it. `
 
 The Cache layout changed when Sources stopped overriding one another. `hh` treats a Cache written by an older version as empty, so every Scope is Due and the first Sync after upgrading refetches everything. Remove `source_priority`, `environment_var`, `os_var`, `environment_labels` and `os_label` from your config first: unknown keys are an error, so a config that still sets them fails to load.
 
+Merging by FQDN (so that a Relbase row and the GCP instance of that name are one Host) changed the layout again. This time the merged Hosts are rebuilt from the cached Observations the first time `hh` reads the Cache; no Sync is needed.
+
 ## How syncing works
 
-`hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file or one Chef server) is Stale when its data is older than `stale_after`, its last Sync failed or was partial, or its `exclude_hosts` or Chef `query` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.
+`hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file, one Chef server or one Relbase server) is Stale when its data is older than `stale_after`, its last Sync failed or was partial, or its `exclude_hosts`, its Chef or Relbase `query`, or its Relbase `url` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.

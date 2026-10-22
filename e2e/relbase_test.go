@@ -1,0 +1,623 @@
+package e2e
+
+import (
+	"encoding/json"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// relbaseFixture is a recording of https://devrelbase.etsycorp.com/mysqld
+// (anonymous GET, HTTP 200) taken 2026-10-22, trimmed from 40 rows to five:
+// an enabled and a disabled A/B pair (etsy_certs), a Vitess-native row
+// (devdbindexshard001a, keyrange -55), a row serving three databases
+// (devdbfailover001b) and a row with no vitess key (devdbtickets001a).
+const relbaseFixture = `{
+ "status": "success",
+ "data": [
+  {
+   "enabled": true,
+   "dbs": {
+    "etsy_certs_B": "etsy_certs"
+   },
+   "side": "B",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal:3306",
+   "host": "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal",
+   "port": 3306,
+   "db_number": 11,
+   "dataset": "etsy_certs",
+   "db_class": "etsy_certs",
+   "vitess": {
+    "etsy_certs_B": {
+     "vt_keyrange": "-",
+     "platform": "etsy_certs",
+     "vttablet_port": 15306,
+     "vttablet_grpc_port": 25306,
+     "tablet_type": "master"
+    }
+   },
+   "is_vitess_native": false,
+   "zone": "us-central1-c",
+   "freshness_date": 1792697053,
+   "vitess_freshness_date": 1792697053,
+   "vitess_tablet_types": "master",
+   "legacy_enabled": true,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  },
+  {
+   "enabled": false,
+   "dbs": {
+    "etsy_certs_A": "etsy_certs"
+   },
+   "side": "A",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal:3306",
+   "host": "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal",
+   "port": 3306,
+   "db_number": 12,
+   "dataset": "etsy_certs",
+   "db_class": "etsy_certs",
+   "vitess": {
+    "etsy_certs_A": {
+     "vt_keyrange": "-",
+     "platform": "etsy_certs",
+     "vttablet_port": 15306,
+     "vttablet_grpc_port": 25306,
+     "tablet_type": "replica"
+    }
+   },
+   "is_vitess_native": false,
+   "zone": "us-central1-a",
+   "freshness_date": 1792697053,
+   "vitess_freshness_date": 1792697053,
+   "vitess_tablet_types": "replica",
+   "legacy_enabled": false,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  },
+  {
+   "enabled": true,
+   "dbs": {
+    "vitess_native__etsy_index_shard__-55_A": "etsy_index_shard"
+   },
+   "side": "A",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal:3306",
+   "host": "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal",
+   "port": 3306,
+   "db_number": 17,
+   "dataset": "etsy_index_shard_-55",
+   "db_class": "etsy_index_shard",
+   "vitess": {
+    "vitess_native__etsy_index_shard__-55_A": {
+     "vt_keyrange": "-55",
+     "platform": "etsy_index_shard",
+     "vttablet_port": 15306,
+     "vttablet_grpc_port": 25306,
+     "tablet_type": "master"
+    }
+   },
+   "is_vitess_native": true,
+   "zone": "us-central1-a",
+   "freshness_date": 1792697053,
+   "vitess_freshness_date": 1792697053,
+   "vitess_tablet_types": "master",
+   "legacy_enabled": true,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  },
+  {
+   "enabled": true,
+   "dbs": {
+    "etsy_failover_shard_001_B": "etsy_failover_shard_001",
+    "etsy_failover_shard_002_B": "etsy_failover_shard_002",
+    "etsy_failover_shard_003_B": "etsy_failover_shard_003"
+   },
+   "side": "B",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal:3306",
+   "host": "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal",
+   "port": 3306,
+   "db_number": 13,
+   "dataset": "etsy_failover_shard_001-003",
+   "db_class": "etsy_failover_shard",
+   "vitess": {
+    "etsy_failover_shard_001_B": {
+     "vt_keyrange": "-56",
+     "platform": "etsy_failover_shard",
+     "vttablet_port": 15306,
+     "vttablet_grpc_port": 25306,
+     "tablet_type": "master"
+    },
+    "etsy_failover_shard_002_B": {
+     "vt_keyrange": "56-ab",
+     "platform": "etsy_failover_shard",
+     "vttablet_port": 15307,
+     "vttablet_grpc_port": 25307,
+     "tablet_type": "master"
+    },
+    "etsy_failover_shard_003_B": {
+     "vt_keyrange": "ab-",
+     "platform": "etsy_failover_shard",
+     "vttablet_port": 15308,
+     "vttablet_grpc_port": 25308,
+     "tablet_type": "master"
+    }
+   },
+   "is_vitess_native": false,
+   "zone": "us-central1-c",
+   "freshness_date": 1792697053,
+   "vitess_freshness_date": 1792697053,
+   "vitess_tablet_types": "master",
+   "legacy_enabled": true,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  },
+  {
+   "enabled": true,
+   "dbs": {
+    "etsy_tickets2_A": "etsy_tickets"
+   },
+   "side": "A",
+   "user": "etsyweb-rw-dev",
+   "mysql_role": "master",
+   "internal_only": false,
+   "binlog_format": "ROW",
+   "server_uuid": "00000000-0000-0000-0000-000000000000",
+   "is_nagios_clear": null,
+   "host_port": "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal:3306",
+   "host": "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal",
+   "port": 3306,
+   "db_number": 39,
+   "dataset": "etsy_tickets",
+   "db_class": "etsy_tickets",
+   "is_vitess_native": false,
+   "zone": "us-central1-a",
+   "freshness_date": 1779203546,
+   "legacy_enabled": true,
+   "is_maint_locked": null,
+   "maint_lock_msg": null,
+   "repli_lag": null,
+   "conn_count": null,
+   "threads_connd": null,
+   "threads_running": null,
+   "replica_io_running": null,
+   "replica_sql_running": null,
+   "replica_running": null,
+   "has_replica_status": null,
+   "for_etsyweb": true,
+   "read_only": null,
+   "super_read_only": null
+  }
+ ]
+}`
+
+// relbaseEmptySuccess is a success with no rows, as Relbase answers a query
+// that matches nothing.
+// UNVERIFIED: guessed shape. The spec observed it live, but it was not
+// recorded.
+const relbaseEmptySuccess = `{"status":"success","data":[]}`
+
+// relbaseRequest is what the fake Relbase records about one request: enough
+// to assert what hh sent, not only what it parsed.
+type relbaseRequest struct {
+	Method        string
+	Path          string // r.URL.Path
+	RawQuery      string // r.URL.RawQuery, "" when the URL had none
+	Authorization string // the Authorization header; Relbase takes no credentials
+}
+
+// fakeRelbase is an in-process stand-in for Relbase: it answers every request
+// with whatever status and body are currently set and records each request.
+// Tests point a relbase Source's url at it with url("/mysqld").
+type fakeRelbase struct {
+	mu     sync.Mutex
+	status int
+	body   string
+	srv    *httptest.Server
+	got    []relbaseRequest
+}
+
+func newFakeRelbase(t *testing.T, body string) *fakeRelbase {
+	t.Helper()
+	f := &fakeRelbase{status: http.StatusOK, body: body}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.got = append(f.got, relbaseRequest{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")})
+		st, body := f.status, f.body
+		f.mu.Unlock()
+		w.WriteHeader(st)
+		w.Write([]byte(body))
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+// set changes what the fake answers from now on.
+func (f *fakeRelbase) set(status int, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status, f.body = status, body
+}
+
+// url is the fake's address with pathAndQuery appended, e.g. "/mysqld" or
+// "/mysqld?db_class=etsy_certs".
+func (f *fakeRelbase) url(pathAndQuery string) string { return f.srv.URL + pathAndQuery }
+
+// requests lists every request the fake has served, in arrival order.
+func (f *fakeRelbase) requests() []relbaseRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]relbaseRequest{}, f.got...)
+}
+
+// relbaseConfig writes a config with one relbase Source named "relbase" at
+// url, followed by extra config lines.
+func (e *env) relbaseConfig(url, extra string) {
+	e.t.Helper()
+	e.writeConfig(relbaseSource(url) + extra)
+}
+
+// relbaseHosts returns every Host the relbase Source produced, as a Search of
+// the Cache reports them, by short name (the first DNS label). It does not
+// Sync.
+func (e *env) relbaseHosts() map[string]jsonHost {
+	e.t.Helper()
+	out := map[string]jsonHost{}
+	for _, h := range e.searchJSON("source:relbase") {
+		out[strings.SplitN(h.Name, ".", 2)[0]] = h
+	}
+	return out
+}
+
+func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.relbaseConfig(f.url("/mysqld"), "")
+
+	r := e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	contains(t, r.stdout, "relbase: ok (1 scopes, 5 hosts)")
+	// What we send: one anonymous GET of exactly the configured endpoint.
+	want := []relbaseRequest{{Method: "GET", Path: "/mysqld"}}
+	if got := f.requests(); len(got) != 1 || got[0] != want[0] {
+		t.Errorf("requests = %+v, want %+v", got, want)
+	}
+
+	hs := e.relbaseHosts()
+	if len(hs) != 5 {
+		t.Fatalf("hosts = %+v", hs)
+	}
+
+	// An enabled legacy row: the name is the FQDN, its one Address is that
+	// name, and its Attributes are exactly the six values the adapter keeps:
+	// mysql_role, db_number and port are not among them, and neither is
+	// vitess_tablet_types, which the tablet_type Labels already carry.
+	h := hs["devdbcerts001b"]
+	if h.Name != certsB {
+		t.Errorf("name = %q, want %q", h.Name, certsB)
+	}
+	if len(h.Addresses) != 1 || h.Addresses[0].Kind != "name" || h.Addresses[0].Value != certsB {
+		t.Errorf("addresses = %+v, want one name Address %q", h.Addresses, certsB)
+	}
+	if len(h.Sources) != 1 {
+		t.Fatalf("sources = %+v", h.Sources)
+	}
+	wantAttrs := map[string]string{
+		"enabled": "true", "side": "B", "db_class": "etsy_certs",
+		"dataset": "etsy_certs", "zone": "us-central1-c", "is_vitess_native": "false",
+	}
+	if got := h.Sources[0].Attributes; !maps.Equal(got, wantAttrs) {
+		t.Errorf("attributes = %v, want exactly %v", got, wantAttrs)
+	}
+	if got := strings.Join(h.Labels, " "); got != "db=etsy_certs_B keyrange=- tablet_type=master" {
+		t.Errorf("labels = %q", got)
+	}
+
+	// The disabled side of the same database is its own Host.
+	h = hs["devdbcerts001a"]
+	if h.attr("enabled") != "false" || h.attr("side") != "A" || h.attr("vitess_tablet_types") != "" {
+		t.Errorf("disabled row attributes = %v", h.Sources[0].Attributes)
+	}
+	if got := strings.Join(h.Labels, " "); got != "db=etsy_certs_A keyrange=- tablet_type=replica" {
+		t.Errorf("disabled row labels = %q", got)
+	}
+
+	// Vitess-native row.
+	h = hs["devdbindexshard001a"]
+	if h.attr("is_vitess_native") != "true" || h.attr("dataset") != "etsy_index_shard_-55" || h.attr("db_number") != "" {
+		t.Errorf("vitess-native attributes = %v", h.Sources[0].Attributes)
+	}
+	if got := strings.Join(h.Labels, " "); got != "db=vitess_native__etsy_index_shard__-55_A keyrange=-55 tablet_type=master" {
+		t.Errorf("vitess-native labels = %q", got)
+	}
+
+	// Three databases on one host: one db and keyrange Label each.
+	h = hs["devdbfailover001b"]
+	if got := strings.Join(h.Labels, " "); got != "db=etsy_failover_shard_001_B db=etsy_failover_shard_002_B db=etsy_failover_shard_003_B keyrange=-56 keyrange=56-ab keyrange=ab- tablet_type=master" {
+		t.Errorf("three-database labels = %q", got)
+	}
+	if h.attr("dataset") != "etsy_failover_shard_001-003" {
+		t.Errorf("three-database dataset = %q", h.attr("dataset"))
+	}
+
+	// No vitess key: the Host is still there, with no Vitess Labels.
+	h = hs["devdbtickets001a"]
+	if got := strings.Join(h.Labels, " "); got != "db=etsy_tickets2_A" {
+		t.Errorf("no-vitess labels = %q", got)
+	}
+	if h.attr("db_class") != "etsy_tickets" || h.attr("vitess_tablet_types") != "" {
+		t.Errorf("no-vitess attributes = %v", h.Sources[0].Attributes)
+	}
+
+	// Filter terms reach the Attributes and Labels.
+	for q, n := range map[string]int{"db_class:etsy_certs": 2, "enabled:true": 4, "tablet_type=master": 3, "side:A": 3, "keyrange:56-ab": 1} {
+		if got := len(e.searchJSON(q)); got != n {
+			t.Errorf("search %q matched %d Hosts, want %d", q, got, n)
+		}
+	}
+}
+
+// The url must be the complete /mysqld endpoint: other Relbase endpoints
+// return other shapes, so a bare base URL or a trailing slash fails at config
+// load, before any Sync, and the error names the .../mysqld form.
+func TestRelbaseURLIsValidatedAtConfigLoad(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, config, want string }{
+		{"missing", "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\n", `source "relbase": url is required`},
+		{"relative", relbaseSource("relbase.example/mysqld"), "absolute http(s)"},
+		{"non-http", relbaseSource("ftp://relbase.example/mysqld"), "absolute http(s)"},
+		{"bare base URL", relbaseSource("https://relbase.example"), ".../mysqld"},
+		{"another endpoint", relbaseSource("https://relbase.example/etsyweb"), ".../mysqld"},
+		{"trailing slash", relbaseSource("https://relbase.example/mysqld/"), ".../mysqld"},
+		{"url on inventory", "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"x\"]\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "inventory"`},
+		{"url on gcp", "[[source]]\nname = \"g\"\ntype = \"gcp\"\nprojects = [\"p\"]\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "gcp"`},
+		{"url on chef", "[[source]]\nname = \"c\"\ntype = \"chef\"\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "chef"`},
+	}
+	for _, c := range cases {
+		e := newEnv(t)
+		e.writeConfig(c.config)
+		r := e.runC("sync")
+		if r.code != 1 {
+			t.Errorf("%s: exit = %d, want 1 (config error): %+v", c.name, r.code, r)
+			continue
+		}
+		if !strings.Contains(r.stderr, c.want) {
+			t.Errorf("%s: stderr = %q, want it to contain %q", c.name, r.stderr, c.want)
+		}
+	}
+
+	// The path rule ignores a query string and accepts /mysqld under a prefix.
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.relbaseConfig(f.url("/api/mysqld?db_class=etsy_certs"), "")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Errorf("url with a prefix and a query string: %+v", r)
+	}
+}
+
+// relbaseScope is the relbase Source's one Scope as `hh sources --json`
+// reports it.
+func (e *env) relbaseScope() (status string, stale bool, hosts int) {
+	e.t.Helper()
+	r := e.runC("sources", "--json")
+	if r.code != 0 {
+		e.t.Fatalf("sources: %+v", r)
+	}
+	var srcs []struct {
+		Name   string `json:"name"`
+		Scopes []struct {
+			Status string `json:"status"`
+			Stale  bool   `json:"stale"`
+			Hosts  int    `json:"hosts"`
+		} `json:"scopes"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &srcs); err != nil {
+		e.t.Fatalf("%v\n%s", err, r.stdout)
+	}
+	for _, s := range srcs {
+		if s.Name == "relbase" && len(s.Scopes) == 1 {
+			return s.Scopes[0].Status, s.Scopes[0].Stale, s.Scopes[0].Hosts
+		}
+	}
+	e.t.Fatalf("no relbase Scope in %s", r.stdout)
+	return "", false, 0
+}
+
+// Failure is all-or-nothing: whatever goes wrong, the Scope fails, the Hosts
+// from the last good Sync stay in the Cache and the Scope is Stale.
+func TestRelbaseFailuresKeepCachedHostsAndMarkTheScopeStale(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		want   string // in the hh sync error line
+	}{
+		// A success-shaped body behind a non-2xx status pins the rule that the
+		// HTTP status fails the Scope on its own.
+		{"non-2xx status", 503, relbaseEmptySuccess, "503"},
+		// UNVERIFIED: guessed shape; no error body was recorded.
+		{"status other than success", 200, `{"status":"error","data":[]}`, `"error"`},
+		{"unparseable body", 200, `{"status":"success","data":[`, "parse"},
+	}
+	for _, c := range cases {
+		e := newEnv(t)
+		f := newFakeRelbase(t, relbaseFixture)
+		e.relbaseConfig(f.url("/mysqld"), "")
+		if r := e.runC("sync"); r.code != 0 {
+			t.Fatalf("%s: first sync: %+v", c.name, r)
+		}
+
+		f.set(c.status, c.body)
+		r := e.runC("sync")
+		if r.code != 5 {
+			t.Errorf("%s: exit = %d, want 5: %+v", c.name, r.code, r)
+		}
+		contains(t, r.stdout, "relbase: failed (1 scopes, 0 hosts)")
+		contains(t, r.stdout, c.want)
+
+		r = e.runC("search", "devdbcerts001b")
+		contains(t, r.stdout, certsB)
+		contains(t, r.stdout, "relbase (stale)")
+		if status, stale, hosts := e.relbaseScope(); status != "failed" || !stale || hosts != 5 {
+			t.Errorf("%s: scope = %s stale=%v hosts=%d, want failed, stale, 5 cached hosts", c.name, status, stale, hosts)
+		}
+	}
+}
+
+// relbaseFixtureWithout is the fixture with the rows whose host starts with
+// prefix removed, as Relbase would answer after those hosts left it.
+func relbaseFixtureWithout(t *testing.T, prefix string) string {
+	t.Helper()
+	var doc struct {
+		Status string            `json:"status"`
+		Data   []json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(relbaseFixture), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var kept []json.RawMessage
+	for _, raw := range doc.Data {
+		var r struct {
+			Host string `json:"host"`
+		}
+		if err := json.Unmarshal(raw, &r); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(r.Host, prefix) {
+			kept = append(kept, raw)
+		}
+	}
+	doc.Data = kept
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// The row set is authoritative: Sync reflects what Relbase says now, so a
+// host that left Relbase is gone and a success with no rows empties the Scope.
+func TestRelbaseSyncPrunesHostsRelbaseNoLongerLists(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.relbaseConfig(f.url("/mysqld"), "")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("first sync: %+v", r)
+	}
+
+	f.set(200, relbaseFixtureWithout(t, "devdbtickets001a"))
+	r := e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("second sync: %+v", r)
+	}
+	contains(t, r.stdout, "relbase: ok (1 scopes, 4 hosts)")
+	hs := e.relbaseHosts()
+	if _, gone := hs["devdbtickets001a"]; gone || len(hs) != 4 {
+		t.Errorf("hosts after the row left Relbase = %v", slices.Sorted(maps.Keys(hs)))
+	}
+
+	f.set(200, relbaseEmptySuccess)
+	r = e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("empty sync: %+v", r)
+	}
+	contains(t, r.stdout, "relbase: ok (1 scopes, 0 hosts)")
+	if r := e.runC("search", "devdbcerts001b"); r.code != 3 || strings.Contains(r.stdout, "devdbcerts001b") {
+		t.Errorf("search after an empty success: %+v, want no match (exit 3)", r)
+	}
+	if status, stale, hosts := e.relbaseScope(); status != "ok" || stale || hosts != 0 {
+		t.Errorf("scope = %s stale=%v hosts=%d, want ok, fresh, 0 hosts", status, stale, hosts)
+	}
+}
+
+func TestRelbaseExcludeHostsDropsRowsByName(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	e.relbaseConfig(f.url("/mysqld"), "exclude_hosts = [\"^devdbcerts\"]\n")
+	r := e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	contains(t, r.stdout, "relbase: ok (1 scopes, 3 hosts, 2 excluded)")
+	hs := e.relbaseHosts()
+	if got := slices.Sorted(maps.Keys(hs)); strings.Join(got, " ") != "devdbfailover001b devdbindexshard001a devdbtickets001a" {
+		t.Errorf("hosts = %v", got)
+	}
+}

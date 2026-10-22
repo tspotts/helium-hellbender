@@ -164,6 +164,27 @@ func TestCompleteSourceNamesAfterSync(t *testing.T) {
 	equalLines(t, e.runC("__complete", "sync", "inv", "").stdout, "inv", "inv2")
 }
 
+// A relbase Source is offered for `hh sync` by its configured name, like any
+// Source, and the Hosts it produced are offered by FQDN and alias like any
+// Host. The Source is named unlike its type so the candidate can only be the
+// name.
+func TestCompleteOffersARelbaseSourceNameAfterSync(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeRelbase(t, relbaseFixture)
+	inv := e.writeFile("a.ini", "web1 ansible_host=203.0.113.5\n")
+	e.writeConfig(inventorySource(inv) +
+		"[[source]]\nname = \"relbase-dev\"\ntype = \"relbase\"\nurl = \"" + f.url("/mysqld") + "\"\n")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+
+	equalLines(t, e.runC("__complete", "sync", "").stdout, "inv", "relbase-dev")
+	equalLines(t, e.runC("__complete", "sync", "rel").stdout, "relbase-dev")
+	equalLines(t, e.runC("__complete", "sync", "relbase-dev", "").stdout, "inv", "relbase-dev")
+	equalLines(t, e.runC("__complete", "connect", "devdbcerts001b").stdout, "devdbcerts001b", certsB)
+}
+
 func TestCompleteOffersNothingWhereNothingApplies(t *testing.T) {
 	t.Parallel()
 	e := seedCompletionEnv(t)
