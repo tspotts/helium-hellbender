@@ -42,6 +42,10 @@ type Settings struct {
 	// Layouts in GLOSSARY.md.
 	PickerLayout string `toml:"picker_layout"`
 
+	// TileFlow is "strips", "columns" or "packed-columns"; see Tile flow in
+	// GLOSSARY.md.
+	TileFlow string `toml:"tile_flow"`
+
 	// PickerHighlight names how the Picker draws the Highlight; see
 	// HighlightStyles.
 	PickerHighlight string `toml:"picker_highlight"`
@@ -135,6 +139,7 @@ func Load(path string) (*Config, error) {
 		SourcePriority:  []string{"inventory", "chef", "gcp"},
 		ProbeSSHConfig:  true,
 		PickerLayout:    "stacked",
+		TileFlow:        "strips",
 		PickerHighlight: "underline",
 	}}
 	md, err := toml.Decode(string(data), cfg)
@@ -169,6 +174,11 @@ func Load(path string) (*Config, error) {
 	case "stacked", "side-by-side", "auto":
 	default:
 		return nil, fmt.Errorf("%s: picker_layout: unknown layout %q (want stacked, side-by-side or auto)", path, cfg.Settings.PickerLayout)
+	}
+	switch cfg.Settings.TileFlow {
+	case "strips", "columns", "packed-columns":
+	default:
+		return nil, fmt.Errorf("%s: tile_flow: unknown flow %q (want strips, columns or packed-columns)", path, cfg.Settings.TileFlow)
 	}
 	if !slices.Contains(HighlightStyles, cfg.Settings.PickerHighlight) {
 		return nil, fmt.Errorf("%s: picker_highlight: unknown style %q (want %s)", path, cfg.Settings.PickerHighlight, strings.Join(HighlightStyles, ", "))
