@@ -52,6 +52,10 @@ _Avoid_: Record, entry, row
 A name and value a Source collected about a Host, such as an environment, an OS or an ansible user. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and value.
 _Avoid_: Field, property, metadata
 
+**Label**:
+One of a set of `key=value` markers a Source attaches to a Host, such as a Chef tag or role, a GCP instance label or an inventory group. A Source has one Label for each member of such a set; a single-valued fact is an Attribute instead. A Filter term matches a Label by its key and value.
+_Avoid_: Tag
+
 **Exclusion**:
 A Source's list of name patterns. An Observation whose name matches one is dropped during Sync and never reaches the Cache. It applies to that Source only, so the Host can still appear through another Source's Observation.
 _Avoid_: Filter, blacklist, ignore list
@@ -86,7 +90,7 @@ One whitespace-delimited piece of a Query. Every Term is either a Filter term or
 _Avoid_: Token, word, keyword
 
 **Filter term**:
-A Term that names a field and a value (`env:prod`, `chef-policy:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value.
+A Term that names a field and a value (`env:prod`, `chef.policy_name:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value.
 _Avoid_: Filter (alone; it collides with Exclusion), facet
 
 **Free term**:
