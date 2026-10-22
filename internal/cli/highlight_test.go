@@ -40,22 +40,6 @@ func TestPickerHighlightMapsEveryConfigName(t *testing.T) {
 	}
 }
 
-func TestPickerLayoutMapsEveryConfigName(t *testing.T) {
-	want := map[string]picker.Layout{
-		"stacked":      picker.LayoutStacked,
-		"side-by-side": picker.LayoutSideBySide,
-		"auto":         picker.LayoutAuto,
-	}
-	if len(want) != len(config.PickerLayouts) || len(want) != int(picker.LayoutCount) {
-		t.Fatalf("%d names in test, %d in config, %d Layouts", len(want), len(config.PickerLayouts), picker.LayoutCount)
-	}
-	for _, name := range config.PickerLayouts {
-		if got, ok := want[name]; !ok || pickerLayout(name) != got {
-			t.Errorf("%s: got %d, want %d (known %v)", name, pickerLayout(name), got, ok)
-		}
-	}
-}
-
 func TestPickerTileFlowMapsEveryConfigName(t *testing.T) {
 	want := map[string]picker.TileFlow{
 		"strips":         picker.TileFlowStrips,

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 func load(t *testing.T, body string) (*Config, error) {
@@ -88,8 +90,21 @@ func TestPickerLayoutDefaultsToStackedAndAcceptsItsThreeValues(t *testing.T) {
 
 func TestPickerLayoutRejectsUnknownValue(t *testing.T) {
 	_, err := load(t, "[settings]\npicker_layout=\"sideways\"\n")
-	if err == nil || !strings.Contains(err.Error(), "picker_layout") || !strings.Contains(err.Error(), `"sideways"`) {
-		t.Errorf("err = %v", err)
+	want := `picker_layout: unknown layout "sideways" (want stacked, side-by-side or auto)`
+	if err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("err = %v, want suffix %s", err, want)
+	}
+}
+
+func TestPickerOptionsResolveTheLayoutSetting(t *testing.T) {
+	for name, want := range map[string]settings.Layout{"stacked": settings.LayoutStacked, "side-by-side": settings.LayoutSideBySide, "auto": settings.LayoutAuto} {
+		cfg, err := load(t, "[settings]\npicker_layout=\""+name+"\"\n")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := cfg.Settings.PickerOptions().Layout; got != want {
+			t.Errorf("%s: got %v, want %v", name, got, want)
+		}
 	}
 }
 

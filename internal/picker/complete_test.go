@@ -8,6 +8,7 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // regionHost is a Host whose Source reports a region, a tier and an env.
@@ -355,10 +356,10 @@ func TestKeyHintsFollowTheCompletion(t *testing.T) {
 }
 
 func TestHostListRowsEqualsTheRowsViewDrawsWithTheBoxOpen(t *testing.T) {
-	for _, layout := range []Layout{LayoutStacked, LayoutSideBySide} {
+	for _, layout := range []settings.Layout{settings.LayoutStacked, settings.LayoutSideBySide} {
 		for _, size := range [][2]int{{80, 24}, {120, 40}, {60, 14}, {80, 12}, {80, 11}, {80, 7}, {80, 5}, {30, 20}} {
 			m := press(completing(regionHosts(30), "region:"), KeyTab)
-			m.Layout = layout
+			m.Options.Layout = layout
 			w, h := size[0], size[1]
 			lines := strings.Split(strings.TrimRight(strip(m.View(w, h)), "\n"), "\n")
 			if len(lines) > h {
@@ -375,7 +376,7 @@ func TestHostListRowsEqualsTheRowsViewDrawsWithTheBoxOpen(t *testing.T) {
 					rows++
 				}
 			}
-			if layout == LayoutStacked && rows != m.HostListRows(w, h) {
+			if layout == settings.LayoutStacked && rows != m.HostListRows(w, h) {
 				t.Errorf("stacked %dx%d: View draws %d Host list rows, HostListRows says %d", w, h, rows, m.HostListRows(w, h))
 			}
 		}
@@ -384,7 +385,7 @@ func TestHostListRowsEqualsTheRowsViewDrawsWithTheBoxOpen(t *testing.T) {
 
 func TestHostListRowsInSideBySideCountsOnlyWhatViewDraws(t *testing.T) {
 	m := press(completing(regionHosts(30), "region:"), KeyTab)
-	m.Layout = LayoutSideBySide
+	m.Options.Layout = settings.LayoutSideBySide
 	lines := strings.Split(strings.TrimRight(strip(m.View(120, 30)), "\n"), "\n")
 	rows := 0
 	for _, l := range lines {
