@@ -6,14 +6,15 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // flowLines is the stripped View of a picker over five copies of h, drawing
 // tiles in the given flow and layout.
-func flowLines(h model.Host, flow TileFlow, layout Layout, width, height int) []string {
+func flowLines(h model.Host, flow TileFlow, layout settings.Layout, width, height int) []string {
 	m := New(fixedHosts(h, h, h, h, h), "x")
 	m.TileFlow = flow
-	m.Layout = layout
+	m.Options.Layout = layout
 	return strings.Split(strings.TrimRight(strip(m.View(width, height)), "\n"), "\n")
 }
 
@@ -22,18 +23,18 @@ func flowLines(h model.Host, flow TileFlow, layout Layout, width, height int) []
 // at which the pane is 60 cells wide when narrow, 100 when wide.
 type flowCase struct {
 	name   string
-	layout Layout
+	layout settings.Layout
 	height int // tile budget 14
 }
 
 var flowCases = []flowCase{
-	{"stacked", LayoutStacked, 22},
-	{"side-by-side", LayoutSideBySide, 18},
+	{"stacked", settings.LayoutStacked, 22},
+	{"side-by-side", settings.LayoutSideBySide, 18},
 }
 
 // narrowWidth is a terminal width at which the tile area is 60 cells wide.
-func narrowWidth(l Layout) int {
-	if l == LayoutSideBySide {
+func narrowWidth(l settings.Layout) int {
+	if l == settings.LayoutSideBySide {
 		return 60 + listPaneMinWidth + listPaneGap
 	}
 	return 60
@@ -147,7 +148,7 @@ func TestColumnsLeaveOutEveryTileAfterOneThatDoesNotFit(t *testing.T) {
 	// The third column does not fit across, so nothing after it is placed
 	// either, even a tile narrow enough to.
 	h := manyHost()
-	lines := flowLines(h, TileFlowColumns, LayoutStacked, 60, 25)
+	lines := flowLines(h, TileFlowColumns, settings.LayoutStacked, 60, 25)
 	out := strings.Join(lines, "\n")
 	tiles := sourceTiles(h)
 	seenGap := false
@@ -201,7 +202,7 @@ func TestPackedColumnsCountATileThatFitsNowhere(t *testing.T) {
 func manyLines(h model.Host, flow TileFlow, width, height int) []string {
 	m := New(fixedHosts(h), "x")
 	m.TileFlow = flow
-	m.Layout = LayoutStacked
+	m.Options.Layout = settings.LayoutStacked
 	return strings.Split(strings.TrimRight(strip(m.View(width, height)), "\n"), "\n")
 }
 
@@ -290,11 +291,11 @@ func TestBothFlowsKeepToTheHeightAndTheMinimumTileHeight(t *testing.T) {
 	hosts := map[string]model.Host{"many": manyHost(), "many fields": manyFieldsHost(), "tiled": tiledHost()}
 	for name, h := range hosts {
 		for _, flow := range []TileFlow{TileFlowColumns, TileFlowPackedColumns} {
-			for _, layout := range []Layout{LayoutStacked, LayoutSideBySide, LayoutAuto} {
+			for _, layout := range []settings.Layout{settings.LayoutStacked, settings.LayoutSideBySide, settings.LayoutAuto} {
 				for _, width := range []int{20, 40, 60, 100, 140} {
 					for height := 1; height <= 50; height++ {
 						m := New(fixedHosts(h, h, h, h, h), "x")
-						m.TileFlow, m.Layout = flow, layout
+						m.TileFlow, m.Options.Layout = flow, layout
 						lines := strings.Split(strings.TrimRight(strip(m.View(width, height)), "\n"), "\n")
 						if len(lines) > height {
 							t.Fatalf("%s flow=%d layout=%d w=%d h=%d: %d lines", name, flow, layout, width, height, len(lines))
@@ -322,9 +323,9 @@ func TestAutoReflowsTheTilesOnEveryFrame(t *testing.T) {
 	for _, flow := range []TileFlow{TileFlowColumns, TileFlowPackedColumns} {
 		for _, tc := range []struct {
 			width  int
-			layout Layout
-		}{{99, LayoutStacked}, {100, LayoutSideBySide}, {99, LayoutStacked}} {
-			auto := flowLines(manyHost(), flow, LayoutAuto, tc.width, 40)
+			layout settings.Layout
+		}{{99, settings.LayoutStacked}, {100, settings.LayoutSideBySide}, {99, settings.LayoutStacked}} {
+			auto := flowLines(manyHost(), flow, settings.LayoutAuto, tc.width, 40)
 			want := flowLines(manyHost(), flow, tc.layout, tc.width, 40)
 			if strings.Join(auto, "\n") != strings.Join(want, "\n") {
 				t.Errorf("flow=%d w=%d: auto differs from layout %d", flow, tc.width, tc.layout)
