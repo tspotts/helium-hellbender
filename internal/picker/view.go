@@ -198,7 +198,7 @@ func (m Model) visibleRows(room int) int {
 
 // View renders the picker for a terminal of the given size, using "\n" line
 // breaks: the query prompt, one line per Host, the highlighted Host's header
-// and one Source tile per Source, laid out in the Model's TileFlow, and the
+// and one Source tile per Source, laid out in the Model's Options.TileFlow, and the
 // footer. It never returns more than height lines. The query line and the
 // Selection stay; space is given up in this order: tile rows, tiles, the Host
 // detail, Host list rows down to the Selection, then below 4 lines the Match
@@ -306,7 +306,7 @@ func (m Model) detail(h model.Host, width, budget int, field func(prefix, value 
 		}
 	}
 	tiles := sourceTiles(h)
-	if t := renderTiles(tiles, width, budget-1, m.TileFlow, hl); t != "" {
+	if t := renderTiles(tiles, width, budget-1, m.Options.TileFlow, hl); t != "" {
 		return append([]string{header}, strings.Split(t, "\n")...)
 	}
 	return []string{header}
@@ -317,14 +317,14 @@ func (m Model) detail(h model.Host, width, budget int, field func(prefix, value 
 // content needs, up to a cap. TileFlowStrips fills Tile strips whose tiles share
 // a height; the other flows draw each tile at its own size in Tile columns.
 // Tiles left out are summarised in a trailing Overflow line.
-func renderTiles(tiles []tile, width, budget int, flow TileFlow, hl hlFunc) string {
+func renderTiles(tiles []tile, width, budget int, flow settings.TileFlow, hl hlFunc) string {
 	if len(tiles) == 0 {
 		if budget < 1 {
 			return ""
 		}
 		return dimStyle.Render("no sources")
 	}
-	if flow != TileFlowStrips {
+	if flow != settings.TileFlowStrips {
 		return renderColumns(tiles, width, budget, flow, hl)
 	}
 	return renderStrips(tiles, width, budget, hl)

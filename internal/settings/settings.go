@@ -12,7 +12,8 @@ import (
 // PickerOptions are the resolved enum settings the Picker is built with. The
 // zero value is every setting's default.
 type PickerOptions struct {
-	Layout Layout
+	Layout   Layout
+	TileFlow TileFlow
 }
 
 // wantList joins names as "a, b or c" for an error message.
@@ -78,4 +79,54 @@ func ParseLayout(name string) (Layout, error) {
 		}
 	}
 	return DefaultLayout, unknown("picker_layout", "layout", name, layoutNames[:])
+}
+
+// TileFlow is how the Host detail arranges Source tiles.
+type TileFlow int
+
+const (
+	// TileFlowStrips fills Tile strips, the tiles in a strip sharing a height.
+	TileFlowStrips TileFlow = iota
+	// TileFlowColumns draws each tile at its own size in Tile columns, filled
+	// greedily and strictly in order.
+	TileFlowColumns
+	// TileFlowPackedColumns draws each tile at its own size in Tile columns of
+	// balanced height, a later small tile filling a gap under an earlier column.
+	TileFlowPackedColumns
+
+	// tileFlowCount ends the list; it is not a TileFlow.
+	tileFlowCount
+)
+
+// DefaultTileFlow is the TileFlow when tile_flow is not set.
+const DefaultTileFlow = TileFlowStrips
+
+// tileFlowNames are the tile_flow names, indexed by TileFlow.
+var tileFlowNames = [tileFlowCount]string{
+	TileFlowStrips:        "strips",
+	TileFlowColumns:       "columns",
+	TileFlowPackedColumns: "packed-columns",
+}
+
+// String is the TileFlow's tile_flow name; empty for a value that is not a TileFlow.
+func (f TileFlow) String() string {
+	if f < 0 || f >= tileFlowCount {
+		return ""
+	}
+	return tileFlowNames[f]
+}
+
+// TileFlowNames are the valid tile_flow values, in docs order.
+func TileFlowNames() []string {
+	return append([]string(nil), tileFlowNames[:]...)
+}
+
+// ParseTileFlow resolves a tile_flow name.
+func ParseTileFlow(name string) (TileFlow, error) {
+	for f, n := range tileFlowNames {
+		if n == name {
+			return TileFlow(f), nil
+		}
+	}
+	return DefaultTileFlow, unknown("tile_flow", "flow", name, tileFlowNames[:])
 }
