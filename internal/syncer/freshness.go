@@ -15,24 +15,25 @@ type Freshness struct {
 	now    time.Time
 	scopes map[model.ScopeKey]cache.ScopeStatus
 	order  []model.ScopeKey
-	// reexclude names Sources whose Exclusion, query or url changed since
-	// their cached data was synced; all their Scopes are Stale.
-	reexclude map[string]bool
+	// refetch names Sources whose fetch fingerprint (Exclusion, query or url)
+	// changed since their cached data was synced; all their Scopes are Stale
+	// until a Sync fetches them again.
+	refetch map[string]bool
 }
 
-// LoadFreshness snapshots the Cache's Scope statuses and Exclusion changes
-// against the config at now.
+// LoadFreshness snapshots the Cache's Scope statuses and fetch changes
+// (FetchChanges) against the config at now.
 func LoadFreshness(cfg *config.Config, c *cache.Cache, now time.Time) (*Freshness, error) {
 	scopes, err := c.Scopes()
 	if err != nil {
 		return nil, err
 	}
-	changed, err := ExclusionChanges(cfg, c)
+	changed, err := FetchChanges(cfg, c)
 	if err != nil {
 		return nil, err
 	}
 	f := NewFreshness(cfg, scopes, now)
-	f.reexclude = changed
+	f.refetch = changed
 	return f, nil
 }
 
@@ -48,13 +49,14 @@ func NewFreshness(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time)
 }
 
 // ScopeStale reports whether a Scope is Stale: older than its threshold, its
-// last Sync failed or was partial, or its Source's Exclusion changed since. A Scope not in the Cache is not Stale.
+// last Sync failed or was partial, or its Source's Exclusion, query or url
+// changed since. A Scope not in the Cache is not Stale.
 func (f *Freshness) ScopeStale(k model.ScopeKey) bool {
 	s, ok := f.scopes[k]
 	if !ok {
 		return false
 	}
-	if s.Status != model.StatusOK || s.LastSuccess.IsZero() || f.reexclude[k.Source] {
+	if s.Status != model.StatusOK || s.LastSuccess.IsZero() || f.refetch[k.Source] {
 		return true
 	}
 	return f.now.Sub(s.LastSuccess) > f.threshold(k.Source)

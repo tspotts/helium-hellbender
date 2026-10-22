@@ -28,7 +28,7 @@ func reversed(obs []model.Observation) []model.Observation {
 	return out
 }
 
-// Relbase and GCP share no IP: they meet only through the machine's FQDN.
+// Relbase and GCP share no IP: they meet only through the Host's FQDN.
 func TestEqualQualifiedNamesLinkWithoutASharedIP(t *testing.T) {
 	g := gcp("etsy-mysql-dev", certsB, "10.248.0.5", "")
 	hs := Hosts([]model.Observation{g, relbase(certsB)})
@@ -51,7 +51,7 @@ func TestNameLinkNeedsAnEqualQualifiedName(t *testing.T) {
 	tests := []struct {
 		name string
 		obs  []model.Observation
-		want []string // Host display names, sorted
+		want []string // Host names, sorted
 	}{
 		{"equal qualified names link",
 			[]model.Observation{relbase(certsB), chef(certsB, "")}, []string{certsB}},

@@ -262,6 +262,12 @@ const relbaseFixture = `{
  ]
 }`
 
+// relbaseEmptySuccess is a success with no rows, as Relbase answers a query
+// that matches nothing.
+// UNVERIFIED: guessed shape. The spec observed it live, but it was not
+// recorded.
+const relbaseEmptySuccess = `{"status":"success","data":[]}`
+
 // relbaseRequest is what the fake Relbase records about one request: enough
 // to assert what hh sent, not only what it parsed.
 type relbaseRequest struct {
@@ -319,11 +325,12 @@ func (f *fakeRelbase) requests() []relbaseRequest {
 // url, followed by extra config lines.
 func (e *env) relbaseConfig(url, extra string) {
 	e.t.Helper()
-	e.writeConfig("[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n" + extra)
+	e.writeConfig(relbaseSource(url) + extra)
 }
 
-// relbaseHosts syncs and returns every Host the relbase Source produced, by
-// short name (the first DNS label).
+// relbaseHosts returns every Host the relbase Source produced, as a Search of
+// the Cache reports them, by short name (the first DNS label). It does not
+// Sync.
 func (e *env) relbaseHosts() map[string]jsonHost {
 	e.t.Helper()
 	out := map[string]jsonHost{}
@@ -356,9 +363,8 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	}
 
 	// An enabled legacy row: the name is the FQDN, its one Address is that
-	// name, and exactly the ten kept fields are Attributes.
+	// name, and its Attributes are exactly the ten values the adapter keeps.
 	h := hs["devdbcerts001b"]
-	const certsB = "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
 	if h.Name != certsB {
 		t.Errorf("name = %q, want %q", h.Name, certsB)
 	}
@@ -429,16 +435,13 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 // load, before any Sync, and the error names the .../mysqld form.
 func TestRelbaseURLIsValidatedAtConfigLoad(t *testing.T) {
 	t.Parallel()
-	relbase := func(url string) string {
-		return "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n"
-	}
 	cases := []struct{ name, config, want string }{
 		{"missing", "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\n", `source "relbase": url is required`},
-		{"relative", relbase("relbase.example/mysqld"), "absolute http(s)"},
-		{"non-http", relbase("ftp://relbase.example/mysqld"), "absolute http(s)"},
-		{"bare base URL", relbase("https://relbase.example"), ".../mysqld"},
-		{"another endpoint", relbase("https://relbase.example/etsyweb"), ".../mysqld"},
-		{"trailing slash", relbase("https://relbase.example/mysqld/"), ".../mysqld"},
+		{"relative", relbaseSource("relbase.example/mysqld"), "absolute http(s)"},
+		{"non-http", relbaseSource("ftp://relbase.example/mysqld"), "absolute http(s)"},
+		{"bare base URL", relbaseSource("https://relbase.example"), ".../mysqld"},
+		{"another endpoint", relbaseSource("https://relbase.example/etsyweb"), ".../mysqld"},
+		{"trailing slash", relbaseSource("https://relbase.example/mysqld/"), ".../mysqld"},
 		{"url on inventory", "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"x\"]\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "inventory"`},
 		{"url on gcp", "[[source]]\nname = \"g\"\ntype = \"gcp\"\nprojects = [\"p\"]\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "gcp"`},
 		{"url on chef", "[[source]]\nname = \"c\"\ntype = \"chef\"\nurl = \"https://relbase.example/mysqld\"\n", `url not valid for type "chef"`},
@@ -503,9 +506,9 @@ func TestRelbaseFailuresKeepCachedHostsAndMarkTheScopeStale(t *testing.T) {
 		body   string
 		want   string // in the hh sync error line
 	}{
-		// UNVERIFIED: not a recording. A success-shaped body behind a non-2xx
-		// status pins the rule that the HTTP status fails the Scope on its own.
-		{"non-2xx status", 503, `{"status":"success","data":[]}`, "503"},
+		// A success-shaped body behind a non-2xx status pins the rule that the
+		// HTTP status fails the Scope on its own.
+		{"non-2xx status", 503, relbaseEmptySuccess, "503"},
 		// UNVERIFIED: guessed shape; no error body was recorded.
 		{"status other than success", 200, `{"status":"error","data":[]}`, `"error"`},
 		{"unparseable body", 200, `{"status":"success","data":[`, "parse"},
@@ -527,7 +530,7 @@ func TestRelbaseFailuresKeepCachedHostsAndMarkTheScopeStale(t *testing.T) {
 		contains(t, r.stdout, c.want)
 
 		r = e.runC("search", "devdbcerts001b")
-		contains(t, r.stdout, "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal")
+		contains(t, r.stdout, certsB)
 		contains(t, r.stdout, "relbase (stale)")
 		if status, stale, hosts := e.relbaseScope(); status != "failed" || !stale || hosts != 5 {
 			t.Errorf("%s: scope = %s stale=%v hosts=%d, want failed, stale, 5 cached hosts", c.name, status, stale, hosts)
@@ -588,7 +591,7 @@ func TestRelbaseSyncPrunesHostsRelbaseNoLongerLists(t *testing.T) {
 		t.Errorf("hosts after the row left Relbase = %v", slices.Sorted(maps.Keys(hs)))
 	}
 
-	f.set(200, `{"status":"success","data":[]}`)
+	f.set(200, relbaseEmptySuccess)
 	r = e.runC("sync")
 	if r.code != 0 {
 		t.Fatalf("empty sync: %+v", r)
