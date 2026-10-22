@@ -118,6 +118,8 @@ Source tile colour follows the Source type (GCP blue, Chef orange, inventory gre
 
 The `tile_flow` setting picks how the Source tiles are arranged. It applies in both Layouts, using the width and height the Host detail has in that Layout. There is no flag and no toggle key.
 
+![One host seen by eight Sources, drawn with tile_flow "strips", "columns" and "packed-columns", each after its config line; every flow ends in a "+N more sources" line.](assets/demos/tile_flow.gif)
+
 | `tile_flow` | Flow |
 | --- | --- |
 | `"strips"` (default) | Tile strips, as drawn above: tiles in a strip share the height of the tallest. |
