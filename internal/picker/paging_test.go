@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 func pagingModel(n int) Model {
@@ -48,7 +49,7 @@ func TestPagingMovesTheSelectionByThePageSize(t *testing.T) {
 func TestPagingShowsTheSelectionAndTheNextPageIsContiguous(t *testing.T) {
 	const w, h = 80, 8
 	m := pagingModel(30)
-	m.Layout = LayoutSideBySide
+	m.Options.Layout = settings.LayoutSideBySide
 	rows := m.HostListRows(w, h)
 	shown := func(m Model) []string {
 		var names []string

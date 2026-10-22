@@ -3,6 +3,8 @@ package picker
 import (
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // marks is n marked cells followed by rest unmarked ones.
@@ -26,8 +28,8 @@ func TestFilterTermMarksTheMatchedValueInAHostListRowAndHeader(t *testing.T) {
 	if want == "web-01.example.com" {
 		t.Fatal("test cannot see a mark")
 	}
-	for _, layout := range []Layout{LayoutStacked, LayoutSideBySide} {
-		m.Layout = layout
+	for _, layout := range []settings.Layout{settings.LayoutStacked, settings.LayoutSideBySide} {
+		m.Options.Layout = layout
 		if v := m.View(120, 40); strings.Count(v, want) < 2 { // the list row and the header
 			t.Errorf("layout %d: want the name marked in the row and the header:\n%s", layout, v)
 		}
