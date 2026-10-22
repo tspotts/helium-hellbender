@@ -268,6 +268,8 @@ func foreignKeys(s Source) []string {
 // http(s), and a path ending in /mysqld with no trailing slash. Any query
 // string is ignored by the path rule. Other Relbase endpoints return other
 // shapes, so a bare base URL is rejected here rather than failing at Sync.
+// Narrowing has one place: a url with its own query string and a query
+// together are rejected, so nothing is merged silently.
 func validateRelbase(s Source) error {
 	if s.URL == "" {
 		return errors.New("url is required")
@@ -281,6 +283,9 @@ func validateRelbase(s Source) error {
 	}
 	if !strings.HasSuffix(u.Path, "/mysqld") {
 		return fmt.Errorf("url %q must be the complete /mysqld endpoint (.../mysqld, no trailing slash)", s.URL)
+	}
+	if u.RawQuery != "" && strings.TrimSpace(s.Query) != "" {
+		return fmt.Errorf("url %q already has a query string; set query or put it in url, not both", s.URL)
 	}
 	return nil
 }
