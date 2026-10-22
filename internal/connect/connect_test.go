@@ -89,3 +89,47 @@ func TestAddrKindOverride(t *testing.T) {
 		t.Error("expected error for missing kind")
 	}
 }
+
+// hostWithAnsibleVars is a Host whose inventory Observation carries ansible_user
+// and ansible_port as Attributes.
+func hostWithAnsibleVars() model.Host {
+	h := shortHost()
+	h.Sources = []model.Provenance{{
+		Source: "inv", SourceType: "inventory",
+		Attributes: map[string]string{"ansible_user": "deploy", "ansible_port": "2222"},
+	}}
+	return h
+}
+
+func TestArgvPassesNoUserOrPortFromAttributes(t *testing.T) {
+	c, err := Resolve(hostWithAnsibleVars(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv := c.Argv()
+	if want := []string{"ssh", "10.1.1.1"}; strings.Join(argv, " ") != strings.Join(want, " ") {
+		t.Errorf("argv = %q, want %q", argv, want)
+	}
+	for _, a := range argv {
+		if a == "-l" || a == "-p" {
+			t.Errorf("argv has %s: %q", a, argv)
+		}
+	}
+}
+
+func TestQueryUserIsStillUserAtHost(t *testing.T) {
+	c, err := Resolve(hostWithAnsibleVars(), Options{QueryUser: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ssh", "alice@10.1.1.1"}; strings.Join(c.Argv(), " ") != strings.Join(want, " ") {
+		t.Errorf("argv = %q, want %q", c.Argv(), want)
+	}
+}
+
+func TestPassthroughFollowsTheTarget(t *testing.T) {
+	c, _ := Resolve(hostWithAnsibleVars(), Options{Passthrough: []string{"-p", "22", "uptime"}})
+	if want := "ssh 10.1.1.1 -p 22 uptime"; strings.Join(c.Argv(), " ") != want {
+		t.Errorf("argv = %q, want %q", c.Argv(), want)
+	}
+}

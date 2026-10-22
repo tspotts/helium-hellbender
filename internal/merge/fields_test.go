@@ -11,20 +11,18 @@ import (
 // mergedPair is one machine seen by all three Source types.
 func mergedPair() []model.Observation {
 	g := gcp("p1", "web1", "10.0.0.1", "34.1.1.1")
-	g.Environment, g.OS, g.SSHUser, g.SSHPort = "production", "debian", "gcpuser", 22
 	g.Labels = []string{"env=production", "team=web"}
 	c := chef("Web1.Corp.Example.com.", "10.0.0.1")
-	c.Environment, c.OS = "prod", "ubuntu"
 	c.Labels = []string{"chef-tag=web", "role=web"}
 	c.Attributes = map[string]string{"run_list": "role[web]"}
 	i := inv("web1.example.com", addr(model.KindAnsibleHost, "34.1.1.1"))
-	i.Environment, i.SSHUser, i.SSHPort = "live", "admin", 2222
+	i.Attributes = map[string]string{"ansible_user": "admin", "environment": "live"}
 	i.Labels = []string{"group=web"}
 	return []model.Observation{g, c, i}
 }
 
 func TestMergedHostFields(t *testing.T) {
-	hosts := Hosts(mergedPair(), defaultPriority)
+	hosts := Hosts(mergedPair())
 	if len(hosts) != 1 {
 		t.Fatalf("want one Host, got %v", names(hosts))
 	}
@@ -38,19 +36,18 @@ func TestMergedHostFields(t *testing.T) {
 			t.Errorf("aliases = %v, want %v", h.Aliases, want)
 		}
 	})
-	t.Run("scalars follow Source priority", func(t *testing.T) {
-		if h.Environment != "live" || h.OS != "ubuntu" || h.SSHUser != "admin" || h.SSHPort != 2222 {
-			t.Errorf("scalars = %q %q %q %d", h.Environment, h.OS, h.SSHUser, h.SSHPort)
-		}
-	})
-	t.Run("all values kept with provenance, highest priority first", func(t *testing.T) {
-		var got []string
-		for _, o := range h.Observed["environment"] {
-			got = append(got, o.Value+"@"+o.Provenance.Source)
-		}
-		want := []string{"live@inv", "prod@chef", "production@gcp-p1"}
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("environment observed = %v, want %v", got, want)
+	t.Run("each Source keeps its own Attributes, never merged", func(t *testing.T) {
+		for _, src := range h.Sources {
+			switch src.SourceType {
+			case "inventory":
+				if src.Attributes["ansible_user"] != "admin" || src.Attributes["environment"] != "live" {
+					t.Errorf("inventory attributes = %v", src.Attributes)
+				}
+			case "chef":
+				if src.Attributes["run_list"] != "role[web]" || src.Attributes["ansible_user"] != "" {
+					t.Errorf("chef attributes = %v", src.Attributes)
+				}
+			}
 		}
 	})
 	t.Run("labels are one sorted set", func(t *testing.T) {
@@ -59,7 +56,7 @@ func TestMergedHostFields(t *testing.T) {
 			t.Errorf("labels = %v", h.Labels)
 		}
 	})
-	t.Run("sources list every Observation in priority order", func(t *testing.T) {
+	t.Run("sources list every Observation in tile order", func(t *testing.T) {
 		var got []string
 		for _, s := range h.Sources {
 			got = append(got, s.SourceType)
@@ -91,15 +88,29 @@ func TestMergedHostFields(t *testing.T) {
 	})
 }
 
-func TestSourcePriorityIsConfigurable(t *testing.T) {
-	hosts := Hosts(mergedPair(), []string{"gcp", "chef", "inventory"})
-	if h := hosts[0]; h.Environment != "production" || h.SSHUser != "gcpuser" || h.SSHPort != 22 {
-		t.Fatalf("got %q %q %d", h.Environment, h.SSHUser, h.SSHPort)
+func TestSourceOrderIsFixedThenSourceScopeName(t *testing.T) {
+	obs := []model.Observation{
+		gcp("p2", "web1", "10.0.0.2", "34.1.1.1"),
+		gcp("p1", "web1", "10.0.0.1", "34.1.1.1"),
+		chef("web1", "10.0.0.1"),
+		inv("web1", addr(model.KindAnsibleHost, "34.1.1.1")),
+	}
+	hosts := Hosts(obs)
+	if len(hosts) != 1 {
+		t.Fatalf("want one Host, got %v", names(hosts))
+	}
+	var got []string
+	for _, s := range hosts[0].Sources {
+		got = append(got, s.SourceType+"/"+s.Scope)
+	}
+	want := []string{"inventory/" + obs[3].Scope, "chef/" + obs[2].Scope, "gcp/p1", "gcp/p2"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("sources = %v, want %v", got, want)
 	}
 }
 
 func TestUnaddressedHost(t *testing.T) {
-	h := Hosts([]model.Observation{chef("Node-1", "")}, defaultPriority)[0]
+	h := Hosts([]model.Observation{chef("Node-1", "")})[0]
 	if !h.Unaddressed || h.Name != "node-1" || len(h.Addresses) != 0 {
 		t.Fatalf("%+v", h)
 	}
@@ -107,7 +118,7 @@ func TestUnaddressedHost(t *testing.T) {
 
 func TestIPOnlyInventoryNameIsNotAnAlias(t *testing.T) {
 	obs := []model.Observation{inv("10.0.0.1", addr(model.KindName, "10.0.0.1")), gcp("p1", "web1", "10.0.0.1", "")}
-	h := Hosts(obs, defaultPriority)[0]
+	h := Hosts(obs)[0]
 	if h.Name != "web1" || len(h.Aliases) != 0 {
 		t.Fatalf("%+v", h)
 	}
@@ -127,12 +138,12 @@ func TestMergeIsIndependentOfObservationOrder(t *testing.T) {
 		inv("35.0.0.1", addr(model.KindName, "35.0.0.1")),
 		chef("lonely", ""),
 	)
-	want := Hosts(obs, defaultPriority)
+	want := Hosts(obs)
 	rng := rand.New(rand.NewSource(1))
 	for i := 0; i < 300; i++ {
 		shuffled := append([]model.Observation{}, obs...)
 		rng.Shuffle(len(shuffled), func(a, b int) { shuffled[a], shuffled[b] = shuffled[b], shuffled[a] })
-		if got := Hosts(shuffled, defaultPriority); !reflect.DeepEqual(got, want) {
+		if got := Hosts(shuffled); !reflect.DeepEqual(got, want) {
 			t.Fatalf("order changed the result on iteration %d:\n got %v\nwant %v", i, names(got), names(want))
 		}
 	}

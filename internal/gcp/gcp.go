@@ -20,15 +20,13 @@ import (
 
 // Options mirrors the gcp [[source]] config.
 type Options struct {
-	Projects          []string
-	Folders           []string // folder IDs, enumerated recursively
-	Organizations     []string // organization IDs, enumerated recursively
-	Include           []string // globs on project IDs; empty means all
-	Exclude           []string // globs on project IDs, applied after Include
-	Workers           int      // concurrent projects; 0 means defaultWorkers
-	EnvironmentLabels []string
-	OSLabel           string
-	QuotaProject      string
+	Projects      []string
+	Folders       []string // folder IDs, enumerated recursively
+	Organizations []string // organization IDs, enumerated recursively
+	Include       []string // globs on project IDs; empty means all
+	Exclude       []string // globs on project IDs, applied after Include
+	Workers       int      // concurrent projects; 0 means defaultWorkers
+	QuotaProject  string
 	// Due, when set, limits the fetch to Scopes it accepts; the others are
 	// not fetched, but still count as existing. Project enumeration itself
 	// runs unless SkipEnumeration is set: it is how the set of Scopes is known.
@@ -488,15 +486,6 @@ func observe(source, project string, in instance, opts Options) model.Observatio
 	sort.Strings(keys)
 	for _, k := range keys {
 		o.Labels = append(o.Labels, model.Label(k, in.Labels[k]))
-	}
-	for _, k := range opts.EnvironmentLabels {
-		if v := in.Labels[k]; v != "" {
-			o.Environment = v
-			break
-		}
-	}
-	if opts.OSLabel != "" {
-		o.OS = in.Labels[opts.OSLabel]
 	}
 	return o
 }

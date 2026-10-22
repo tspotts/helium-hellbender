@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ func TestSourceKeysMustBelongToSourceType(t *testing.T) {
 }
 
 func TestValidSourcesOfEachTypeLoad(t *testing.T) {
-	_, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\nenvironment_var=\"e\"\n"+
+	_, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\n"+
 		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nworkers=2\n"+
 		"[[source]]\nname=\"c\"\ntype=\"chef\"\nknife=\"k\"\nquery=\"q\"\n")
 	if err != nil {
@@ -130,5 +131,22 @@ func TestPickerHighlightRejectsUnknownStyle(t *testing.T) {
 	_, err := load(t, "[settings]\npicker_highlight=\"nonsense\"\n")
 	if err == nil || !strings.Contains(err.Error(), "picker_highlight") || !strings.Contains(err.Error(), `"nonsense"`) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestRemovedMergeKeysAreUnknown(t *testing.T) {
+	src := "[[source]]\nname=\"a\"\ntype=\"%s\"\n%s\n"
+	cases := map[string]string{
+		"source_priority":    "source_priority = [\"gcp\"]\n[[source]]\nname=\"a\"\ntype=\"chef\"\n",
+		"environment_var":    fmt.Sprintf(src, "inventory", "paths=[\"x\"]\nenvironment_var=\"e\""),
+		"os_var":             fmt.Sprintf(src, "inventory", "paths=[\"x\"]\nos_var=\"o\""),
+		"environment_labels": fmt.Sprintf(src, "gcp", "projects=[\"p\"]\nenvironment_labels=[\"env\"]"),
+		"os_label":           fmt.Sprintf(src, "gcp", "projects=[\"p\"]\nos_label=\"os\""),
+	}
+	for key, body := range cases {
+		_, err := load(t, body)
+		if err == nil || !strings.Contains(err.Error(), "unknown config keys") || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s: err = %v", key, err)
+		}
 	}
 }

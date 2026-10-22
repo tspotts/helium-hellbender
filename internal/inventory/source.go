@@ -13,10 +13,8 @@ import (
 
 // Fetch reads every inventory file matched by paths. Each file is a Scope;
 // a missing or unreadable file fails only its own Scope. When due is set,
-// files it rejects are not read; they still count as existing. Due is a
-// parameter rather than part of Options because Parse shares Options and has
-// no use for it.
-func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) model.Fetched {
+// files it rejects are not read; they still count as existing.
+func Fetch(source string, paths []string, due model.ScopeFilter) model.Fetched {
 	var files []string
 	seen := map[string]bool{}
 	add := func(p string) {
@@ -52,7 +50,7 @@ func Fetch(source string, paths []string, opts Options, due model.ScopeFilter) m
 			out.Results = append(out.Results, res)
 			continue
 		}
-		obs, warns, err := Parse(fh, opts)
+		obs, warns, err := Parse(fh)
 		fh.Close()
 		res.Duration = time.Since(start)
 		switch {

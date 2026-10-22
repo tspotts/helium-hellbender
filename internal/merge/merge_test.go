@@ -8,8 +8,6 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-var defaultPriority = []string{"inventory", "chef", "gcp"}
-
 func addr(kind, v string) model.Address { return model.Address{Kind: kind, Value: v} }
 
 func gcp(project, name, internal, external string) model.Observation {
@@ -90,7 +88,7 @@ func TestMergeGolden(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := names(Hosts(tt.obs, defaultPriority))
+			got := names(Hosts(tt.obs))
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("hosts = %v, want %v", got, tt.want)
 			}
@@ -102,7 +100,7 @@ func TestChefFQDNBeatsGCPInternalNameAsDisplay(t *testing.T) {
 	g := gcp("p1", "web1.us-central1-a.c.p1.internal", "10.0.0.1", "")
 	c := chef("web1.corp.example.com", "10.0.0.1")
 	for _, obs := range [][]model.Observation{{g, c}, {c, g}} {
-		hs := Hosts(obs, defaultPriority)
+		hs := Hosts(obs)
 		if len(hs) != 1 || hs[0].Name != "web1.corp.example.com" {
 			t.Fatalf("hosts = %v", names(hs))
 		}
@@ -116,7 +114,7 @@ func TestGCPFQDNIsDisplayWhenOnlyOtherNameIsShort(t *testing.T) {
 	hs := Hosts([]model.Observation{
 		gcp("p1", "web1.us-central1-a.c.p1.internal", "10.0.0.1", ""),
 		chef("web1", "10.0.0.1"),
-	}, defaultPriority)
+	})
 	if len(hs) != 1 || hs[0].Name != "web1.us-central1-a.c.p1.internal" {
 		t.Fatalf("hosts = %v", names(hs))
 	}
@@ -126,7 +124,7 @@ func TestGCPFQDNIsDisplayWhenOnlyOtherNameIsShort(t *testing.T) {
 }
 
 func TestShortOnlyHostGetsNoSelfAlias(t *testing.T) {
-	hs := Hosts([]model.Observation{inv("web1")}, defaultPriority)
+	hs := Hosts([]model.Observation{inv("web1")})
 	if len(hs[0].Aliases) != 0 {
 		t.Errorf("aliases = %v", hs[0].Aliases)
 	}

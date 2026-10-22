@@ -31,8 +31,12 @@ func probedHost() model.Host {
 	return model.Host{
 		Name:      "web",
 		Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.1"}},
-		SSHUser:   "inventoryuser",
-		SSHPort:   2200,
+		// The inventory's ansible_user and ansible_port are Attributes only;
+		// Connect leaves user and port to ssh config.
+		Sources: []model.Provenance{{
+			Source: "inv", SourceType: "inventory",
+			Attributes: map[string]string{"ansible_user": "inventoryuser", "ansible_port": "2200"},
+		}},
 	}
 }
 
@@ -45,7 +49,7 @@ func argv(t *testing.T, h model.Host, o Options) string {
 	return strings.Join(c.Argv(), " ")
 }
 
-func TestProbeNameSpecificBlockPassesNameAndDefersUserAndPort(t *testing.T) {
+func TestProbeNameSpecificBlockPassesName(t *testing.T) {
 	probe := scratchSSH(t, "Host web\n  User alice\n  Port 2222\n")
 	if got := argv(t, probedHost(), Options{Probe: probe}); got != "ssh web" {
 		t.Errorf("got %q", got)
@@ -71,7 +75,7 @@ func TestProbeBrokenRealConfigReportsSSHMessage(t *testing.T) {
 }
 
 func TestNilProbeSkipsProbing(t *testing.T) {
-	if got := argv(t, probedHost(), Options{}); got != "ssh -p 2200 -l inventoryuser 10.0.0.1" {
+	if got := argv(t, probedHost(), Options{}); got != "ssh 10.0.0.1" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -87,7 +91,7 @@ func TestExplicitAddrSkipsProbingExceptName(t *testing.T) {
 	if calls != 0 {
 		t.Errorf("probe ran %d times", calls)
 	}
-	// --addr name still defers user/port to a matching block.
+	// --addr name still passes the name to a matching block.
 	cfg := scratchSSH(t, "Host web\n  User alice\n  Port 2222\n")
 	if got := argv(t, probedHost(), Options{Addr: "name", Probe: cfg}); got != "ssh web" {
 		t.Errorf("--addr name: %q", got)
@@ -107,24 +111,24 @@ func TestProbeSSHConfigMatrix(t *testing.T) {
 		host   func(model.Host) model.Host
 		want   string
 	}{
-		{"no block for the name uses the address and inventory user/port",
-			"Host other\n  User x\n", Options{}, nil, "ssh -p 2200 -l inventoryuser 10.0.0.1"},
+		{"no block for the name uses the address",
+			"Host other\n  User x\n", Options{}, nil, "ssh 10.0.0.1"},
 		{"Host * alone is not name-specific",
-			"Host *\n  User globaluser\n  Port 2022\n", Options{}, nil, "ssh -p 2200 -l inventoryuser 10.0.0.1"},
-		{"block without User/Port passes the name but keeps inventory user/port",
-			"Host web\n  ProxyJump bastion\n", Options{}, nil, "ssh -p 2200 -l inventoryuser web"},
+			"Host *\n  User globaluser\n  Port 2022\n", Options{}, nil, "ssh 10.0.0.1"},
+		{"block without User/Port passes the name",
+			"Host web\n  ProxyJump bastion\n", Options{}, nil, "ssh web"},
 		{"HostName entry counts as a match",
-			"Host web\n  HostName 192.0.2.7\n", Options{}, nil, "ssh -p 2200 -l inventoryuser web"},
-		{"only Port set: user stays from inventory",
-			"Host web\n  Port 2222\n", Options{}, nil, "ssh -l inventoryuser web"},
-		{"only User set: port stays from inventory",
-			"Host web\n  User alice\n", Options{}, nil, "ssh -p 2200 web"},
+			"Host web\n  HostName 192.0.2.7\n", Options{}, nil, "ssh web"},
+		{"only Port set",
+			"Host web\n  Port 2222\n", Options{}, nil, "ssh web"},
+		{"only User set",
+			"Host web\n  User alice\n", Options{}, nil, "ssh web"},
 		{"Include is followed",
-			"Include " + inc + "\n", Options{}, nil, "ssh -p 2200 web"},
+			"Include " + inc + "\n", Options{}, nil, "ssh web"},
 		{"Match host block",
-			"Match host web\n  User viamatch\n", Options{}, nil, "ssh -p 2200 web"},
+			"Match host web\n  User viamatch\n", Options{}, nil, "ssh web"},
 		{"Match user is evaluated without user@: no match",
-			"Match host web user alice\n  Port 3333\n", Options{}, nil, "ssh -p 2200 -l inventoryuser 10.0.0.1"},
+			"Match host web user alice\n  Port 3333\n", Options{}, nil, "ssh 10.0.0.1"},
 		{"Match user is evaluated with the user@ Connect will use",
 			"Match host web user alice\n  Port 3333\n", Options{QueryUser: "alice"}, nil, "ssh alice@web"},
 		{"Match user sees -l from passthrough",
@@ -132,9 +136,9 @@ func TestProbeSSHConfigMatrix(t *testing.T) {
 		{"user@ beats a later -l, so Match user follows user@",
 			"Match host web user dave\n  Port 3333\n", Options{QueryUser: "dave", Passthrough: []string{"-l", "carol"}}, nil, "ssh dave@web -l carol"},
 		{"user@ beats a later -l, so Match user carol does not match",
-			"Match host web user carol\n  Port 3333\n", Options{QueryUser: "dave", Passthrough: []string{"-l", "carol"}}, nil, "ssh -p 2200 dave@10.0.0.1 -l carol"},
+			"Match host web user carol\n  Port 3333\n", Options{QueryUser: "dave", Passthrough: []string{"-l", "carol"}}, nil, "ssh dave@10.0.0.1 -l carol"},
 		{"alias with a block is passed instead of the name",
-			"Host w\n  User viaalias\n", Options{}, func(h model.Host) model.Host { h.Aliases = []string{"w"}; return h }, "ssh -p 2200 w"},
+			"Host w\n  User viaalias\n", Options{}, func(h model.Host) model.Host { h.Aliases = []string{"w"}; return h }, "ssh w"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -162,7 +166,7 @@ func TestAddrLiteralIPAndKindsSkipProbe(t *testing.T) {
 		if n != 0 {
 			t.Errorf("--addr %s probed %d times", addr, n)
 		}
-		if got != "ssh -p 2200 -l inventoryuser 10.0.0.1" {
+		if got != "ssh 10.0.0.1" {
 			t.Errorf("--addr %s: %q", addr, got)
 		}
 	}
@@ -177,7 +181,7 @@ func TestAddrNameStillProbesAndTargetsDisplayNameWhenNoAliasMatches(t *testing.T
 	if n == 0 {
 		t.Error("--addr name must probe")
 	}
-	if got != "ssh -p 2200 -l inventoryuser web" {
+	if got != "ssh web" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -187,7 +191,7 @@ func TestAddrNameTargetsMatchedAliasWhenProbeMatchesAlias(t *testing.T) {
 	h := probedHost()
 	h.Aliases = []string{"web-alias"}
 	got := argv(t, h, Options{Addr: "name", Probe: probe})
-	if got != "ssh -p 2200 web-alias" {
+	if got != "ssh web-alias" {
 		t.Errorf("got %q", got)
 	}
 }

@@ -33,11 +33,5 @@ func markStale(hosts []model.Host, stale func(model.ScopeKey) bool) {
 		for j := range h.Sources {
 			h.Sources[j].Stale = stale(model.ScopeKey{Source: h.Sources[j].Source, Scope: h.Sources[j].Scope})
 		}
-		for _, vals := range h.Observed {
-			for k := range vals {
-				p := &vals[k].Provenance
-				p.Stale = stale(model.ScopeKey{Source: p.Source, Scope: p.Scope})
-			}
-		}
 	}
 }

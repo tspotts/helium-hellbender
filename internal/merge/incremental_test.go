@@ -14,7 +14,7 @@ func TestMergeReportsMembersAsInputIndexes(t *testing.T) {
 		chef("web1", "10.0.0.1"),
 	}
 	got := map[string][]int{}
-	for _, m := range Merge(obs, defaultPriority) {
+	for _, m := range Merge(obs) {
 		got[m.Host.Name] = m.Members
 	}
 	want := map[string][]int{"zed": {0}, "web1.example.com": {1, 2}}

@@ -69,7 +69,7 @@ func (e *env) runSSH(binDir string, extraEnv []string, args ...string) result {
 }
 
 const connectInv = `web1.example.com ansible_host=10.0.0.5
-web2.example.com ansible_host=10.0.0.6 ansible_user=admin ansible_port=2222
+app2.example.com ansible_host=10.0.0.6 ansible_user=admin ansible_port=2222
 db1.example.com
 `
 
@@ -95,11 +95,13 @@ func TestDryRunSingleMatchPrintsSSHCommand(t *testing.T) {
 	}
 }
 
-func TestDryRunUsesInventoryUserAndPort(t *testing.T) {
+// The inventory's ansible_user and ansible_port are Attributes: Connect passes
+// no -l or -p and leaves user and port to the admin's ssh config.
+func TestDryRunPassesNoUserOrPortFromTheInventory(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := connectEnv(t)
-	r := e.runSSH(bin, nil, "--dry-run", "web2")
-	if r.stdout != "ssh -p 2222 -l admin web2.example.com\n" {
+	r := e.runSSH(bin, nil, "--dry-run", "app2")
+	if r.stdout != "ssh app2.example.com\n" {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -147,12 +149,12 @@ func TestNoMatchExits3(t *testing.T) {
 func TestSeveralMatchesWithoutTTYPrintsMatchesAndExits4(t *testing.T) {
 	t.Parallel()
 	e, bin, argv := connectEnv(t)
-	r := e.runSSH(bin, nil, "web")
+	r := e.runSSH(bin, nil, "example")
 	if r.code != 4 {
 		t.Fatalf("got %+v", r)
 	}
 	contains(t, r.stdout, "web1.example.com")
-	contains(t, r.stdout, "web2.example.com")
+	contains(t, r.stdout, "app2.example.com")
 	if _, err := os.Stat(argv); err == nil {
 		t.Error("ssh ran")
 	}
@@ -178,7 +180,7 @@ func TestAddrOverride(t *testing.T) {
 	}
 }
 
-func TestPassthroughOverridesUserAndPort(t *testing.T) {
+func TestPassthroughFollowsTheTargetUnchanged(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := connectEnv(t)
 	cases := []struct {
@@ -186,17 +188,14 @@ func TestPassthroughOverridesUserAndPort(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"plain args kept after target", []string{"--", "-A", "ls", "-l"}, "ssh -p 2222 -l admin web2.example.com -A ls -l\n"},
-		{"-l", []string{"--", "-l", "root"}, "ssh -p 2222 web2.example.com -l root\n"},
-		{"-lroot", []string{"--", "-lroot"}, "ssh -p 2222 web2.example.com -lroot\n"},
-		{"-p", []string{"--", "-p", "22"}, "ssh -l admin web2.example.com -p 22\n"},
-		{"-o User=", []string{"--", "-o", "User=root"}, "ssh -p 2222 web2.example.com -o User=root\n"},
-		{"-oPort=", []string{"--", "-oPort=22"}, "ssh -l admin web2.example.com -oPort=22\n"},
-		{"-o port space", []string{"--", "-o", "port 22"}, "ssh -l admin web2.example.com -o 'port 22'\n"},
-		{"-i value not mistaken", []string{"--", "-i", "key", "-p", "9"}, "ssh -l admin web2.example.com -i key -p 9\n"},
+		{"plain args kept after target", []string{"--", "-A", "ls", "-l"}, "ssh app2.example.com -A ls -l\n"},
+		{"-l", []string{"--", "-l", "root"}, "ssh app2.example.com -l root\n"},
+		{"-p", []string{"--", "-p", "22"}, "ssh app2.example.com -p 22\n"},
+		{"-o User=", []string{"--", "-o", "User=root"}, "ssh app2.example.com -o User=root\n"},
+		{"-o port space", []string{"--", "-o", "port 22"}, "ssh app2.example.com -o 'port 22'\n"},
 	}
 	for _, c := range cases {
-		r := e.runSSH(bin, nil, append([]string{"--dry-run", "web2"}, c.args...)...)
+		r := e.runSSH(bin, nil, append([]string{"--dry-run", "app2"}, c.args...)...)
 		if r.stdout != c.want {
 			t.Errorf("%s: got %q want %q (%s)", c.name, r.stdout, c.want, r.stderr)
 		}
@@ -206,8 +205,8 @@ func TestPassthroughOverridesUserAndPort(t *testing.T) {
 func TestUserAtQueryPrefixWins(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := connectEnv(t)
-	r := e.runSSH(bin, nil, "--dry-run", "root@web2")
-	if r.stdout != "ssh -p 2222 root@web2.example.com\n" {
+	r := e.runSSH(bin, nil, "--dry-run", "root@app2")
+	if r.stdout != "ssh root@app2.example.com\n" {
 		t.Fatalf("got %+v", r)
 	}
 }
