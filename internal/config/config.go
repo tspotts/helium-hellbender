@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -215,6 +216,9 @@ func Load(path string) (*Config, error) {
 			}
 		case "chef":
 		case "relbase":
+			if err := validateRelbase(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
 		default:
 			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
 		}
@@ -255,6 +259,27 @@ func foreignKeys(s Source) []string {
 		}
 	}
 	return bad
+}
+
+// validateRelbase checks that url is the complete /mysqld endpoint: absolute,
+// http(s), and a path ending in /mysqld with no trailing slash. Any query
+// string is ignored by the path rule. Other Relbase endpoints return other
+// shapes, so a bare base URL is rejected here rather than failing at Sync.
+func validateRelbase(s Source) error {
+	if s.URL == "" {
+		return errors.New("url is required")
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil {
+		return fmt.Errorf("url %q: %w", s.URL, err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("url %q must be an absolute http(s) URL", s.URL)
+	}
+	if !strings.HasSuffix(u.Path, "/mysqld") {
+		return fmt.Errorf("url %q must be the complete /mysqld endpoint (.../mysqld, no trailing slash)", s.URL)
+	}
+	return nil
 }
 
 func validateGCP(s Source) error {
