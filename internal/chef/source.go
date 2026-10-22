@@ -29,7 +29,7 @@ type Options struct {
 
 // filter is the attribute list requested with knife's -f (partial search).
 // knife requires key=path pairs; bare attribute names crash it.
-const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,chef_environment=chef_environment,run_list=run_list,tags=tags,policy_name=policy_name,policy_group=policy_group"
+const filter = "name=name,fqdn=fqdn,ipaddress=ipaddress,platform=platform,run_list=run_list,tags=tags,policy_name=policy_name,policy_group=policy_group"
 
 // Fetch runs knife and turns every node into an Observation. The Scope is the
 // Source name: one Source is one Chef server.
@@ -92,7 +92,6 @@ type node struct {
 	FQDN        string   `json:"fqdn"`
 	IPAddress   string   `json:"ipaddress"`
 	Platform    string   `json:"platform"`
-	Environment string   `json:"chef_environment"`
 	RunList     []string `json:"run_list"`
 	Tags        []string `json:"tags"`
 	PolicyName  string   `json:"policy_name"`
@@ -149,10 +148,7 @@ func observe(source string, n node) model.Observation {
 	o := model.Observation{
 		Source: source, Scope: source,
 		Name:       n.Name,
-		Attributes: map[string]string{"chef.node_name": n.Name},
-	}
-	if n.Environment != "" {
-		o.Attributes["chef.environment"] = n.Environment
+		Attributes: map[string]string{},
 	}
 	if n.Platform != "" {
 		o.Attributes["chef.platform"] = n.Platform
@@ -168,7 +164,6 @@ func observe(source string, n node) model.Observation {
 	}
 	if n.PolicyName != "" {
 		o.Attributes["chef.policy_name"] = n.PolicyName
-		o.Labels = append(o.Labels, model.Label("chef-policy", n.PolicyName))
 	}
 	if n.PolicyGroup != "" {
 		o.Attributes["chef.policy_group"] = n.PolicyGroup
