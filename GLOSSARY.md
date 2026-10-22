@@ -9,11 +9,11 @@ A server the admin can ssh to: the merge of every Observation that refers to the
 _Avoid_: Server, node, machine, system
 
 **FQDN**:
-A Host's fully qualified domain name, used as its display name when any Source knows one. A name from Chef or an inventory outranks one a Source derives itself, such as GCP's internal DNS name. Connect prefers it over the Host's IP addresses.
+A Host's fully qualified domain name, used as its display name when any Source knows one. A name from Chef, an inventory or Relbase outranks one a Source derives itself, such as GCP's internal DNS name. Connect prefers it over the Host's IP addresses.
 _Avoid_: Hostname, display name
 
 **Source**:
-An external place that knows about hosts (GCP, Ansible inventory, Chef).
+An external place that knows about hosts (GCP, Ansible inventory, Chef, Relbase). Relbase is Etsy's registry of MySQL/Vitess database hosts.
 _Avoid_: Provider, backend, inventory
 
 **Sync**:
@@ -37,7 +37,7 @@ The shell offering subcommands, flags, Source names or Host names when the user 
 _Avoid_: Autocomplete, suggestions
 
 **Stale**:
-A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion (or, for Chef, search query) has changed since it was synced.
+A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion (or, for Chef and Relbase, query) has changed since it was synced.
 _Avoid_: Expired, outdated
 
 **Due**:
@@ -61,7 +61,7 @@ A Source's list of name patterns. An Observation whose name matches one is dropp
 _Avoid_: Filter, blacklist, ignore list
 
 **Scope**:
-The unit a Sync replaces or retains as a whole: one GCP project, one inventory file, or one Chef server. Each Scope has its own status.
+The unit a Sync replaces or retains as a whole: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status.
 _Avoid_: Partition, namespace, shard
 
 **Sync duration**:
@@ -142,7 +142,7 @@ One bordered card for each Source that observed the Selection, showing every Att
 _Avoid_: Metadata tile, provenance tile, card, panel
 
 **Tile flow**:
-How the Host detail arranges Source tiles. The user chooses it in config: strips (the default), columns, or packed-columns. In columns and packed-columns every tile is drawn at exactly the width and height its content needs. Tiles are placed in the fixed tile order (inventory, chef, gcp, then Source name, Scope, name), except that packed-columns lets a later, smaller tile drop into a gap under an earlier column.
+How the Host detail arranges Source tiles. The user chooses it in config: strips (the default), columns, or packed-columns. In columns and packed-columns every tile is drawn at exactly the width and height its content needs. Tiles are placed in the fixed tile order (inventory, chef, gcp, relbase, then Source name, Scope, name), except that packed-columns lets a later, smaller tile drop into a gap under an earlier column.
 _Avoid_: Tile layout (Layout is where the Host detail sits)
 
 **Tile strip**:
