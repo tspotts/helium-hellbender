@@ -13,7 +13,7 @@ A Host's fully qualified domain name, used as its display name when any Source k
 _Avoid_: Hostname, display name
 
 **Source**:
-An external place that knows about hosts (GCP, Ansible inventory, Chef). A Chef Source fetches its nodes either by search, which returns each node's address and policy Attributes and can be narrowed by a query, or by list, which returns node names only. It is one Source either way: both show as Chef, in the same place among the Source tiles.
+An external place that knows about hosts (GCP, Ansible inventory, Chef).
 _Avoid_: Provider, backend, inventory
 
 **Sync**:
@@ -37,7 +37,7 @@ The shell offering subcommands, flags, Source names or Host names when the user 
 _Avoid_: Autocomplete, suggestions
 
 **Stale**:
-A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion (or, for Chef, search query or fetch method) has changed since it was synced.
+A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion (or, for Chef, search query) has changed since it was synced.
 _Avoid_: Expired, outdated
 
 **Due**:

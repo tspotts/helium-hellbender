@@ -22,9 +22,7 @@ func TestSourceKeysMustBelongToSourceType(t *testing.T) {
 		"projects on inventory": "[[source]]\nname=\"a\"\ntype=\"inventory\"\npaths=[\"x\"]\nprojects=[\"p\"]\n",
 		"paths on gcp":          "[[source]]\nname=\"a\"\ntype=\"gcp\"\nprojects=[\"p\"]\npaths=[\"x\"]\n",
 		"query on inventory":    "[[source]]\nname=\"a\"\ntype=\"inventory\"\npaths=[\"x\"]\nquery=\"q\"\n",
-		"workers on chef":       "[[source]]\nname=\"a\"\ntype=\"chef_search\"\nworkers=3\n",
-		"query on chef_list":    "[[source]]\nname=\"a\"\ntype=\"chef_list\"\nquery=\"q\"\n",
-		"knife on gcp":          "[[source]]\nname=\"a\"\ntype=\"gcp\"\nprojects=[\"p\"]\nknife=\"k\"\n",
+		"workers on chef":       "[[source]]\nname=\"a\"\ntype=\"chef\"\nworkers=3\n",
 	}
 	for name, body := range cases {
 		_, err := load(t, body)
@@ -37,8 +35,7 @@ func TestSourceKeysMustBelongToSourceType(t *testing.T) {
 func TestValidSourcesOfEachTypeLoad(t *testing.T) {
 	_, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\n"+
 		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nworkers=2\n"+
-		"[[source]]\nname=\"c\"\ntype=\"chef_search\"\nknife=\"k\"\nquery=\"q\"\n"+
-		"[[source]]\nname=\"l\"\ntype=\"chef_list\"\nknife=\"k\"\nprofile=\"p\"\nconfig=\"c\"\n")
+		"[[source]]\nname=\"c\"\ntype=\"chef\"\nknife=\"k\"\nquery=\"q\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +54,7 @@ func TestAddressPreferenceValuesAreValidated(t *testing.T) {
 func TestExcludeHostsIsValidOnEverySourceType(t *testing.T) {
 	cfg, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\nexclude_hosts=[\"^test-\"]\n"+
 		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nexclude_hosts=[\"\\\\.sandbox\\\\.\"]\n"+
-		"[[source]]\nname=\"c\"\ntype=\"chef_search\"\nexclude_hosts=[\"a\", \"b\"]\n")
+		"[[source]]\nname=\"c\"\ntype=\"chef\"\nexclude_hosts=[\"a\", \"b\"]\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +137,7 @@ func TestPickerHighlightRejectsUnknownStyle(t *testing.T) {
 func TestRemovedMergeKeysAreUnknown(t *testing.T) {
 	src := "[[source]]\nname=\"a\"\ntype=\"%s\"\n%s\n"
 	cases := map[string]string{
-		"source_priority":    "source_priority = [\"gcp\"]\n[[source]]\nname=\"a\"\ntype=\"chef_search\"\n",
+		"source_priority":    "source_priority = [\"gcp\"]\n[[source]]\nname=\"a\"\ntype=\"chef\"\n",
 		"environment_var":    fmt.Sprintf(src, "inventory", "paths=[\"x\"]\nenvironment_var=\"e\""),
 		"os_var":             fmt.Sprintf(src, "inventory", "paths=[\"x\"]\nos_var=\"o\""),
 		"environment_labels": fmt.Sprintf(src, "gcp", "projects=[\"p\"]\nenvironment_labels=[\"env\"]"),
@@ -151,12 +148,5 @@ func TestRemovedMergeKeysAreUnknown(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "unknown config keys") || !strings.Contains(err.Error(), key) {
 			t.Errorf("%s: err = %v", key, err)
 		}
-	}
-}
-
-func TestPlainChefTypeIsUnsupported(t *testing.T) {
-	_, err := load(t, "[[source]]\nname=\"c\"\ntype=\"chef\"\n")
-	if err == nil || !strings.Contains(err.Error(), `unsupported type "chef"`) {
-		t.Errorf("err = %v", err)
 	}
 }
