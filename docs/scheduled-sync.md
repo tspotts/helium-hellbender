@@ -9,7 +9,7 @@ Pick the scheduler for your system: [cron](#cron) (anywhere), [launchd](#macos-l
 ## cron
 
 1. Find the absolute path of the binary: `command -v hh`.
-2. Find the directories holding `gcloud` and `knife` (`command -v gcloud knife`). Cron starts with a minimal `PATH`.
+2. Find the directory holding `gcloud` (`command -v gcloud`), if you have `gcp` Sources. Chef and Relbase Sources need no tool. Cron starts with a minimal `PATH`.
 3. Edit your crontab with `crontab -e`:
 
    ```cron
@@ -95,7 +95,7 @@ RandomizedDelaySec=5m
 WantedBy=timers.target
 ```
 
-`%h` is your home directory. Without `--config`, `hh` reads `~/.config/hh/config.toml`. Add the directories holding `gcloud` and `knife` to `PATH`. Then enable it:
+`%h` is your home directory. Without `--config`, `hh` reads `~/.config/hh/config.toml`. Add the directory holding `gcloud` to `PATH` if you have `gcp` Sources. Then enable it:
 
 ```sh
 systemctl --user daemon-reload
@@ -113,5 +113,5 @@ systemctl --user list-timers hh-sync.timer  # when it last and next runs
 - The log holds one line per Source, such as `chef: ok (3 scopes, 120 hosts, 4 excluded)`. Failures appear there too.
 - `hh sync` exits 5 if any Scope failed or was partial, which cron ignores (systemd marks the unit failed). To be told, wrap the command in a small script that checks the exit code and alerts you.
 - If another sync is running, `hh sync` waits for it, then exits 0 without syncing again.
-- GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when the job runs. Chef Sources need knife to work non-interactively with your keys. Relbase Sources need only network access to the Relbase server: no tool and no credentials.
+- GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when the job runs. Chef Sources need their client key file readable by the job (and, in profile mode, `~/.chef/credentials`, so `HOME` or `CHEF_HOME` must point at the right place); no tool is involved. Relbase Sources need only network access to the Relbase server: no tool and no credentials.
 - The job runs as you, so it uses your config, your Cache and your credentials. A different user would build a separate Cache.
