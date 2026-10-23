@@ -769,13 +769,47 @@ func TestTileRowLabelsDrawTheStoredKeyWhateverTheSourceIsCalled(t *testing.T) {
 }
 
 func TestViewDrawsAMultiValuedAttributeAsOneRowAndGivesNoLabelsGroupToANonGCPTile(t *testing.T) {
-	h := model.Host{Name: "db1", Sources: []model.Provenance{{Source: "relbase", SourceType: "relbase", Scope: "relbase",
-		Attributes: map[string]model.Values{"db": {"orders", "users"}, "side": {"A"}}}}}
+	h := model.Host{Name: "web1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s",
+		Attributes: map[string]model.Values{"group": {"edge", "web"}, "ansible_user": {"deploy"}}}}}
 	v := strip(New(fixedHosts(h), "").View(120, 30))
-	if !strings.Contains(v, "db orders, users") {
-		t.Errorf("want one db row holding both values:\n%s", v)
+	if !strings.Contains(v, "group edge, web") {
+		t.Errorf("want one group row holding both values:\n%s", v)
 	}
 	if strings.Contains(v, "labels") || strings.Count(v, "╭") != 1 {
 		t.Errorf("a tile with no Labels draws no Labels group:\n%s", v)
+	}
+}
+
+func relbaseHost() model.Host {
+	return model.Host{Name: "db1", Sources: []model.Provenance{{Source: "relbase", SourceType: "relbase", Scope: "relbase",
+		Attributes: map[string]model.Values{"db": {"orders", "users"}, "keyrange": {"-55"}, "tablet_type": {"master"}, "side": {"A"}}}}}
+}
+
+func TestRelbaseTileGroupsDBKeyrangeAndTabletTypeInANestedBox(t *testing.T) {
+	v := strip(New(fixedHosts(relbaseHost()), "").View(120, 30))
+	if strings.Count(v, "╭") != 2 { // the tile and the nested box
+		t.Errorf("want the tile and one nested box:\n%s", v)
+	}
+	if strings.Count(v, "database") != 1 || strings.Contains(v, "labels") {
+		t.Errorf("want one 'database' heading and no 'labels':\n%s", v)
+	}
+	// One line per value, in key order, inside the box and below the heading.
+	_, box, _ := strings.Cut(v, "database")
+	last := -1
+	for _, line := range []string{"db=orders", "db=users", "keyrange=-55", "tablet_type=master"} {
+		at := strings.Index(box, line)
+		if at <= last {
+			t.Errorf("%q missing or out of order after the heading:\n%s", line, v)
+		}
+		last = at
+	}
+	// What is not in the box stays an ordinary row, and nothing is drawn twice.
+	if !strings.Contains(v, "side A") {
+		t.Errorf("want side as an ordinary row:\n%s", v)
+	}
+	for _, dup := range []string{"db orders", "keyrange -55", "tablet_type master"} {
+		if strings.Contains(v, dup) {
+			t.Errorf("%q is drawn as a row as well as in the box:\n%s", dup, v)
+		}
 	}
 }
