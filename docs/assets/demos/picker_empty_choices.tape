@@ -9,46 +9,46 @@ Source scripts/demo/settings.tape
 Source scripts/demo/prelude.tape
 
 Type "hh --picker-empty-choices dim"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 2250ms
+Sleep 3400ms
 Type "prod platform_version:"
-Sleep 1200ms
+Sleep 1800ms
 Tab
-Sleep 5250ms
+Sleep 7900ms
 Ctrl+C
-Sleep 450ms
+Sleep 700ms
 Type "clear"
 Enter
 
 Type "hh --picker-empty-choices hide"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 2250ms
+Sleep 3400ms
 Type "prod platform_version:"
-Sleep 1200ms
+Sleep 1800ms
 Tab
-Sleep 5250ms
+Sleep 7900ms
 # Every choice empty: only the web Hosts have canary, `app` keeps none of them,
 # so under hide there is nothing to offer and Tab opens no box.
 Ctrl+U
-Sleep 450ms
+Sleep 700ms
 Type "app canary:"
-Sleep 1200ms
+Sleep 1800ms
 Tab
-Sleep 3750ms
+Sleep 5600ms
 Ctrl+C
-Sleep 450ms
+Sleep 700ms
 Type "clear"
 Enter
 
 Type "hh --picker-empty-choices keep"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 2250ms
+Sleep 3400ms
 Type "prod platform_version:"
-Sleep 1200ms
+Sleep 1800ms
 Tab
-Sleep 5250ms
+Sleep 7900ms
 Ctrl+C
-Sleep 750ms
+Sleep 1100ms

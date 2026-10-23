@@ -169,12 +169,15 @@ func TestDemoSettingsAreSlowAndTheGalleryStaysAtRealSpeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contains(t, string(b), "Set TypingSpeed 140ms")
+	contains(t, string(b), "Set TypingSpeed 200ms")
 	contains(t, string(b), "Set PlaybackSpeed 1\n")
 	g, err := os.ReadFile(filepath.Join(root, "scripts/demo/highlight.tape.tmpl"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The gallery types the flag instead of showing a rewritten config.
+	contains(t, string(g), `--picker-highlight @STYLE@"`)
+	notContains(t, string(g), "HH_CONFIG")
 	notContains(t, string(g), "TypingSpeed")
 	notContains(t, string(g), "PlaybackSpeed")
 }

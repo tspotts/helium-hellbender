@@ -12,35 +12,35 @@ Set Height 560
 Source scripts/demo/prelude.tape
 
 Type "hh --picker-layout stacked web prod"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 4500ms
+Sleep 6750ms
 Escape
-Sleep 750ms
+Sleep 1100ms
 
 Ctrl+L
-Sleep 450ms
+Sleep 700ms
 Type "hh --picker-layout side-by-side web prod"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 4500ms
+Sleep 6750ms
 Escape
-Sleep 750ms
+Sleep 1100ms
 
 Ctrl+L
-Sleep 450ms
+Sleep 700ms
 # Hidden: vhs cannot resize the terminal mid-recording, so for this run hh is
 # wrapped to shrink the pty to 80 columns and restore it, which the Picker sees
 # as a window resize (SIGWINCH).
 Hide
-Type `set +m; c=$(stty size | cut -d' ' -f2); hh() { ( sleep 3.75; stty cols 80; sleep 4.5; stty cols $c ) </dev/tty >/dev/null 2>&1 & command hh "$@"; }`
+Type `set +m; c=$(stty size | cut -d' ' -f2); hh() { ( sleep 5.6; stty cols 80; sleep 6.75; stty cols $c ) </dev/tty >/dev/null 2>&1 & command hh "$@"; }`
 Enter
-Sleep 450ms
+Sleep 700ms
 Show
 
 Type "hh --picker-layout auto web prod"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 12750ms
+Sleep 19100ms
 Escape
-Sleep 750ms
+Sleep 1100ms

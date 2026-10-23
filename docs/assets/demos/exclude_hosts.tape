@@ -17,14 +17,14 @@ Enter
 Show
 
 Type "head -4 $HOME/excluding.toml"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 3750ms
+Sleep 5600ms
 Type "hh --config $HOME/excluding.toml sync"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 4500ms
+Sleep 6750ms
 Type "hh --config $HOME/excluding.toml search web-04"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 4500ms
+Sleep 6750ms

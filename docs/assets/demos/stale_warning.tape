@@ -6,20 +6,20 @@ Source scripts/demo/settings.tape
 Source scripts/demo/prelude.tape
 
 Type "hh search web-01.prod"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 3s
+Sleep 4500ms
 
 # Hidden: let the 1s pass, so the demo does not depend on typing speed.
 Hide
-Sleep 1500ms
+Sleep 2250ms
 Show
 Type "hh --stale-after=1s search web-01.prod"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 5250ms
+Sleep 7900ms
 
 Type "hh --stale-after=1s --no-warn-stale search web-01.prod"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 5250ms
+Sleep 7900ms

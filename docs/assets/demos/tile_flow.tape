@@ -7,32 +7,32 @@ Set Height 860
 Source scripts/demo/prelude.tape
 
 Type "hh --tile-flow strips"
-Sleep 1200ms
+Sleep 1800ms
 Enter
-Sleep 1200ms
+Sleep 1800ms
 Type "mesh-01"
-Sleep 5250ms
+Sleep 7900ms
 Escape
-Sleep 450ms
+Sleep 700ms
 Type "clear"
 Enter
 
 Type "hh --tile-flow columns"
-Sleep 1200ms
+Sleep 1800ms
 Enter
-Sleep 1200ms
+Sleep 1800ms
 Type "mesh-01"
-Sleep 5250ms
+Sleep 7900ms
 Escape
-Sleep 450ms
+Sleep 700ms
 Type "clear"
 Enter
 
 Type "hh --tile-flow packed-columns"
-Sleep 1200ms
+Sleep 1800ms
 Enter
-Sleep 1200ms
+Sleep 1800ms
 Type "mesh-01"
-Sleep 5250ms
+Sleep 7900ms
 Escape
-Sleep 450ms
+Sleep 700ms
