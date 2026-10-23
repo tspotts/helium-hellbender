@@ -2,39 +2,66 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // teaserHost is the Host the README teaser connects to: the first match of
 // the Query "web prod" in the generated demo fleet.
 const teaserHost = "web-01.prod.example.com"
 
-// skipUntilDemoServesChef skips a test that needs the demo or smoke
-// environment to sync a Chef Source. Those still fake `knife`, which hh no
-// longer runs; slice 7 (#219) serves their Chef Source from fakechef and
-// removes this.
-func skipUntilDemoServesChef(t *testing.T) {
+// demoChefBin builds the demo Chef server once for the whole run; env.sh
+// would build it itself, but under the tests' fake HOME it has no Go cache.
+var (
+	demoChefOnce sync.Once
+	demoChefPath string
+	demoChefErr  error
+)
+
+func demoChefBin(t *testing.T) string {
 	t.Helper()
-	t.Skip("demo/smoke still fake knife; they move to fakechef in #219")
+	demoChefOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "hh-demochef")
+		if err != nil {
+			demoChefErr = err
+			return
+		}
+		demoChefPath = filepath.Join(dir, "demochef")
+		if out, err := exec.Command("go", "build", "-o", demoChefPath, "../scripts/demo/chef").CombinedOutput(); err != nil {
+			demoChefErr = fmt.Errorf("%v\n%s", err, out)
+		}
+	})
+	if demoChefErr != nil {
+		t.Fatal(demoChefErr)
+	}
+	return demoChefPath
 }
 
 // demoShell runs script in sh with the demo environment of scripts/demo/env.sh
 // loaded (the same `eval` the demo runner uses), and returns its output.
 func demoShell(t *testing.T, script string, extraEnv ...string) (string, int) {
 	t.Helper()
-	skipUntilDemoServesChef(t)
+	return demoShellIn(t, t.TempDir(), script, extraEnv...)
+}
+
+// demoShellIn is demoShell with the demo environment built in dir.
+func demoShellIn(t *testing.T, dir, script string, extraEnv ...string) (string, int) {
+	t.Helper()
 	root := repoRoot(t)
-	dir := t.TempDir()
 	cmd := exec.Command("sh", "-c", `eval "$("$ROOT/scripts/demo/env.sh" "$DIR" "$HH")" && `+script)
 	cmd.Env = append([]string{
 		"ROOT=" + root, "DIR=" + dir, "HH=" + binPath,
 		"PATH=" + os.Getenv("PATH"), "HOME=/nonexistent-real-home",
+		"DEMO_CHEF_BIN=" + demoChefBin(t),
 	}, extraEnv...)
 	out, err := cmd.CombinedOutput()
 	code := 0
@@ -223,22 +250,72 @@ func TestNewDemosShowTheirCommandsAndAreLinkedFromDocs(t *testing.T) {
 }
 
 // sync_progress needs a Sync that takes long enough to show the bar, so the
-// demo's fake knife can be told to wait; unset, it answers at once.
-func TestDemoFakeKnifeWaitsForDemoKnifeDelay(t *testing.T) {
+// demo's Chef server can be told to wait; unset, it answers at once.
+func TestDemoChefServerWaitsForDemoChefDelay(t *testing.T) {
 	t.Parallel()
-	out, code := demoShell(t, `time -p env DEMO_KNIFE_DELAY=1 knife search node '*:*' >/dev/null`)
+	out, code := demoShell(t, `time -p env DEMO_CHEF_DELAY=1 hh sync chef >/dev/null`)
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
 	// At least a second; a loaded machine may take longer.
 	if !regexp.MustCompile(`real [1-9]`).MatchString(out) {
-		t.Errorf("knife with DEMO_KNIFE_DELAY=1 took %q, want about a second", out)
+		t.Errorf("hh sync chef with DEMO_CHEF_DELAY=1 took %q, want about a second", out)
+	}
+	fast, code := demoShell(t, `time -p hh sync chef >/dev/null`)
+	if code != 0 || !regexp.MustCompile(`real 0\.`).MatchString(fast) {
+		t.Errorf("hh sync chef without the delay: exit %d, %q, want under a second", code, fast)
 	}
 	tape, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/assets/demos/sync_progress.tape"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	contains(t, string(tape), "DEMO_KNIFE_DELAY=")
+	contains(t, string(tape), "DEMO_CHEF_DELAY=")
+	notContains(t, string(tape), "KNIFE")
+}
+
+// The demo Source reaches the demo server through the real keys: a verified
+// TLS URL with the organization, and the generated certificate as ssl_ca_file.
+func TestDemoConfigReachesChefOverVerifiedTLS(t *testing.T) {
+	t.Parallel()
+	out, code := demoShell(t, `cat "$HH_CONFIG"`)
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	for _, want := range []string{`client_name = `, `client_key = `, `ssl_ca_file = `} {
+		contains(t, out, want)
+	}
+	if !regexp.MustCompile(`chef_server_url = "https://127\.0\.0\.1:\d+/organizations/\w+"`).MatchString(out) {
+		t.Errorf("config has no loopback https chef_server_url with an organization:\n%s", out)
+	}
+	notContains(t, out, "knife")
+}
+
+// The demo Chef server runs only as long as the demo environment: removing
+// the directory env.sh built stops it.
+func TestDemoChefServerStopsWhenItsDirIsGone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	out, code := demoShellIn(t, dir, `echo "$DEMO_CHEF_PID"`)
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(out))
+	if err != nil {
+		t.Fatalf("DEMO_CHEF_PID = %q", out)
+	}
+	if err := syscall.Kill(pid, 0); err != nil {
+		t.Fatalf("demo Chef server %d is not running after env.sh: %v", pid, err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50; i++ {
+		if syscall.Kill(pid, 0) != nil {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Errorf("demo Chef server %d still running 5s after its directory was removed", pid)
 }
 
 // exclude_hosts.tape changes the chef Source's Scope, so it must not do that
