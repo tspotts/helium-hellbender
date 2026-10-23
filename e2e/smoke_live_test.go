@@ -146,7 +146,7 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 		if r.Method != "POST" || r.Path != "/organizations/"+chefOrg+"/search/node" {
 			t.Errorf("unexpected Chef request %s %s", r.Method, r.Path)
 		}
-		if strings.Contains(r.RawQuery, "name%3A%5B") {
+		if strings.Contains(r.RawQuery, "name:%5B") {
 			probes++
 		}
 		if r.Status == 401 {

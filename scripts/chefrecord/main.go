@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -120,7 +119,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	signer := chef.Signer{ClientName: *name, Key: key}
 
 	send := func(p probe) (*http.Response, error) {
-		u := fmt.Sprintf("%s/search/node?q=%s&start=%d&rows=1000", strings.TrimSuffix(*server, "/"), url.QueryEscape(p.q), p.start)
+		u := strings.TrimSuffix(*server, "/") + "/search/node?" + chef.SearchQuery(p.q, p.start, 1000)
 		req, err := http.NewRequest("POST", u, strings.NewReader(body))
 		if err != nil {
 			return nil, err
