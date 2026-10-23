@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -264,4 +266,67 @@ func TestShurikenNeverStylesAnUnmatchedRune(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestShurikenDrawsOnlyInTheCellsTheNameLeavesFree(t *testing.T) {
+	withColor(t)
+	n := len([]rune(shortName))
+	for phase := 0; phase < 36; phase++ {
+		draw := func(width int) string {
+			return ansi.Strip(highlightRow(shortName, shortMarks, width, settings.HighlightShuriken, phase))
+		}
+		if got := draw(n); got != shortName {
+			t.Errorf("phase %d, no free cell: drew %q, want the name alone", phase, got)
+		}
+		// Two free cells: the lodged cell (one past a blank) fits, a flight cell further right does not.
+		got, want := draw(n+2), shortName
+		if phase%36 >= 3 { // before that the star is 4, 2 or 1 cells beyond its lodged cell
+			want = shortName + " " + string([]rune(got)[n+1])
+		}
+		if got != want {
+			t.Errorf("phase %d, two free cells: drew %q, want %q", phase, got, want)
+		}
+	}
+}
+
+func TestShurikenNeverOverflowsItsWidthOrMovesTheName(t *testing.T) {
+	withColor(t)
+	for width := 0; width <= 20; width++ {
+		for phase := 0; phase < 36; phase++ {
+			got := highlightRow(longName, longMarks, width, settings.HighlightShuriken, phase)
+			if w := ansi.StringWidth(got); w > width {
+				t.Fatalf("width %d, phase %d: drew %d cells: %q", width, phase, w, ansi.Strip(got))
+			}
+			if plain := ansi.Strip(got); !strings.HasPrefix(plain, longName[:min(width, len(longName))]) && width >= len(longName) {
+				t.Fatalf("width %d, phase %d: name moved or covered: %q", width, phase, plain)
+			}
+		}
+	}
+}
+
+func TestShurikenCutNameKeepsItsClipMarkerAndHasNoStar(t *testing.T) {
+	withColor(t)
+	for phase := 0; phase < 36; phase++ {
+		got := highlightRow(longName, longMarks, 6, settings.HighlightShuriken, phase)
+		if plain := ansi.Strip(got); plain != "web-p~" {
+			t.Errorf("phase %d: drew %q, want %q", phase, plain, "web-p~")
+		}
+	}
+}
+
+func TestShurikenStarIsOnTheHostListAndNotInTheHostDetail(t *testing.T) {
+	withColor(t)
+	m := New(fixedHosts(named("web-01"), named("web-02.example.com")), "name:web")
+	m.Options.Highlight = settings.HighlightShuriken
+	m.Phase = 4
+	// One star per Host list row that has room for it. The side-by-side list is
+	// only as wide as the longest name, so that row has none; the Host detail
+	// draws a tile, which never has a star.
+	want := map[settings.Layout]int{settings.LayoutStacked: 2, settings.LayoutSideBySide: 1}
+	inBothLayouts(t, func(t *testing.T, l settings.Layout) {
+		m.Options.Layout = l
+		if n := strings.Count(ansi.Strip(m.View(120, 40)), "✶"); n != want[l] {
+			t.Errorf("the lodged star is drawn %d times, want %d", n, want[l])
+		}
+	})
 }
