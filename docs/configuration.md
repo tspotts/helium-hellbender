@@ -116,7 +116,7 @@ Client key: the file must be an unencrypted RSA private key (PKCS#1 or PKCS#8); 
 
 TLS is always verified; there is no switch to turn it off, and no client certificate is sent. `hh` trusts the system roots plus `SSL_CERT_FILE` (if set) plus one more source: the Source's `ssl_ca_file`, else the profile's `ssl_ca_file` or `ssl_ca_path`, else the PEM files in `~/.chef/trusted_certs`. A profile that sets `ssl_verify_mode :verify_none` is rejected with an error; set `ssl_ca_file` to trust a private CA instead.
 
-`hh` reads only the environment variables `CHEF_PROFILE`, `CHEF_HOME`, `CHEF_CREDENTIALS_FILE` and `SSL_CERT_FILE`. It does not read `~/.chef/config.rb` or `knife.rb`.
+`hh` reads only the environment variables `CHEF_PROFILE`, `CHEF_HOME`, `CHEF_CREDENTIALS_FILE` and `SSL_CERT_FILE`.
 
 ```toml
 [[source]]
