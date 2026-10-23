@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -64,5 +65,22 @@ func TestBackgroundSyncPrintsNoProgress(t *testing.T) {
 	_, se, _ := progressRun(t, "sync", "--background")
 	if strings.Contains(se, "✓") || strings.Contains(se, "%") {
 		t.Errorf("--background must not draw progress, got %q", se)
+	}
+}
+
+func TestSyncSummaryOnTTYShowsEachSourcesRuntime(t *testing.T) {
+	withTTY(t, true)
+	so, _, _ := progressRun(t, "sync")
+	re := regexp.MustCompile(`inv: ok \(2 scopes, 3 hosts, \d+(\.\d+)?(µs|ms|s)\)`)
+	if !re.MatchString(so) {
+		t.Errorf("summary line lacks the runtime, got %q", so)
+	}
+}
+
+func TestSyncSummaryWithoutTTYHasNoRuntime(t *testing.T) {
+	withTTY(t, false)
+	so, _, _ := progressRun(t, "sync")
+	if so != "inv: ok (2 scopes, 3 hosts)\n" {
+		t.Errorf("piped summary must stay stable for scripts, got %q", so)
 	}
 }
