@@ -37,6 +37,8 @@ type Config struct {
 	ClientName string
 	PublicKey  *rsa.PublicKey // verifies request signatures
 	Now        func() time.Time
+	// Certificate is the server's TLS certificate; zero means httptest's own.
+	Certificate *tls.Certificate
 }
 
 // Request is one logged request.
@@ -73,15 +75,29 @@ type Server struct {
 // New starts a Server and stops it when the test ends.
 func New(t testing.TB, cfg Config) *Server {
 	t.Helper()
+	s := Start(cfg)
+	t.Cleanup(s.Close)
+	return s
+}
+
+// Start starts a Server for a caller that is not a test (the demo server in
+// scripts/demo/chef); the caller stops it with Close.
+func Start(cfg Config) *Server {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
 	s := &Server{cfg: cfg}
-	s.ts = httptest.NewTLSServer(http.HandlerFunc(s.serve))
+	s.ts = httptest.NewUnstartedServer(http.HandlerFunc(s.serve))
+	if cfg.Certificate != nil {
+		s.ts.TLS = &tls.Config{Certificates: []tls.Certificate{*cfg.Certificate}}
+	}
+	s.ts.StartTLS()
 	s.URL = s.ts.URL
-	t.Cleanup(s.ts.Close)
 	return s
 }
+
+// Close stops the server.
+func (s *Server) Close() { s.ts.Close() }
 
 // Client returns an HTTP client that trusts the server certificate.
 func (s *Server) Client() *http.Client { return s.ts.Client() }
