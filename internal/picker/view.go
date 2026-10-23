@@ -61,9 +61,10 @@ const (
 // tileRow is one value a Source reports.
 type tileRow struct {
 	Field, Value string
-	Address      bool     // the row is an address, its Field the address kind
-	Values       []string // a boxed row only: one key=value line per label or grouped Attribute value, in order
-	Boxed        bool     // the row is a nested box headed by its Field, holding Values
+	Address      bool        // the row is an address, its Field the address kind
+	Values       []string    // a boxed row only: one key=value line per Label, in order
+	Pairs        [][2]string // a boxed row only: one Attribute key and value per line, in order
+	Boxed        bool        // the row is a nested box headed by its Field, holding Values or Pairs
 }
 
 // tile is everything one Source (Scope) says about a Host.
@@ -79,7 +80,8 @@ const labelsField = "labels"
 
 // attributeGroups are the Attributes a Source type draws together in a nested
 // box instead of one row each, by Source type: the box's heading and the keys it
-// holds, in order. Each value of a key is a line of its own.
+// holds, in order. Each value of a key is a line of its own, drawn as an
+// ordinary Attribute row inside the box.
 var attributeGroups = map[string]struct {
 	heading string
 	keys    []string
@@ -126,14 +128,14 @@ func sourceTiles(h model.Host) []tile {
 			t.Rows = append(t.Rows, tileRow{Field: labelsField, Values: p.Labels, Boxed: true})
 		}
 		if hasGroup {
-			var lines []string
+			var pairs [][2]string
 			for _, k := range g.keys {
 				for _, val := range p.Attributes[k] {
-					lines = append(lines, k+"="+val)
+					pairs = append(pairs, [2]string{k, val})
 				}
 			}
-			if len(lines) > 0 {
-				t.Rows = append(t.Rows, tileRow{Field: g.heading, Values: lines, Boxed: true})
+			if len(pairs) > 0 {
+				t.Rows = append(t.Rows, tileRow{Field: g.heading, Pairs: pairs, Boxed: true})
 			}
 		}
 		out = append(out, t)
@@ -501,6 +503,9 @@ func tileWidth(t tile) int {
 			for _, l := range r.Values {
 				inner = max(inner, ansi.StringWidth(l)+labelBoxChrome)
 			}
+			for _, kv := range r.Pairs {
+				inner = max(inner, ansi.StringWidth(kv[0])+1+ansi.StringWidth(kv[1])+labelBoxChrome)
+			}
 			continue
 		}
 		inner = max(inner, ansi.StringWidth(r.Field)+1+ansi.StringWidth(r.Value))
@@ -564,9 +569,13 @@ func tileBox(t tile, w int, lines []string, height int) string {
 func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 	if r.Boxed {
 		// a nested box: the border and padding take 4 of the tile's inner width
+		lines := labelLines(r.Values, inner-4, hl)
+		for _, kv := range r.Pairs {
+			lines = append(lines, rowLines(t, tileRow{Field: kv[0], Value: kv[1]}, inner-4, hl)...)
+		}
 		box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#555555")).
 			Padding(0, 1).Width(inner - 2).
-			Render(strings.Join(labelLines(r.Values, inner-4, hl), "\n"))
+			Render(strings.Join(lines, "\n"))
 		return append([]string{dimStyle.Render(r.Field)}, strings.Split(box, "\n")...)
 	}
 	label := r.Field
@@ -584,8 +593,8 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 // the query's matches marked.
 type hlFunc func(f search.Field, value string, room int) string
 
-// labelLines lays the key=value lines of a nested box out one per line, each
-// clipped to room cells.
+// labelLines lays the Labels of a nested box out one per line, each clipped to
+// room cells.
 func labelLines(labels []string, room int, hl hlFunc) []string {
 	lines := make([]string, len(labels))
 	for i, l := range labels {
