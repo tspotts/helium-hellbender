@@ -28,13 +28,13 @@ import (
 // e2e/testdata/chef/recorded): fqdn is null on a real server, and ipaddress and
 // platform_version are null on nodes that have not reported them. The last is
 // a guessed policyfile node, which no recording covers (UNVERIFIED: guessed shape).
-// No recording covers tags or roles either, so web1's tags and roles (each a
-// list of strings) are UNVERIFIED: guessed shape, to be settled by a recording
-// from `make smoke`.
+// Recorded 2026-10-23 on a real server: tags is [] or null and roles is null, as
+// on bare-node. No recording has a non-empty list, so web1's tags and roles are
+// UNVERIFIED: guessed shape.
 func chefFixture() []map[string]any {
 	return []map[string]any{
 		{"name": "web1", "fqdn": "web1.prod.example.com", "ipaddress": "10.1.2.3", "platform_version": "22.04", "platform": "ubuntu", "chef_environment": "prod", "run_list": []string{"role[base]", "recipe[nginx]", "role[web]"}, "tags": []string{"frontend", "canary"}, "roles": []string{"base", "web"}, "policy_name": "web", "policy_group": "prod"},
-		{"name": "bare-node", "fqdn": nil, "ipaddress": nil, "platform": nil, "chef_environment": "_default", "run_list": []string{}, "tags": []string{}},
+		{"name": "bare-node", "fqdn": nil, "ipaddress": nil, "platform": nil, "chef_environment": "_default", "run_list": []string{}, "tags": []string{}, "roles": nil},
 		{"name": "nofields", "chef_environment": "lab"},
 		{"name": "dbfailover001a.example.test", "fqdn": nil, "ipaddress": "192.0.2.112", "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[base_init::default]", "recipe[hostgroup_dbfailover::default]"}, "tags": []string{}, "policy_name": "dbfailover", "policy_group": "stable"},
 	}
