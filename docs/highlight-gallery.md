@@ -262,3 +262,9 @@ A bare light-green spinner glyph (`─ \ │ /`) bouncing along the matched char
 A fall into a black hole, about every two seconds. The match brightens from blue toward white as you speed up, then the tide pulls each character toward the middle of the match, the ends first: it is drawn out into a line, reddens and goes dark. One star is left at the middle, and fades. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched.
 
 ![picker_highlight = "blackhole"](assets/demos/highlight/blackhole.gif)
+
+### `"fade"`
+
+The whole match in one bold colour that slowly darkens from white to dark grey over about three seconds, then brightens again quickly. At its darkest the match is hard to see on a dark theme. Unmatched characters are never touched.
+
+![picker_highlight = "fade"](assets/demos/highlight/fade.gif)
