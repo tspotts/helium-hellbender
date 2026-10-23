@@ -519,3 +519,18 @@ func TestUnknownKeysSuggestsTheUnprefixedChefKeyForTheOldSpelling(t *testing.T) 
 		t.Errorf("UnknownKeys = %+v, want %+v", got, want)
 	}
 }
+
+func TestFilterTermMatchesAnyValueOfAMultiValuedAttribute(t *testing.T) {
+	hosts := []model.Host{
+		{Name: "db1", Sources: []model.Provenance{{Source: "relbase", Attributes: map[string]model.Values{"db": {"orders", "users"}}}}},
+		{Name: "db2", Sources: []model.Provenance{{Source: "relbase", Attributes: map[string]model.Values{"db": {"carts"}}}}},
+	}
+	for q, want := range map[string][]string{"db:users": {"db1"}, "db:orders": {"db1"}, "db=carts": {"db2"}, "db:nope": {}} {
+		if got := names(Run(hosts, Parse(q))); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q matched %v, want %v", q, got, want)
+		}
+	}
+	if got := NewVocabulary(hosts).Complete("db:"); len(got) != 3 {
+		t.Errorf("db: offers %+v, want carts, orders and users", got)
+	}
+}

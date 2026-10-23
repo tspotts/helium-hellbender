@@ -631,3 +631,48 @@ func TestHostsStoredBeforeSourcesKeptAddressesAndLabelsAreRebuiltOnRead(t *testi
 		t.Errorf("per-Source labels = %v", got)
 	}
 }
+
+func TestMultiValuedAttributesSurviveTheCache(t *testing.T) {
+	c, _ := open(t)
+	o := ob("relbase", "relbase", "relbase", "db1", "", ip("10.0.0.1"))
+	o.Attributes = map[string]model.Values{"db": {"orders", "users"}, "side": {"A"}}
+	if err := c.ApplyScope("relbase", model.ScopeResult{Scope: "relbase", Status: model.StatusOK, Observations: []model.Observation{o}}, now); err != nil {
+		t.Fatal(err)
+	}
+	hs, err := c.Hosts()
+	if err != nil || len(hs) != 1 {
+		t.Fatalf("hosts %v, %v", hs, err)
+	}
+	if got := hs[0].Sources[0].Attributes; !reflect.DeepEqual(got, o.Attributes) {
+		t.Errorf("Host attributes = %v, want %v", got, o.Attributes)
+	}
+	obs, err := c.Observations()
+	if err != nil || len(obs) != 1 || !reflect.DeepEqual(obs[0].Attributes, o.Attributes) {
+		t.Errorf("observations = %+v, %v", obs, err)
+	}
+}
+
+// A Cache from before only GCP had Labels holds Relbase, inventory and Chef
+// Observations with Labels; it is emptied so the next Sync refetches them.
+func TestCacheThatKeptLabelsForEverySourceOpensEmpty(t *testing.T) {
+	c, p := open(t)
+	o := ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))
+	o.Labels = []string{"group=web"}
+	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{o}}, now)
+	if _, err := c.db.Exec(`UPDATE meta SET value='v2' WHERE key='layout'`); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+
+	c2, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+	if obs, _ := c2.Observations(); len(obs) != 0 {
+		t.Fatalf("observations = %+v", obs)
+	}
+	if scopes, err := c2.Scopes(); err != nil || len(scopes) != 0 {
+		t.Fatalf("scopes = %+v, %v", scopes, err)
+	}
+}
