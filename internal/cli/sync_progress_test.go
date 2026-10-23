@@ -44,7 +44,7 @@ func TestSyncOnTTYLogsEachScopeAndEndsOnAFullBar(t *testing.T) {
 			t.Errorf("stderr lacks %q:\n%q", want, se)
 		}
 	}
-	if !strings.Contains(so, "inv: ok (2 scopes, 3 hosts)") {
+	if !strings.Contains(so, "inv: ok (2 scopes, 3 hosts") {
 		t.Errorf("the report line must still go to stdout, got %q", so)
 	}
 	if strings.Contains(so, "✓") {
@@ -71,7 +71,7 @@ func TestBackgroundSyncPrintsNoProgress(t *testing.T) {
 func TestSyncSummaryOnTTYShowsEachSourcesRuntime(t *testing.T) {
 	withTTY(t, true)
 	so, _, _ := progressRun(t, "sync")
-	re := regexp.MustCompile(`inv: ok \(2 scopes, 3 hosts, \d+(\.\d+)?(µs|ms|s)\)`)
+	re := regexp.MustCompile(`inv: ok \(2 scopes, 3 hosts, (<1ms|\d+(\.\d+)?(ms|s))\)`)
 	if !re.MatchString(so) {
 		t.Errorf("summary line lacks the runtime, got %q", so)
 	}

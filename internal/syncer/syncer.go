@@ -26,6 +26,9 @@ type Report struct {
 	// Excluded counts the Observations the Source's Exclusion dropped; Hosts
 	// counts only those kept.
 	Excluded int
+	// Duration is the wall-clock time the Source's fetch took; its Scopes may
+	// run concurrently, so it is not the sum of their Sync durations.
+	Duration time.Duration
 	Errors   []string // "<scope>: <message>" for each failed or partial Scope
 	// Warnings are "<scope>: <message>" for Scopes that synced ok with caveats.
 	Warnings []string
@@ -38,7 +41,12 @@ func (r Report) OK() bool { return r.Failed == 0 && r.Partial == 0 }
 func (r Report) AllFailed() bool { return r.Scopes > 0 && r.Failed == r.Scopes }
 
 // Line is the one-line summary printed by `hh sync`.
-func (r Report) Line() string {
+func (r Report) Line() string { return r.line(false) }
+
+// TimedLine is Line with the Source's fetch duration after the counts.
+func (r Report) TimedLine() string { return r.line(true) }
+
+func (r Report) line(timed bool) string {
 	state := "ok"
 	switch {
 	case r.AllFailed():
@@ -50,7 +58,11 @@ func (r Report) Line() string {
 	if r.Excluded > 0 {
 		excluded = fmt.Sprintf(", %d excluded", r.Excluded)
 	}
-	s := fmt.Sprintf("%s: %s (%d scopes, %d hosts%s)", r.Source, state, r.Scopes, r.Hosts, excluded)
+	took := ""
+	if timed {
+		took = ", " + formatDuration(r.Duration)
+	}
+	s := fmt.Sprintf("%s: %s (%d scopes, %d hosts%s%s)", r.Source, state, r.Scopes, r.Hosts, excluded, took)
 	for _, e := range r.Errors {
 		s += "\n  " + e
 	}
@@ -58,6 +70,18 @@ func (r Report) Line() string {
 		s += "\n  warning: " + w
 	}
 	return s
+}
+
+// formatDuration shows tenths of a second from one second up, whole
+// milliseconds below, and "<1ms" under that.
+func formatDuration(d time.Duration) string {
+	if d >= time.Second {
+		return d.Round(100 * time.Millisecond).String()
+	}
+	if d < time.Millisecond {
+		return "<1ms"
+	}
+	return d.Round(time.Millisecond).String()
 }
 
 // Sync pulls the given Sources (all when names is empty) into the Cache.
@@ -159,13 +183,16 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 	}
 
 	fetches := make([]fetched, len(selected))
+	took := make([]time.Duration, len(selected))
 	var wg stdsync.WaitGroup
 	for i, src := range selected {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			f := &fetches[i]
+			start := time.Now()
 			*f = adapterFor[i].fetch(src, reqs[i])
+			took[i] = time.Since(start)
 		}()
 	}
 	wg.Wait()
@@ -173,7 +200,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 	var reports []Report
 	for i, src := range selected {
 		f := fetches[i]
-		rep := Report{Source: src.Name, Scopes: len(f.Results)}
+		rep := Report{Source: src.Name, Scopes: len(f.Results), Duration: took[i]}
 		exclusion, err := compileExclusion(src)
 		if err != nil {
 			return nil, err
