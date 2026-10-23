@@ -11,49 +11,49 @@ Source scripts/demo/prelude.tape
 
 # On: Tab on an empty Query offers every key; Down previews a choice.
 Type "hh --picker-autocomplete"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 2250ms
-Tab
-Sleep 3s
-Down
-Sleep 1200ms
-Down
-Sleep 2250ms
-Escape
-Sleep 450ms
-
-# A key, then its values with counts for the whole fleet.
-Type "region:"
-Sleep 750ms
-Tab
-Sleep 3s
-Down
-Sleep 3s
-Escape
-Sleep 450ms
-Ctrl+U
-Sleep 750ms
-
-# Narrowed first: the same key now counts only the prod Hosts.
-Type "policy_group:prod region:"
-Sleep 750ms
+Sleep 3400ms
 Tab
 Sleep 4500ms
 Down
-Sleep 3s
+Sleep 1800ms
+Down
+Sleep 3400ms
 Escape
-Sleep 450ms
+Sleep 700ms
+
+# A key, then its values with counts for the whole fleet.
+Type "region:"
+Sleep 1100ms
+Tab
+Sleep 4500ms
+Down
+Sleep 4500ms
 Escape
-Sleep 750ms
+Sleep 700ms
+Ctrl+U
+Sleep 1100ms
+
+# Narrowed first: the same key now counts only the prod Hosts.
+Type "policy_group:prod region:"
+Sleep 1100ms
+Tab
+Sleep 6750ms
+Down
+Sleep 4500ms
+Escape
+Sleep 700ms
+Escape
+Sleep 1100ms
 
 # Off: the same Query, Tab opens nothing.
 Type "hh --no-picker-autocomplete"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 2250ms
+Sleep 3400ms
 Type "policy_group:prod region:"
-Sleep 750ms
+Sleep 1100ms
 Tab
-Sleep 3750ms
+Sleep 5600ms
 Escape

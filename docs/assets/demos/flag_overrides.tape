@@ -8,22 +8,22 @@ Source scripts/demo/prelude.tape
 
 Type "cat $HH_CONFIG"
 Enter
-Sleep 4500ms
+Sleep 6750ms
 Type "clear"
 Enter
 
 Type "hh --picker-layout side-by-side --tile-flow columns web-01.prod"
-Sleep 1200ms
+Sleep 1800ms
 Enter
-Sleep 5250ms
+Sleep 7900ms
 Escape
-Sleep 450ms
+Sleep 700ms
 Type "clear"
 Enter
 
 Type "hh --picker-layout stacked --picker-highlight shuriken web prod"
-Sleep 1200ms
+Sleep 1800ms
 Enter
-Sleep 5250ms
+Sleep 7900ms
 Escape
-Sleep 750ms
+Sleep 1100ms

@@ -7,15 +7,15 @@ Source scripts/demo/settings.tape
 Source scripts/demo/prelude.tape
 
 Type "hh web-01.prod"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 2250ms
+Sleep 3400ms
 Enter
-Sleep 3750ms
+Sleep 5600ms
 
 Type "hh --address-preference ansible_host web-01.prod"
-Sleep 750ms
+Sleep 1100ms
 Enter
-Sleep 2250ms
+Sleep 3400ms
 Enter
-Sleep 3750ms
+Sleep 5600ms

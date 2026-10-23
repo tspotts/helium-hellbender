@@ -1,17 +1,17 @@
 # Highlight style gallery
 
-Every `picker_highlight` style, drawn the same way so they compare fairly: the config line, then the Picker with the Query `web prod`, which lights up the matched characters in the Host list and the Source tiles. Set one in `[settings]`:
+Every `picker_highlight` style, drawn the same way so they compare fairly: the `hh --picker-highlight STYLE` command, then the Picker with the Query `web prod`, which lights up the matched characters in the Host list and the Source tiles. Set one in `[settings]`:
 
 ```toml
 [settings]
 picker_highlight = "sunset"
 ```
 
-To try a style for one run without editing the file, use the flag: `hh --picker-highlight sunset` (see [Overriding a setting with a flag](configuration.md#overriding-a-setting-with-a-flag)). The [flag demo](assets/demos/flag_overrides.gif) runs it with `shuriken`.
+To try a style for one run without editing the file, use the flag: `hh --picker-highlight sunset` (see [Overriding a setting with a flag](configuration.md#overriding-a-setting-with-a-flag)). The [flag demo](assets/demos/flag_overrides.gif) runs it with `shuriken`, and every image below is made that way.
 
 Static styles show a still; animated styles show a short loop. The flickering styles (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) flicker at their real speed in the loops below, at most about six changes a second; pick a steady style if that bothers you. `"shuriken"` flashes red every three seconds or so, so the same goes for it. The reference table, with how each style is drawn, is in [ui.md](ui.md#highlight-styles).
 
-The images are rendered by `make demos` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); the style list and which styles are animated come from the code. Unlike the other demos, which are slowed down to be easy to follow, the gallery is recorded at real speed so each animation matches a real terminal, and it sets each style through the config file so every image can show the config line.
+The images are rendered by `make demos` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); the style list and which styles are animated come from the code. Every image types the flag over the one unchanged demo config. The typing is slowed down to be easy to follow, but the animations run at real speed so they match a real terminal.
 
 ## Plain colours
 
@@ -244,6 +244,8 @@ A deep green block cursor bouncing along the matched characters only, which are 
 ![picker_highlight = "cursor"](assets/demos/highlight/cursor.gif)
 
 ### `"shuriken"`
+
+_Shuriken_ (SHOOR-ih-ken, /ˈʃʊrɪkɛn/; in Japanese, shu-ri-ken, "SHOO-ree-ken"; [hear it](assets/audio/shuriken.mp3), a synthesized English reading): a small, flat, star-shaped blade thrown by hand, the "throwing star" of ninja films.
 
 Matched characters in deep blue. A spinning star flies in from the right and lodges just past the end of the Host name, the matched characters flash blood red and cool back to blue, and an underline sweeps along them from the end of the name to the start. This repeats every three seconds or so. The star is drawn only in the cells a Host list row has free, and Source tiles show the blue, underlined, without it.
 

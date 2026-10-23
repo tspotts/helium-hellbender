@@ -10,12 +10,13 @@
 # Adding a demo: drop NAME.tape in docs/assets/demos/ (see teaser.tape for the
 # two Source lines) and run `make demos`. No script or Makefile edit needed.
 # A demo shows its Setting as a flag (`hh --picker-layout side-by-side`) over
-# the one unchanged demo config; only the Highlight gallery below writes the
-# config. A tape that needs another config (exclude_hosts.tape) writes its own
-# copy and a private XDG_CACHE_HOME, so no demo changes what the next one sees.
+# the one unchanged demo config, the Highlight gallery below included. A tape
+# that needs another config (exclude_hosts.tape) writes its own copy and a
+# private XDG_CACHE_HOME, so no demo changes what the next one sees.
 # The fake knife waits DEMO_KNIFE_DELAY seconds (sync_progress.tape sets it).
-# Pacing is shared: scripts/demo/settings.tape sets TypingSpeed 140ms and each
-# tape's Sleeps allow for it. The gallery keeps real speed.
+# Pacing is shared: scripts/demo/settings.tape sets TypingSpeed 200ms and each
+# tape's Sleeps allow for it. The gallery's animations run at real speed (they
+# must match a real terminal); only its typing is slowed.
 set -euo pipefail
 
 if [[ "${HH_DEMOS:-}" != "1" ]]; then
@@ -49,8 +50,6 @@ trap 'rm -rf "$scratch"' EXIT
 # The normal build, not the hhtest one: the demo shows what ships.
 CGO_ENABLED=0 go build -o "$scratch/hh" ./cmd/hh
 eval "$(scripts/demo/env.sh "$scratch/env" "$scratch/hh")"
-# The pristine demo config, before any tape rewrites it; the gallery builds on it.
-cp "$HH_CONFIG" "$scratch/base.toml"
 
 gallery=0
 if [[ $# -gt 0 ]]; then
@@ -91,19 +90,14 @@ if [[ "$gallery" -eq 1 ]]; then
       img="$outdir/$style.png"; out_line="Output \"$scratch/$style.gif\""; shot_line="Screenshot \"$img\""
     fi
     echo "== highlight $style ($motion)"
-    # picker_highlight lives in [settings]: add the key to the demo config's
-    # table if it has one, else put a new table first.
-    if grep -q '^\[settings\]' "$scratch/base.toml"; then
-      awk -v s="$style" '{ print } /^\[settings\]/ { printf "picker_highlight = \"%s\"\n", s }' "$scratch/base.toml" >"$HH_CONFIG"
-    else
-      { printf '[settings]\npicker_highlight = "%s"\n\n' "$style"; cat "$scratch/base.toml"; } >"$HH_CONFIG"
-    fi
+    # The style is a --picker-highlight flag typed in the tape; the demo config
+    # is not touched.
     tape="$scratch/highlight-$style.tape"
     while IFS= read -r line; do
       case "$line" in
         @OUTPUT@) printf '%s\n' "$out_line" ;;
         @SHOT@) [[ -n "$shot_line" ]] && printf '%s\n' "$shot_line" ;;
-        *) printf '%s\n' "$line" ;;
+        *) printf '%s\n' "${line//@STYLE@/$style}" ;;
       esac
     done <scripts/demo/highlight.tape.tmpl >"$tape"
     "$vhs" "$tape" </dev/null
