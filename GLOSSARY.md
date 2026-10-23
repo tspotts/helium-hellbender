@@ -33,7 +33,7 @@ Starting an ssh session to a chosen Host.
 _Avoid_: Login, jump
 
 **Completion**:
-The shell offering subcommands, flags, Source names or Host names when the user presses TAB. Host names come from the Cache only, so Completion never causes a Sync.
+The shell offering subcommands and flags when the user presses TAB. It offers nothing that depends on the config or the Cache, so Completion never causes a Sync.
 _Avoid_: Autocomplete, suggestions
 
 **Stale**:
