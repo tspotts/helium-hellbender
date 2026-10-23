@@ -3,13 +3,14 @@
 # starts and stops (to $FAKE_VHS_LOG, one short line per write so appends do
 # not interleave), waits $FAKE_VHS_SLEEP seconds, then creates the files the
 # tape names with Output and Screenshot. It fails for the style named in
-# $FAKE_VHS_FAIL.
+# $FAKE_VHS_FAIL, and for the tape whose basename is $FAKE_VHS_FAIL_TAPE.
+# The start line ends with the XDG_CACHE_HOME it was given.
 # UNVERIFIED: guessed shape. The real vhs renders a GIF; this makes a 1-byte file.
 tape="$1"
-echo "+ $$ argc=$# $tape" >>"$FAKE_VHS_LOG"
+echo "+ $$ argc=$# $tape cache=$XDG_CACHE_HOME" >>"$FAKE_VHS_LOG"
 sleep "${FAKE_VHS_SLEEP:-1}"
 status=0
-if [ -n "$FAKE_VHS_FAIL" ] && grep -q -- "--picker-highlight $FAKE_VHS_FAIL\"" "$tape"; then
+if { [ -n "$FAKE_VHS_FAIL" ] && grep -q -- "--picker-highlight $FAKE_VHS_FAIL\"" "$tape"; } || [ "$(basename "$tape")" = "$FAKE_VHS_FAIL_TAPE" ]; then
   status=1
 else
   awk -F'"' '/^(Output|Screenshot) "/ { print $2 }' "$tape" | while read -r f; do printf x >"$f"; done
