@@ -84,8 +84,9 @@ func TestNativeFirstRequestInFull(t *testing.T) {
 	if q.Method != "POST" || q.Path != "/organizations/acme/search/node" {
 		t.Errorf("request line = %s %s", q.Method, q.Path)
 	}
-	vals, _ := url.ParseQuery(q.RawQuery)
-	if vals.Get("q") != "*:*" || vals.Get("start") != "0" || vals.Get("rows") != "1000" || len(vals) != 3 {
+	// The query goes out the way knife sends it (`*` and `:` literal): the Chef
+	// SaaS front end answers an openresty 404 to the percent-encoded form.
+	if q.RawQuery != "q=*:*&start=0&rows=1000" {
 		t.Errorf("query = %q", q.RawQuery)
 	}
 	const body = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"]}`
@@ -115,6 +116,24 @@ func TestNativeFirstRequestInFull(t *testing.T) {
 		len(o.Addresses) != 1 || o.Addresses[0].Value != "10.0.0.1" || o.Addresses[0].Kind != model.KindInternal ||
 		o.Attributes["platform_version"] != "22.04" || o.Attributes["policy_name"] != "web" || o.Attributes["policy_group"] != "prod" {
 		t.Errorf("observation = %+v", o)
+	}
+}
+
+func TestSearchQueryKeepsStarAndColonLiteral(t *testing.T) {
+	for _, c := range []struct{ q, want string }{
+		{"*:*", "q=*:*&start=0&rows=1000"},
+		{"role:web", "q=role:web&start=0&rows=1000"},
+		{"NOT fqdn:*", "q=NOT%20fqdn:*&start=0&rows=1000"},
+		{`name:"a b"`, "q=name:%22a%20b%22&start=0&rows=1000"},
+		{"a+b%c", "q=a%2Bb%25c&start=0&rows=1000"},
+		{"fqdn:[a TO b]", "q=fqdn:%5Ba%20TO%20b%5D&start=0&rows=1000"},
+	} {
+		if got := chef.SearchQuery(c.q, 0, 1000); got != c.want {
+			t.Errorf("SearchQuery(%q) = %q, want %q", c.q, got, c.want)
+		}
+	}
+	if got := chef.SearchQuery("*:*", 2000, 1000); got != "q=*:*&start=2000&rows=1000" {
+		t.Errorf("start 2000: %q", got)
 	}
 }
 
