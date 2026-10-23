@@ -2,6 +2,7 @@
 package config
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"net/url"
@@ -21,13 +22,12 @@ import (
 // ErrNotFound means no config file exists at the resolved path.
 var ErrNotFound = errors.New("no config file")
 
-// Example is the minimal config printed when none exists.
-const Example = `# hh config (default: ~/.config/hh/config.toml)
-[[source]]
-name = "static"
-type = "inventory"
-paths = ["~/inventory/*.ini"]
-`
+// Example is the sample config: every Setting at its default and every Source
+// key, commented out, with a live inventory Source. `hh example-config` prints
+// it; example_test.go keeps it in step with Settings and Source.
+//
+//go:embed config.example.toml
+var Example string
 
 type Settings struct {
 	AutoSync   bool     `toml:"auto_sync"`

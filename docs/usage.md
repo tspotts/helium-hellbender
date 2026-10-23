@@ -26,6 +26,7 @@ hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
 hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
+hh example-config          # print a sample config.toml with every setting
 hh --version
 ```
 
