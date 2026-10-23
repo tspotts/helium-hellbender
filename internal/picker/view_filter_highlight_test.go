@@ -28,12 +28,12 @@ func TestFilterTermMarksTheMatchedValueInAHostListRow(t *testing.T) {
 	if want == "web-01.example.com" {
 		t.Fatal("test cannot see a mark")
 	}
-	for _, layout := range []settings.Layout{settings.LayoutStacked, settings.LayoutSideBySide} {
-		m.Options.Layout = layout
+	inBothLayouts(t, func(t *testing.T, l settings.Layout) {
+		m.Options.Layout = l
 		if v := m.View(120, 40); strings.Count(v, want) != 1 { // the Host list row, and nowhere else
-			t.Errorf("layout %d: want the name marked once, in its Host list row:\n%s", layout, v)
+			t.Errorf("want the name marked once, in its Host list row:\n%s", v)
 		}
-	}
+	})
 }
 
 func TestFilterTermMarksOnlyTheFieldItsKeyMatchesInASourceTile(t *testing.T) {

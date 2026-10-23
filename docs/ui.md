@@ -87,7 +87,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │   web-02.prod.example.com                         ←   other Hosts, Highlight on matched chars
  │   web-03.prod.example.com
  │                                                   ← blank separator
- │ ╭─────────────────────────╮ ╭──────────────────────────╮  ← Host detail: no header, the Selection row names the Host
+ │ ╭─────────────────────────╮ ╭──────────────────────────╮  ← Host detail: Source tiles; the Selection row names the Host
  │ │  CHEF                   │ │  GCP  STALE              │  ← Tile strip: Source tiles, one per Source/Scope
  │ │ chef / chef.example.com │ │ gcp / proj               │  ←   Tile badge, Tile title
  │ │                         │ │                          │

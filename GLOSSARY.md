@@ -130,7 +130,7 @@ The Layout with the Host list on the left and the Host detail in a pane on the r
 _Avoid_: Split view, two-pane, horizontal layout
 
 **Host detail**:
-Everything, below or beside the Host list, that describes the Selection: the Source tiles, with an Overflow line if some do not fit, or the "no sources" line. It has no header of its own; the Selection row in the Host list is the Host's only caption, so the first line of the Host detail is a tile's top border.
+Everything, below or beside the Host list, that describes the Selection: the Source tiles, with an Overflow line if some do not fit, or the "no sources" line. The Selection row in the Host list is the Host's only caption, so the Host detail's first line is a tile's top border (or the "no sources" line).
 _Avoid_: Details pane, metadata, preview
 
 **Source tile**:

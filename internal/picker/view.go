@@ -202,10 +202,10 @@ func (m Model) visibleRows(room int) int {
 }
 
 // View renders the picker for a terminal of the given size, using "\n" line
-// breaks: the query prompt, one line per Host, the Selection's Host detail (one
+// breaks: the Query line, one line per Host, the Selection's Host detail (one
 // Source tile per Source, laid out in the Model's Options.TileFlow; the
 // Selection row in the Host list is the Host's only caption) and the footer.
-// It never returns more than height lines. The query line and the Selection
+// It never returns more than height lines. The top line and the Selection
 // stay; space is given up in this order: tile rows, tiles, the Host detail,
 // Host list rows down to the Selection, then below 4 lines the Match count,
 // then the Key hints.
@@ -303,9 +303,6 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 // with their Overflow line, the "no sources" line, or nothing when not even one
 // tile fits. It has no caption of its own; the Selection row names the Host.
 func (m Model) detail(h model.Host, width, budget int, hl hlFunc) []string {
-	if budget < 1 {
-		return nil
-	}
 	t := renderTiles(sourceTiles(h), width, budget, m.Options.TileFlow, hl)
 	if t == "" {
 		return nil
@@ -490,7 +487,7 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 		groups[i] = rowLines(t, r, inner, hl)
 		total += len(groups[i])
 	}
-	body := budget - 2 - len(lines) // lines left under the border and header
+	body := budget - 2 - len(lines) // lines left for rows under the border, Tile badge, Tile title and blank line
 	shown, used := len(groups), total
 	if total > body {
 		shown, used = 0, 0
