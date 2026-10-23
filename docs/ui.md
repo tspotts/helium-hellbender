@@ -102,7 +102,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │ │ last_run 4m ago     │ │ os debian-12           │    ←   Observation, as collected
  │ │ policy_group stable │ │ labels                 │
  │ │                     │ │ ╭────────────────────╮ │    ←   Labels group (nested box)
- │ │                     │ │ │ team=storage       │ │
+ │ │                     │ │ │ team storage       │ │
  │ │                     │ │ ╰────────────────────╯ │
  │ ╰─────────────────────╯ ╰────────────────────────╯    ←   in the strips flow, tiles in a strip share a height
  │ ╭─────────────╮
