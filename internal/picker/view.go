@@ -61,8 +61,9 @@ const (
 // tileRow is one value a Source reports.
 type tileRow struct {
 	Field, Value string
-	Address      bool     // the row is an address, its Field the address kind
-	Values       []string // the labels row only: one entry per label, in order
+	Address      bool        // the row is an address, its Field the address kind
+	Pairs        [][2]string // a boxed row only: one key and value per line, in order
+	Boxed        bool        // the row is a nested box headed by its Field, holding Pairs
 }
 
 // tile is everything one Source (Scope) says about a Host.
@@ -72,12 +73,25 @@ type tile struct {
 	Rows                []tileRow
 }
 
-// labelsField is the Field of a tile's one grouped row of labels, whose Values
-// are the labels.
+// labelsField is the Field of a GCP tile's one grouped row of Labels, whose
+// Values are the Labels.
 const labelsField = "labels"
 
-// sourceTiles returns one tile per Source of h: its addresses and labels, then
-// every Attribute its Observation carries, in key order. A name address that
+// attributeGroups are the Attributes a Source type draws together in a nested
+// box instead of one row each, by Source type: the box's heading and the keys it
+// holds, in order. Each value of a key is a line of its own, drawn as an
+// ordinary Attribute row inside the box.
+var attributeGroups = map[string]struct {
+	heading string
+	keys    []string
+}{
+	"relbase": {"database", []string{"db", "keyrange", "tablet_type"}},
+}
+
+// sourceTiles returns one tile per Source of h: its addresses, then every
+// Attribute its Observation carries that is not in an Attribute group, in
+// alphabetical key order ignoring case, then at the bottom its nested boxes: the
+// Labels and the Attribute group its type has. A name address that
 // only repeats the Observation's own name (Relbase and inventory Observations
 // carry one) is left out: it is the Observation's name, which the Host already
 // carries as its name or an alias, not an address worth a row.
@@ -91,16 +105,41 @@ func sourceTiles(h model.Host) []tile {
 			}
 			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value, Address: true})
 		}
-		if len(p.Labels) > 0 {
-			t.Rows = append(t.Rows, tileRow{Field: labelsField, Values: p.Labels})
+		g, hasGroup := attributeGroups[p.SourceType]
+		inGroup := map[string]bool{}
+		for _, k := range g.keys {
+			inGroup[k] = true
 		}
 		keys := make([]string, 0, len(p.Attributes))
 		for k := range p.Attributes {
-			keys = append(keys, k)
+			if !inGroup[k] {
+				keys = append(keys, k)
+			}
 		}
-		sort.Strings(keys)
+		sort.Slice(keys, func(i, j int) bool {
+			a, b := strings.ToLower(keys[i]), strings.ToLower(keys[j])
+			return a < b || a == b && keys[i] < keys[j]
+		})
 		for _, k := range keys {
-			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k]})
+			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k].String()})
+		}
+		if len(p.Labels) > 0 {
+			pairs := make([][2]string, len(p.Labels))
+			for i, l := range p.Labels {
+				pairs[i][0], pairs[i][1], _ = strings.Cut(l, "=")
+			}
+			t.Rows = append(t.Rows, tileRow{Field: labelsField, Pairs: pairs, Boxed: true})
+		}
+		if hasGroup {
+			var pairs [][2]string
+			for _, k := range g.keys {
+				for _, val := range p.Attributes[k] {
+					pairs = append(pairs, [2]string{k, val})
+				}
+			}
+			if len(pairs) > 0 {
+				t.Rows = append(t.Rows, tileRow{Field: g.heading, Pairs: pairs, Boxed: true})
+			}
 		}
 		out = append(out, t)
 	}
@@ -450,11 +489,11 @@ const (
 	tileChrome     = 4 // border and padding of a tile
 	badgeChrome    = 2 // padding of a Tile badge
 	rowIndent      = 2 // indent of a value moved to the line under its field name
-	labelBoxChrome = 4 // border and padding of the nested Labels group
+	labelBoxChrome = 4 // border and padding of a nested box: the Labels group or an Attribute group
 )
 
 // tileWidth is the width tile t needs to show all its content on one line
-// each: the widest of its badge (with STALE), rows and Labels group,
+// each: the widest of its badge (with STALE), rows and nested boxes,
 // plus border and padding.
 func tileWidth(t tile) int {
 	inner := ansi.StringWidth(strings.ToUpper(typeName(t))) + badgeChrome
@@ -462,10 +501,10 @@ func tileWidth(t tile) int {
 		inner += 1 + ansi.StringWidth("STALE")
 	}
 	for _, r := range t.Rows {
-		if r.Field == labelsField {
-			inner = max(inner, ansi.StringWidth(labelsField))
-			for _, l := range r.Values {
-				inner = max(inner, ansi.StringWidth(l)+labelBoxChrome)
+		if r.Boxed {
+			inner = max(inner, ansi.StringWidth(r.Field))
+			for _, kv := range r.Pairs {
+				inner = max(inner, ansi.StringWidth(kv[0])+1+ansi.StringWidth(kv[1])+labelBoxChrome)
 			}
 			continue
 		}
@@ -528,12 +567,16 @@ func tileBox(t tile, w int, lines []string, height int) string {
 
 // rowLines is the lines one row of tile t takes, in a tile of inner width.
 func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
-	if r.Field == labelsField {
+	if r.Boxed {
 		// a nested box: the border and padding take 4 of the tile's inner width
+		var lines []string
+		for _, kv := range r.Pairs {
+			lines = append(lines, rowLines(t, tileRow{Field: kv[0], Value: kv[1]}, inner-4, hl)...)
+		}
 		box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#555555")).
 			Padding(0, 1).Width(inner - 2).
-			Render(strings.Join(labelLines(r.Values, inner-4, hl), "\n"))
-		return append([]string{dimStyle.Render(labelsField)}, strings.Split(box, "\n")...)
+			Render(strings.Join(lines, "\n"))
+		return append([]string{dimStyle.Render(r.Field)}, strings.Split(box, "\n")...)
 	}
 	label := r.Field
 	f := search.AttributeField(r.Field)
@@ -549,15 +592,6 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 // hlFunc returns value, a value of the Host field f, clipped to room cells with
 // the query's matches marked.
 type hlFunc func(f search.Field, value string, room int) string
-
-// labelLines lays labels out one per line, each clipped to room cells.
-func labelLines(labels []string, room int, hl hlFunc) []string {
-	lines := make([]string, len(labels))
-	for i, l := range labels {
-		lines[i] = hl(search.LabelField, l, room)
-	}
-	return lines
-}
 
 // runeCells is the terminal cells r takes: 2 for CJK and emoji, 0 for
 // combining marks, otherwise 1.

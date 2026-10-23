@@ -10,7 +10,11 @@ import (
 
 // src is one Source's Observation of a Host with the given Attributes.
 func src(source, typ string, attrs map[string]string) model.Provenance {
-	return model.Provenance{Source: source, SourceType: typ, Scope: "s", Attributes: attrs}
+	vals := map[string]model.Values{}
+	for k, v := range attrs {
+		vals[k] = model.Values{v}
+	}
+	return model.Provenance{Source: source, SourceType: typ, Scope: "s", Attributes: vals}
 }
 
 var completeHosts = []model.Host{
@@ -76,7 +80,7 @@ func TestCompleteKeysOfferTheStoredAttributeName(t *testing.T) {
 		t.Errorf("policy_: got %v", got)
 	}
 	both := NewVocabulary([]model.Host{{Name: "a", Sources: []model.Provenance{{Source: "chef", SourceType: "chef",
-		Attributes: map[string]string{"policy_name": "web", "policy_group": "prod"}}}}})
+		Attributes: map[string]model.Values{"policy_name": {"web"}, "policy_group": {"prod"}}}}}})
 	got := terms(both.Complete("policy_"))
 	slices.Sort(got)
 	if !reflect.DeepEqual(got, []string{"policy_group:", "policy_name:"}) {

@@ -35,7 +35,7 @@ func probedHost() model.Host {
 		// Connect leaves user and port to ssh config.
 		Sources: []model.Provenance{{
 			Source: "inv", SourceType: "inventory",
-			Attributes: map[string]string{"ansible_user": "inventoryuser", "ansible_port": "2200"},
+			Attributes: map[string]model.Values{"ansible_user": {"inventoryuser"}, "ansible_port": {"2200"}},
 		}},
 	}
 }

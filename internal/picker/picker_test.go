@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 
 // envSource is one Source reporting an environment Attribute.
 func envSource(env string) []model.Provenance {
-	return []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s", Attributes: map[string]string{"environment": env}}}
+	return []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s", Attributes: map[string]model.Values{"environment": {env}}}}
 }
 
 var hosts = []model.Host{
@@ -149,11 +149,11 @@ func fixedHosts(hs ...model.Host) SearchFunc {
 // tiledHost is a Host two Sources report on, each with its own Attributes.
 func tiledHost() model.Host {
 	chef := model.Provenance{Source: "chef", SourceType: "chef", Scope: "chef.example.com",
-		Attributes: map[string]string{"policy_group": "stable", "last_run": "4m ago", "environment": "prod"}}
+		Attributes: map[string]model.Values{"policy_group": {"stable"}, "last_run": {"4m ago"}, "environment": {"prod"}}}
 	gcp := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Stale: true,
 		Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
 		Labels:     []string{"team=storage", "cluster=db"},
-		Attributes: map[string]string{"zone": "us-central1-a", "os": "debian-12", "environment": "production"}}
+		Attributes: map[string]model.Values{"zone": {"us-central1-a"}, "os": {"debian-12"}, "environment": {"production"}}}
 	return model.Host{Name: "x.example.com", Sources: []model.Provenance{chef, gcp}}
 }
 
@@ -174,21 +174,33 @@ func TestSourceTilesShowEveryAttributeOfTheirOwnSource(t *testing.T) {
 		t.Errorf("chef rows %+v", tiles[0].Rows)
 	}
 	want1 := []tileRow{
-		{Field: "internal", Value: "10.0.0.9", Address: true},             // addresses and labels of every Source are on the Host
-		{Field: "labels", Values: []string{"team=storage", "cluster=db"}}, // one grouped row, one value per label
-		{Field: "environment", Value: "production"},                       // a value another Source reports differently stays as collected
+		{Field: "internal", Value: "10.0.0.9", Address: true}, // addresses and labels of every Source are on the Host
+		{Field: "environment", Value: "production"},           // a value another Source reports differently stays as collected
 		{Field: "os", Value: "debian-12"},
 		{Field: "zone", Value: "us-central1-a"},
+		{Field: "labels", Pairs: [][2]string{{"team", "storage"}, {"cluster", "db"}}, Boxed: true}, // one grouped row, a key and a value per label, below every Attribute
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
 		t.Errorf("gcp rows %+v", tiles[1].Rows)
 	}
 }
 
+func TestSourceTilesSortAttributesAlphabeticallyIgnoringCase(t *testing.T) {
+	h := model.Host{Name: "x", Sources: []model.Provenance{{Source: "s", Scope: "sc",
+		Attributes: map[string]model.Values{"Zone": {"z"}, "apple": {"a"}, "Banana": {"b"}, "cherry": {"c"}}}}}
+	var got []string
+	for _, r := range sourceTiles(h)[0].Rows {
+		got = append(got, r.Field)
+	}
+	if want := []string{"apple", "Banana", "cherry", "Zone"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("rows = %v, want %v", got, want)
+	}
+}
+
 func TestSourceTilesRepeatAnAttributeEverySourceReports(t *testing.T) {
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{
-		{Source: "s0", Scope: "sc", Attributes: map[string]string{"k": "a"}},
-		{Source: "s1", Scope: "sc", Attributes: map[string]string{"k": "b"}},
+		{Source: "s0", Scope: "sc", Attributes: map[string]model.Values{"k": {"a"}}},
+		{Source: "s1", Scope: "sc", Attributes: map[string]model.Values{"k": {"b"}}},
 		{Source: "s2", Scope: "sc"},
 	}}
 	tiles := sourceTiles(h)
@@ -206,7 +218,7 @@ func TestSourceTilesOmitANameAddressThatRepeatsTheObservationName(t *testing.T) 
 	h := model.Host{Name: "db1.example.com", Sources: []model.Provenance{
 		{Source: "relbase", SourceType: "relbase", Scope: "relbase", Name: "db1.example.com",
 			Addresses:  []model.Address{{Kind: model.KindName, Value: "db1.example.com"}},
-			Attributes: map[string]string{"side": "A"}},
+			Attributes: map[string]model.Values{"side": {"A"}}},
 		{Source: "inv", SourceType: "inventory", Scope: "a.ini", Name: "db1",
 			Addresses: []model.Address{{Kind: model.KindName, Value: "db1.example.com"}}},
 	}}
@@ -236,7 +248,7 @@ func TestViewShowsListAndFooter(t *testing.T) {
 func TestViewKeepsAddressesAndLabelsInsideTheirTile(t *testing.T) {
 	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
 	above, tiles, _ := strings.Cut(v, "╭")
-	for _, s := range []string{"10.0.0.9", "team=storage"} {
+	for _, s := range []string{"10.0.0.9", "team storage"} {
 		if strings.Contains(above, s) {
 			t.Errorf("%q leaks above the tiles:\n%s", s, v)
 		}
@@ -280,7 +292,7 @@ func TestViewRowsArePlainWithNoMarksOrLegend(t *testing.T) {
 func TestViewSummarisesTilesThatDoNotFit(t *testing.T) {
 	h := model.Host{Name: "x.example.com"}
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
-		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: "sc", Attributes: map[string]string{"k": strings.Repeat("s", 30) + n}})
+		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: "sc", Attributes: map[string]model.Values{"k": {strings.Repeat("s", 30) + n}}})
 	}
 	// Each tile is capped at about half the width, so two fit per strip; the
 	// 14 lines of tile budget hold two strips of 5, and the 4 left are under
@@ -395,9 +407,13 @@ func TestViewGroupsLabelsUnderOneHeading(t *testing.T) {
 		t.Errorf("want one 'labels' heading:\n%s", v)
 	}
 	for _, l := range g.Labels {
-		if !strings.Contains(v, l) { // wrapped between labels, never inside one
+		k, val, _ := strings.Cut(l, "=")
+		if !strings.Contains(v, k+" "+val) { // a key and a value, never cut
 			t.Errorf("label %q cut or missing:\n%s", l, v)
 		}
+	}
+	if strings.Contains(v, "=") {
+		t.Errorf("a label is a key and a value, not key=value:\n%s", v)
 	}
 	if strings.Contains(v, "~") {
 		t.Errorf("a label was clipped:\n%s", v)
@@ -410,7 +426,7 @@ func TestViewHighlightsMatchesInTiles(t *testing.T) {
 		t.Errorf("tile value not highlighted:\n%q", v)
 	}
 	v = New(fixedHosts(tiledHost()), "storage").View(120, 30)
-	if !strings.Contains(v, "team="+hlStyle.Render("storage")) {
+	if !strings.Contains(v, dimStyle.Render("team")+" "+hlStyle.Render("storage")) {
 		t.Errorf("label not highlighted:\n%q", v)
 	}
 }
@@ -452,7 +468,7 @@ func TestViewDrawsLabelsInTheirOwnSubTile(t *testing.T) {
 	}
 	var in bool
 	for _, line := range strings.Split(v, "\n") {
-		if strings.Contains(line, "team=storage") {
+		if strings.Contains(line, "team storage") {
 			in = strings.Count(line, "│") >= 4 // outer tile edge plus the sub-tile's own edges
 		}
 	}
@@ -466,13 +482,14 @@ func TestViewListsEachLabelOnItsOwnLine(t *testing.T) {
 		Labels: []string{"a=1", "b=2", "c=3"}}
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g}}
 	v := strip(New(fixedHosts(h), "").View(100, 40))
+	shown := map[string]string{"a=1": "a 1", "b=2": "b 2", "c=3": "c 3"}
 	for _, l := range g.Labels {
 		n := 0
 		for _, line := range strings.Split(v, "\n") {
-			if strings.Contains(line, l) {
+			if strings.Contains(line, shown[l]) {
 				n++
 				for _, other := range g.Labels {
-					if other != l && strings.Contains(line, other) {
+					if other != l && strings.Contains(line, shown[other]) {
 						t.Errorf("labels %q and %q share a line:\n%s", l, other, v)
 					}
 				}
@@ -482,7 +499,7 @@ func TestViewListsEachLabelOnItsOwnLine(t *testing.T) {
 			t.Errorf("label %q on %d lines:\n%s", l, n, v)
 		}
 	}
-	if strings.Contains(v, "a=1,") {
+	if strings.Contains(v, "a 1,") {
 		t.Errorf("labels are still comma-joined:\n%s", v)
 	}
 }
@@ -748,7 +765,7 @@ func TestViewWindowAlwaysContainsTheCaret(t *testing.T) {
 }
 
 func TestTileRowLabelsDrawTheStoredKeyWhateverTheSourceIsCalled(t *testing.T) {
-	attrs := map[string]string{"policy_name": "web", "chef.note": "kept"}
+	attrs := map[string]model.Values{"policy_name": {"web"}, "chef.note": {"kept"}}
 	label := func(source string) []string {
 		h := model.Host{Name: "x", Sources: []model.Provenance{{Source: source, SourceType: "chef", Attributes: attrs}}}
 		m := New(fixedHosts(h), "")
@@ -765,5 +782,55 @@ func TestTileRowLabelsDrawTheStoredKeyWhateverTheSourceIsCalled(t *testing.T) {
 		if got := label(source); !reflect.DeepEqual(got, []string{"policy_name", "chef.note"}) {
 			t.Errorf("Source %q draws %v, want both keys as stored", source, got)
 		}
+	}
+}
+
+func TestViewDrawsAMultiValuedAttributeAsOneRowAndGivesNoLabelsGroupToANonGCPTile(t *testing.T) {
+	h := model.Host{Name: "web1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s",
+		Attributes: map[string]model.Values{"group": {"edge", "web"}, "ansible_user": {"deploy"}}}}}
+	v := strip(New(fixedHosts(h), "").View(120, 30))
+	if !strings.Contains(v, "group edge, web") {
+		t.Errorf("want one group row holding both values:\n%s", v)
+	}
+	if strings.Contains(v, "labels") || strings.Count(v, "╭") != 1 {
+		t.Errorf("a tile with no Labels draws no Labels group:\n%s", v)
+	}
+}
+
+func relbaseHost() model.Host {
+	return model.Host{Name: "db1", Sources: []model.Provenance{{Source: "relbase", SourceType: "relbase", Scope: "relbase",
+		Attributes: map[string]model.Values{"db": {"orders", "users"}, "keyrange": {"-55"}, "tablet_type": {"master"}, "side": {"A"}}}}}
+}
+
+func TestRelbaseTileGroupsDBKeyrangeAndTabletTypeInANestedBox(t *testing.T) {
+	v := strip(New(fixedHosts(relbaseHost()), "").View(120, 30))
+	if strings.Count(v, "╭") != 2 { // the tile and the nested box
+		t.Errorf("want the tile and one nested box:\n%s", v)
+	}
+	if strings.Count(v, "database") != 1 || strings.Contains(v, "labels") {
+		t.Errorf("want one 'database' heading and no 'labels':\n%s", v)
+	}
+	// One line per value, in key order, inside the box and below the heading.
+	_, box, _ := strings.Cut(v, "database")
+	last := -1
+	for _, line := range []string{"db orders", "db users", "keyrange -55", "tablet_type master"} {
+		at := strings.Index(box, line)
+		if at <= last {
+			t.Errorf("%q missing or out of order after the heading:\n%s", line, v)
+		}
+		last = at
+	}
+	// What is not in the box stays an ordinary row, above the box, and nothing
+	// is drawn twice.
+	if at := strings.Index(v, "side A"); at < 0 || at > strings.Index(v, "database") {
+		t.Errorf("want side as an ordinary row above the box:\n%s", v)
+	}
+	for _, once := range []string{"db orders", "keyrange -55", "tablet_type master"} {
+		if n := strings.Count(v, once); n != 1 {
+			t.Errorf("%q is drawn %d times, want once (in the box):\n%s", once, n, v)
+		}
+	}
+	if strings.Contains(v, "=") {
+		t.Errorf("a grouped Attribute is a key and a value, not key=value:\n%s", v)
 	}
 }

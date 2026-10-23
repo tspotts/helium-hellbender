@@ -4,7 +4,7 @@
 
 # helium-hellbender
 
-`hh` searches hosts from GCP, Chef, Ansible inventories and Relbase (Etsy's registry of MySQL/Vitess database hosts) in a local cache and starts ssh to the one you pick. Type a few letters of a name, an IP or a label, and `hh` finds the host without you needing to know its FQDN.
+`hh` searches hosts from GCP, Chef, Ansible inventories and Relbase (Etsy's registry of MySQL/Vitess database hosts) in a local cache and starts ssh to the one you pick. Type a few letters of a name, an IP or an attribute, and `hh` finds the host without you needing to know its FQDN.
 
 ![Typing "web prod" narrows the host list to three hosts, with a tile for each Source that knows the highlighted host; Enter connects.](docs/assets/demos/teaser.gif)
 

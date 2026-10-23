@@ -220,8 +220,10 @@ func haystack(h model.Host) []field {
 func attributePairs(h model.Host) [][2]string {
 	var out [][2]string
 	for _, s := range h.Sources {
-		for k, v := range s.Attributes {
-			out = append(out, [2]string{k, v})
+		for k, vs := range s.Attributes {
+			for _, v := range vs {
+				out = append(out, [2]string{k, v})
+			}
 		}
 	}
 	return out
@@ -426,7 +428,6 @@ const (
 	nameField fieldKind = iota
 	sourceField
 	addrField
-	labelField
 	attributeField
 )
 
@@ -437,11 +438,9 @@ var (
 	SourceField = Field{kind: sourceField}
 	// AddrField is an address value.
 	AddrField = Field{kind: addrField}
-	// LabelField is a label, drawn as "key=value".
-	LabelField = Field{kind: labelField}
 )
 
-// AttributeField is the value of the Attribute with the given key.
+// AttributeField is the value of the Attribute or Label with the given key.
 func AttributeField(key string) Field { return Field{kind: attributeField, key: key} }
 
 // Highlight marks, per rune of text, the characters the query matched in the
@@ -479,38 +478,24 @@ func (q Query) Highlight(text string, f Field) []bool {
 		}
 	}
 	for _, flt := range q.filters {
-		value, off := fold(text), 0
-		if f.kind == labelField {
-			k, v, ok := cutLabel(value)
-			if !ok || !f.applies(flt, k) {
-				continue
-			}
-			value, off = v, utf8.RuneCountInString(k)+1
-		} else if !f.applies(flt, "") {
+		if !f.applies(flt) {
 			continue
 		}
-		if at, n, ok := flt.span(value); ok {
+		if at, n, ok := flt.span(fold(text)); ok {
 			for i := range n {
-				marks[off+at+i] = true
+				marks[at+i] = true
 			}
 		}
 	}
 	return marks
 }
 
-// applies reports whether Filter term flt applies to field f; key is the label's
-// key for a LabelField.
-func (f Field) applies(flt filter, key string) bool {
+// applies reports whether Filter term flt applies to field f.
+func (f Field) applies(flt filter) bool {
 	if b, ok := lookupBuiltin(flt.key); ok {
 		return f.kind == b.highlightIn.kind
 	}
-	switch f.kind {
-	case labelField:
-		return keyMatches(key, normalizeKey(flt.key))
-	case attributeField:
-		return keyMatches(fold(f.key), normalizeKey(flt.key))
-	}
-	return false
+	return f.kind == attributeField && keyMatches(fold(f.key), normalizeKey(flt.key))
 }
 
 func indexRunes(hay, needle []rune) int {

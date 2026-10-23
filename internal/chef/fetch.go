@@ -27,9 +27,9 @@ const DefaultTimeout = 5 * time.Minute
 const PageSize = 1000
 
 // SearchBody is the partial-search body: always non-empty, because an empty
-// {} returns full nodes. The attributes are the six an Observation is built
+// {} returns full nodes. The attributes are the eight an Observation is built
 // from.
-const SearchBody = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"]}`
+const SearchBody = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"],"tags":["tags"],"roles":["roles"]}`
 
 // maxBody caps how much of one response is read.
 const maxBody = 64 << 20
@@ -164,8 +164,9 @@ type searchRow struct {
 	Data map[string]any `json:"data"`
 }
 
-// node reads the six attributes. A non-string attribute and an "ERROR - ..."
-// sentinel string (the server's way of saying the node lacks it) are absent.
+// node reads the eight attributes. A non-string attribute and an "ERROR - ..."
+// sentinel string (the server's way of saying the node lacks it) are absent. Tags
+// and roles are lists of strings; anything else in them is dropped.
 func (r searchRow) node() node {
 	str := func(k string) string {
 		s, ok := r.Data[k].(string)
@@ -174,7 +175,18 @@ func (r searchRow) node() node {
 		}
 		return s
 	}
+	strs := func(k string) []string {
+		items, _ := r.Data[k].([]any)
+		var out []string
+		for _, it := range items {
+			if s, ok := it.(string); ok && s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
 	return node{
+		Tags: strs("tags"), Roles: strs("roles"),
 		Name: str("name"), FQDN: str("fqdn"), IPAddress: str("ipaddress"),
 		PlatformVersion: str("platform_version"), PolicyName: str("policy_name"), PolicyGroup: str("policy_group"),
 	}

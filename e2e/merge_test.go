@@ -9,10 +9,10 @@ type mergedHost struct {
 	Name    string   `json:"name"`
 	Aliases []string `json:"aliases"`
 	Sources []struct {
-		Source     string            `json:"source"`
-		Scope      string            `json:"scope"`
-		Name       string            `json:"name"`
-		Attributes map[string]string `json:"attributes"`
+		Source     string         `json:"source"`
+		Scope      string         `json:"scope"`
+		Name       string         `json:"name"`
+		Attributes map[string]any `json:"attributes"`
 	} `json:"sources"`
 }
 
@@ -53,7 +53,7 @@ func TestSameMachineInTwoScopesIsOneHostWithProvenance(t *testing.T) {
 	// Each Source keeps the Attributes it collected; nothing is merged.
 	envs := map[string]string{}
 	for _, s := range h.Sources {
-		envs[s.Scope[len(s.Scope)-5:]] = s.Attributes["env"]
+		envs[s.Scope[len(s.Scope)-5:]], _ = s.Attributes["env"].(string)
 	}
 	if envs["a.ini"] != "live" || envs["b.ini"] != "prod" {
 		t.Errorf("per-Source env attributes = %v", envs)
