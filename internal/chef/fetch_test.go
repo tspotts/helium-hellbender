@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -409,5 +410,30 @@ func TestNativeRowWithOnlyFQDNIsKept(t *testing.T) {
 	mustOK(t, r)
 	if len(r.Observations) != 1 || r.Observations[0].Name != "a.example.com" {
 		t.Errorf("observations = %+v", r.Observations)
+	}
+}
+
+// UNVERIFIED: guessed shape. No recording covers tags or roles; they are read
+// as lists of strings, and anything else in them is dropped.
+func TestNativeTagsAndRolesBecomeTagAndRoleAttributes(t *testing.T) {
+	e := newFetchEnv(t)
+	e.srv.SetNodes([]map[string]any{
+		{"name": "n1", "fqdn": "n1.example.com", "tags": []string{"canary", "edge"}, "roles": []string{"base", "web"}},
+		{"name": "n2", "fqdn": "n2.example.com", "tags": []any{"a", 5, "", nil}, "roles": "ERROR - undefined method"},
+		{"name": "n3", "fqdn": "n3.example.com", "tags": []string{}, "roles": nil},
+	})
+	r := fetchOne(e, chef.Options{})
+	mustOK(t, r)
+	if len(r.Observations) != 3 {
+		t.Fatalf("observations = %d", len(r.Observations))
+	}
+	if a := r.Observations[0].Attributes; !slices.Equal(a["tag"], model.Values{"canary", "edge"}) || !slices.Equal(a["role"], model.Values{"base", "web"}) {
+		t.Errorf("n1 = %+v", a)
+	}
+	if a := r.Observations[1].Attributes; !slices.Equal(a["tag"], model.Values{"a"}) || len(a) != 1 {
+		t.Errorf("n2 = %+v, want only tag=[a]", a)
+	}
+	if a := r.Observations[2].Attributes; len(a) != 0 {
+		t.Errorf("n3 = %+v, want none", a)
 	}
 }

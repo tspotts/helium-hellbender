@@ -3,7 +3,11 @@ package inventory
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
 func TestFetchSkipsScopesThatAreNotDueWithoutReadingThem(t *testing.T) {
@@ -23,5 +27,16 @@ func TestFetchSkipsScopesThatAreNotDueWithoutReadingThem(t *testing.T) {
 	}
 	if len(got.Results) != 1 || got.Results[0].Scope != stale || len(got.Results[0].Observations) != 1 {
 		t.Errorf("only the stale Scope should be fetched: %+v", got.Results)
+	}
+}
+
+// A host var named like the group Attribute does not erase the host's groups.
+func TestAHostVarNamedGroupKeepsTheGroupsAndItsOwnValue(t *testing.T) {
+	obs, _, err := Parse(strings.NewReader("[web]\nweb1 group=blue\n[edge]\nweb1\n"))
+	if err != nil || len(obs) != 1 {
+		t.Fatalf("%+v, %v", obs, err)
+	}
+	if got, want := obs[0].Attributes["group"], (model.Values{"blue", "edge", "web"}); !slices.Equal(got, want) {
+		t.Errorf("group = %v, want %v", got, want)
 	}
 }
