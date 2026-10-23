@@ -49,11 +49,11 @@ One Source's record of a Host, tagged with its Source and Scope. Observations ar
 _Avoid_: Record, entry, row
 
 **Attribute**:
-A name and value a Source collected about a Host, such as an environment, an OS or an ansible user. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and value.
+A name and one or more values a Source collected about a Host, such as an environment, an OS, an ansible user, an ansible group or the databases on a Relbase host. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and any one of its values.
 _Avoid_: Field, property, metadata
 
 **Label**:
-One of a set of `key=value` markers a Source attaches to a Host, such as a Chef tag or role, a GCP instance label or an inventory group. A Source has one Label for each member of such a set; a single-valued fact is an Attribute instead. A Filter term matches a Label by its key and value.
+A `key=value` marker on a GCP instance, as GCP's own API returns it. Only the GCP Source has Labels: every other Source records the same kind of fact, even a set of them, as an Attribute with several values. A Filter term matches a Label by its key and value.
 _Avoid_: Tag
 
 **Exclusion**:
@@ -166,7 +166,7 @@ One field and its value inside a Source tile, such as `os` and its value, or an 
 _Avoid_: Line, entry, property
 
 **Labels group**:
-A Source tile's labels, drawn as their own bordered block nested inside the tile, wrapped over as many lines as needed and broken only between labels. It is the one Tile row that is not a single field and value.
+A GCP tile's Labels, drawn as their own bordered block nested inside the tile, wrapped over as many lines as needed and broken only between labels. It is the one Tile row that is not a single field and value.
 _Avoid_: Sub-tile, tag list, labels row
 
 **Highlight**:
