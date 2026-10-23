@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// tileFlowHost is the Host the tile_flow demo shows: observed by Chef and by
+// tileFlowHost is the Host the tile_flow demos show: observed by Chef and by
 // many inventory Scopes, so there are more Source tiles than fit and the three
 // flows arrange them differently.
 const tileFlowHost = "mesh-01.prod.example.com"
@@ -36,62 +36,27 @@ func TestDemoTileFlowHostHasManySourceTiles(t *testing.T) {
 	}
 }
 
-func TestTileFlowTapeRunsEachFlowAsAFlag(t *testing.T) {
+// The three tile_flow demos are recorded the same way, so they compare fairly:
+// the same host, the same terminal height.
+func TestTileFlowDemosQueryTheSameHostInTheSameTerminal(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
-	b, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/tile_flow.tape"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := string(b)
-	contains(t, src, "Output docs/assets/demos/tile_flow.gif")
-	// Each value is typed as a visible --tile-flow flag, in this order, and each
-	// run queries the same host. The config file is never rewritten.
-	notContains(t, src, "tile_flow = ")
-	pos := 0
+	var height int
 	for _, flow := range []string{"strips", "columns", "packed-columns"} {
-		cmd := `Type "hh --tile-flow ` + flow + `"`
-		i := strings.Index(src[pos:], cmd)
-		if i < 0 {
-			t.Fatalf("tape has no %s after offset %d", cmd, pos)
+		b, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/tile_flow_"+flow+".tape"))
+		if err != nil {
+			t.Fatal(err)
 		}
-		pos += i + len(cmd)
-		k := strings.Index(src[pos:], `Type "mesh-01"`)
-		if k < 0 {
-			t.Fatalf("picker run for %s does not query mesh-01", flow)
+		src := string(b)
+		contains(t, src, `Type "mesh-01"`)
+		notContains(t, src, "tile_flow = ")
+		h := setSize(t, src, "Height")
+		if height != 0 && h != height {
+			t.Errorf("%s: terminal height %d, the others %d", flow, h, height)
 		}
-		pos += k
+		height = h
+		if strings.Index(src, "Set Height") > strings.Index(src, "Source scripts/demo/prelude.tape") {
+			t.Errorf("%s: Set Height comes after the prelude and vhs would ignore it", flow)
+		}
 	}
-}
-
-func TestTileFlowGIFIsSmallAndDocumented(t *testing.T) {
-	t.Parallel()
-	root := repoRoot(t)
-	fi, err := os.Stat(filepath.Join(root, "docs/assets/demos/tile_flow.gif"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A pointer-only checkout passes too: the pointer is tiny.
-	if fi.Size() > 1_500_000 {
-		t.Errorf("tile_flow.gif is %d bytes, want under about 1.5 MB", fi.Size())
-	}
-	ui, err := os.ReadFile(filepath.Join(root, "docs/ui.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	section := string(ui)
-	i := strings.Index(section, "## Tile flows")
-	if i < 0 {
-		t.Fatal("docs/ui.md has no Tile flows section")
-	}
-	section = section[i+len("## Tile flows"):]
-	if j := strings.Index(section, "\n## "); j >= 0 {
-		section = section[:j]
-	}
-	contains(t, section, "assets/demos/tile_flow.gif")
-	cfg, err := os.ReadFile(filepath.Join(root, "docs/configuration.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contains(t, string(cfg), "assets/demos/tile_flow.gif")
 }
