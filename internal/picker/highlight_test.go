@@ -21,7 +21,7 @@ func withColor(t *testing.T) {
 func TestEveryHighlightStyleKeepsTheMatchedTextAndItsWidth(t *testing.T) {
 	withColor(t)
 	marks := []bool{false, true, true, false, true, true}
-	for hs := settings.HighlightUnderline; hs <= settings.HighlightCursor; hs++ {
+	for hs := settings.HighlightUnderline; hs <= settings.HighlightShuriken; hs++ {
 		got := highlight("web-01", marks, 6, hs, 3)
 		if ansi.Strip(got) != "web-01" {
 			t.Errorf("style %d: text = %q", hs, ansi.Strip(got))
@@ -52,7 +52,7 @@ func TestGradientWrapsWithoutASeam(t *testing.T) {
 }
 
 func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
-	for hs := settings.HighlightUnderline; hs <= settings.HighlightCursor; hs++ {
+	for hs := settings.HighlightUnderline; hs <= settings.HighlightShuriken; hs++ {
 		if Animated(hs) != (hs >= settings.HighlightShimmer) {
 			t.Errorf("style %d: Animated = %v", hs, Animated(hs))
 		}

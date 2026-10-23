@@ -70,8 +70,9 @@ The `picker_highlight` setting picks how the Highlight is drawn. Every style is 
 | `"toxic"` | Gradient from lime through green to violet, moving along the text. |
 | `"gilded"` | Gold, with a white glint that sweeps past now and then. |
 | `"cursor"` | A deep green block cursor bouncing along the matched characters only, which are bold green. Unmatched characters are never covered. |
+| `"shuriken"` | Matched characters in deep blue. Every three seconds or so a spinning star flies in from the right and lodges just past the end of the Host name, the matched characters flash blood red and cool back to blue, and an underline sweeps along them from the end of the name to the start. The star is drawn only in the cells a Host list row has free, so a name that fills its row gets no star. Source tiles show the blue, underlined, without the star. |
 
-The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you.
+The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you. `"shuriken"` flashes red every three seconds or so for as long as the Picker is open; pick a steady style if that bothers you.
 
 Gradients need a colour terminal; on fewer colours the terminal approximates them.
 
@@ -87,20 +88,18 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │   web-02.prod.example.com                         ←   other Hosts, Highlight on matched chars
  │   web-03.prod.example.com
  │                                                   ← blank separator
- │ ╭─────────────────────────╮ ╭──────────────────────────╮  ← Host detail: Source tiles; the Selection row names the Host
- │ │  CHEF                   │ │  GCP  STALE              │  ← Tile strip: Source tiles, one per Source/Scope
- │ │ chef / chef.example.com │ │ gcp / proj               │  ←   Tile badge, Tile title
- │ │                         │ │                          │
- │ │ environment prod        │ │ environment production   │  ←   Tile rows: every Attribute of the Source's
- │ │ last_run 4m ago         │ │ os debian-12             │  ←   Observation, as collected
- │ │ policy_group stable     │ │ labels                   │
- │ │                         │ │ ╭──────────────────────╮ │  ←   Labels group (nested box)
- │ │                         │ │ │ team=storage         │ │
- │ │                         │ │ ╰──────────────────────╯ │
- │ ╰─────────────────────────╯ ╰──────────────────────────╯  ←   in the strips flow, tiles in a strip share a height
+ │ ╭─────────────────────╮ ╭────────────────────────╮    ← Host detail: Source tiles; the Selection row names the Host
+ │ │  CHEF               │ │  GCP  STALE            │    ← Tile strip: Source tiles, one per Source/Scope
+ │ │                     │ │                        │    ←   Tile badge, then a blank line
+ │ │ environment prod    │ │ environment production │    ←   Tile rows: every Attribute of the Source's
+ │ │ last_run 4m ago     │ │ os debian-12           │    ←   Observation, as collected
+ │ │ policy_group stable │ │ labels                 │
+ │ │                     │ │ ╭────────────────────╮ │    ←   Labels group (nested box)
+ │ │                     │ │ │ team=storage       │ │
+ │ │                     │ │ ╰────────────────────╯ │
+ │ ╰─────────────────────╯ ╰────────────────────────╯    ←   in the strips flow, tiles in a strip share a height
  │ ╭─────────────╮
- │ │  INVENTORY  │                                           ← next Tile strip: tiles that did not fit across
- │ │ inv / s     │
+ │ │  INVENTORY  │                                       ← next Tile strip: tiles that did not fit across
  │ │             │
  │ │ a 1         │
  │ ╰─────────────╯
@@ -167,7 +166,7 @@ In the side-by-side Layout the Host list is not squeezed by the Host detail, so 
 
 So 1 line draws the Query line only (no room for the Selection), 2 lines the Query line and Selection, 3 lines the Query line, Selection and Key hints, and 4 lines add the Match count.
 
-Each tile is as wide as its content needs (badge, title, rows, Labels group, plus border and padding), left-aligned, and capped at about half the width (never below 20 columns, so a tile stays readable in a narrow pane); past the cap, values wrap under the field name and are then clipped. In the `strips` flow, tiles that do not fit across flow into a further Tile strip below, in the same order, so the first Source in tile order stays leftmost, and tiles in a strip share a height. The first strip gets the height it needs and never shrinks for a later one; a later strip is drawn only if it fits at the minimum tile height in what remains, otherwise "+N more sources" is shown. A line is kept back for that note whenever tiles would be left out, even if it costs the last strip a row; only when the first strip is already at the minimum height is the note left out. The column flows keep the same note rule against the full height: a line is kept back whenever tiles would be left out, unless that leaves less than the minimum tile height for tiles.
+Each tile is as wide as its content needs (badge, rows, Labels group, plus border and padding), left-aligned, and capped at about half the width (never below 20 columns, so a tile stays readable in a narrow pane); past the cap, values wrap under the field name and are then clipped. In the `strips` flow, tiles that do not fit across flow into a further Tile strip below, in the same order, so the first Source in tile order stays leftmost, and tiles in a strip share a height. The first strip gets the height it needs and never shrinks for a later one; a later strip is drawn only if it fits at the minimum tile height in what remains, otherwise "+N more sources" is shown. A line is kept back for that note whenever tiles would be left out, even if it costs the last strip a row; only when the first strip is already at the minimum height is the note left out. The column flows keep the same note rule against the full height: a line is kept back whenever tiles would be left out, unless that leaves less than the minimum tile height for tiles.
 
 ## Keys
 
