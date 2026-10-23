@@ -177,6 +177,13 @@ func (m Model) termStart() int {
 // Update applies a key press and returns the new model and any action.
 func (m Model) Update(k Key) (Model, Action) {
 	m.clampCaret()
+	if m.HelpOpen {
+		return m.helpKey(k), Action{}
+	}
+	if k.Kind == KeyHelp || (k.Kind == KeyRune && k.Rune == '?' && m.Query == "") {
+		m.HelpOpen = true
+		return m, Action{}
+	}
 	if m.completeKey(k) {
 		return m, Action{}
 	}

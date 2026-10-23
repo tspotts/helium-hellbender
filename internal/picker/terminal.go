@@ -81,6 +81,8 @@ func keyFromMsg(k tea.KeyMsg) (Key, bool) {
 		return Key{Kind: KeyPageUp}, true
 	case tea.KeyPgDown:
 		return Key{Kind: KeyPageDown}, true
+	case tea.KeyF1:
+		return Key{Kind: KeyHelp}, true
 	case tea.KeyEsc:
 		return Key{Kind: KeyEsc}, true
 	case tea.KeyCtrlC:
