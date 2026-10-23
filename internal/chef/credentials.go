@@ -63,9 +63,10 @@ func (c Credentials) TLSConfig() *tls.Config {
 	return &tls.Config{RootCAs: c.CAPool, MinVersion: tls.VersionTLS12}
 }
 
-// profileFields holds the fields read from a credentials profile; unknown keys
-// are ignored.
-type profileFields struct {
+// profile holds the fields read from a credentials profile (unknown keys are
+// ignored) and where they came from.
+type profile struct {
+	Name, File    string // the profile's name and the credentials file it was looked up in
 	NodeName      string
 	ClientKey     string
 	ServerURL     string
@@ -89,20 +90,20 @@ func ResolveCredentials(in CredentialsInput, env Env) (Credentials, error) {
 		if in.Profile != "" {
 			return Credentials{}, errors.New("chef source: profile cannot be combined with client_name, client_key or chef_server_url")
 		}
-		if missing := unset(map[string]string{"client_name": in.ClientName, "client_key": in.ClientKey, "chef_server_url": in.ServerURL}); len(missing) > 0 {
+		if missing := unsetKeys(in.ClientName, in.ClientKey, in.ServerURL); len(missing) > 0 {
 			return Credentials{}, fmt.Errorf("chef source: client_name, client_key and chef_server_url must be set together; unset: %s", strings.Join(missing, ", "))
 		}
 		name, keyPath, serverURL = in.ClientName, in.ClientKey, in.ServerURL
 	} else {
-		p, profile, file, err := loadProfile(in.Profile, env, chefDir)
+		p, err := loadProfile(in.Profile, env, chefDir)
 		if err != nil {
 			return Credentials{}, err
 		}
-		if missing := unset(map[string]string{"client_name": p.NodeName, "client_key": p.ClientKey, "chef_server_url": p.ServerURL}); len(missing) > 0 {
-			return Credentials{}, fmt.Errorf("chef source: no credentials: unset: %s (looked for profile %q in %s)", strings.Join(missing, ", "), profile, file)
+		if missing := unsetKeys(p.NodeName, p.ClientKey, p.ServerURL); len(missing) > 0 {
+			return Credentials{}, fmt.Errorf("chef source: no credentials: unset: %s (looked for profile %q in %s)", strings.Join(missing, ", "), p.Name, p.File)
 		}
 		if strings.TrimPrefix(strings.ToLower(p.SSLVerifyMode), ":") == "verify_none" {
-			return Credentials{}, fmt.Errorf("chef source: profile %q in %s sets ssl_verify_mode :verify_none; hh always verifies TLS (set ssl_ca_file to trust a private CA)", profile, file)
+			return Credentials{}, fmt.Errorf("chef source: profile %q in %s sets ssl_verify_mode :verify_none; hh always verifies TLS (set ssl_ca_file to trust a private CA)", p.Name, p.File)
 		}
 		name, keyPath, serverURL = p.NodeName, p.ClientKey, p.ServerURL
 		caFile, caPath = p.SSLCAFile, p.SSLCAPath
@@ -122,18 +123,20 @@ func ResolveCredentials(in CredentialsInput, env Env) (Credentials, error) {
 	if in.SSLCAFile != "" { // the Source's ssl_ca_file wins over the profile's CA
 		caFile, caPath = in.SSLCAFile, ""
 	}
-	pool, usedFile, err := buildPool(env, chefDir, expand(caFile), expand(caPath), caFile != "", caPath != "")
+	pool, usedFile, err := buildPool(env, chefDir, expand(caFile), expand(caPath))
 	if err != nil {
 		return Credentials{}, err
 	}
 	return Credentials{ClientName: name, Key: key, ServerURL: serverURL, CAFile: usedFile, CAPool: pool}, nil
 }
 
-func unset(m map[string]string) []string {
+// unsetKeys names the required keys that are empty, in the order the docs list
+// them.
+func unsetKeys(clientName, clientKey, serverURL string) []string {
 	var out []string
-	for _, k := range []string{"client_name", "client_key", "chef_server_url"} {
-		if m[k] == "" {
-			out = append(out, k)
+	for _, k := range []struct{ key, v string }{{"client_name", clientName}, {"client_key", clientKey}, {"chef_server_url", serverURL}} {
+		if k.v == "" {
+			out = append(out, k.key)
 		}
 	}
 	return out
@@ -156,7 +159,7 @@ func expandPath(p, home, chefDir string) string {
 
 // loadProfile selects and reads a profile. A missing "default" yields an
 // empty profile; any other missing profile is an error.
-func loadProfile(want string, env Env, chefDir string) (profileFields, string, string, error) {
+func loadProfile(want string, env Env, chefDir string) (profile, error) {
 	file := env.CredentialsFile
 	if file == "" {
 		file = filepath.Join(chefDir, "credentials")
@@ -174,28 +177,29 @@ func loadProfile(want string, env Env, chefDir string) (profileFields, string, s
 		name = "default"
 	}
 
-	notFound := func() (profileFields, string, string, error) {
+	empty := profile{Name: name, File: file}
+	notFound := func() (profile, error) {
 		if name == "default" {
-			return profileFields{}, name, file, nil
+			return empty, nil
 		}
-		return profileFields{}, name, file, fmt.Errorf("chef source: profile %q not found in %s", name, file)
+		return empty, fmt.Errorf("chef source: profile %q not found in %s", name, file)
 	}
 	raw, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
 		return notFound()
 	}
 	if err != nil {
-		return profileFields{}, name, file, fmt.Errorf("chef source: cannot read credentials file %s", file)
+		return empty, fmt.Errorf("chef source: cannot read credentials file %s", file)
 	}
 	var all map[string]map[string]any
 	if _, err := toml.Decode(string(raw), &all); err != nil {
-		return profileFields{}, name, file, fmt.Errorf("chef source: credentials file %s is not valid TOML", file)
+		return empty, fmt.Errorf("chef source: credentials file %s is not valid TOML", file)
 	}
 	tbl, ok := all[name]
 	if !ok {
 		return notFound()
 	}
-	var p profileFields
+	p := empty
 	var clientName string // client_name, preferred over node_name (Chef RFC 099)
 	for k, dst := range map[string]*string{
 		"node_name": &p.NodeName, "client_name": &clientName, "client_key": &p.ClientKey, "chef_server_url": &p.ServerURL,
@@ -207,14 +211,14 @@ func loadProfile(want string, env Env, chefDir string) (profileFields, string, s
 		}
 		s, isStr := v.(string)
 		if !isStr {
-			return profileFields{}, name, file, fmt.Errorf("chef source: profile %q in %s: %s must be a string", name, file, k)
+			return empty, fmt.Errorf("chef source: profile %q in %s: %s must be a string", name, file, k)
 		}
 		*dst = s
 	}
 	if clientName != "" {
 		p.NodeName = clientName
 	}
-	return p, name, file, nil
+	return p, nil
 }
 
 // readKey reads and parses the client key. Errors name the path only.
@@ -232,7 +236,7 @@ func readKey(path string) (*rsa.PrivateKey, error) {
 
 // buildPool is the system roots plus SSL_CERT_FILE plus exactly one extra
 // trust source: the CA file, else the CA path, else ~/.chef/trusted_certs.
-func buildPool(env Env, chefDir, caFile, caPath string, hasFile, hasPath bool) (*x509.CertPool, string, error) {
+func buildPool(env Env, chefDir, caFile, caPath string) (*x509.CertPool, string, error) {
 	pool, err := x509.SystemCertPool()
 	if err != nil || pool == nil {
 		pool = x509.NewCertPool()
@@ -243,9 +247,9 @@ func buildPool(env Env, chefDir, caFile, caPath string, hasFile, hasPath bool) (
 		}
 	}
 	switch {
-	case hasFile:
+	case caFile != "":
 		return pool, caFile, addPEMFile(pool, caFile)
-	case hasPath:
+	case caPath != "":
 		return pool, "", addPEMDir(pool, caPath, true)
 	}
 	return pool, "", addPEMDir(pool, filepath.Join(chefDir, "trusted_certs"), false)

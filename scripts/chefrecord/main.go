@@ -25,8 +25,6 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/chef"
 )
 
-const body = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"]}`
-
 type probe struct {
 	name  string
 	q     string
@@ -61,18 +59,18 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return 2
 	}
 
-	run1 := probes
+	toRun := probes
 	if *query != "" {
-		run1 = []probe{{"custom", *query, 0}}
+		toRun = []probe{{"custom", *query, 0}}
 	}
 	if *probeName != "" {
-		run1 = nil
+		toRun = nil
 		for _, p := range probes {
 			if p.name == *probeName {
-				run1 = []probe{p}
+				toRun = []probe{p}
 			}
 		}
-		if run1 == nil {
+		if toRun == nil {
 			fmt.Fprintf(stderr, "chefrecord: unknown probe %q (probes: %s)\n", *probeName, probeNames())
 			return 2
 		}
@@ -122,8 +120,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	signer := chef.Signer{ClientName: *name, Key: key, APIVersion: *apiVersion}
 
 	send := func(p probe) (*http.Response, error) {
-		u := strings.TrimSuffix(*server, "/") + "/search/node?" + chef.SearchQuery(p.q, p.start, 1000)
-		req, err := http.NewRequest("POST", u, strings.NewReader(body))
+		u := strings.TrimSuffix(*server, "/") + "/search/node?" + chef.SearchQuery(p.q, p.start, chef.PageSize)
+		req, err := http.NewRequest("POST", u, strings.NewReader(chef.SearchBody))
 		if err != nil {
 			return nil, err
 		}
@@ -152,7 +150,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	}
 
 	code := 0
-	for _, p := range run1 {
+	for _, p := range toRun {
 		fmt.Fprintf(stdout, "=== probe %s (q=%s start=%d) ===\n", p.name, p.q, p.start)
 		resp, err := send(p)
 		if err != nil {
@@ -198,7 +196,7 @@ type walk struct{ total, rows, distinct, requests int }
 // maxRequests stops a -by-received walk that does not advance.
 const maxRequests = 500
 
-// countRows pages through q the way hh does (start += 1000 until start >=
+// countRows pages through q the way hh does (start += PageSize until start >=
 // total), or with byReceived advances start by the rows each page held, and
 // stops on an empty page.
 func countRows(send func(probe) (*http.Response, error), q string, byReceived bool) (walk, error) {
@@ -235,7 +233,7 @@ func countRows(send func(probe) (*http.Response, error), q string, byReceived bo
 			seen[r.Data.Name] = true
 		}
 		w.distinct = len(seen)
-		step := 1000
+		step := chef.PageSize
 		if byReceived {
 			step = len(page.Rows)
 		}

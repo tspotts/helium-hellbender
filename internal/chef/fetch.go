@@ -22,14 +22,14 @@ import (
 // when Options.Timeout is zero. It is not a config key.
 const DefaultTimeout = 5 * time.Minute
 
-// pageSize is the fixed number of rows requested per page; there is no config
+// PageSize is the fixed number of rows requested per page; there is no config
 // key for it.
-const pageSize = 1000
+const PageSize = 1000
 
-// searchBody is the partial-search body: always non-empty, because an empty
+// SearchBody is the partial-search body: always non-empty, because an empty
 // {} returns full nodes. The attributes are the six an Observation is built
 // from.
-const searchBody = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"]}`
+const SearchBody = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"]}`
 
 // maxBody caps how much of one response is read.
 const maxBody = 64 << 20
@@ -118,7 +118,7 @@ func run(source string, opts Options) ([]model.Observation, error) {
 	var obs []model.Observation
 	seen := map[string]bool{}
 	row := 0
-	for start, total := 0, 1; start < total; start += pageSize {
+	for start, total := 0, 1; start < total; start += PageSize {
 		pg, err := f.page(ctx, start)
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
@@ -216,8 +216,8 @@ func requestHost(u *url.URL) string {
 
 // page requests one page. The request is signed afresh on every call.
 func (f fetcher) page(ctx context.Context, start int) (pageResult, error) {
-	target := f.creds.ServerURL + "/search/node?" + SearchQuery(f.query, start, pageSize)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader([]byte(searchBody)))
+	target := f.creds.ServerURL + "/search/node?" + SearchQuery(f.query, start, PageSize)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader([]byte(SearchBody)))
 	if err != nil {
 		return pageResult{}, fmt.Errorf("chef_server_url is not a URL")
 	}
