@@ -2,14 +2,26 @@ package e2e
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 )
+
+// tokenRequest is one request the fake token endpoint received.
+type tokenRequest struct {
+	method, path, contentType string
+	form                      url.Values
+}
+
+// UNVERIFIED: guessed shape. Not yet a recording of a real token response;
+// scripts/smoke-live.sh records the real one.
+const defaultTokenBody = `{"access_token":"fake-adc-token","expires_in":3599,"token_type":"Bearer"}`
 
 // fakeGCP is an in-process fake of the Compute API: each project serves
 // whatever body/status is currently set for it.
@@ -21,11 +33,27 @@ type fakeGCP struct {
 	requests []string
 	// v3 lists the Resource Manager requests ("path?query") in arrival order.
 	v3 []string
+	// tokens lists the token endpoint requests in arrival order; tokenStatus
+	// and tokenBody are what it answers.
+	tokens      []tokenRequest
+	tokenStatus int
+	tokenBody   string
 }
 
 func newFakeGCP(t *testing.T) *fakeGCP {
-	f := &fakeGCP{status: map[string]int{}, body: map[string]string{}}
+	f := &fakeGCP{status: map[string]int{}, body: map[string]string{}, tokenStatus: 200, tokenBody: defaultTokenBody}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			raw, _ := io.ReadAll(r.Body)
+			form, _ := url.ParseQuery(string(raw))
+			f.mu.Lock()
+			f.tokens = append(f.tokens, tokenRequest{r.Method, r.URL.Path, r.Header.Get("Content-Type"), form})
+			st, body := f.tokenStatus, f.tokenBody
+			f.mu.Unlock()
+			w.WriteHeader(st)
+			w.Write([]byte(body))
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/v3/") {
 			f.mu.Lock()
 			f.v3 = append(f.v3, r.URL.Path+"?"+r.URL.RawQuery)
@@ -73,14 +101,28 @@ func gcpItems(unreachables string, zones map[string][]string) string {
 	return fmt.Sprintf(`{"items":{%s},"unreachables":[%s]}`, strings.Join(parts, ","), unreachables)
 }
 
-// gcpEnv wires the env to the fake API and a fake gcloud printing a token.
+// adcAuthorizedUser is an authorized_user credentials file, the kind
+// `gcloud auth application-default login` writes.
+const adcAuthorizedUser = `{"type":"authorized_user","client_id":"test-client-id","client_secret":"test-client-secret","refresh_token":"test-refresh-token"}`
+
+// gcpEnv wires the env to the fake API and an authorized_user credentials
+// file named by GOOGLE_APPLICATION_CREDENTIALS. A gcloud on PATH fails the
+// run if hh ever executes it.
 func (e *env) gcpEnv(f *fakeGCP) {
+	e.t.Helper()
+	e.gcpEnvNoCredentials(f)
+	creds := e.writeFile("adc.json", adcAuthorizedUser)
+	e.extraEnv = append(e.extraEnv, "GOOGLE_APPLICATION_CREDENTIALS="+creds)
+}
+
+// gcpEnvNoCredentials is gcpEnv without any credentials configured.
+func (e *env) gcpEnvNoCredentials(f *fakeGCP) {
 	e.t.Helper()
 	bin := filepath.Join(e.root, "fakebin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		e.t.Fatal(err)
 	}
-	script := "#!/bin/sh\n[ \"$1 $2 $3\" = \"auth application-default print-access-token\" ] || exit 9\necho fake-adc-token\n"
+	script := "#!/bin/sh\necho 'hh must not run gcloud' >&2\nexit 99\n"
 	if err := os.WriteFile(filepath.Join(bin, "gcloud"), []byte(script), 0o755); err != nil {
 		e.t.Fatal(err)
 	}
@@ -112,7 +154,18 @@ workers = 2
 	}
 	contains(t, r.stdout, "gcp: ok (2 scopes, 3 hosts)")
 	if !strings.Contains(strings.Join(f.requests, "\n"), "Bearer fake-adc-token /compute/v1/projects/proj-a") {
-		t.Errorf("requests did not carry the gcloud ADC token: %v", f.requests)
+		t.Errorf("requests did not carry the exchanged ADC token: %v", f.requests)
+	}
+	if len(f.tokens) != 1 {
+		t.Fatalf("token requests = %d, want 1 per process: %+v", len(f.tokens), f.tokens)
+	}
+	tr := f.tokens[0]
+	if tr.method != "POST" || tr.path != "/token" || tr.contentType != "application/x-www-form-urlencoded" {
+		t.Errorf("token request = %s %s (%s)", tr.method, tr.path, tr.contentType)
+	}
+	want := url.Values{"grant_type": {"refresh_token"}, "client_id": {"test-client-id"}, "client_secret": {"test-client-secret"}, "refresh_token": {"test-refresh-token"}}
+	if fmt.Sprint(tr.form) != fmt.Sprint(want) {
+		t.Errorf("token form = %v, want %v", tr.form, want)
 	}
 	r = e.runC("search", "env:prod")
 	contains(t, r.stdout, "web-1")
