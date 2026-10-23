@@ -110,7 +110,7 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef`
 
 **Explicit mode.** Setting any of `client_name`, `client_key` or `chef_server_url` requires all three, and the credentials file is never read. Combining `profile` with any of them is a config error.
 
-**Profile mode.** With none of those three set, `hh` reads the profile from `~/.chef/credentials` (a TOML file with one table per profile; the client name is stored as `node_name`; other keys in the profile are ignored). The profile is chosen by, in order: the `profile` key, the `CHEF_PROFILE` environment variable, the name in `~/.chef/context`, then `default`. A missing `default` profile is ignored, so the error names the keys that are unset; any other missing profile is an error. `CHEF_HOME` moves the `~/.chef` directory and `CHEF_CREDENTIALS_FILE` names the credentials file directly.
+**Profile mode.** With none of those three set, `hh` reads the profile from `~/.chef/credentials` (a TOML file with one table per profile; the client name is read from `node_name`, or `client_name` if `node_name` is absent; other keys in the profile are ignored). The profile is chosen by, in order: the `profile` key, the `CHEF_PROFILE` environment variable, the name in `~/.chef/context`, then `default`. A missing `default` profile is ignored, so the error names the keys that are unset; any other missing profile is an error. `CHEF_HOME` moves the `~/.chef` directory and `CHEF_CREDENTIALS_FILE` names the credentials file directly.
 
 Client key: the file must be an unencrypted RSA private key (PKCS#1 or PKCS#8); an encrypted key is not supported. Errors name the key file by path and never print key material, and nothing secret is written to the Cache or the logs.
 
