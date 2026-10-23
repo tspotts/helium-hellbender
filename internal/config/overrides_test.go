@@ -108,6 +108,28 @@ func TestOverridesArgsIsTheArgvForAChild(t *testing.T) {
 	}
 }
 
+// A Setting added to the Settings struct without a flag, or a flag with no
+// Setting behind it, fails here.
+func TestEverySettingHasAFlagAndBack(t *testing.T) {
+	keys := map[string]bool{}
+	typ := reflect.TypeOf(Settings{})
+	for i := 0; i < typ.NumField(); i++ {
+		key := typ.Field(i).Tag.Get("toml")
+		keys[key] = true
+		if f, _ := lookupOverrideFlag(strings.ReplaceAll(key, "_", "-")); f == nil {
+			t.Errorf("setting %q has no flag", key)
+		}
+	}
+	for _, f := range overrideFlags {
+		if !keys[strings.ReplaceAll(f.name, "-", "_")] {
+			t.Errorf("flag --%s has no setting", f.name)
+		}
+	}
+	if len(keys) != len(overrideFlags) {
+		t.Errorf("%d settings but %d flags", len(keys), len(overrideFlags))
+	}
+}
+
 func TestOverridesRejectBadValuesLikeTheConfigFile(t *testing.T) {
 	cases := []struct {
 		name string
