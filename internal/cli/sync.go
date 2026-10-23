@@ -58,7 +58,7 @@ func (a *app) cmdSync(args []string) int {
 		if err != nil {
 			return a.fail(err)
 		}
-		return a.printReports(a.out, reports)
+		return a.printReports(a.out, reports, false)
 	}
 
 	l, waited, code := a.acquireForeground()
@@ -82,13 +82,19 @@ func (a *app) cmdSync(args []string) int {
 	if err != nil {
 		return a.fail(err)
 	}
-	return a.printReports(a.out, reports)
+	return a.printReports(a.out, reports, isTerminal(a.err))
 }
 
-func (a *app) printReports(w io.Writer, reports []syncer.Report) int {
+// printReports prints one summary per Source, with its runtime when timed:
+// the runtime varies run to run, so it stays out of output a script reads.
+func (a *app) printReports(w io.Writer, reports []syncer.Report, timed bool) int {
 	code := ExitOK
 	for _, r := range reports {
-		fmt.Fprintln(w, r.Line())
+		if timed {
+			fmt.Fprintln(w, r.TimedLine())
+		} else {
+			fmt.Fprintln(w, r.Line())
+		}
 		if !r.OK() {
 			code = ExitPartial
 		}
