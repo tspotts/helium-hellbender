@@ -172,12 +172,8 @@ func Load(path string) (*Config, error) {
 		}
 		return nil, fmt.Errorf("%s: unknown config keys: %s", path, strings.Join(keys, ", "))
 	}
-	for _, k := range cfg.Settings.AddressPreference {
-		switch k {
-		case "ansible_host", "internal", "external", "name":
-		default:
-			return nil, fmt.Errorf("%s: address_preference: unknown address kind %q (want ansible_host, internal, external or name)", path, k)
-		}
+	if err := validateAddressPreference(cfg.Settings.AddressPreference); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if _, err := settings.ParseLayout(cfg.Settings.PickerLayout); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)

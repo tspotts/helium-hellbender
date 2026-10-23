@@ -29,6 +29,16 @@ hh completion zsh          # print a shell completion script (zsh or bash)
 hh --version
 ```
 
+Every `[settings]` key also has a flag that replaces it for one run, before or after the command:
+
+```sh
+hh --picker-layout side-by-side    # a different Picker layout, config file untouched
+hh sync --stale-after 1h           # treat data older than an hour as Stale
+hh --no-warn-stale search web      # booleans take --key and --no-key
+```
+
+See [Overriding a setting with a flag](configuration.md#overriding-a-setting-with-a-flag).
+
 ## Shell completion
 
 Add one line to your rc file to get TAB completion for subcommands and flags:

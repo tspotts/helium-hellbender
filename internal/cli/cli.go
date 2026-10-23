@@ -31,8 +31,11 @@ type app struct {
 	out, err io.Writer
 	cfg      *config.Config
 	cfgPath  string
-	cache    *cache.Cache
-	now      func() time.Time
+	// overrides are this run's Setting flags, already applied to cfg; kept to
+	// pass on to a background Sync.
+	overrides config.Overrides
+	cache     *cache.Cache
+	now       func() time.Time
 }
 
 const usageText = `usage: hh [--config FILE] <command>
@@ -50,6 +53,19 @@ commands:
 flags:
   --config FILE   config file (default ~/.config/hh/config.toml, or $HH_CONFIG)
   --version       print version
+
+Setting flags replace the matching [settings] key of the config file for one
+run, before or after the command (see docs/configuration.md):
+  --auto-sync, --no-auto-sync                 start a background Sync when a Scope is due
+  --stale-after DUR, --retry-after DUR        how old data may get; backoff after a failure
+  --warn-stale, --no-warn-stale               warn on a terminal about Stale data
+  --address-preference KIND,...               order of ansible_host, internal, external, name
+  --probe-ssh-config, --no-probe-ssh-config   connect by plain name when ssh config has a block
+  --picker-layout NAME, --tile-flow NAME      Picker layout; how Source tiles flow
+  --picker-highlight NAME                     how the Picker draws the Highlight
+  --picker-autocomplete, --no-picker-autocomplete
+                                              Tab completes the Filter term at the Caret
+  --picker-empty-choices dim|hide|keep        how the Completion box shows Empty Choices
 `
 
 // Run executes hh with args (excluding argv[0]) and returns the exit code.
@@ -82,6 +98,12 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		}
 	}
 
+	overrides, rest, err := config.ParseOverrides(rest)
+	if err != nil {
+		return a.usage(err.Error())
+	}
+	a.overrides = overrides
+
 	path := config.DefaultPath(configFlag)
 	if len(rest) > 0 {
 		// Commands that work without a config file.
@@ -104,6 +126,7 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		fmt.Fprintf(stderr, "hh: %v\n", err)
 		return ExitError
 	}
+	overrides.Apply(&cfg.Settings)
 	a.cfg = cfg
 	a.cfgPath = path
 

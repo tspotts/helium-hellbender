@@ -146,7 +146,7 @@ func completer(t *testing.T, shell string) func(words ...string) string {
 			// so stub them to print what the script would have offered.
 			cmd = exec.Command("zsh", "-fc", fmt.Sprintf(
 				`compdef() { : }
-compadd() { if [[ $1 == -a ]]; then print -rl -- ${(P)2}; else print -rl -- "$@"; fi }
+compadd() { local n; if [[ $1 == -a ]]; then shift; for n in "$@"; do print -rl -- ${(P)n}; done; else print -rl -- "$@"; fi }
 source %q
 words=(%s); CURRENT=${#words}; _hh`,
 				script, strings.Join(quoted, " ")))
@@ -161,6 +161,12 @@ words=(%s); CURRENT=${#words}; _hh`,
 		}
 		return strings.Join(lines(string(out)), " ")
 	}
+}
+
+// withSettingFlags is a command's own flags followed by every Setting flag,
+// in the order the scripts offer them.
+func withSettingFlags(own string) string {
+	return own + " " + strings.Join(settingFlags, " ")
 }
 
 // Completion offers only what the CLI itself defines: subcommands, flags and
@@ -182,9 +188,9 @@ func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 			{"", []string{"hh", "clear-cache", ""}},
 			{"", []string{"hh", "sources", ""}},
 			{"zsh bash", []string{"hh", "completion", ""}},
-			{"--config", []string{"hh", "sync", "-"}},
-			{"--json --config", []string{"hh", "search", "-"}},
-			{"--addr --dry-run --config", []string{"hh", "connect", "-"}},
+			{withSettingFlags("--config"), []string{"hh", "sync", "-"}},
+			{withSettingFlags("--json --config"), []string{"hh", "search", "-"}},
+			{withSettingFlags("--addr --dry-run --config"), []string{"hh", "connect", "-"}},
 		} {
 			if got := complete(tc.words...); got != tc.want {
 				t.Errorf("%s %v = %q, want %q", shell, tc.words, got, tc.want)
