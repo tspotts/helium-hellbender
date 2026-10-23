@@ -2,6 +2,7 @@ package syncer
 
 import (
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
+	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	_ "modernc.org/sqlite"
@@ -417,5 +419,61 @@ func TestChangedExcludeHostsMakesCachedScopesStale(t *testing.T) {
 	f := fresh()
 	if !f.ScopeStale(key) || !f.BackgroundWork() {
 		t.Fatal("changed exclude_hosts should make the Scope Stale and give a background Sync work")
+	}
+}
+
+// Only chef_server_url, of the chef credential keys, changes what a Sync
+// fetches: the other keys decide who asks and how, not what comes back.
+func TestFetchFingerprintChangesWithChefServerURLOnly(t *testing.T) {
+	base := config.Source{Name: "c", Type: "chef", Query: "role:web"}
+	moved := base
+	moved.ChefServerURL = "https://other.example/organizations/o"
+	if fetchFingerprint(moved) == fetchFingerprint(base) {
+		t.Error("changing chef_server_url left the fingerprint alone")
+	}
+	same := base
+	same.ClientName, same.ClientKey, same.Profile, same.SSLCAFile = "n", "k.pem", "prod", "ca.pem"
+	if fetchFingerprint(same) != fetchFingerprint(base) {
+		t.Error("client_name, client_key, profile or ssl_ca_file changed the fingerprint")
+	}
+	onlyURL := config.Source{Name: "c", Type: "chef", ChefServerURL: "https://x/organizations/o"}
+	if fetchFingerprint(onlyURL) == "" {
+		t.Error("a chef_server_url alone must be fingerprinted")
+	}
+}
+
+// An upgrade must not make an existing Chef Scope Stale: a Source configured
+// before chef_server_url existed fingerprints exactly as it was recorded.
+func TestFetchFingerprintOfAPreUpgradeChefSourceIsUnchanged(t *testing.T) {
+	src := config.Source{Name: "c", Type: "chef", Query: "role:web"}
+	const recorded = "a8466f1680a2ce1c60c3cb3eececc3b608634210ceaaa7d677a2d7c3cf144f74"
+	if got := fetchFingerprint(src); got != recorded {
+		t.Errorf("fingerprint = %s, want the pre-upgrade %s", got, recorded)
+	}
+}
+
+// A Chef Scope that is not Due must not touch the key or CA files at all: it
+// is left alone, with no error and no Result.
+func TestChefScopeNotDueDoesNotResolveCredentials(t *testing.T) {
+	called := false
+	orig := resolveChefCredentials
+	resolveChefCredentials = func(chef.CredentialsInput, chef.Env) (chef.Credentials, error) {
+		called = true
+		return chef.Credentials{}, errors.New("unreadable key")
+	}
+	t.Cleanup(func() { resolveChefCredentials = orig })
+
+	src := config.Source{Name: "c", Type: "chef", ClientName: "me", ClientKey: "/nonexistent/key.pem", ChefServerURL: "https://chef.example.test/organizations/o"}
+	req := request{due: func(string) bool { return false }}
+	f := chefAdapter{}.fetch(src, req)
+
+	if called {
+		t.Error("a not-Due Chef Scope resolved credentials")
+	}
+	if len(f.Results) != 0 {
+		t.Errorf("a not-Due Chef Scope produced Results: %+v", f.Results)
+	}
+	if len(f.Exists) != 1 || f.Exists[0] != "c" {
+		t.Errorf("Exists = %v, want [c]", f.Exists)
 	}
 }

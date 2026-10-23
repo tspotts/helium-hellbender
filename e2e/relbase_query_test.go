@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -108,16 +107,15 @@ func TestRelbaseQueryIsValidatedAtConfigLoad(t *testing.T) {
 		}
 	}
 
-	// query on a chef Source still works, and still reaches knife.
+	// query on a chef Source still works, and still reaches the Chef server.
 	e := newEnv(t)
-	argv := e.fakeKnife(chefFixture, 0)
+	f := e.fakeChef(chefFixture()...)
 	e.chefConfig("query = \"role:web\"\n")
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("chef with query: %+v", r)
 	}
-	b, _ := os.ReadFile(argv)
-	if lines := strings.Split(string(b), "\n"); len(lines) < 3 || strings.Join(lines[:3], "|") != "search|node|role:web" {
-		t.Errorf("knife argv = %q", lines)
+	if got := chefQueries(f); len(got) != 1 || got[0] != "role:web" {
+		t.Errorf("chef q = %q", got)
 	}
 }
 
