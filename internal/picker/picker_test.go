@@ -178,7 +178,7 @@ func TestSourceTilesShowEveryAttributeOfTheirOwnSource(t *testing.T) {
 		{Field: "environment", Value: "production"},           // a value another Source reports differently stays as collected
 		{Field: "os", Value: "debian-12"},
 		{Field: "zone", Value: "us-central1-a"},
-		{Field: "labels", Values: []string{"team=storage", "cluster=db"}, Boxed: true}, // one grouped row, one value per label, below every Attribute
+		{Field: "labels", Pairs: [][2]string{{"team", "storage"}, {"cluster", "db"}}, Boxed: true}, // one grouped row, a key and a value per label, below every Attribute
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
 		t.Errorf("gcp rows %+v", tiles[1].Rows)
@@ -407,9 +407,13 @@ func TestViewGroupsLabelsUnderOneHeading(t *testing.T) {
 		t.Errorf("want one 'labels' heading:\n%s", v)
 	}
 	for _, l := range g.Labels {
-		if !strings.Contains(v, l) { // wrapped between labels, never inside one
+		k, val, _ := strings.Cut(l, "=")
+		if !strings.Contains(v, k+" "+val) { // a key and a value, never cut
 			t.Errorf("label %q cut or missing:\n%s", l, v)
 		}
+	}
+	if strings.Contains(v, "=") {
+		t.Errorf("a label is a key and a value, not key=value:\n%s", v)
 	}
 	if strings.Contains(v, "~") {
 		t.Errorf("a label was clipped:\n%s", v)
@@ -464,7 +468,7 @@ func TestViewDrawsLabelsInTheirOwnSubTile(t *testing.T) {
 	}
 	var in bool
 	for _, line := range strings.Split(v, "\n") {
-		if strings.Contains(line, "team=storage") {
+		if strings.Contains(line, "team storage") {
 			in = strings.Count(line, "│") >= 4 // outer tile edge plus the sub-tile's own edges
 		}
 	}
@@ -478,13 +482,14 @@ func TestViewListsEachLabelOnItsOwnLine(t *testing.T) {
 		Labels: []string{"a=1", "b=2", "c=3"}}
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g}}
 	v := strip(New(fixedHosts(h), "").View(100, 40))
+	shown := map[string]string{"a=1": "a 1", "b=2": "b 2", "c=3": "c 3"}
 	for _, l := range g.Labels {
 		n := 0
 		for _, line := range strings.Split(v, "\n") {
-			if strings.Contains(line, l) {
+			if strings.Contains(line, shown[l]) {
 				n++
 				for _, other := range g.Labels {
-					if other != l && strings.Contains(line, other) {
+					if other != l && strings.Contains(line, shown[other]) {
 						t.Errorf("labels %q and %q share a line:\n%s", l, other, v)
 					}
 				}
@@ -494,7 +499,7 @@ func TestViewListsEachLabelOnItsOwnLine(t *testing.T) {
 			t.Errorf("label %q on %d lines:\n%s", l, n, v)
 		}
 	}
-	if strings.Contains(v, "a=1,") {
+	if strings.Contains(v, "a 1,") {
 		t.Errorf("labels are still comma-joined:\n%s", v)
 	}
 }

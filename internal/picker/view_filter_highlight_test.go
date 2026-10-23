@@ -58,7 +58,7 @@ func TestFilterTermMarksAnAddressAndALabelInATile(t *testing.T) {
 	withColor(t)
 	for _, c := range []struct{ name, query, want string }{
 		{"address", "addr:0.0.9", row(New(fixedHosts(), ""), "internal", "10.0.0.9", append(marks(0, 3), marks(5, 0)...))},
-		{"label value", "team:stor", "team=" + New(fixedHosts(), "").highlight("storage", marks(4, 3), 40)},
+		{"label value", "team:stor", row(New(fixedHosts(), ""), "team", "storage", marks(4, 3))},
 	} {
 		if v := New(fixedHosts(tiledHost()), c.query).View(100, 40); !strings.Contains(v, c.want) {
 			t.Errorf("%s: want %q in:\n%s", c.name, c.want, v)
@@ -92,6 +92,18 @@ func TestAGroupedAttributeIsStyledLikeAnOrdinaryOne(t *testing.T) {
 	m := New(fixedHosts(relbaseHost()), "")
 	v := m.View(100, 40)
 	for _, c := range [][2]string{{"side", "A"}, {"db", "orders"}, {"db", "users"}, {"keyrange", "-55"}, {"tablet_type", "master"}} {
+		if want := row(m, c[0], c[1], marks(0, len(c[1]))); !strings.Contains(v, want) {
+			t.Errorf("want %q drawn as an ordinary row in:\n%s", want, v)
+		}
+	}
+}
+
+// A GCP Label is styled as any other row too, and it is a key and a value.
+func TestALabelIsStyledLikeAnOrdinaryAttribute(t *testing.T) {
+	withColor(t)
+	m := New(fixedHosts(tiledHost()), "")
+	v := m.View(100, 40)
+	for _, c := range [][2]string{{"os", "debian-12"}, {"team", "storage"}, {"cluster", "db"}} {
 		if want := row(m, c[0], c[1], marks(0, len(c[1]))); !strings.Contains(v, want) {
 			t.Errorf("want %q drawn as an ordinary row in:\n%s", want, v)
 		}
