@@ -73,3 +73,15 @@ func TestFreeTermsStillMarkOnlyTheirOwnMatchesWhenAFilterIsPresent(t *testing.T)
 		t.Errorf("free term not marked:\n%s", m.View(120, 40))
 	}
 }
+
+func TestFilterTermMarksTheMatchedValueInARelbaseTilesNestedBox(t *testing.T) {
+	withColor(t)
+	m := New(fixedHosts(relbaseHost()), "db:orders")
+	want := "db=" + m.highlight("orders", marks(6, 0), 40)
+	if v := m.View(100, 40); !strings.Contains(v, want) {
+		t.Errorf("want %q in:\n%s", want, v)
+	}
+	if v := m.View(100, 40); strings.Contains(v, "db="+m.highlight("users", marks(5, 0), 40)) {
+		t.Errorf("a value the term does not match is marked:\n%s", v)
+	}
+}
