@@ -109,7 +109,7 @@ func TestSignerSetsHeaders(t *testing.T) {
 	h := reqs[0].Header
 	want := map[string]string{
 		"Accept":                   "application/json",
-		"X-Ops-Sign":               "version=1.3",
+		"X-Ops-Sign":               "algorithm=sha256;version=1.3;",
 		"X-Ops-Userid":             "hh-test",
 		"X-Ops-Timestamp":          "2026-10-23T12:00:00Z",
 		"X-Ops-Server-API-Version": "1",
