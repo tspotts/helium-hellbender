@@ -23,9 +23,10 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
 )
 
-// UNVERIFIED: guessed shape. The Chef Server API fixtures in this package are
-// guesses until the slice 3 recordings land. Every row is hand-written; the
-// last is a guessed policyfile node (fqdn and platform null).
+// The rows are hand-written, in the shape recorded from a real server (see
+// e2e/testdata/chef/recorded): fqdn is null on a real server, and ipaddress and
+// platform_version are null on nodes that have not reported them. The last is
+// a guessed policyfile node, which no recording covers (UNVERIFIED: guessed shape).
 func chefFixture() []map[string]any {
 	return []map[string]any{
 		{"name": "web1", "fqdn": "web1.prod.example.com", "ipaddress": "10.1.2.3", "platform_version": "22.04", "platform": "ubuntu", "chef_environment": "prod", "run_list": []string{"role[base]", "recipe[nginx]", "role[web]"}, "tags": []string{"frontend", "canary"}, "policy_name": "web", "policy_group": "prod"},
@@ -349,8 +350,8 @@ func TestChefWithoutCredentialsFailsScope(t *testing.T) {
 
 // One case per failure class: the exact LAST-ERROR line in `hh sources`, and
 // exactly one request.
-// UNVERIFIED: guessed shape (every error body below is a guess at the real
-// Chef Server's).
+// The 400 and 404 bodies are as recorded; UNVERIFIED: guessed shape for every
+// other error body below (401, 403, 5xx).
 func TestChefFailureClassesGiveTheirErrorLine(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -365,10 +366,10 @@ func TestChefFailureClassesGiveTheirErrorLine(t *testing.T) {
 			"authentication failed for client hh-test: Invalid signature for user or client 'hh-test'"},
 		{"403", 403, `{"error":["missing read permission"]}`,
 			"not authorised for this organization on %s; check chef_server_url"},
-		{"404", 404, `{"error":["organization not found"]}`,
-			"organization not found; check chef_server_url"},
-		{"400", 400, `{"error":["invalid search query 'a:('"]}`,
-			"Chef rejected the query: invalid search query 'a:('"},
+		{"404", 404, `{"error":["organization 'x' does not exist."]}`,
+			"organization 'x' does not exist; check chef_server_url"},
+		{"400", 400, `{"error":["invalid search query: 'a:('"]}`,
+			"Chef rejected the query: invalid search query: 'a:('"},
 		{"500 json", 500, `{"error":["internal error"]}`,
 			"Chef server error (500): internal error"},
 		{"503 not json", 503, `<html>down</html>`,

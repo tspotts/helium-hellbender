@@ -15,8 +15,10 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-// UNVERIFIED: guessed shape. Every response body in this file is a guess at the
-// Chef Server API until slice 3's recordings land.
+// The search response and the 400 and 404 error bodies follow the recordings in
+// e2e/testdata/chef/recorded (replayed in recorded_test.go). UNVERIFIED: guessed
+// shape, still: the 401, 403, 429 and 5xx bodies and the clock message, which
+// no recording covers.
 
 type fetchEnv struct {
 	srv   *fakechef.Server
@@ -330,12 +332,11 @@ func TestNativeError403(t *testing.T) {
 func TestNativeError404(t *testing.T) {
 	e := newFetchEnv(t)
 	inject(e, 404, `{"error":["organization 'nope' does not exist."]}`)
-	failsWith(t, e, "organization 'nope' does not exist.; check chef_server_url", 1)
+	failsWith(t, e, "organization 'nope' does not exist; check chef_server_url", 1)
 }
 
 func TestNativeError400(t *testing.T) {
 	e := newFetchEnv(t)
-	// UNVERIFIED: guessed shape (the 400 body).
 	inject(e, 400, `{"error":["invalid search query: 'a:'"]}`)
 	failsWith(t, e, "Chef rejected the query: invalid search query: 'a:'", 1)
 }

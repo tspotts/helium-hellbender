@@ -185,7 +185,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := []map[string]any{}
 	for i := start; i < len(nodes) && i < start+PageSize; i++ {
-		// UNVERIFIED: guessed shape (rows[].url, total and start as numbers).
+		// Recorded shape: rows[].url and data, total and start as numbers.
 		rows = append(rows, map[string]any{"url": fmt.Sprintf("%s/organizations/%s/nodes/%v", s.URL, s.cfg.Org, nodes[i]["name"]), "data": nodes[i]})
 	}
 	reply(200, mustJSON(map[string]any{"total": len(nodes), "start": start, "rows": rows}))
