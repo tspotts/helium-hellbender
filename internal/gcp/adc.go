@@ -2,7 +2,15 @@ package gcp
 
 import (
 	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -61,6 +69,12 @@ type credentials struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
 	RefreshToken string `json:"refresh_token"`
+
+	// service_account keys
+	ClientEmail  string `json:"client_email"`
+	PrivateKey   string `json:"private_key"`
+	PrivateKeyID string `json:"private_key_id"`
+	TokenURI     string `json:"token_uri"`
 }
 
 // loginHint is appended to errors a fresh login fixes.
@@ -101,15 +115,74 @@ func (s *tokenSource) mint(ctx context.Context) (string, error) {
 	if err := json.Unmarshal(raw, &cr); err != nil {
 		return "", fmt.Errorf("%s is not a credentials file: %w", path, err)
 	}
-	if cr.Type != "authorized_user" {
-		return "", fmt.Errorf("unsupported credentials type %q in %s (supported: authorized_user, service_account)", cr.Type, path)
+	switch cr.Type {
+	case "authorized_user":
+		return s.exchange(ctx, url.Values{
+			"grant_type":    {"refresh_token"},
+			"client_id":     {cr.ClientID},
+			"client_secret": {cr.ClientSecret},
+			"refresh_token": {cr.RefreshToken},
+		})
+	case "service_account":
+		assertion, err := cr.assertion(time.Now())
+		if err != nil {
+			return "", fmt.Errorf("service account key in %s: %w", path, err)
+		}
+		return s.exchange(ctx, url.Values{
+			"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"},
+			"assertion":  {assertion},
+		})
 	}
-	return s.exchange(ctx, url.Values{
-		"grant_type":    {"refresh_token"},
-		"client_id":     {cr.ClientID},
-		"client_secret": {cr.ClientSecret},
-		"refresh_token": {cr.RefreshToken},
-	})
+	return "", fmt.Errorf("unsupported credentials type %q in %s (supported: authorized_user, service_account)", cr.Type, path)
+}
+
+// assertion is the signed JWT a service account trades for an access token:
+// RS256 over base64url(header).base64url(claims), valid for one hour.
+func (cr credentials) assertion(now time.Time) (string, error) {
+	block, _ := pem.Decode([]byte(cr.PrivateKey))
+	if block == nil {
+		return "", errors.New("private_key is not PEM")
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		if parsed, err = x509.ParsePKCS1PrivateKey(block.Bytes); err != nil {
+			return "", fmt.Errorf("private_key is not a PKCS#8 or PKCS#1 key: %w", err)
+		}
+	}
+	key, ok := parsed.(*rsa.PrivateKey)
+	if !ok {
+		return "", errors.New("private_key is not an RSA key")
+	}
+	aud := cr.TokenURI
+	if aud == "" {
+		aud = tokenHost
+	}
+	header, err := json.Marshal(struct {
+		Alg string `json:"alg"`
+		Typ string `json:"typ"`
+		Kid string `json:"kid,omitempty"`
+	}{"RS256", "JWT", cr.PrivateKeyID})
+	if err != nil {
+		return "", err
+	}
+	claims, err := json.Marshal(struct {
+		Iss   string `json:"iss"`
+		Scope string `json:"scope"`
+		Aud   string `json:"aud"`
+		Iat   int64  `json:"iat"`
+		Exp   int64  `json:"exp"`
+	}{cr.ClientEmail, "https://www.googleapis.com/auth/cloud-platform", aud, now.Unix(), now.Add(time.Hour).Unix()})
+	if err != nil {
+		return "", err
+	}
+	enc := base64.RawURLEncoding
+	signed := enc.EncodeToString(header) + "." + enc.EncodeToString(claims)
+	sum := sha256.Sum256([]byte(signed))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
+	if err != nil {
+		return "", err
+	}
+	return signed + "." + enc.EncodeToString(sig), nil
 }
 
 // exchange posts a grant to the token endpoint and returns the access token.
