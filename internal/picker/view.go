@@ -20,7 +20,6 @@ var hlStyle = lipgloss.NewStyle().Bold(true).Underline(true)
 
 var (
 	dimStyle   = lipgloss.NewStyle().Faint(true)
-	boldStyle  = lipgloss.NewStyle().Bold(true)
 	accent     = lipgloss.NewStyle().Foreground(lipgloss.Color("#C792EA")).Bold(true)
 	staleStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF6B6B")).Bold(true)
 )
@@ -80,7 +79,8 @@ const labelsField = "labels"
 // sourceTiles returns one tile per Source of h: its addresses and labels, then
 // every Attribute its Observation carries, in key order. A name address that
 // only repeats the Observation's own name (Relbase and inventory Observations
-// carry one) is left out: the Host header already shows it.
+// carry one) is left out: it is the Observation's name, which the Host already
+// carries as its name or an alias, not an address worth a row.
 func sourceTiles(h model.Host) []tile {
 	var out []tile
 	for _, p := range h.Sources {
@@ -177,7 +177,7 @@ func (m Model) hlIn(q search.Query) hlFunc {
 func (m Model) stackedBody(q search.Query, width, room int) (detail []string, listRows int) {
 	listPref := min(len(m.Matches), listMinRows)
 	if h, ok := m.Selected(); ok && room-1-listPref >= 1 {
-		detail = m.detail(h, width, room-1-listPref, m.fieldIn(q, width), m.hlIn(q))
+		detail = m.detail(h, width, room-1-listPref, m.hlIn(q))
 	}
 	listRows = room
 	if len(detail) > 0 {
@@ -202,12 +202,13 @@ func (m Model) visibleRows(room int) int {
 }
 
 // View renders the picker for a terminal of the given size, using "\n" line
-// breaks: the query prompt, one line per Host, the highlighted Host's header
-// and one Source tile per Source, laid out in the Model's Options.TileFlow, and the
-// footer. It never returns more than height lines. The query line and the
-// Selection stay; space is given up in this order: tile rows, tiles, the Host
-// detail, Host list rows down to the Selection, then below 4 lines the Match
-// count, then the Key hints.
+// breaks: the Query line, one line per Host, the Selection's Host detail (one
+// Source tile per Source, laid out in the Model's Options.TileFlow; the
+// Selection row in the Host list is the Host's only caption) and the footer.
+// It never returns more than height lines. The top line and the Selection
+// stay; space is given up in this order: tile rows, tiles, the Host detail,
+// Host list rows down to the Selection, then below 4 lines the Match count,
+// then the Key hints.
 func (m Model) View(width, height int) string {
 	width, head, tail, room := m.chrome(width, height)
 	q := search.Parse(m.shownQuery())
@@ -273,7 +274,7 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 	list := m.hostRows(m.fieldIn(q, listW), m.visibleRows(room))
 	var detail []string
 	if h, ok := m.Selected(); ok {
-		detail = m.detail(h, paneW, room, m.fieldIn(q, paneW), m.hlIn(q))
+		detail = m.detail(h, paneW, room, m.hlIn(q))
 	}
 	rows := min(max(len(list), len(detail)), room)
 	divider := " " + dimStyle.Render("│") + " "
@@ -298,23 +299,15 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 	return b.String()
 }
 
-// detail is the header and tiles for h, as at most budget lines. The tiles go
-// before the header does.
-func (m Model) detail(h model.Host, width, budget int, field func(prefix, value string) string, hl hlFunc) []string {
-	if budget < 1 {
+// detail is the Host detail for h, as at most budget lines: its Source tiles
+// with their Overflow line, the "no sources" line, or nothing when not even one
+// tile fits. It has no caption of its own; the Selection row names the Host.
+func (m Model) detail(h model.Host, width, budget int, hl hlFunc) []string {
+	t := renderTiles(sourceTiles(h), width, budget, m.Options.TileFlow, hl)
+	if t == "" {
 		return nil
 	}
-	header := boldStyle.Render(field("", h.Name))
-	if len(h.Aliases) > 0 {
-		if room := width - ansi.StringWidth(h.Name); room > 0 {
-			header += dimStyle.Render(clip("  aka "+strings.Join(h.Aliases, ", "), room))
-		}
-	}
-	tiles := sourceTiles(h)
-	if t := renderTiles(tiles, width, budget-1, m.Options.TileFlow, hl); t != "" {
-		return append([]string{header}, strings.Split(t, "\n")...)
-	}
-	return []string{header}
+	return strings.Split(t, "\n")
 }
 
 // renderTiles lays the tiles out in at most budget lines using the given Tile
@@ -494,7 +487,7 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 		groups[i] = rowLines(t, r, inner, hl)
 		total += len(groups[i])
 	}
-	body := budget - 2 - len(lines) // lines left under the border and header
+	body := budget - 2 - len(lines) // lines left for rows under the border, Tile badge, Tile title and blank line
 	shown, used := len(groups), total
 	if total > body {
 		shown, used = 0, 0

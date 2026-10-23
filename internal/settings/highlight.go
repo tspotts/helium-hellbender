@@ -1,8 +1,8 @@
 package settings
 
 // Highlight is how the Picker draws the Highlight: the characters of a Host
-// list row, Host header or Source tile that matched the Query. The module
-// names the styles; the Picker owns how each is drawn.
+// list row or Source tile that matched the Query. The module names the
+// styles; the Picker owns how each is drawn.
 type Highlight int
 
 const (

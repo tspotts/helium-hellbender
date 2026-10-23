@@ -199,8 +199,9 @@ func TestSourceTilesRepeatAnAttributeEverySourceReports(t *testing.T) {
 }
 
 // A Relbase or inventory Observation carries a name Address holding its own
-// name; drawing it would repeat the Host header, so the tile leaves it out. A
-// name Address that differs from the Observation's name still shows.
+// name. It is the Observation's name, which the Host already carries as its
+// name or an alias, not an address worth a Tile row, so the tile leaves it
+// out. A name Address that differs from the Observation's name still shows.
 func TestSourceTilesOmitANameAddressThatRepeatsTheObservationName(t *testing.T) {
 	h := model.Host{Name: "db1.example.com", Sources: []model.Provenance{
 		{Source: "relbase", SourceType: "relbase", Scope: "relbase", Name: "db1.example.com",
@@ -296,7 +297,7 @@ func TestViewSummarisesTilesThatDoNotFit(t *testing.T) {
 
 func TestViewListRowsShowOnlyTheFQDN(t *testing.T) {
 	m := New(engine, "")
-	m.Cursor = 2 // keep the header off the first rows
+	m.Cursor = 2 // the three preferred Host list rows, with the Selection last
 	rows := strings.Split(strip(m.View(100, 24)), "\n")[2:5]
 	for _, r := range rows {
 		for _, s := range []string{"10.0.0", "prod", "dev"} {
@@ -307,13 +308,13 @@ func TestViewListRowsShowOnlyTheFQDN(t *testing.T) {
 	}
 }
 
-func TestViewHighlightsMatchesInListAndHeader(t *testing.T) {
+func TestViewHighlightsAFreeTermInTheHostListRow(t *testing.T) {
 	h := model.Host{Name: "web1.example.com", Aliases: []string{"web1"}}
 	v := New(fixedHosts(h), "wb1").View(100, 24)
-	// subsequence match on the name, in the list row and again in the header
+	// subsequence match on the name, in the Host list row and nowhere else
 	want := hlStyle.Render("w") + "e" + hlStyle.Render("b1") + ".example.com"
-	if strings.Count(v, want) < 2 {
-		t.Errorf("name not highlighted in list and header:\n%q", v)
+	if n := strings.Count(v, want); n != 1 {
+		t.Errorf("name highlighted %d times, want once, in the Host list row:\n%q", n, v)
 	}
 	if strings.Contains(New(fixedHosts(h), "").View(100, 24), hlStyle.Render("w")) {
 		t.Error("empty query must not highlight")

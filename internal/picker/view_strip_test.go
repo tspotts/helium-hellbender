@@ -66,25 +66,25 @@ func TestTilesInOneStripShareAHeight(t *testing.T) {
 }
 
 func TestALaterStripIsDrawnOnlyAtItsMinimumHeightAndTheFirstNeverShrinks(t *testing.T) {
-	// The first strip needs 13 lines and the inventory strip 6, so the tile
-	// budget is 18 at height 27 and 19 at height 28.
-	out := strings.Join(viewLines(inventoryHost(), 60, 27), "\n")
+	// The first strip needs 14 lines and the inventory strip 6, so the tile
+	// budget (height-7 with five Hosts) is 19 at height 26 and 20 at height 27.
+	out := strings.Join(viewLines(inventoryHost(), 60, 26), "\n")
 	if strings.Contains(out, "INVENTORY") || !strings.Contains(out, "+1 more sources") {
-		t.Errorf("h=27: want an Overflow line instead of the second strip:\n%s", out)
+		t.Errorf("h=26: want an Overflow line instead of the second strip:\n%s", out)
 	}
 	if strings.Contains(out, "more fields") || !strings.Contains(out, "zone us-central1-a") {
-		t.Errorf("h=27: the first strip must keep all its rows:\n%s", out)
+		t.Errorf("h=26: the first strip must keep all its rows:\n%s", out)
 	}
-	out = strings.Join(viewLines(inventoryHost(), 60, 28), "\n")
+	out = strings.Join(viewLines(inventoryHost(), 60, 27), "\n")
 	if !strings.Contains(out, "INVENTORY") || strings.Contains(out, "more sources") {
-		t.Errorf("h=28: want the second strip:\n%s", out)
+		t.Errorf("h=27: want the second strip:\n%s", out)
 	}
 }
 
 func TestTheOverflowLineIsKeptEvenWhenTheFirstStripFillsTheBudget(t *testing.T) {
-	// A tile budget of 13 is exactly what the first strip needs: it gives up
-	// one row so the cut-off inventory tile is still reported.
-	out := strings.Join(viewLines(inventoryHost(), 60, 22), "\n")
+	// A tile budget of 14 (height 21) is exactly what the first strip needs:
+	// it gives up one row so the cut-off inventory tile is still reported.
+	out := strings.Join(viewLines(inventoryHost(), 60, 21), "\n")
 	if strings.Contains(out, "INVENTORY") || !strings.Contains(out, "+1 more sources") {
 		t.Errorf("want the Overflow line:\n%s", out)
 	}
