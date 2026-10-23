@@ -47,6 +47,7 @@ commands:
   sources [--json]           show each Source and Scope: last sync, stale, errors
   clear-cache                delete the Cache (the next sync refills it)
   completion <zsh|bash>      print a shell completion script
+  example-config             print a sample config with every setting
   [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
                              connect to the matching Host
 
@@ -112,6 +113,8 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.cmdClearCache(rest[1:])
 		case "completion":
 			return a.cmdCompletion(rest[1:])
+		case "example-config":
+			return a.cmdExampleConfig(rest[1:])
 		case "__highlights":
 			return a.cmdHighlights()
 		}
@@ -119,7 +122,7 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 
 	cfg, err := config.Load(path)
 	if errors.Is(err, config.ErrNotFound) {
-		fmt.Fprintf(stderr, "hh: no config file found at %s\nCreate one, for example:\n\n%s", path, config.Example)
+		fmt.Fprintf(stderr, "hh: no config file found at %s\nCreate one with: hh example-config > %s\n", path, path)
 		return ExitError
 	}
 	if err != nil {

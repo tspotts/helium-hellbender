@@ -14,7 +14,7 @@ Back to the [README](../README.md).
 
 ## Config file
 
-The config lives at `~/.config/hh/config.toml`. Override the location with `--config FILE` or `HH_CONFIG`; the flag wins. `XDG_CONFIG_HOME` is honoured. Unknown keys are an error. Durations are Go strings such as `"12h"`.
+The config lives at `~/.config/hh/config.toml`. `hh example-config` prints a sample with every setting and Source key, commented out, to start from (the file is [`internal/config/config.example.toml`](../internal/config/config.example.toml)). Override the location with `--config FILE` or `HH_CONFIG`; the flag wins. `XDG_CONFIG_HOME` is honoured. Unknown keys are an error. Durations are Go strings such as `"12h"`.
 
 ```toml
 [settings]

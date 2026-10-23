@@ -5,7 +5,7 @@ _hh() {
 	local cur=$words[CURRENT] prev=$words[CURRENT-1]
 	local sub="" skip=0 i w
 	local -a flags
-	local -a subcommands=(sync search sources connect clear-cache completion)
+	local -a subcommands=(sync search sources connect clear-cache completion example-config)
 	# Setting flags; the ones in valueflags take a value in the next word.
 	local -a settingflags=(--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices)
 	local -a valueflags=(--stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices)
@@ -37,7 +37,7 @@ _hh() {
 		sync) flags=(--config) ;;
 		search) flags=(--json --config) ;;
 		sources) flags=(--json --config) ;;
-		clear-cache | completion) flags=(--config) ;;
+		clear-cache | completion | example-config) flags=(--config) ;;
 		*) flags=(--addr --dry-run --config) ;; # connect, or a bare Query
 		esac
 		compadd -a flags settingflags
@@ -45,7 +45,7 @@ _hh() {
 	fi
 
 	case $sub in
-	clear-cache | sources) return ;;
+	clear-cache | example-config | sources) return ;;
 	completion)
 		compadd zsh bash
 		return
