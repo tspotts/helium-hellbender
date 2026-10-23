@@ -152,15 +152,19 @@ func Parse(r io.Reader) (obs []model.Observation, warnings []string, err error) 
 
 	for _, n := range order {
 		h := hosts[n]
-		o := model.Observation{Name: n, Attributes: map[string]string{}}
+		o := model.Observation{Name: n, Attributes: map[string]model.Values{}}
+		var groups model.Values
 		for g := range h.groups {
 			if g != "ungrouped" && g != "all" {
-				o.Labels = append(o.Labels, model.Label("group", g))
+				groups = append(groups, g)
 			}
 		}
-		sort.Strings(o.Labels)
+		sort.Strings(groups)
+		if len(groups) > 0 {
+			o.Attributes["group"] = groups
+		}
 		for k, v := range h.vars {
-			o.Attributes[k] = v
+			o.Attributes[k] = model.Values{v}
 		}
 		if v, ok := h.vars["ansible_host"]; ok && v != "" {
 			o.Addresses = append(o.Addresses, model.Address{Kind: model.KindAnsibleHost, Value: v})
@@ -168,7 +172,7 @@ func Parse(r io.Reader) (obs []model.Observation, warnings []string, err error) 
 			o.Addresses = append(o.Addresses, model.Address{Kind: model.KindName, Value: n})
 		}
 		if _, ok := h.vars["ansible_port"]; !ok && h.port != 0 {
-			o.Attributes["ansible_port"] = strconv.Itoa(h.port)
+			o.Attributes["ansible_port"] = model.Values{strconv.Itoa(h.port)}
 		}
 		obs = append(obs, o)
 	}

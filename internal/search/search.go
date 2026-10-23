@@ -220,8 +220,10 @@ func haystack(h model.Host) []field {
 func attributePairs(h model.Host) [][2]string {
 	var out [][2]string
 	for _, s := range h.Sources {
-		for k, v := range s.Attributes {
-			out = append(out, [2]string{k, v})
+		for k, vs := range s.Attributes {
+			for _, v := range vs {
+				out = append(out, [2]string{k, v})
+			}
 		}
 	}
 	return out

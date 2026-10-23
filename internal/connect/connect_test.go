@@ -96,7 +96,7 @@ func hostWithAnsibleVars() model.Host {
 	h := shortHost()
 	h.Sources = []model.Provenance{{
 		Source: "inv", SourceType: "inventory",
-		Attributes: map[string]string{"ansible_user": "deploy", "ansible_port": "2222"},
+		Attributes: map[string]model.Values{"ansible_user": {"deploy"}, "ansible_port": {"2222"}},
 	}}
 	return h
 }

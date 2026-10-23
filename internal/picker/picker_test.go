@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 
 // envSource is one Source reporting an environment Attribute.
 func envSource(env string) []model.Provenance {
-	return []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s", Attributes: map[string]string{"environment": env}}}
+	return []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s", Attributes: map[string]model.Values{"environment": {env}}}}
 }
 
 var hosts = []model.Host{
@@ -149,11 +149,11 @@ func fixedHosts(hs ...model.Host) SearchFunc {
 // tiledHost is a Host two Sources report on, each with its own Attributes.
 func tiledHost() model.Host {
 	chef := model.Provenance{Source: "chef", SourceType: "chef", Scope: "chef.example.com",
-		Attributes: map[string]string{"policy_group": "stable", "last_run": "4m ago", "environment": "prod"}}
+		Attributes: map[string]model.Values{"policy_group": {"stable"}, "last_run": {"4m ago"}, "environment": {"prod"}}}
 	gcp := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Stale: true,
 		Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
 		Labels:     []string{"team=storage", "cluster=db"},
-		Attributes: map[string]string{"zone": "us-central1-a", "os": "debian-12", "environment": "production"}}
+		Attributes: map[string]model.Values{"zone": {"us-central1-a"}, "os": {"debian-12"}, "environment": {"production"}}}
 	return model.Host{Name: "x.example.com", Sources: []model.Provenance{chef, gcp}}
 }
 
@@ -187,8 +187,8 @@ func TestSourceTilesShowEveryAttributeOfTheirOwnSource(t *testing.T) {
 
 func TestSourceTilesRepeatAnAttributeEverySourceReports(t *testing.T) {
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{
-		{Source: "s0", Scope: "sc", Attributes: map[string]string{"k": "a"}},
-		{Source: "s1", Scope: "sc", Attributes: map[string]string{"k": "b"}},
+		{Source: "s0", Scope: "sc", Attributes: map[string]model.Values{"k": {"a"}}},
+		{Source: "s1", Scope: "sc", Attributes: map[string]model.Values{"k": {"b"}}},
 		{Source: "s2", Scope: "sc"},
 	}}
 	tiles := sourceTiles(h)
@@ -206,7 +206,7 @@ func TestSourceTilesOmitANameAddressThatRepeatsTheObservationName(t *testing.T) 
 	h := model.Host{Name: "db1.example.com", Sources: []model.Provenance{
 		{Source: "relbase", SourceType: "relbase", Scope: "relbase", Name: "db1.example.com",
 			Addresses:  []model.Address{{Kind: model.KindName, Value: "db1.example.com"}},
-			Attributes: map[string]string{"side": "A"}},
+			Attributes: map[string]model.Values{"side": {"A"}}},
 		{Source: "inv", SourceType: "inventory", Scope: "a.ini", Name: "db1",
 			Addresses: []model.Address{{Kind: model.KindName, Value: "db1.example.com"}}},
 	}}
@@ -280,7 +280,7 @@ func TestViewRowsArePlainWithNoMarksOrLegend(t *testing.T) {
 func TestViewSummarisesTilesThatDoNotFit(t *testing.T) {
 	h := model.Host{Name: "x.example.com"}
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
-		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: "sc", Attributes: map[string]string{"k": strings.Repeat("s", 30) + n}})
+		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: "sc", Attributes: map[string]model.Values{"k": {strings.Repeat("s", 30) + n}}})
 	}
 	// Each tile is capped at about half the width, so two fit per strip; the
 	// 14 lines of tile budget hold two strips of 5, and the 4 left are under
@@ -748,7 +748,7 @@ func TestViewWindowAlwaysContainsTheCaret(t *testing.T) {
 }
 
 func TestTileRowLabelsDrawTheStoredKeyWhateverTheSourceIsCalled(t *testing.T) {
-	attrs := map[string]string{"policy_name": "web", "chef.note": "kept"}
+	attrs := map[string]model.Values{"policy_name": {"web"}, "chef.note": {"kept"}}
 	label := func(source string) []string {
 		h := model.Host{Name: "x", Sources: []model.Provenance{{Source: source, SourceType: "chef", Attributes: attrs}}}
 		m := New(fixedHosts(h), "")

@@ -18,17 +18,17 @@ func fixedHosts() []model.Host {
 			Labels:    []string{"chef-tag=web", "group=web", "team=web"},
 			Sources: []model.Provenance{
 				{Source: "inv", SourceType: "inventory", Name: "web1.example.com",
-					Attributes: map[string]string{"environment": "live", "ansible_user": "admin", "ansible_port": "2222"}},
+					Attributes: map[string]model.Values{"environment": {"live"}, "ansible_user": {"admin"}, "ansible_port": {"2222"}}},
 				{Source: "chef", SourceType: "chef", Name: "web1.corp.example.com",
-					Attributes: map[string]string{"run_list": "role[web]", "chef.environment": "prod", "chef.platform": "ubuntu"}},
-				{Source: "gcp-p1", SourceType: "gcp", Name: "web1", Attributes: map[string]string{"zone": "us-east1-b"}},
+					Attributes: map[string]model.Values{"run_list": {"role[web]"}, "chef.environment": {"prod"}, "chef.platform": {"ubuntu"}}},
+				{Source: "gcp-p1", SourceType: "gcp", Name: "web1", Attributes: map[string]model.Values{"zone": {"us-east1-b"}}},
 			},
 		},
 		{
 			Name: "db1", Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
 			Labels: []string{"group=db"},
 			Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "db1",
-				Attributes: map[string]string{"environment": "prod"}}},
+				Attributes: map[string]model.Values{"environment": {"prod"}}}},
 		},
 		{Name: "10.1.2.3", Addresses: []model.Address{{Kind: model.KindName, Value: "10.1.2.3"}},
 			Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "10.1.2.3"}}},
@@ -188,19 +188,19 @@ func filterHosts() []model.Host {
 		{
 			Name: "counter1.example.com", Labels: []string{"chef-policy=countercache", "policy=a:b"},
 			Sources: []model.Provenance{{Source: "chef", SourceType: "chef", Name: "counter1",
-				Attributes: map[string]string{"chef.policy_name": "countercache", "url": "http://x=y"}}},
+				Attributes: map[string]model.Values{"chef.policy_name": {"countercache"}, "url": {"http://x=y"}}}},
 		},
 		{
 			Name: "pre1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "pre1",
-				Attributes: map[string]string{"environment": "preprod"}}},
+				Attributes: map[string]model.Values{"environment": {"preprod"}}}},
 		},
 		{
 			Name: "prod1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "prod1",
-				Attributes: map[string]string{"environment": "prod"}}},
+				Attributes: map[string]model.Values{"environment": {"prod"}}}},
 		},
 		{
 			Name: "bar", Sources: []model.Provenance{{Source: "chef", SourceType: "chef", Name: "bar",
-				Attributes: map[string]string{"chef.name": "foo"}}},
+				Attributes: map[string]model.Values{"chef.name": {"foo"}}}},
 		},
 		{Name: "web", Aliases: []string{"web-alias"}},
 		{Name: "web1"},
@@ -286,7 +286,7 @@ func typoHosts() []model.Host {
 	return []model.Host{
 		{Name: "web1", Aliases: []string{"frontend"}},
 		{Name: "db1", Labels: []string{"team=webs", "tier=backend"},
-			Sources: []model.Provenance{{Source: "inv", Name: "db1", Attributes: map[string]string{"role": "webs"}}}},
+			Sources: []model.Provenance{{Source: "inv", Name: "db1", Attributes: map[string]model.Values{"role": {"webs"}}}}},
 	}
 }
 
@@ -445,7 +445,7 @@ func sepHosts() []model.Host {
 		{Name: "h-eq", Labels: []string{"a=b:c", "group=web"}},
 		{Name: "h-colon", Labels: []string{"a=b=c", "group=db"}},
 		{Name: "h-url", Sources: []model.Provenance{{Source: "inv", Name: "h-url",
-			Attributes: map[string]string{"url": "http://x"}}}},
+			Attributes: map[string]model.Values{"url": {"http://x"}}}}},
 		{Name: "h-key", Labels: []string{"b=c"}}, // would match if a:b=c split at the =
 	}
 }
@@ -510,7 +510,7 @@ func TestEqualsAndColonAreInterchangeable(t *testing.T) {
 
 func TestUnknownKeysSuggestsTheUnprefixedChefKeyForTheOldSpelling(t *testing.T) {
 	hosts := []model.Host{{Name: "a", Sources: []model.Provenance{{Source: "chef", SourceType: "chef",
-		Attributes: map[string]string{"policy_name": "web"}}}}}
+		Attributes: map[string]model.Values{"policy_name": {"web"}}}}}}
 	if got := Run(hosts, Parse("chef.policy_name:web")); len(got) != 0 {
 		t.Errorf("chef.policy_name:web matched %d Hosts", len(got))
 	}

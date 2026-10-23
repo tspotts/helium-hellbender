@@ -59,14 +59,14 @@ func TestRecordedFirstPageBecomesObservations(t *testing.T) {
 	}
 	full, noAddr, bare := r.Observations[0], r.Observations[3], r.Observations[4]
 	if full.Name != "node-001.example.internal" || len(full.Addresses) != 1 || full.Addresses[0].Value != "192.0.2.1" ||
-		full.Attributes["platform_version"] != "22.04" || full.Attributes["policy_name"] != "policy-1" {
+		full.Attributes["platform_version"].String() != "22.04" || full.Attributes["policy_name"].String() != "policy-1" {
 		t.Errorf("full row = %+v", full)
 	}
 	// ipaddress and platform_version are null on about a fifth of real nodes.
-	if len(noAddr.Addresses) != 0 || noAddr.Attributes["platform_version"] != "" {
+	if len(noAddr.Addresses) != 0 || noAddr.Attributes["platform_version"].String() != "" {
 		t.Errorf("row with null address = %+v", noAddr)
 	}
-	if len(bare.Addresses) != 0 || bare.Attributes["policy_name"] != "" || bare.Attributes["policy_group"] != "" {
+	if len(bare.Addresses) != 0 || bare.Attributes["policy_name"].String() != "" || bare.Attributes["policy_group"].String() != "" {
 		t.Errorf("row with every attribute null = %+v", bare)
 	}
 }

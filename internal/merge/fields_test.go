@@ -14,9 +14,9 @@ func mergedPair() []model.Observation {
 	g.Labels = []string{"env=production", "team=web"}
 	c := chef("Web1.Corp.Example.com.", "10.0.0.1")
 	c.Labels = []string{"chef-tag=web", "role=web"}
-	c.Attributes = map[string]string{"run_list": "role[web]"}
+	c.Attributes = map[string]model.Values{"run_list": {"role[web]"}}
 	i := inv("web1.example.com", addr(model.KindAnsibleHost, "34.1.1.1"))
-	i.Attributes = map[string]string{"ansible_user": "admin", "environment": "live"}
+	i.Attributes = map[string]model.Values{"ansible_user": {"admin"}, "environment": {"live"}}
 	i.Labels = []string{"group=web"}
 	return []model.Observation{g, c, i}
 }
@@ -40,11 +40,11 @@ func TestMergedHostFields(t *testing.T) {
 		for _, src := range h.Sources {
 			switch src.SourceType {
 			case "inventory":
-				if src.Attributes["ansible_user"] != "admin" || src.Attributes["environment"] != "live" {
+				if src.Attributes["ansible_user"].String() != "admin" || src.Attributes["environment"].String() != "live" {
 					t.Errorf("inventory attributes = %v", src.Attributes)
 				}
 			case "chef":
-				if src.Attributes["run_list"] != "role[web]" || src.Attributes["ansible_user"] != "" {
+				if src.Attributes["run_list"].String() != "role[web]" || src.Attributes["ansible_user"].String() != "" {
 					t.Errorf("chef attributes = %v", src.Attributes)
 				}
 			}
@@ -64,7 +64,7 @@ func TestMergedHostFields(t *testing.T) {
 		if want := []string{"inventory", "chef", "gcp"}; !reflect.DeepEqual(got, want) {
 			t.Errorf("sources = %v", got)
 		}
-		if h.Sources[1].Attributes["run_list"] != "role[web]" {
+		if h.Sources[1].Attributes["run_list"].String() != "role[web]" {
 			t.Errorf("per-Source attributes lost: %+v", h.Sources[1])
 		}
 	})
