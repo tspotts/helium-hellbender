@@ -59,9 +59,8 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 	var configFlag string
 	var rest []string
 	for i := 0; i < len(args); i++ {
-		if args[i] == "--" || args[i] == "__complete" {
-			// "--" is ssh passthrough; the hidden __complete is followed by
-			// the words being completed. Neither is inspected here.
+		if args[i] == "--" {
+			// ssh passthrough, not inspected here.
 			rest = append(rest, args[i:]...)
 			break
 		}
@@ -93,9 +92,6 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.cmdCompletion(rest[1:])
 		case "__highlights":
 			return a.cmdHighlights()
-		case "__complete":
-			a.loadConfigQuietly(path) // no config: Source and Host names are just empty
-			return a.cmdComplete(rest[1:])
 		}
 	}
 

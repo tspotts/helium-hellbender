@@ -1,11 +1,10 @@
 # zsh completion for hh. Enable it with this line in ~/.zshrc:
 #   eval "$(hh completion zsh)"
-# Subcommands and flags are listed here; Source and Host names come from
-# `hh __complete`, which reads only the Cache.
+# Only subcommands and flags are offered, all listed here.
 _hh() {
 	local cur=$words[CURRENT] prev=$words[CURRENT-1]
-	local cfg="" sub="" skip=0 i w
-	local -a flags cands cfgargs
+	local sub="" skip=0 i w
+	local -a flags
 	local -a subcommands=(sync search sources connect clear-cache completion)
 
 	if [[ $prev == --config ]]; then
@@ -21,11 +20,7 @@ _hh() {
 			continue
 		fi
 		case $w in
-		--config)
-			cfg=$words[i+1]
-			skip=1
-			;;
-		--addr) skip=1 ;;
+		--config | --addr) skip=1 ;;
 		--) return ;; # everything after -- goes to ssh
 		-*) ;;
 		*) [[ -z $sub ]] && sub=$w ;;
@@ -53,11 +48,9 @@ _hh() {
 		;;
 	esac
 
-	[[ -z $sub ]] && cands=($subcommands)
-	cfg=${cfg/#\~/$HOME}
-	[[ -n $cfg ]] && cfgargs=(--config $cfg)
-	cands+=(${(f)"$($words[1] $cfgargs __complete "${(@)words[2,CURRENT]}" 2>/dev/null)"})
-	compadd -a cands
+	if [[ -z $sub ]]; then
+		compadd -a subcommands
+	fi
 }
 
 (($+functions[compdef])) || {
