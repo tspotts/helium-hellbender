@@ -51,6 +51,15 @@ type Fetched struct {
 	Authoritative bool
 }
 
+// Progress reports a Sync under way. A Source sends one event with Planned
+// set once it knows how many Scopes it will fetch, then one with Scope set
+// as each finishes. Events may arrive from several goroutines.
+type Progress struct {
+	Source  string
+	Planned int
+	Scope   ScopeResult
+}
+
 // Observation is one Source's record of a Host, tagged with Source and Scope.
 type Observation struct {
 	Source     string            `json:"source"`
