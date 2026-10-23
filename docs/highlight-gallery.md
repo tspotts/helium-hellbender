@@ -7,9 +7,11 @@ Every `picker_highlight` style, drawn the same way so they compare fairly: the c
 picker_highlight = "sunset"
 ```
 
+To try a style for one run without editing the file, use the flag: `hh --picker-highlight sunset` (see [Overriding a setting with a flag](configuration.md#overriding-a-setting-with-a-flag)). The [flag demo](assets/demos/flag_overrides.gif) runs it with `shuriken`.
+
 Static styles show a still; animated styles show a short loop. The flickering styles (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) flicker at their real speed in the loops below, at most about six changes a second; pick a steady style if that bothers you. `"shuriken"` flashes red every three seconds or so, so the same goes for it. The reference table, with how each style is drawn, is in [ui.md](ui.md#highlight-styles).
 
-The images are rendered by `make demos` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); the style list and which styles are animated come from the code.
+The images are rendered by `make demos` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); the style list and which styles are animated come from the code. Unlike the other demos, which are slowed down to be easy to follow, the gallery is recorded at real speed so each animation matches a real terminal, and it sets each style through the config file so every image can show the config line.
 
 ## Plain colours
 
