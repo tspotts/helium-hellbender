@@ -126,17 +126,19 @@ func TestRelbaseQueryIsValidatedAtConfigLoad(t *testing.T) {
 // Stale, and so when a background Sync fetches it again.
 //
 // The override is 3s, not 1s, because the Cache records a Scope's last
-// successful Sync as whole seconds: a Scope reads up to a second older than
-// it is, so with 1s a Sync that landed late in a wall-clock second made the
-// Scope Stale a few milliseconds later (#187). The fresh assertions below
-// take well under a second even on a loaded machine, so 3s leaves room for
-// the rounding and the load together; the sleep then outlasts the override
-// on its own, since rounding only ever makes the Scope older.
+// successful Sync as whole seconds, truncated: a Scope reads up to a second
+// older than it is, so with 1s a Sync that landed late in a wall-clock
+// second made the Scope Stale a few milliseconds later (#187). The fresh
+// assertions below take well under a second even on a loaded machine, so 3s
+// leaves room for the truncation and the load together; the sleep then
+// outlasts the override on its own, since truncation only ever makes the
+// Scope older.
 func TestRelbaseStaleAfterOverrideIsHonoured(t *testing.T) {
 	t.Parallel()
+	const override = 3 * time.Second
 	e := newEnv(t)
 	f := newFakeRelbase(t, relbaseFixture)
-	e.writeConfig("[settings]\nstale_after = \"1h\"\n" + relbaseSource(f.url("/mysqld")) + "stale_after = \"3s\"\n")
+	e.writeConfig("[settings]\nstale_after = \"1h\"\n" + relbaseSource(f.url("/mysqld")) + "stale_after = \"" + override.String() + "\"\n")
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}
@@ -149,7 +151,7 @@ func TestRelbaseStaleAfterOverrideIsHonoured(t *testing.T) {
 		t.Errorf("background Sync of a fresh Scope: %d requests so far, want 1", n)
 	}
 
-	time.Sleep(3200 * time.Millisecond)
+	time.Sleep(override + 200*time.Millisecond)
 	if _, stale, _ := e.relbaseScope(); !stale {
 		t.Error("Scope is not Stale once older than its stale_after")
 	}
