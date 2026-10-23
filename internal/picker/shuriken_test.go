@@ -137,7 +137,7 @@ func TestShurikenFliesInFromTheRightAndDecelerates(t *testing.T) {
 		phase, away int
 		glyph       rune
 	}{{0, 4, '✦'}, {1, 2, '✷'}, {2, 1, '✹'}, {3, 0, '✷'}} {
-		cells := shurikenRow(t,shortName, shortMarks, 20, c.phase)
+		cells := shurikenRow(t, shortName, shortMarks, 20, c.phase)
 		n := len([]rune(shortName))
 		if len(cells) != n+2+c.away {
 			t.Fatalf("phase %d: %d cells, want %d (name, a blank, %d cells of flight, the star)", c.phase, len(cells), n+2+c.away, c.away)

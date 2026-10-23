@@ -275,32 +275,61 @@ const (
 	shurikenSteel  = "#4FA9F5" // matched characters at rest
 	shurikenCycle  = 36        // steps from one throw to the next
 	shurikenFlight = 4         // steps the star is in the air
+	shurikenGlow   = 18        // steps the flash takes to cool
+	shurikenSweep  = 3         // cells a step the underline moves left
+
+	shurikenFlash      = "#FFD9DE" // matched text at the peak of the flash
+	shurikenBloodLight = "#B3001B" // background at the peak
+	shurikenBloodDark  = "#2A0610" // background as it fades out
+	shurikenBlood      = "#E0334C" // the lodged star at the peak
 )
 
 // shurikenFrames are the star's spinning glyphs, two per step in flight.
 var shurikenFrames = []rune("✦✶✷✸✹✸✷✶")
 
-// renderShuriken draws a Host name on a row: matched characters bold steel
-// blue, and a spinning star that flies in from the right and lodges one cell
-// past the end of the name. room is how many cells the name leaves free; the
-// star is drawn only in a cell that is free.
+// shurikenLodged is the star once it has landed.
+const shurikenLodged = '✶'
+
+// renderShuriken draws a Host name on a row. Matched characters are bold steel
+// blue. Every shurikenCycle steps a spinning star flies in from the right and
+// lodges one cell past the end of the name; on impact the matched characters
+// flash blood red and cool back to blue, and an underline sweeps left along
+// them and stays until the next throw. Unmatched characters are never styled.
+// room is how many cells the name leaves free; the star is drawn only in a
+// cell that is free.
 func renderShuriken(rs []rune, marks []bool, room, phase int) string {
 	t := phase % shurikenCycle
-	var b strings.Builder
-	for i, r := range rs {
-		if marks[i] {
-			b.WriteString(boldFg(shurikenSteel).Render(string(r)))
-		} else {
-			b.WriteRune(r)
-		}
+	landed := t >= shurikenFlight
+	// i is the flash intensity: 1 at the impact, 0 once it has cooled or before it.
+	i := 0.0
+	if landed {
+		i = math.Max(0, 1-float64(t-shurikenFlight)/shurikenGlow)
 	}
-	if t < shurikenFlight {
-		// The star slows as it lands: 4, 2, 1 and 0 cells from its lodged cell.
-		away := int(math.Round(float64((shurikenFlight-t)*(shurikenFlight-t)) / shurikenFlight))
-		if at := 1 + away; at < room {
-			b.WriteString(strings.Repeat(" ", at))
-			b.WriteString(boldFg("#FFFFFF").Render(string(shurikenFrames[phase*2%len(shurikenFrames)])))
+	front := len(rs) - 1 - (t-shurikenFlight)*shurikenSweep
+
+	var b strings.Builder
+	for j, r := range rs {
+		if !marks[j] {
+			b.WriteRune(r)
+			continue
 		}
+		s := boldFg(blend(shurikenSteel, shurikenFlash, i)).Underline(landed && j >= front)
+		if i > 0.15 {
+			s = s.Background(lipgloss.Color(blend(shurikenBloodDark, shurikenBloodLight, (i-0.15)/0.85)))
+		}
+		b.WriteString(s.Render(string(r)))
+	}
+
+	// The star slows as it lands: 4, 2, 1 and 0 cells from its lodged cell.
+	away := 0
+	star := boldFg(blend(shurikenSteel, shurikenBlood, i)).Render(string(shurikenLodged))
+	if !landed {
+		away = int(math.Round(float64((shurikenFlight-t)*(shurikenFlight-t)) / shurikenFlight))
+		star = boldFg("#FFFFFF").Render(string(shurikenFrames[phase*2%len(shurikenFrames)]))
+	}
+	if at := 1 + away; at < room {
+		b.WriteString(strings.Repeat(" ", at))
+		b.WriteString(star)
 	}
 	return b.String()
 }
