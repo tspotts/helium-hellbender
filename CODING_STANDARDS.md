@@ -18,6 +18,17 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 - Fake at the outermost edge: a fake HTTP server for GCP and for Relbase, a fake `knife`, `ssh` and `gcloud` on `PATH`, real INI fixture files.
 - Build behaviour red-green, one slice at a time. Commit the failing test before the implementation so the order is visible in history.
 - Always run tests with `-count=1`. The e2e tests build the binary, and Go's test cache cannot see source changes, so a cached pass can be stale.
+- A test must be able to fail. If removing the behaviour would leave it green, it is a defect.
+
+## Go style
+
+<!-- Adapted from https://bitfieldconsulting.com/posts/crisp-code -->
+
+- Use the names Go readers expect: `err` for every error variable (never `e` or `er`), `ctx` for a context, short receiver names. Do not shadow `err` to carry a different meaning.
+- Do not carry patterns over from other languages (getters/setters, class-style hierarchies, exceptions via `panic`). Work with Go's structures: small interfaces, plain structs, returned errors.
+- Code does what it looks like it does. No hidden side effects in a function whose name or signature does not suggest them.
+- A function is as long as it needs to be. Do not split one only to make it shorter.
+- Duplication is cheaper than the wrong abstraction. Extract a helper at the third caller, not the second. The Source-type dispatch under Structure is the exception: extend it from the first.
 
 ## Structure
 
