@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -158,6 +159,89 @@ func TestDemoTapesShareSettingsAndSitNextToGIFs(t *testing.T) {
 	}
 }
 
+// The demos are paced for a viewer: typing is slower than the 90ms it once
+// was, and the highlight gallery, which must match a real terminal, keeps its
+// own explicit typing speed.
+func TestDemoSettingsAreSlowAndTheGalleryStaysAtRealSpeed(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "scripts/demo/settings.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(b), "Set TypingSpeed 200ms")
+	contains(t, string(b), "Set PlaybackSpeed 1\n")
+	g, err := os.ReadFile(filepath.Join(root, "scripts/demo/highlight.tape.tmpl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The gallery types the flag instead of showing a rewritten config.
+	contains(t, string(g), `--picker-highlight @STYLE@"`)
+	notContains(t, string(g), "HH_CONFIG")
+	notContains(t, string(g), "TypingSpeed")
+	notContains(t, string(g), "PlaybackSpeed")
+}
+
+// Each new demo is a tape that shows its flags or config as typed commands,
+// whose GIF is small and linked from the docs.
+func TestNewDemosShowTheirCommandsAndAreLinkedFromDocs(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	cases := []struct {
+		name  string
+		typed []string
+		docs  []string
+	}{
+		{"flag_overrides", []string{"cat $HH_CONFIG", "hh --picker-layout side-by-side --tile-flow columns", "--picker-highlight shuriken"}, []string{"docs/configuration.md", "docs/usage.md"}},
+		{"sync_progress", []string{"hh sync"}, []string{"docs/usage.md"}},
+		{"stale_warning", []string{"--stale-after=1s search", "--stale-after=1s --no-warn-stale search"}, []string{"docs/configuration.md"}},
+		{"exclude_hosts", []string{"hh --config $HOME/excluding.toml sync", "exclude_hosts"}, []string{"docs/configuration.md"}},
+		{"address_preference", []string{"hh web-01.prod", "hh --address-preference ansible_host web-01.prod"}, []string{"docs/configuration.md", "docs/usage.md"}},
+	}
+	for _, c := range cases {
+		b, err := os.ReadFile(filepath.Join(root, "docs/assets/demos", c.name+".tape"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range c.typed {
+			if !strings.Contains(string(b), s) {
+				t.Errorf("%s.tape does not show %q", c.name, s)
+			}
+		}
+		checkDemoGIF(t, c.name+".gif", c.docs...)
+	}
+}
+
+// sync_progress needs a Sync that takes long enough to show the bar, so the
+// demo's fake knife can be told to wait; unset, it answers at once.
+func TestDemoFakeKnifeWaitsForDemoKnifeDelay(t *testing.T) {
+	t.Parallel()
+	out, code := demoShell(t, `time -p env DEMO_KNIFE_DELAY=1 knife search node '*:*' >/dev/null`)
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	// At least a second; a loaded machine may take longer.
+	if !regexp.MustCompile(`real [1-9]`).MatchString(out) {
+		t.Errorf("knife with DEMO_KNIFE_DELAY=1 took %q, want about a second", out)
+	}
+	tape, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/assets/demos/sync_progress.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(tape), "DEMO_KNIFE_DELAY=")
+}
+
+// exclude_hosts.tape changes the chef Source's Scope, so it must not do that
+// to the Cache the other demos read.
+func TestExcludeHostsDemoUsesAPrivateCache(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/assets/demos/exclude_hosts.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(b), "export XDG_CACHE_HOME=")
+}
+
 // demoGIFMaxBytes is the size cap on a demo GIF, the same as run.sh's
 // DEMO_MAX_BYTES default.
 const demoGIFMaxBytes = 1_500_000
@@ -218,31 +302,6 @@ func TestDemoFleetHasEmptyChoiceForEmptyChoicesQuery(t *testing.T) {
 	}
 }
 
-func TestEmptyChoicesDemoShowsEachValueAndIsDocumented(t *testing.T) {
-	t.Parallel()
-	root := repoRoot(t)
-	tape, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/picker_empty_choices.tape"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := string(tape)
-	for _, v := range []string{"dim", "hide", "keep"} {
-		contains(t, src, `picker_empty_choices = "`+v+`"`)
-	}
-	if n := strings.Count(src, `Type "prod platform_version:"`); n != 3 {
-		t.Errorf("tape types the Query %d times, want once per value (3)", n)
-	}
-	// Under hide, a Query whose every choice is empty must follow the config
-	// line, so the demo shows the box not opening.
-	hide := strings.Index(src, `picker_empty_choices = "hide"`)
-	keep := strings.Index(src, `picker_empty_choices = "keep"`)
-	every := strings.Index(src, `Type "app canary:"`)
-	if every < hide || every > keep {
-		t.Errorf("tape does not type the every-choice-empty Query `app canary:` under hide (hide %d, query %d, keep %d)", hide, every, keep)
-	}
-	checkDemoGIF(t, "picker_empty_choices.gif", "docs/ui.md", "docs/configuration.md")
-}
-
 // The Query `app canary:` has one choice, canary:true, and no Host `app` keeps
 // has it, so under "hide" every choice is empty and the box does not open.
 func TestDemoFleetHasAQueryWhoseEveryChoiceIsEmpty(t *testing.T) {
@@ -255,69 +314,81 @@ func TestDemoFleetHasAQueryWhoseEveryChoiceIsEmpty(t *testing.T) {
 	}
 }
 
-// The empty-choices GIF is embedded beside the value table in docs/ui.md: the
-// table's last row is followed by the image.
-func TestEmptyChoicesDemoSitsBesideTheValueTableInUIDoc(t *testing.T) {
-	t.Parallel()
-	b, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/ui.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contains(t, string(b), "| `\"keep\"` | Shown like any other choice. |\n\n![")
-	contains(t, string(b), "](assets/demos/picker_empty_choices.gif)")
-}
-
-// The picker_layout demo shows each value's config line before the run, widens
-// the terminal past the 100-column threshold that "auto" switches at, and the
-// GIF is embedded in the UI doc but only linked from the configuration doc.
-func TestPickerLayoutDemoShowsEachValueOnAWideTerminal(t *testing.T) {
+// The picker_layout demos widen the terminal past the 100-column threshold
+// that "auto" switches at, all three to the same size so they compare fairly.
+func TestPickerLayoutDemosShareAWideTerminal(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
-	b, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/picker_layout.tape"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tape := string(b)
-	last := -1
-	for _, v := range []string{"stacked", "side-by-side", "auto"} {
-		line := "picker_layout = \"" + v + "\""
-		at := strings.Index(tape, line)
-		if at < 0 {
-			t.Fatalf("tape never shows the config line %s", line)
-		}
-		if at < last {
-			t.Errorf("config line %s is out of order (want stacked, side-by-side, auto)", line)
-		}
-		last = at
-		// The config line is typed before the picker run that follows it.
-		if !strings.Contains(tape[at:], `Type "hh web prod"`) {
-			t.Errorf("no picker run after %s", line)
-		}
-	}
-	// 100 columns at the shared 16pt font is well under 1000px wide plus
-	// padding, so the tape must set its own width above the shared one.
 	shared, err := os.ReadFile(filepath.Join(root, "scripts/demo/settings.tape"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	sharedW := setWidth(t, string(shared))
-	if w := setWidth(t, tape); w <= sharedW {
-		t.Errorf("tape width %d is not wider than the shared %d", w, sharedW)
+	var width, height int
+	for _, v := range []string{"stacked", "side-by-side", "auto"} {
+		b, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/picker_layout_"+v+".tape"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tape := string(b)
+		// 100 columns at the shared 16pt font is well under 1000px wide plus
+		// padding, so the tape must set its own width above the shared one.
+		w, h := setWidth(t, tape), setSize(t, tape, "Height")
+		if w <= sharedW {
+			t.Errorf("%s: width %d is not wider than the shared %d", v, w, sharedW)
+		}
+		if width != 0 && (w != width || h != height) {
+			t.Errorf("%s: terminal is %dx%d, the others %dx%d", v, w, h, width, height)
+		}
+		width, height = w, h
+		// vhs reads Set as a setting only before the first typing command, and
+		// the prelude types, so the size must come before the prelude Source.
+		prelude := strings.Index(tape, "Source scripts/demo/prelude.tape")
+		if strings.Index(tape, "Set Width") > prelude || strings.Index(tape, "Set Height") > prelude {
+			t.Errorf("%s: Set Width or Height comes after the prelude and vhs would ignore it", v)
+		}
+		// auto is made to cross the threshold while the Picker is open.
+		if v == "auto" {
+			contains(t, tape, "stty cols")
+		} else {
+			notContains(t, tape, "stty cols")
+		}
 	}
-	// vhs reads Set as a setting only before the first typing command, and the
-	// prelude types, so the width must come before the prelude Source.
-	if strings.Index(tape, "Set Width") > strings.Index(tape, "Source scripts/demo/prelude.tape") {
-		t.Error("Set Width comes after the prelude and vhs would ignore it")
-	}
-	// auto is made to cross the threshold while the Picker is open.
-	contains(t, tape, "stty cols")
 }
 
-func setWidth(t *testing.T, tape string) int {
+// Under hide, a Query whose every choice is empty follows the one the other
+// values show, so the demo shows the box not opening; dim and keep do not.
+func TestEmptyChoicesHideDemoAlsoTypesTheEveryChoiceEmptyQuery(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	for _, v := range []string{"dim", "hide", "keep"} {
+		b, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/picker_empty_choices_"+v+".tape"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(b)
+		first := strings.Index(src, `Type "prod platform_version:"`)
+		if first < 0 {
+			t.Errorf("%s: tape never types the Query `prod platform_version:`", v)
+		}
+		every := strings.Index(src, `Type "app canary:"`)
+		if v == "hide" && every < first {
+			t.Errorf("hide: tape does not type `app canary:` after `prod platform_version:` (%d, %d)", first, every)
+		}
+		if v != "hide" && every >= 0 {
+			t.Errorf("%s: tape types `app canary:`, which only hide needs", v)
+		}
+	}
+}
+
+func setWidth(t *testing.T, tape string) int { return setSize(t, tape, "Width") }
+
+// setSize returns the last `Set <dim> N` in tape (dim is Width or Height).
+func setSize(t *testing.T, tape, dim string) int {
 	t.Helper()
 	w := 0
 	for _, l := range strings.Split(tape, "\n") {
-		if f := strings.Fields(l); len(f) == 3 && f[0] == "Set" && f[1] == "Width" {
+		if f := strings.Fields(l); len(f) == 3 && f[0] == "Set" && f[1] == dim {
 			n, err := strconv.Atoi(f[2])
 			if err != nil {
 				t.Fatal(err)
@@ -326,26 +397,9 @@ func setWidth(t *testing.T, tape string) int {
 		}
 	}
 	if w == 0 {
-		t.Fatal("no Set Width")
+		t.Fatalf("no Set %s", dim)
 	}
 	return w
-}
-
-func TestPickerLayoutGIFIsSmallEmbeddedInUIDocAndLinkedFromConfigDoc(t *testing.T) {
-	t.Parallel()
-	root := repoRoot(t)
-	checkDemoGIF(t, "picker_layout.gif", "docs/ui.md", "docs/configuration.md")
-	ui, err := os.ReadFile(filepath.Join(root, "docs/ui.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contains(t, string(ui), "![")
-	cfg, err := os.ReadFile(filepath.Join(root, "docs/configuration.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contains(t, string(cfg), "](assets/demos/picker_layout.gif)")
-	notContains(t, string(cfg), "![")
 }
 
 // The picker_autocomplete demo is the Completion section's picture: both
@@ -359,11 +413,9 @@ func TestCompletionDemoShowsBothSettingsAndIsLinkedFromDocs(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(tape)
-	contains(t, src, "echo picker_autocomplete = ")
-	contains(t, src, "tail -2 on.toml")
-	contains(t, src, "tail -2 off.toml")
-	contains(t, src, "hh --config on.toml")
-	contains(t, src, "hh --config off.toml")
+	contains(t, src, `Type "hh --picker-autocomplete"`)
+	contains(t, src, `Type "hh --no-picker-autocomplete"`)
+	notContains(t, src, "picker_autocomplete = ")
 	// Narrowing Term typed before the key being completed, and Tab pressed.
 	contains(t, src, `Type "policy_group:prod region:"`)
 	contains(t, src, "Tab\n")

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Fake knife for the demo environment: prints the generated chef rows from
+# Fake knife for the demo environment: waits DEMO_KNIFE_DELAY seconds (default 0,
+# so a Sync has time to show its progress bar), then prints the generated chef rows from
 # $DEMO_FLEET/knife.json whatever the query. It dies on a -f entry that is
 # not key=path, a guess at how the real one reacts (UNVERIFIED).
 # UNVERIFIED: guessed shape (rows imitate knife search -F json -f output).
@@ -18,4 +19,5 @@ while [ $# -gt 0 ]; do
   fi
   shift
 done
+sleep "${DEMO_KNIFE_DELAY:-0}"
 cat "$DEMO_FLEET/knife.json"

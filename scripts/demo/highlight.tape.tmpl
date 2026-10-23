@@ -1,8 +1,9 @@
 # Highlight gallery template: scripts/demo/run.sh renders it once per
-# picker_highlight style, replacing the @STYLE@, @OUTPUT@ and @SHOT@ lines
-# (see run.sh), and writes the style's picker_highlight line into the config
-# first. Same scene for every style so they compare fairly. Not a *.tape file:
-# make demos must not pick it up on its own.
+# picker_highlight style, replacing @STYLE@ with the style's name and the
+# @OUTPUT@ and @SHOT@ lines (see run.sh). The style is set with the
+# --picker-highlight flag, so the demo config stays as it is. Same scene for
+# every style so they compare fairly. Not a *.tape file: make demos must not
+# pick it up on its own.
 @OUTPUT@
 Source scripts/demo/settings.tape
 Set FontSize 12
@@ -12,13 +13,11 @@ Set Padding 8
 Set Framerate 10
 Source scripts/demo/prelude.tape
 
-Type@25ms "grep picker_highlight $HH_CONFIG"
-Enter
-Sleep 300ms
-Type "hh"
-Enter
+Type@60ms "hh --picker-highlight @STYLE@"
 Sleep 450ms
-Type@60ms "web prod"
-Sleep 200ms
+Enter
+Sleep 675ms
+Type@120ms "web prod"
+Sleep 300ms
 @SHOT@
 Sleep 2s
