@@ -196,7 +196,7 @@ func (s *Server) verify(r *http.Request, body []byte) string {
 	fail := "Failed to authenticate as " + s.cfg.ClientName + ". Ensure that your node_name and client key are correct."
 	h := r.Header
 	if h.Get("X-Ops-Sign") != "algorithm=sha256;version=1.3;" || h.Get("X-Ops-Userid") != s.cfg.ClientName ||
-		h.Get("X-Ops-Server-API-Version") != "1" {
+		(h.Get("X-Ops-Server-API-Version") != "1" && h.Get("X-Ops-Server-API-Version") != "2") {
 		return fail
 	}
 	sum := sha256.Sum256(body)
@@ -225,7 +225,7 @@ func (s *Server) verify(r *http.Request, body []byte) string {
 		"\nX-Ops-Sign:version=1.3" +
 		"\nX-Ops-Timestamp:" + h.Get("X-Ops-Timestamp") +
 		"\nX-Ops-UserId:" + h.Get("X-Ops-Userid") +
-		"\nX-Ops-Server-API-Version:1"
+		"\nX-Ops-Server-API-Version:" + h.Get("X-Ops-Server-API-Version")
 	digest := sha256.Sum256([]byte(canonical))
 	if rsa.VerifyPKCS1v15(s.cfg.PublicKey, crypto.SHA256, digest[:], sig) != nil {
 		return fail
