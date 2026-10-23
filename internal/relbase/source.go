@@ -85,7 +85,7 @@ func run(source string, opts Options) ([]model.Observation, error) {
 
 // row is the part of a /mysqld row that becomes an Observation. Monitoring
 // counters, read-only flags, freshness dates, mysql_role, db_number, port,
-// vitess_tablet_types (the tablet_type Labels carry it) and the rest are not
+// vitess_tablet_types (the tablet_type Attribute carries it) and the rest are not
 // decoded.
 type row struct {
 	Host           string            `json:"host"`

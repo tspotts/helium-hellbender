@@ -23,10 +23,16 @@ func (v Values) MarshalJSON() ([]byte, error) {
 	if len(v) == 1 {
 		return json.Marshal(v[0])
 	}
+	if len(v) == 0 {
+		return []byte("[]"), nil
+	}
 	return json.Marshal([]string(v))
 }
 
 func (v *Values) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return nil
+	}
 	var one string
 	if err := json.Unmarshal(b, &one); err == nil {
 		*v = Values{one}
