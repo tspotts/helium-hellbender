@@ -4,7 +4,7 @@
 #   default: docs/assets/demos/*.tape, then the Highlight gallery (highlights),
 #   one image per picker_highlight style from scripts/demo/highlight.tape.tmpl.
 # Tapes and gallery styles are one queue of recordings, longest first, and
-# DEMO_JOBS of them record at once (default half the cores, at most 4; 1 is
+# DEMO_JOBS of them record at once (default half the cores, at most 6; 1 is
 # serial). Each job has its own copy of the Cache and State dirs. A job's report
 # prints when it finishes; after a failure no new job starts, the running ones
 # finish and the run fails.
@@ -83,11 +83,11 @@ mkdir -p "$stamps"
 
 # Every recording is a job in one queue, longest first so the slowest tapes
 # start at once and the short ones fill the gaps. DEMO_JOBS of them run at
-# once: default half the cores, at most 4, and DEMO_JOBS=1 is serial. The
+# once: default half the cores, at most 6, and DEMO_JOBS=1 is serial. The
 # animations run at real speed, so more jobs than the machine can keep up with
 # drop frames; lower DEMO_JOBS if an image looks off.
 ncpu="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
-jobs_max="${DEMO_JOBS:-$((ncpu / 2 < 4 ? ncpu / 2 : 4))}"
+jobs_max="${DEMO_JOBS:-$((ncpu / 2 < 6 ? ncpu / 2 : 6))}"
 [[ "$jobs_max" -ge 1 ]] || jobs_max=1
 
 # The expected seconds a tape takes, from a timed run; only the order depends
