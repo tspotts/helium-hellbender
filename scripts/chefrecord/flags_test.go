@@ -39,7 +39,7 @@ func TestQueryFlagSendsOneCustomProbe(t *testing.T) {
 		t.Fatalf("exit %d, stderr: %s", code, errb.String())
 	}
 	reqs := srv.Requests()
-	if len(reqs) != 1 || reqs[0].RawQuery != "q=NOT+fqdn%3A%2A&start=0&rows=1000" {
+	if len(reqs) != 1 || reqs[0].RawQuery != "q=NOT%20fqdn:*&start=0&rows=1000" {
 		t.Fatalf("requests = %+v", reqs)
 	}
 	if !strings.Contains(out.String(), "=== probe custom (q=NOT fqdn:* start=0)") {
