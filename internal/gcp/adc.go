@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -62,8 +63,36 @@ type credentials struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+// loginHint is appended to errors a fresh login fixes.
+const loginHint = "run `gcloud auth application-default login`"
+
+// credentialsPath is Google's lookup order, trimmed (ADR 0003): the explicit
+// variable, then gcloud's well-known file, in the directory CLOUDSDK_CONFIG
+// relocates. found is false when neither exists.
+func credentialsPath() (path string, found bool) {
+	if p := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"); p != "" {
+		return p, true
+	}
+	dir := os.Getenv("CLOUDSDK_CONFIG")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", false
+		}
+		dir = filepath.Join(home, ".config", "gcloud")
+	}
+	p := filepath.Join(dir, "application_default_credentials.json")
+	if _, err := os.Stat(p); err != nil {
+		return "", false
+	}
+	return p, true
+}
+
 func (s *tokenSource) mint(ctx context.Context) (string, error) {
-	path := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
+	path, found := credentialsPath()
+	if !found {
+		return "", fmt.Errorf("no Application Default Credentials found (set GOOGLE_APPLICATION_CREDENTIALS, or %s)", loginHint)
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", fmt.Errorf("reading credentials: %w", err)
@@ -71,6 +100,9 @@ func (s *tokenSource) mint(ctx context.Context) (string, error) {
 	var cr credentials
 	if err := json.Unmarshal(raw, &cr); err != nil {
 		return "", fmt.Errorf("%s is not a credentials file: %w", path, err)
+	}
+	if cr.Type != "authorized_user" {
+		return "", fmt.Errorf("unsupported credentials type %q in %s (supported: authorized_user, service_account)", cr.Type, path)
 	}
 	return s.exchange(ctx, url.Values{
 		"grant_type":    {"refresh_token"},
@@ -98,6 +130,11 @@ func (s *tokenSource) exchange(ctx context.Context, form url.Values) (string, er
 	}
 	var out struct {
 		AccessToken string `json:"access_token"`
+		Error       string `json:"error"`
+		Description string `json:"error_description"`
+	}
+	if json.Unmarshal(body, &out) == nil && out.Error == "invalid_grant" {
+		return "", fmt.Errorf("credentials expired or revoked (%s); %s", out.Description, loginHint)
 	}
 	if resp.StatusCode != http.StatusOK || json.Unmarshal(body, &out) != nil || out.AccessToken == "" {
 		return "", fmt.Errorf("token request: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
