@@ -2,10 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -156,142 +153,31 @@ func TestUsageTextNamesEverySettingFlag(t *testing.T) {
 	}
 }
 
-// completeBash runs the bash completion function with the given words, the
-// last being the one under the cursor, and returns the candidates.
-func completeBash(t *testing.T, e *env, words ...string) []string {
-	t.Helper()
-	script := e.run("completion", "bash").stdout
-	f := filepath.Join(t.TempDir(), "hh.bash")
-	if err := os.WriteFile(f, []byte(script), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	quoted := make([]string, len(words))
-	for i, w := range words {
-		quoted[i] = fmt.Sprintf("%q", w)
-	}
-	driver := fmt.Sprintf("source %q\nCOMP_WORDS=(%s)\nCOMP_CWORD=%d\n_hh_complete\nprintf '%%s\\n' \"${COMPREPLY[@]}\"\n",
-		f, strings.Join(quoted, " "), len(words)-1)
-	cmd := exec.Command("bash", "-c", driver)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + e.root}
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("bash: %v\n%s", err, out)
-	}
-	return lines(string(out))
-}
-
-func TestCompleteSkipsTheValueOfAValueFlag(t *testing.T) {
+// A value flag's value is not the subcommand and has nothing to complete; a
+// bool flag takes no value; every command offers the Setting flags.
+func TestCompletionSkipsTheValueOfAValueFlag(t *testing.T) {
 	t.Parallel()
-	e := seedCompletionEnv(t)
-	// "1h" is the flag's value, so the subcommand is sync: Source names.
-	r := e.runC("__complete", "--stale-after", "1h", "sync", "")
-	equalLines(t, r.stdout, "inv", "inv2")
-	// A bool flag has no value, so the next word is the subcommand.
-	r = e.runC("__complete", "--no-warn-stale", "sync", "")
-	equalLines(t, r.stdout, "inv", "inv2")
-	// The word under the cursor is the flag's value: nothing to offer.
-	r = e.runC("__complete", "--picker-layout", "")
-	equalLines(t, r.stdout)
-}
-
-// completeZsh runs the zsh completion function with the given words, the last
-// being the one under the cursor, and returns what it handed to compadd.
-// compadd, _files and compdef are stubs: the completion system is not loaded.
-func completeZsh(t *testing.T, e *env, words ...string) []string {
-	t.Helper()
-	script := e.run("completion", "zsh").stdout
-	f := filepath.Join(t.TempDir(), "hh.zsh")
-	if err := os.WriteFile(f, []byte(script), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	quoted := make([]string, len(words))
-	for i, w := range words {
-		quoted[i] = fmt.Sprintf("%q", w)
-	}
-	driver := fmt.Sprintf(`compdef() { :; }
-_files() { :; }
-compadd() {
-	local n
-	if [[ $1 == -a ]]; then
-		shift
-		for n in "$@"; do print -l -- ${(P)n}; done
-	else
-		print -l -- "$@"
-	fi
-}
-source %q
-words=(%s)
-CURRENT=%d
-_hh
-`, f, strings.Join(quoted, " "), len(words))
-	cmd := exec.Command("zsh", "-f", "-c", driver)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + e.root}
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("zsh: %v\n%s", err, out)
-	}
-	return lines(string(out))
-}
-
-func TestZshCompletionSkipsTheValueOfAValueFlag(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("zsh"); err != nil {
-		t.Skip("zsh not installed")
-	}
-	e := seedCompletionEnv(t)
-	has := func(got []string, want string) bool {
-		for _, g := range got {
-			if g == want {
-				return true
+	const subs = "sync search sources connect clear-cache completion"
+	for _, shell := range []string{"bash", "zsh"} {
+		complete := completer(t, shell)
+		for _, tc := range []struct {
+			want  string
+			words []string
+		}{
+			{subs, []string{"hh", "--stale-after", "1h", ""}},
+			{"", []string{"hh", "--stale-after", ""}},
+			{"", []string{"hh", "--picker-layout", ""}},
+			{subs, []string{"hh", "--no-warn-stale", ""}},
+			{"", []string{"hh", "sync", "--tile-flow", "columns", ""}},
+		} {
+			if got := complete(tc.words...); got != tc.want {
+				t.Errorf("%s %q = %q, want %q", shell, tc.words, got, tc.want)
 			}
 		}
-		return false
-	}
-	// "1h" is the flag's value, not the subcommand, so subcommands still come.
-	if got := completeZsh(t, e, "hh", "--stale-after", "1h", ""); !has(got, "sync") {
-		t.Errorf("hh --stale-after 1h <TAB> = %q, want the subcommands", got)
-	}
-	// Nothing to complete in a value position.
-	if got := completeZsh(t, e, "hh", "--stale-after", ""); len(got) != 0 {
-		t.Errorf("hh --stale-after <TAB> = %q, want none", got)
-	}
-	// A bool flag takes no value: the next word is still the subcommand.
-	if got := completeZsh(t, e, "hh", "--no-warn-stale", ""); !has(got, "sync") {
-		t.Errorf("hh --no-warn-stale <TAB> = %q, want the subcommands", got)
-	}
-	// Every subcommand offers the Setting flags.
-	for _, words := range [][]string{{"hh", "-"}, {"hh", "sync", "-"}, {"hh", "search", "-"}, {"hh", "web1", "-"}} {
-		if got := completeZsh(t, e, words...); !has(got, "--picker-layout") {
-			t.Errorf("%q<TAB> = %q, want --picker-layout among them", words, got)
-		}
-	}
-}
-
-func TestBashCompletionSkipsTheValueOfAValueFlag(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash not installed")
-	}
-	e := seedCompletionEnv(t)
-	// The value "1h" is not the subcommand, so "sy" still completes to sync.
-	got := completeBash(t, e, "hh", "--stale-after", "1h", "sy")
-	if strings.Join(got, ",") != "sync" {
-		t.Errorf("hh --stale-after 1h sy<TAB> = %q, want sync", got)
-	}
-	// Nothing to complete in a value position.
-	if got := completeBash(t, e, "hh", "--stale-after", ""); len(got) != 0 {
-		t.Errorf("hh --stale-after <TAB> = %q, want none", got)
-	}
-	// A bool flag takes no value: the next word is still the subcommand.
-	got = completeBash(t, e, "hh", "--no-warn-stale", "sy")
-	if strings.Join(got, ",") != "sync" {
-		t.Errorf("hh --no-warn-stale sy<TAB> = %q, want sync", got)
-	}
-	// Every subcommand offers the Setting flags.
-	for _, words := range [][]string{{"hh", "--pick"}, {"hh", "sync", "--pick"}, {"hh", "search", "--pick"}, {"hh", "web1", "--pick"}} {
-		got := completeBash(t, e, words...)
-		if !strings.Contains(strings.Join(got, " "), "--picker-layout") {
-			t.Errorf("%q<TAB> = %q, want --picker-layout among them", words, got)
+		for _, words := range [][]string{{"hh", "-"}, {"hh", "sync", "-"}, {"hh", "search", "-"}, {"hh", "web1", "-"}} {
+			if got := complete(words...); !strings.Contains(got, "--picker-layout") {
+				t.Errorf("%s %q = %q, want --picker-layout among them", shell, words, got)
+			}
 		}
 	}
 }

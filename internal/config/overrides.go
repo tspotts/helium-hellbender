@@ -92,14 +92,13 @@ func enumFlag(name string, check func(string) error, set func(*Settings, string)
 // ParseOverrides splits the Setting flags out of args, wherever they stand
 // among the other arguments, and returns the rest in order. Flags that are
 // not Setting flags stay in rest for the command to judge. Scanning stops at
-// "--" (ssh passthrough) and at the hidden "__complete", whose arguments are
-// words being completed.
+// "--" (ssh passthrough).
 func ParseOverrides(args []string) (Overrides, []string, error) {
 	var ov Overrides
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if arg == "--" || arg == "__complete" {
+		if arg == "--" {
 			rest = append(rest, args[i:]...)
 			break
 		}
@@ -142,14 +141,6 @@ func lookupOverrideFlag(name string) (f *overrideFlag, negated bool) {
 		}
 	}
 	return nil, false
-}
-
-// OverrideTakesValue reports whether arg is a Setting flag written without its
-// value (`--stale-after`, not `--stale-after=1h`), so the next argument is
-// that value.
-func OverrideTakesValue(arg string) bool {
-	f, _ := lookupOverrideFlag(strings.TrimPrefix(arg, "--"))
-	return strings.HasPrefix(arg, "--") && f != nil && !f.isBool
 }
 
 // spelling writes the flag back as an argument in its canonical form.

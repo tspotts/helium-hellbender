@@ -53,9 +53,9 @@ const (
 	listPaneMinWidth = 20
 	listPaneGap      = 3
 	listMinRows      = 3 // preferred Host list rows; given up last, and only down to the Selection
-	// tileMinHeight is the smallest tile worth drawing: border, badge, title,
-	// blank line and one line for the "+N more fields" Overflow line.
-	tileMinHeight = 6
+	// tileMinHeight is the smallest tile worth drawing: border, badge, blank
+	// line and one line for the "+N more fields" Overflow line.
+	tileMinHeight = 5
 )
 
 // tileRow is one value a Source reports.
@@ -125,6 +125,9 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 	if m.complete.f != nil {
 		hints = m.completionHints()
 	}
+	if !m.complete.open {
+		hints += "  " + m.helpHint()
+	}
 	tail = []string{dimStyle.Render(clip(hints, width))}
 	if m.Footer != "" && height >= 4 {
 		tail = append([]string{clip(m.Footer, width)}, tail...)
@@ -160,7 +163,7 @@ func (m Model) sideBySideAt(width int) bool {
 // value with the query's matches in value marked, clipped to w as a whole.
 func (m Model) fieldIn(q search.Query, w int) func(prefix, value string) string {
 	return func(prefix, value string) string {
-		return prefix + m.highlight(value, q.Highlight(value, search.NameField), max(w-lipgloss.Width(prefix), 0))
+		return prefix + m.highlightRow(value, q.Highlight(value, search.NameField), max(w-lipgloss.Width(prefix), 0))
 	}
 }
 
@@ -210,6 +213,15 @@ func (m Model) visibleRows(room int) int {
 // Host list rows down to the Selection, then below 4 lines the Match count,
 // then the Key hints.
 func (m Model) View(width, height int) string {
+	screen := m.screen(width, height)
+	if m.HelpOpen {
+		return helpOverlay(screen, width, height)
+	}
+	return screen
+}
+
+// screen is the Picker's own lines, without the Help box.
+func (m Model) screen(width, height int) string {
 	width, head, tail, room := m.chrome(width, height)
 	q := search.Parse(m.shownQuery())
 	if m.sideBySideAt(width) {
@@ -442,14 +454,13 @@ const (
 )
 
 // tileWidth is the width tile t needs to show all its content on one line
-// each: the widest of its badge (with STALE), title, rows and Labels group,
+// each: the widest of its badge (with STALE), rows and Labels group,
 // plus border and padding.
 func tileWidth(t tile) int {
 	inner := ansi.StringWidth(strings.ToUpper(typeName(t))) + badgeChrome
 	if t.Stale {
 		inner += 1 + ansi.StringWidth("STALE")
 	}
-	inner = max(inner, ansi.StringWidth(t.Source+" / "+t.Scope))
 	for _, r := range t.Rows {
 		if r.Field == labelsField {
 			inner = max(inner, ansi.StringWidth(labelsField))
@@ -468,8 +479,8 @@ func tileHeight(t tile, w int, hl hlFunc) int {
 	return len(tileBody(t, w, math.MaxInt, hl)) + 2
 }
 
-// tileBody is the lines inside tile t's border at width w: the badge, title
-// and as many rows as fit in budget lines (border included), ending in an
+// tileBody is the lines inside tile t's border at width w: the badge, a blank
+// line and as many rows as fit in budget lines (border included), ending in an
 // Overflow line when rows are left out.
 func tileBody(t tile, w, budget int, hl hlFunc) []string {
 	inner := w - tileChrome
@@ -478,8 +489,7 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 	if t.Stale {
 		badge += " " + staleStyle.Render("STALE")
 	}
-	lines := []string{badge}
-	lines = append(lines, titleLine(t, inner, hl), "")
+	lines := []string{badge, ""}
 
 	groups := make([][]string, len(t.Rows))
 	total := 0
@@ -487,7 +497,7 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 		groups[i] = rowLines(t, r, inner, hl)
 		total += len(groups[i])
 	}
-	body := budget - 2 - len(lines) // lines left for rows under the border, Tile badge, Tile title and blank line
+	body := budget - 2 - len(lines) // lines left for rows under the border, Tile badge and blank line
 	shown, used := len(groups), total
 	if total > body {
 		shown, used = 0, 0
@@ -503,18 +513,6 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 		lines = append(lines, dimStyle.Render(fmt.Sprintf("+%d more fields", extra)))
 	}
 	return lines
-}
-
-// titleLine is tile t's "source / scope" title in inner cells, dim. When the
-// title fits and a Filter term marks the Source name, the name is drawn marked.
-func titleLine(t tile, inner int, hl hlFunc) string {
-	title := t.Source + " / " + t.Scope
-	if ansi.StringWidth(title) <= inner {
-		if src := hl(search.SourceField, t.Source, inner); src != t.Source {
-			return src + dimStyle.Render(" / "+t.Scope)
-		}
-	}
-	return dimStyle.Render(clip(title, inner))
 }
 
 // tileBox draws lines in tile t's border, padded with blank lines to height
@@ -582,14 +580,9 @@ func fitRunes(rs []rune, room int) int {
 // Clipping happens before styling so an escape sequence is never cut, and
 // never splits a double-width character.
 func highlight(s string, marks []bool, width int, hs settings.Highlight, phase int) string {
-	rs := []rune(s)
-	cut := false
-	if ansi.StringWidth(s) > width {
-		if width <= 0 {
-			return ""
-		}
-		n := fitRunes(rs, width-1)
-		rs, marks, cut = rs[:n], marks[:n], true
+	rs, marks, cut, ok := clipRunes(s, marks, width)
+	if !ok {
+		return ""
 	}
 	if hs == settings.HighlightCursor {
 		out := renderCursor(rs, marks, phase)
@@ -617,8 +610,43 @@ func highlight(s string, marks []bool, width int, hs settings.Highlight, phase i
 	return b.String()
 }
 
+// clipRunes returns the runes of s that fit width cells, with room for a
+// trailing "~" when cut, and their marks. ok is false when width has no room.
+func clipRunes(s string, marks []bool, width int) (rs []rune, ms []bool, cut, ok bool) {
+	rs = []rune(s)
+	if ansi.StringWidth(s) <= width {
+		return rs, marks, false, true
+	}
+	if width <= 0 {
+		return nil, nil, false, false
+	}
+	n := fitRunes(rs, width-1)
+	return rs[:n], marks[:n], true, true
+}
+
 func (m Model) highlight(s string, marks []bool, width int) string {
 	return highlight(s, marks, width, m.Options.Highlight, m.Phase)
+}
+
+// highlightRow is highlight for a Host list row's name. The one style that
+// draws past the end of its text, shuriken, uses the cells the name leaves
+// free; every other style is drawn as highlight draws it.
+func highlightRow(s string, marks []bool, width int, hs settings.Highlight, phase int) string {
+	if hs != settings.HighlightShuriken {
+		return highlight(s, marks, width, hs, phase)
+	}
+	rs, marks, cut, ok := clipRunes(s, marks, width)
+	if !ok {
+		return ""
+	}
+	if cut {
+		return renderShuriken(rs, marks, 0, phase) + "~"
+	}
+	return renderShuriken(rs, marks, width-ansi.StringWidth(s), phase)
+}
+
+func (m Model) highlightRow(s string, marks []bool, width int) string {
+	return highlightRow(s, marks, width, m.Options.Highlight, m.Phase)
 }
 
 // clip returns s in at most width cells, ending in "~" when cut.

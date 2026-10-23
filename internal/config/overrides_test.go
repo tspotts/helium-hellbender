@@ -80,9 +80,6 @@ func TestOverridesLeaveOtherArgsInOrder(t *testing.T) {
 		{"-- ends the scan",
 			[]string{"web", "--", "--auto-sync"},
 			[]string{"web", "--", "--auto-sync"}},
-		{"__complete ends the scan",
-			[]string{"__complete", "--auto-sync"},
-			[]string{"__complete", "--auto-sync"}},
 	}
 	for _, c := range cases {
 		_, rest, err := ParseOverrides(c.args)

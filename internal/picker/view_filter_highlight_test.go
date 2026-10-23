@@ -53,12 +53,11 @@ func TestFilterTermMarksOnlyTheFieldItsKeyMatchesInASourceTile(t *testing.T) {
 	}
 }
 
-func TestFilterTermMarksAnAddressALabelAndASourceNameInATile(t *testing.T) {
+func TestFilterTermMarksAnAddressAndALabelInATile(t *testing.T) {
 	withColor(t)
 	for _, c := range []struct{ name, query, want string }{
 		{"address", "addr:0.0.9", row(New(fixedHosts(), ""), "internal", "10.0.0.9", append(marks(0, 3), marks(5, 0)...))},
 		{"label value", "team:stor", "team=" + New(fixedHosts(), "").highlight("storage", marks(4, 3), 40)},
-		{"Source name", "source:gcp", New(fixedHosts(), "").highlight("gcp", marks(3, 0), 40) + dimStyle.Render(" / proj")},
 	} {
 		if v := New(fixedHosts(tiledHost()), c.query).View(100, 40); !strings.Contains(v, c.want) {
 			t.Errorf("%s: want %q in:\n%s", c.name, c.want, v)
