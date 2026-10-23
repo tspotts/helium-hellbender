@@ -125,6 +125,9 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 	if m.complete.f != nil {
 		hints = m.completionHints()
 	}
+	if !m.complete.open {
+		hints += "  " + m.helpHint()
+	}
 	tail = []string{dimStyle.Render(clip(hints, width))}
 	if m.Footer != "" && height >= 4 {
 		tail = append([]string{clip(m.Footer, width)}, tail...)
@@ -210,6 +213,15 @@ func (m Model) visibleRows(room int) int {
 // Host list rows down to the Selection, then below 4 lines the Match count,
 // then the Key hints.
 func (m Model) View(width, height int) string {
+	screen := m.screen(width, height)
+	if m.HelpOpen {
+		return helpOverlay(screen, width, height)
+	}
+	return screen
+}
+
+// screen is the Picker's own lines, without the Help box.
+func (m Model) screen(width, height int) string {
 	width, head, tail, room := m.chrome(width, height)
 	q := search.Parse(m.shownQuery())
 	if m.sideBySideAt(width) {

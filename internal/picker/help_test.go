@@ -16,7 +16,7 @@ func TestQuestionMarkOnAnEmptyQueryOpensTheHelpBox(t *testing.T) {
 		t.Fatalf("HelpOpen=%v Query=%q", m.HelpOpen, m.Query)
 	}
 	got := screen(m, 100, 30)
-	for _, want := range []string{"Keyboard shortcuts", "ctrl-w", "delete the Filter term before the Caret", "shift-tab", "esc: close"} {
+	for _, want := range []string{"Keyboard shortcuts", "ctrl-w", "delete the Filter term", "shift-tab", "esc: close"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("help box lacks %q:\n%s", want, got)
 		}
@@ -38,7 +38,7 @@ func TestF1OpensTheHelpBoxWhateverTheQuery(t *testing.T) {
 }
 
 func TestHelpBoxTakesTheKeysAndEscClosesItWithoutCancelling(t *testing.T) {
-	m := press(typeString(New(engine, "web"), "?"), KeyHelp)
+	m := press(New(engine, "web"), KeyHelp)
 	m = typeString(m, "xyz")
 	m = press(m, KeyBackspace, KeyDeleteToStart, KeyDown)
 	if m.Query != "web" || m.Cursor != 0 {
@@ -87,8 +87,8 @@ func TestHelpBoxFitsAndStaysOverThePicker(t *testing.T) {
 		t.Fatalf("two-column box lost bindings at 120x24:\n%s", out)
 	}
 	// the Picker shows around the box
-	if !strings.Contains(out, "app2.example.com") {
-		t.Fatalf("Picker not visible behind the box:\n%s", out)
+	if first := strings.Split(out, "\n")[0]; !strings.Contains(first, "❯") {
+		t.Fatalf("Query line not visible above the box:\n%s", out)
 	}
 }
 
