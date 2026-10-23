@@ -179,11 +179,34 @@ func (r searchRow) node() node {
 	}
 }
 
+// SearchQuery is the raw query string of a node search. It is written the way
+// knife writes it: `*` and `:` stay literal, because the Chef SaaS front end
+// answers its own 404 to the percent-encoded form (q=%2A%3A%2A). Everything
+// else outside the unreserved set is percent-encoded, a space as %20 (never
+// `+`).
+func SearchQuery(q string, start, rows int) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	b.WriteString("q=")
+	for i := 0; i < len(q); i++ {
+		c := q[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9',
+			c == '-', c == '.', c == '_', c == '~', c == '*', c == ':':
+			b.WriteByte(c)
+		default:
+			b.WriteByte('%')
+			b.WriteByte(hex[c>>4])
+			b.WriteByte(hex[c&15])
+		}
+	}
+	b.WriteString("&start=" + strconv.Itoa(start) + "&rows=" + strconv.Itoa(rows))
+	return b.String()
+}
+
 // page requests one page. The request is signed afresh on every call.
 func (f fetcher) page(ctx context.Context, start int) (pageResult, error) {
-	target := f.creds.ServerURL + "/search/node?" + url.Values{
-		"q": {f.query}, "start": {strconv.Itoa(start)}, "rows": {strconv.Itoa(pageSize)},
-	}.Encode()
+	target := f.creds.ServerURL + "/search/node?" + SearchQuery(f.query, start, pageSize)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader([]byte(searchBody)))
 	if err != nil {
 		return pageResult{}, fmt.Errorf("chef_server_url is not a URL")
