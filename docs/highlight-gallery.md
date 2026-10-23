@@ -250,3 +250,9 @@ _Shuriken_ (SHOOR-ih-ken, /ˈʃʊrɪkɛn/; in Japanese, shu-ri-ken, "SHOO-ree-ke
 Matched characters in deep blue. A spinning star flies in from the right and lodges just past the end of the Host name, the matched characters flash blood red and cool back to blue, and an underline sweeps along them from the end of the name to the start. This repeats every three seconds or so. The star is drawn only in the cells a Host list row has free, and Source tiles show the blue, underlined, without it.
 
 ![picker_highlight = "shuriken"](assets/demos/highlight/shuriken.gif)
+
+### `"blackhole"`
+
+A fall into a black hole, about every two seconds. The match brightens from blue toward white as you speed up, then the tide pulls each character toward the middle of the match, the ends first: it is drawn out into a line, reddens and goes dark. One star is left at the middle, and fades. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched.
+
+![picker_highlight = "blackhole"](assets/demos/highlight/blackhole.gif)

@@ -46,6 +46,7 @@ const (
 	HighlightGilded              // animated: gold with a white glint that sweeps past now and then
 	HighlightCursor              // animated: a deep green block cursor bouncing along the matched text
 	HighlightShuriken            // animated: a star lodges past the Host name, the match flashes blood red and an underline sweeps along it
+	HighlightBlackhole           // animated: the match is pulled apart toward its middle, redshifts, goes dark and leaves one star
 
 	// highlightCount ends the list; it is not a Highlight.
 	highlightCount
@@ -95,6 +96,7 @@ var highlightNames = [highlightCount]string{
 	HighlightGilded:    "gilded",
 	HighlightCursor:    "cursor",
 	HighlightShuriken:  "shuriken",
+	HighlightBlackhole: "blackhole",
 }
 
 // String is the Highlight's picker_highlight name; empty for a value that is not a Highlight.
