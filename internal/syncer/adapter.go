@@ -74,6 +74,10 @@ type chefAdapter struct{}
 
 func (chefAdapter) fetch(src config.Source, req request) fetched {
 	return fetched{Fetched: req.reportOne(src, func() model.Fetched {
+		if req.due != nil && !req.due(src.Name) {
+			// Not Due: leave the Scope alone, without touching the key or CA files.
+			return model.Fetched{Exists: []string{src.Name}, Authoritative: true}
+		}
 		creds, err := resolveChefCredentials(chef.CredentialsInput{
 			ClientName: src.ClientName, ClientKey: src.ClientKey, ServerURL: src.ChefServerURL,
 			Profile: src.Profile, SSLCAFile: src.SSLCAFile,
