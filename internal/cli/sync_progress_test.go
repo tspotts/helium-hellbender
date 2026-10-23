@@ -7,6 +7,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
 // progressRun syncs an inventory Source of two files and returns what Run
@@ -82,5 +85,39 @@ func TestSyncSummaryWithoutTTYHasNoRuntime(t *testing.T) {
 	so, _, _ := progressRun(t, "sync")
 	if so != "inv: ok (2 scopes, 3 hosts)\n" {
 		t.Errorf("piped summary must stay stable for scripts, got %q", so)
+	}
+}
+
+func TestSyncOnTTYEndsWithATotalRuntimeLine(t *testing.T) {
+	withTTY(t, true)
+	so, _, _ := progressRun(t, "sync")
+	lines := strings.Split(strings.TrimSuffix(so, "\n"), "\n")
+	if last := lines[len(lines)-1]; !regexp.MustCompile(`^total: (<1ms|\d+(\.\d+)?(ms|s))$`).MatchString(last) {
+		t.Errorf("last stdout line = %q, want a total runtime", last)
+	}
+}
+
+func TestSyncWithoutTTYHasNoTotalLine(t *testing.T) {
+	withTTY(t, false)
+	so, _, _ := progressRun(t, "sync")
+	if strings.Contains(so, "total") {
+		t.Errorf("piped output must not gain a total line, got %q", so)
+	}
+}
+
+func TestProgressBarShowsElapsedTimeAndTicksWithoutEvents(t *testing.T) {
+	start := time.Unix(1_700_000_000, 0)
+	clock := start
+	var buf bytes.Buffer
+	p := newSyncProgress(&buf, func() time.Time { return clock })
+	p.update(model.Progress{Source: "chef", Planned: 1})
+	if !strings.Contains(buf.String(), "0/1") || strings.Contains(buf.String(), "3s") {
+		t.Fatalf("first draw = %q", buf.String())
+	}
+	buf.Reset()
+	clock = start.Add(3 * time.Second)
+	p.tick()
+	if !strings.Contains(buf.String(), "3s") || !strings.Contains(buf.String(), "0/1") {
+		t.Errorf("a tick must redraw the bar with the elapsed time, got %q", buf.String())
 	}
 }
