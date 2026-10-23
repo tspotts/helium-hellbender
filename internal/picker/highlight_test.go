@@ -21,9 +21,14 @@ func withColor(t *testing.T) {
 func TestEveryHighlightStyleKeepsTheMatchedTextAndItsWidth(t *testing.T) {
 	withColor(t)
 	marks := []bool{false, true, true, false, true, true}
-	for hs := settings.HighlightUnderline; hs <= settings.HighlightShuriken; hs++ {
+	for hs := settings.HighlightUnderline; hs <= settings.HighlightSpinline; hs++ {
 		got := highlight("web-01", marks, 6, hs, 3)
-		if ansi.Strip(got) != "web-01" {
+		if hs == settings.HighlightSpinline {
+			// The head replaces the matched character it is on.
+			if w := ansi.StringWidth(got); w != 6 {
+				t.Errorf("style %d: width = %d in %q", hs, w, ansi.Strip(got))
+			}
+		} else if ansi.Strip(got) != "web-01" {
 			t.Errorf("style %d: text = %q", hs, ansi.Strip(got))
 		}
 		if hs != settings.HighlightUnderline && !strings.Contains(got, "\x1b[") {
@@ -52,7 +57,7 @@ func TestGradientWrapsWithoutASeam(t *testing.T) {
 }
 
 func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
-	for hs := settings.HighlightUnderline; hs <= settings.HighlightShuriken; hs++ {
+	for hs := settings.HighlightUnderline; hs <= settings.HighlightSpinline; hs++ {
 		if Animated(hs) != (hs >= settings.HighlightShimmer) {
 			t.Errorf("style %d: Animated = %v", hs, Animated(hs))
 		}
@@ -149,6 +154,70 @@ func TestCursorKeepsItsClipMarker(t *testing.T) {
 	}
 }
 
+func TestSpinlineTurnsOneFramePerStepAndReversesWithTheHead(t *testing.T) {
+	withColor(t)
+	// All five matched, so the head bounces over a..e: positions 0 1 2 3 4 3 2 1 0.
+	// The frames ─ \ │ / follow the position, so the glyph turns one frame per
+	// step: forward heading right, backward heading left. A step lasts 1.4
+	// phases, so some steps are one phase long and some two.
+	marks := []bool{true, true, true, true, true}
+	var got string
+	for phase := 0; phase < 15; phase++ {
+		out := highlight("abcde", marks, 5, settings.HighlightSpinline, phase)
+		for _, r := range ansi.Strip(out) {
+			if strings.ContainsRune("─\\│/", r) {
+				got += string(r)
+			}
+		}
+	}
+	if want := `──\││/─//│\\─\│`; got != want {
+		t.Errorf("glyphs over phases 0..14 = %q, want %q", got, want)
+	}
+}
+
+func TestSpinlineHeadIsOnAMatchedCharacterAndIsBareGreen(t *testing.T) {
+	withColor(t)
+	// Matches at 1, 2 and 4 of "abcde": the head never lands on a, d or e.
+	marks := []bool{false, true, true, false, true}
+	for phase := 0; phase < 30; phase++ {
+		got := highlight("abcde", marks, 5, settings.HighlightSpinline, phase)
+		plain := []rune(ansi.Strip(got))
+		if plain[0] != 'a' || plain[3] != 'd' {
+			t.Fatalf("phase %d: head covered an unmatched character: %q", phase, plain)
+		}
+		if strings.Contains(got, "48;2;") {
+			t.Fatalf("phase %d: a background block was drawn: %q", phase, got)
+		}
+		if !strings.Contains(got, "1;38;2;140;255;176m") {
+			t.Fatalf("phase %d: no light green head in %q", phase, got)
+		}
+		if !strings.Contains(got, "1;38;2;73;222;128m") {
+			t.Fatalf("phase %d: no bold green matched character in %q", phase, got)
+		}
+	}
+}
+
+func TestSpinlineIsAbsentWithoutAMatchAndStaysOnASingleMatch(t *testing.T) {
+	withColor(t)
+	if got := highlight("abc", []bool{false, false, false}, 3, settings.HighlightSpinline, 4); strings.Contains(got, "\x1b[") {
+		t.Errorf("no match drew styling: %q", got)
+	}
+	for phase := 0; phase < 12; phase++ {
+		got := []rune(ansi.Strip(highlight("abc", []bool{false, true, false}, 3, settings.HighlightSpinline, phase)))
+		if got[0] != 'a' || got[2] != 'c' || got[1] == 'b' {
+			t.Errorf("phase %d: head left the only match: %q", phase, got)
+		}
+	}
+}
+
+func TestSpinlineKeepsItsClipMarker(t *testing.T) {
+	withColor(t)
+	got := highlight("abcdef", []bool{true, true, true, true, true, true}, 4, settings.HighlightSpinline, 0)
+	if w := ansi.StringWidth(got); w != 4 || !strings.HasSuffix(ansi.Strip(got), "~") {
+		t.Errorf("got %q", ansi.Strip(got))
+	}
+}
+
 func TestEveryHighlightNameHasARendererInThePicker(t *testing.T) {
 	withColor(t)
 	marks := []bool{false, true, true, false, true, true}
@@ -159,7 +228,7 @@ func TestEveryHighlightNameHasARendererInThePicker(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		got := highlight("web-01", marks, 6, hs, 3)
-		if ansi.Strip(got) != "web-01" {
+		if hs != settings.HighlightSpinline && ansi.Strip(got) != "web-01" {
 			t.Errorf("%s: text = %q", name, ansi.Strip(got))
 		}
 		if hs != settings.HighlightUnderline && got == plain {
