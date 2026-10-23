@@ -116,7 +116,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, its Labels group (a GCP tile only), its Attribute group (a Relbase tile only: `db`, `keyrange` and `tablet_type`, one `key=value` line per value, under the heading `database`) and then every other Attribute, a multi-valued one as a single row with its values joined by `, `, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one): it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row.
+Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row); then every Attribute that is not in a group in alphabetical key order ignoring case (a multi-valued one as a single row with its values joined by `, `), and last its nested boxes: the Labels group (a GCP tile only) or the Attribute group (a Relbase tile only: `db`, `keyrange` and `tablet_type`, one `key=value` line per value, under the heading `database`).
 
 ## Tile flows
 

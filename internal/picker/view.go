@@ -87,9 +87,10 @@ var attributeGroups = map[string]struct {
 	"relbase": {"database", []string{"db", "keyrange", "tablet_type"}},
 }
 
-// sourceTiles returns one tile per Source of h: its addresses and Labels, its
-// Attribute group if its type has one, then every other Attribute its
-// Observation carries, in key order. A name address that
+// sourceTiles returns one tile per Source of h: its addresses, then every
+// Attribute its Observation carries that is not in an Attribute group, in
+// alphabetical key order ignoring case, then at the bottom its nested boxes: the
+// Labels and the Attribute group its type has. A name address that
 // only repeats the Observation's own name (Relbase and inventory Observations
 // carry one) is left out: it is the Observation's name, which the Host already
 // carries as its name or an alias, not an address worth a row.
@@ -103,14 +104,30 @@ func sourceTiles(h model.Host) []tile {
 			}
 			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value, Address: true})
 		}
+		g, hasGroup := attributeGroups[p.SourceType]
+		inGroup := map[string]bool{}
+		for _, k := range g.keys {
+			inGroup[k] = true
+		}
+		keys := make([]string, 0, len(p.Attributes))
+		for k := range p.Attributes {
+			if !inGroup[k] {
+				keys = append(keys, k)
+			}
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			a, b := strings.ToLower(keys[i]), strings.ToLower(keys[j])
+			return a < b || a == b && keys[i] < keys[j]
+		})
+		for _, k := range keys {
+			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k].String()})
+		}
 		if len(p.Labels) > 0 {
 			t.Rows = append(t.Rows, tileRow{Field: labelsField, Values: p.Labels, Boxed: true})
 		}
-		grouped := map[string]bool{}
-		if g, ok := attributeGroups[p.SourceType]; ok {
+		if hasGroup {
 			var lines []string
 			for _, k := range g.keys {
-				grouped[k] = true
 				for _, val := range p.Attributes[k] {
 					lines = append(lines, k+"="+val)
 				}
@@ -118,16 +135,6 @@ func sourceTiles(h model.Host) []tile {
 			if len(lines) > 0 {
 				t.Rows = append(t.Rows, tileRow{Field: g.heading, Values: lines, Boxed: true})
 			}
-		}
-		keys := make([]string, 0, len(p.Attributes))
-		for k := range p.Attributes {
-			if !grouped[k] {
-				keys = append(keys, k)
-			}
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k].String()})
 		}
 		out = append(out, t)
 	}
