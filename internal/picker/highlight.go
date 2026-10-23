@@ -69,6 +69,10 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 		return orchidStyle.Render(run)
 	case settings.HighlightCyan:
 		return cyanStyle.Render(run)
+	case settings.HighlightShuriken:
+		// The rest look, which is all a tile draws: the Host list adds the star
+		// and the flash through renderShuriken.
+		return boldFg(shurikenSteel).Underline(true).Render(run)
 	case settings.HighlightPulse:
 		// One colour for the whole run, breathing with a 24-step cycle.
 		w := (1 + math.Sin(2*math.Pi*float64(phase)/24)) / 2
@@ -266,6 +270,9 @@ func cellHash(cell, step int) uint32 {
 	h ^= h >> 13
 	return h
 }
+
+// shurikenSteel is the matched characters' colour at rest.
+const shurikenSteel = "#4FA9F5"
 
 const (
 	cursorBg      = "#1E9E43" // the block
