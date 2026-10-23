@@ -61,11 +61,14 @@ func (c *Client) crmBase() string {
 }
 
 // Client reaches the Google APIs. Endpoint replaces both API hosts (tests and
-// the hhtest build tag); Token supplies a bearer token from gcloud ADC.
+// the hhtest build tag); Token supplies a bearer token from Application
+// Default Credentials. Remint, when set, is told which token a 401 rejected
+// and reports whether Token will now return a new one.
 type Client struct {
 	HTTP     *http.Client
 	Endpoint string
 	Token    func(context.Context) (string, error)
+	Remint   func(rejected string) bool
 	Backoff  time.Duration // base rate-limit retry delay; 0 means 1s
 }
 
@@ -384,14 +387,28 @@ func (c *Client) get(ctx context.Context, u, quotaProject string, out any) error
 	return fmt.Errorf("rate limited by the API after %d attempts: %w", maxAttempts, err)
 }
 
+// getOnce sends one GET. A 401 asks Remint whether another token can be
+// minted; if so the request is sent once more with it.
 func (c *Client) getOnce(ctx context.Context, u, quotaProject string, out any) (rateLimited bool, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return false, err
-	}
 	tok, err := c.Token(ctx)
 	if err != nil {
 		return false, err
+	}
+	status, rateLimited, err := c.send(ctx, u, quotaProject, tok, out)
+	if status != http.StatusUnauthorized || c.Remint == nil || !c.Remint(tok) {
+		return rateLimited, err
+	}
+	if tok, err = c.Token(ctx); err != nil {
+		return false, err
+	}
+	_, rateLimited, err = c.send(ctx, u, quotaProject, tok, out)
+	return rateLimited, err
+}
+
+func (c *Client) send(ctx context.Context, u, quotaProject, tok string, out any) (status int, rateLimited bool, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return 0, false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
 	if quotaProject != "" {
@@ -399,17 +416,18 @@ func (c *Client) getOnce(ctx context.Context, u, quotaProject string, out any) (
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return false, err
+		return 0, false, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return false, err
+		return resp.StatusCode, false, err
 	}
 	if resp.StatusCode == http.StatusOK {
-		return false, json.Unmarshal(body, out)
+		return resp.StatusCode, false, json.Unmarshal(body, out)
 	}
-	return classify(resp.StatusCode, body)
+	rateLimited, err = classify(resp.StatusCode, body)
+	return resp.StatusCode, rateLimited, err
 }
 
 type apiError struct {

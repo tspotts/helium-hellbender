@@ -81,6 +81,7 @@ projects = ["proj-a"]
 		"PATH=" + bin + ":" + os.Getenv("PATH"),
 		"REAL_CURL=" + realCurl,
 		"HH_GCP_ENDPOINT=" + f.srv.URL,
+		"GOOGLE_APPLICATION_CREDENTIALS=" + e.writeFile("adc.json", adcAuthorizedUser),
 		"HH_CONFIG=" + e.config,
 	}, goEnv(t)...)
 	cmd.Env = append(append(cmd.Env, chefEnv...), e.extraEnv...)
@@ -119,7 +120,7 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 	}
 	for _, section := range []string{
 		"== version", "== sync", "== sources", "== search (JSON)",
-		"== gcp: ADC token via gcloud", "== gcp: aggregatedList shape",
+		"== gcp: ADC token via gcloud", "== gcp: token endpoint responses", "== gcp: aggregatedList shape",
 		"== gcp: disabled-API 403 body", "== gcp: quota project",
 		"== gcp: Resource Manager v3", "== gcp: hh sync against a scratch config",
 		"== chef: raw partial-search first page", "== chef: total reported vs rows fetched",
@@ -130,6 +131,24 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 	}
 	notContains(t, out, "skipped")
 	notContains(t, out, "knife")
+	// The token step prints the response with the tokens removed and never
+	// the secrets it read from the credentials file.
+	contains(t, out, `"access_token_present": true`)
+	contains(t, out, `"id_token_present": false`)
+	notContains(t, out, "test-refresh-token")
+	notContains(t, out, "test-client-secret")
+	var real, bad int
+	for _, tr := range f.tokens {
+		switch tr.form.Get("refresh_token") {
+		case "test-refresh-token":
+			real++
+		case "never-issued":
+			bad++
+		}
+	}
+	if bad != 1 || real < 2 { // the probe, and hh's own exchange (and its sync)
+		t.Errorf("token requests: %d with the real refresh token, %d with a never-issued one: %+v", real, bad, f.tokens)
+	}
 	contains(t, out, "total = 4 rows = 4")
 	contains(t, out, "HTTP 400")
 	contains(t, out, "invalid search query: 'name:['")
