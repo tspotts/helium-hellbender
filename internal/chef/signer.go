@@ -17,6 +17,12 @@ import (
 	"time"
 )
 
+// chefVersion is sent as X-Chef-Version, which the API docs list as required.
+// The Chef SaaS front end answers an openresty 404, before authentication, to
+// a request without it (a curl with and without it gave 401 and 404). The value
+// is a recent Chef Infra Client version; only its presence is known to matter.
+const chefVersion = "18.10.17"
+
 // Signer signs requests for the Chef Server API, protocol version 1.3
 // (RSA PKCS#1 v1.5 over SHA-256). The protocol version is not configurable.
 type Signer struct {
@@ -65,6 +71,7 @@ func (s Signer) Sign(req *http.Request) error {
 
 	h := req.Header
 	h.Set("Accept", "application/json")
+	h.Set("X-Chef-Version", chefVersion)
 	h.Set("X-Ops-Sign", "algorithm=sha256;version=1.3;")
 	h.Set("X-Ops-Userid", s.ClientName)
 	h.Set("X-Ops-Timestamp", ts)
