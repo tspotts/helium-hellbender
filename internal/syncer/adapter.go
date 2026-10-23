@@ -66,15 +66,39 @@ func (gcpAdapter) fetch(src config.Source, req request) fetched {
 	return fetchGCP(src, req)
 }
 
+// resolveChefCredentials is chef.ResolveCredentials; a test replaces it to see
+// whether credentials were touched.
+var resolveChefCredentials = chef.ResolveCredentials
+
 type chefAdapter struct{}
 
 func (chefAdapter) fetch(src config.Source, req request) fetched {
 	return fetched{Fetched: req.reportOne(src, func() model.Fetched {
-		return chef.Fetch(src.Name, chef.Options{
-			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
-			Due: req.due,
-		})
+		if req.due != nil && !req.due(src.Name) {
+			// Not Due: leave the Scope alone, without touching the key or CA files.
+			return model.Fetched{Exists: []string{src.Name}, Authoritative: true}
+		}
+		creds, err := resolveChefCredentials(chef.CredentialsInput{
+			ClientName: src.ClientName, ClientKey: src.ClientKey, ServerURL: src.ChefServerURL,
+			Profile: src.Profile, SSLCAFile: src.SSLCAFile,
+		}, chef.EnvFromOS())
+		if err != nil {
+			return failedScope(src.Name, err, req.due)
+		}
+		return chef.Fetch(src.Name, chef.Options{Creds: creds, Query: src.Query, Due: req.due})
 	})}
+}
+
+// failedScope is a Source whose one Scope failed before any fetch: it exists,
+// is authoritative for nothing new, and so is Stale. A Scope that is not Due
+// is left alone.
+func failedScope(source string, err error, due model.ScopeFilter) model.Fetched {
+	out := model.Fetched{Exists: []string{source}, Authoritative: true}
+	if due != nil && !due(source) {
+		return out
+	}
+	out.Results = []model.ScopeResult{{Scope: source, Status: model.StatusFailed, Err: err.Error()}}
+	return out
 }
 
 type inventoryAdapter struct{}

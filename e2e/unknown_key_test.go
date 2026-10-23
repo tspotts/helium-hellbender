@@ -55,3 +55,21 @@ func TestSearchDoesNotWarnOnAnEmptyCache(t *testing.T) {
 	r := e.runC("search", "ansible_usr:deploy")
 	notContains(t, r.stderr, "unknown filter key")
 }
+
+// The knife-era Chef keys are gone: no migration message, just the generic
+// unknown-key error.
+func TestRemovedChefKeysAreUnknownConfigKeys(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"knife", "config", "chef_server_root"} {
+		e := newEnv(t)
+		e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef\"\n" + key + " = \"x\"\n")
+		r := e.runC("sync")
+		if r.code != 1 {
+			t.Errorf("%s: exit = %d, want 1: %+v", key, r.code, r)
+			continue
+		}
+		contains(t, r.stderr, "unknown config keys")
+		contains(t, r.stderr, key)
+		notContains(t, r.stderr, "knife.rb")
+	}
+}

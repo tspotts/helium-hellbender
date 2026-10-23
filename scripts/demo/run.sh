@@ -25,7 +25,7 @@
 # the one unchanged demo config, the Highlight gallery below included. A tape
 # that needs another config (exclude_hosts.tape) writes its own copy and a
 # private XDG_CACHE_HOME, so no demo changes what the next one sees.
-# The fake knife waits DEMO_KNIFE_DELAY seconds (sync_progress.tape sets it).
+# The demo Chef server waits DEMO_CHEF_DELAY seconds (sync_progress.tape sets it).
 # Pacing is shared: scripts/demo/settings.tape sets TypingSpeed 200ms and each
 # tape's Sleeps allow for it. The gallery's animations run at real speed (they
 # must match a real terminal); only its typing is slowed.
@@ -134,7 +134,8 @@ shared_hash() {
   {
     echo "$max $style_max $outdir"
     cat scripts/demo/settings.tape scripts/demo/prelude.tape scripts/demo/env.sh \
-      scripts/demo/fleet.sh scripts/demo/fleet.tsv scripts/demo/bin/* "$scratch/hh"
+      scripts/demo/fleet.sh scripts/demo/fleet.tsv scripts/demo/bin/* scripts/demo/chef/*.go \
+      internal/chef/fakechef/*.go "$scratch/hh"
   } | shasum -a 256 | cut -d' ' -f1
 }
 

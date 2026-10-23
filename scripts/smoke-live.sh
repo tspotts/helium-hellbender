@@ -2,7 +2,7 @@
 # Opt-in smoke test against real GCP, Chef and inventory sources.
 # Run by hand: HH_LIVE=1 scripts/smoke-live.sh [path/to/hh]
 # Uses your real credentials and a scratch cache. CI runs it only against fakes
-# (e2e/smoke_live_test.go: fake knife, gcloud and a curl shim on PATH).
+# (e2e/smoke_live_test.go: fake Chef server, gcloud and a curl shim on PATH).
 set -euo pipefail
 
 if [[ "${HH_LIVE:-}" != "1" ]]; then
@@ -112,36 +112,39 @@ else
 fi
 
 
-# Chef (open questions in spec #13). Needs a working knife config; set
-# HH_LIVE_KNIFE_ARGS to e.g. "--profile prod" to select a server.
-if command -v knife >/dev/null 2>&1; then
-  step "chef: raw knife partial-search JSON shape (first 1500 bytes)"
-  # shellcheck disable=SC2086
-  knife search node '*:*' -F json -f name=name,fqdn=fqdn,ipaddress=ipaddress,chef_environment=chef_environment,run_list=run_list,tags=tags ${HH_LIVE_KNIFE_ARGS:-} \
-    | preview 1500
+# Chef (spec #212). Opt-in on credentials: set CHEFRECORD_CLIENT_NAME,
+# CHEFRECORD_CLIENT_KEY and CHEFRECORD_SERVER_URL (https, with
+# /organizations/<org>), and CHEFRECORD_SSL_CA_FILE if the server's CA is not a
+# system root. The probes are scripts/chefrecord, which signs with the same code
+# as hh; the last step runs hh itself, which needs a chef Source in HH_CONFIG
+# that reaches the same server. Never prints headers or key material.
+if [[ -n "${CHEFRECORD_CLIENT_NAME:-}" && -n "${CHEFRECORD_CLIENT_KEY:-}" && -n "${CHEFRECORD_SERVER_URL:-}" ]]; then
+  root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  chefrecord() { (cd "$root" && go run ./scripts/chefrecord "$@"); }
+
+  step "chef: raw partial-search first page (first 1500 bytes)"
+  chefrecord -probe first-page | preview 1500
   echo
 
-  step "chef: row count vs reported results (pagination past 1000 rows)"
-  # shellcheck disable=SC2086
-  knife search node '*:*' -F json -f name=name ${HH_LIVE_KNIFE_ARGS:-} \
-    | python3 -c 'import json,sys; d=json.load(sys.stdin); print("results =", d.get("results"), "rows =", len(d.get("rows", [])))'
+  step "chef: total reported vs rows fetched (paging past 1000 rows)"
+  chefrecord -count
 
   step "chef: nodes with unset fqdn/ipaddress (how null/missing looks)"
-  # shellcheck disable=SC2086
-  knife search node 'NOT fqdn:* OR NOT ipaddress:*' -F json -f name=name,fqdn=fqdn,ipaddress=ipaddress ${HH_LIVE_KNIFE_ARGS:-} \
-    | preview 1500
+  chefrecord -query 'NOT fqdn:* OR NOT ipaddress:*' | preview 1500
   echo
 
-  step "chef: tags and run_list shapes"
-  # shellcheck disable=SC2086
-  knife search node 'tags:*' -F json -f name=name,tags=tags,run_list=run_list ${HH_LIVE_KNIFE_ARGS:-} | preview 1500
+  step "chef: malformed query (expect HTTP 400 and its message)"
+  chefrecord -probe bad-query | preview 1500
   echo
 
-  step "chef: hh view of Chef Hosts"
+  step "chef: hh sync and search of Chef Hosts"
+  rc=0
+  "$HH" sync || rc=$?
+  [[ $rc -eq 0 || $rc -eq 5 ]] || { echo "sync exited $rc" >&2; exit 1; }
   "$HH" search --json chef | preview 1500
   echo
 else
-  echo "knife not installed; skipping Chef smoke checks" >&2
+  echo "chef: skipped (set CHEFRECORD_CLIENT_NAME, CHEFRECORD_CLIENT_KEY and CHEFRECORD_SERVER_URL to enable)"
 fi
 
 step "done"
