@@ -135,6 +135,14 @@ func lookupOverrideFlag(name string) (f *overrideFlag, negated bool) {
 	return nil, false
 }
 
+// OverrideTakesValue reports whether arg is a Setting flag written without its
+// value (`--stale-after`, not `--stale-after=1h`), so the next argument is
+// that value.
+func OverrideTakesValue(arg string) bool {
+	f, _ := lookupOverrideFlag(strings.TrimPrefix(arg, "--"))
+	return strings.HasPrefix(arg, "--") && f != nil && !f.isBool
+}
+
 // arg writes the flag back in its canonical form.
 func (f overrideFlag) arg(negated bool, value string) string {
 	switch {
