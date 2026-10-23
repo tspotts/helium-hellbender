@@ -68,6 +68,14 @@ _Avoid_: Partition, namespace, shard
 How long a Scope's most recent fetch took, whether it succeeded, partly succeeded or failed. It covers the Source fetch only, not writing to the Cache. A Scope that a Sync did not fetch keeps its previous Sync duration.
 _Avoid_: Latency, elapsed time
 
+**Setting**:
+A named option in the config file's `[settings]` table, such as `stale_after` or `picker_layout`. A Setting has a built-in default.
+_Avoid_: Option, preference, config key
+
+**Override**:
+A command-line flag value that replaces a Setting for one run. It beats the config file and the default, and it is never saved. A background Sync that a run starts keeps that run's Overrides.
+_Avoid_: Flag option, env
+
 ## Picker UI
 
 What the user sees in the interactive screen: the Query line with its Match count, the Host list, the Host detail (the Source tiles in a Tile flow, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. The Host detail sits below the Host list or beside it, depending on the Layout. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
