@@ -245,7 +245,7 @@ A deep green block cursor bouncing along the matched characters only, which are 
 
 ### `"shuriken"`
 
-_Shuriken_ (SHOOR-ih-ken, /ˈʃʊrɪkɛn/; in Japanese, shu-ri-ken, "SHOO-ree-ken"; [hear it](assets/audio/shuriken.mp4), a synthesized English reading): a small, flat, star-shaped blade thrown by hand, the "throwing star" of ninja films.
+_Shuriken_ (SHOOR-ih-ken, /ˈʃʊrɪkɛn/; in Japanese, shu-ri-ken, "SHOO-ree-ken"): a small, flat, star-shaped blade thrown by hand, the "throwing star" of ninja films.
 
 Matched characters in deep blue. A spinning star flies in from the right and lodges just past the end of the Host name, the matched characters flash blood red and cool back to blue, and an underline sweeps along them from the end of the name to the start. This repeats every three seconds or so. The star is drawn only in the cells a Host list row has free, and Source tiles show the blue, underlined, without it.
 
