@@ -74,6 +74,7 @@ hh --no-warn-stale search web
 - A bool takes `--key` and `--no-key` (`--auto-sync`, `--no-warn-stale`), never `--key=false`.
 - Any other flag takes `--key VALUE` or `--key=VALUE`. A duration is a Go string such as `1h`; `--address-preference` takes a comma-separated list such as `internal,name`.
 - A bad value is a usage error (exit 2) with the same message the config file gives for that key.
+- `--stale-after` replaces the global `stale_after` only. A Source that sets its own `stale_after` keeps it.
 - When `auto_sync` starts a background Sync, that Sync gets the same flags as the run that started it.
 - `[[source]]` keys have no flags: change them in the file or point `--config` at another file.
 
