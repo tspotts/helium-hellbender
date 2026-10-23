@@ -44,7 +44,13 @@ Tagging `v*` publishes tar.gz archives for darwin and linux (amd64 and arm64) to
 
 ## Quick start
 
-1. Create `~/.config/hh/config.toml` with at least one Source:
+1. Create `~/.config/hh/config.toml` with at least one Source. `hh example-config` prints a sample with every setting at its default and every Source key, commented out; the same file is [`internal/config/config.example.toml`](internal/config/config.example.toml).
+
+   ```sh
+   mkdir -p ~/.config/hh && hh example-config > ~/.config/hh/config.toml
+   ```
+
+   Or write the smallest config by hand:
 
    ```toml
    [[source]]
@@ -52,7 +58,7 @@ Tagging `v*` publishes tar.gz archives for darwin and linux (amd64 and arm64) to
    type = "chef"
    ```
 
-   If the file is missing, `hh` prints its path and an example config, then exits.
+   If the file is missing, `hh` prints its path and the `hh example-config` command, then exits.
 
 2. For GCP Sources, authenticate once: `gcloud auth application-default login`.
 
@@ -75,6 +81,7 @@ hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
 hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
+hh example-config          # print a sample config.toml with every setting
 hh --version
 ```
 
