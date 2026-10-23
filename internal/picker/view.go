@@ -584,8 +584,12 @@ func highlight(s string, marks []bool, width int, hs settings.Highlight, phase i
 	if !ok {
 		return ""
 	}
-	if hs == settings.HighlightCursor {
-		out := renderCursor(rs, marks, phase)
+	if hs == settings.HighlightCursor || hs == settings.HighlightSpinline {
+		render := renderCursor
+		if hs == settings.HighlightSpinline {
+			render = renderSpinline
+		}
+		out := render(rs, marks, phase)
 		if cut {
 			out += "~"
 		}
