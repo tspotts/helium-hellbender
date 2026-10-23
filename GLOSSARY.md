@@ -13,7 +13,7 @@ A Host's fully qualified domain name, used as its display name when any Source k
 _Avoid_: Hostname, display name
 
 **Source**:
-An external place that knows about hosts (GCP, Ansible inventory, Chef, Relbase). Chef is queried through the Chef Server API directly, with no Chef tooling installed. Relbase is Etsy's registry of MySQL/Vitess database hosts.
+An external place that knows about hosts (GCP, Ansible inventory, Chef, Relbase). GCP is queried through Google's APIs directly, using credentials the user already has, with no `gcloud` run. Chef is queried through the Chef Server API directly, with no Chef tooling installed. Relbase is Etsy's registry of MySQL/Vitess database hosts.
 _Avoid_: Provider, backend, inventory
 
 **Sync**:
