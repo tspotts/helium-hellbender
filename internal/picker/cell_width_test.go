@@ -19,7 +19,7 @@ func wideHost() model.Host {
 		h.Sources[i].Source = "ソース" + h.Sources[i].Source
 		h.Sources[i].Scope = "プロジェクト🚀"
 		h.Sources[i].Labels = []string{"チーム=検索", "tier=🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"}
-		h.Sources[i].Attributes = map[string]string{"zone": "東京都千代田区丸の内一丁目", "名前": "値🚀値"}
+		h.Sources[i].Attributes = map[string]model.Values{"zone": {"東京都千代田区丸の内一丁目"}, "名前": {"値🚀値"}}
 	}
 	return h
 }

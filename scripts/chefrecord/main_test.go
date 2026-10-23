@@ -74,7 +74,7 @@ func TestRecordsRawResponsePerProbe(t *testing.T) {
 	if !strings.Contains(first.RawQuery, "rows=1000") || !strings.Contains(first.RawQuery, "start=0") {
 		t.Errorf("first query = %q", first.RawQuery)
 	}
-	wantBody := `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"]}`
+	wantBody := `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"],"tags":["tags"],"roles":["roles"]}`
 	if string(first.Body) != wantBody {
 		t.Errorf("body = %s", first.Body)
 	}

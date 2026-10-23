@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -91,7 +92,7 @@ func TestNativeFirstRequestInFull(t *testing.T) {
 	if q.RawQuery != "q=*:*&start=0&rows=1000" {
 		t.Errorf("query = %q", q.RawQuery)
 	}
-	const body = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"]}`
+	const body = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"],"tags":["tags"],"roles":["roles"]}`
 	if string(q.Body) != body {
 		t.Errorf("body = %s", q.Body)
 	}
@@ -116,7 +117,7 @@ func TestNativeFirstRequestInFull(t *testing.T) {
 	o := r.Observations[0]
 	if o.Source != "corp-chef" || o.Scope != "corp-chef" || o.Name != "node0000.example.com" ||
 		len(o.Addresses) != 1 || o.Addresses[0].Value != "10.0.0.1" || o.Addresses[0].Kind != model.KindInternal ||
-		o.Attributes["platform_version"] != "22.04" || o.Attributes["policy_name"] != "web" || o.Attributes["policy_group"] != "prod" {
+		o.Attributes["platform_version"].String() != "22.04" || o.Attributes["policy_name"].String() != "web" || o.Attributes["policy_group"].String() != "prod" {
 		t.Errorf("observation = %+v", o)
 	}
 }
@@ -393,7 +394,7 @@ func TestNativeSentinelAndNonStringAttributesAreAbsent(t *testing.T) {
 		t.Fatalf("observations = %d", len(r.Observations))
 	}
 	a := r.Observations[0]
-	if a.Name != "n1" || len(a.Addresses) != 0 || a.Attributes["unaddressed"] != "true" || len(a.Attributes) != 1 {
+	if a.Name != "n1" || len(a.Addresses) != 0 || a.Attributes["unaddressed"].String() != "true" || len(a.Attributes) != 1 {
 		t.Errorf("n1 = %+v", a)
 	}
 	b := r.Observations[1]
@@ -409,5 +410,35 @@ func TestNativeRowWithOnlyFQDNIsKept(t *testing.T) {
 	mustOK(t, r)
 	if len(r.Observations) != 1 || r.Observations[0].Name != "a.example.com" {
 		t.Errorf("observations = %+v", r.Observations)
+	}
+}
+
+// Recorded 2026-10-23 on Chef SaaS (9386 nodes; the first page of 715): tags is
+// [] (710 rows) or null (5) and roles is null on every row, so none of them gives
+// an Attribute. UNVERIFIED: guessed shape for a non-empty list of strings, the
+// only other thing read; anything else is dropped.
+func TestNativeTagsAndRolesBecomeTagAndRoleAttributes(t *testing.T) {
+	e := newFetchEnv(t)
+	e.srv.SetNodes([]map[string]any{
+		{"name": "n1", "fqdn": "n1.example.com", "tags": []string{"canary", "edge"}, "roles": []string{"base", "web"}},
+		{"name": "n2", "fqdn": "n2.example.com", "tags": []any{"a", 5, "", nil}, "roles": "ERROR - undefined method"},
+		{"name": "n3", "fqdn": "n3.example.com", "tags": []string{}, "roles": nil},
+		{"name": "n4", "fqdn": "n4.example.com", "tags": nil, "roles": nil},
+	})
+	r := fetchOne(e, chef.Options{})
+	mustOK(t, r)
+	if len(r.Observations) != 4 {
+		t.Fatalf("observations = %d", len(r.Observations))
+	}
+	if a := r.Observations[0].Attributes; !slices.Equal(a["tag"], model.Values{"canary", "edge"}) || !slices.Equal(a["role"], model.Values{"base", "web"}) {
+		t.Errorf("n1 = %+v", a)
+	}
+	if a := r.Observations[1].Attributes; !slices.Equal(a["tag"], model.Values{"a"}) || len(a) != 1 {
+		t.Errorf("n2 = %+v, want only tag=[a]", a)
+	}
+	for _, o := range r.Observations[2:] {
+		if len(o.Attributes) != 0 {
+			t.Errorf("%s = %+v, want none", o.Name, o.Attributes)
+		}
 	}
 }

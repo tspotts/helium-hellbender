@@ -497,11 +497,11 @@ func fqdn(in instance, project string) string {
 func observe(source, project string, in instance, opts Options) model.Observation {
 	o := model.Observation{
 		Source: source, Scope: project, Project: project, Name: fqdn(in, project),
-		Attributes: map[string]string{
-			"project":      project,
-			"zone":         lastSegment(in.Zone),
-			"machine_type": lastSegment(in.MachineType),
-			"instance_id":  in.ID,
+		Attributes: map[string]model.Values{
+			"project":      {project},
+			"zone":         {lastSegment(in.Zone)},
+			"machine_type": {lastSegment(in.MachineType)},
+			"instance_id":  {in.ID},
 		},
 	}
 	for _, ni := range in.NetworkInterfaces {

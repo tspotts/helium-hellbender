@@ -13,14 +13,14 @@ import (
 func manyFieldsHost() model.Host {
 	h := tiledHost()
 	for i := range h.Sources {
-		attrs := map[string]string{}
+		attrs := map[string]model.Values{}
 		for j := 0; j < 30; j++ {
-			attrs[fmt.Sprintf("%s.attr%02d", h.Sources[i].Source, j)] = "value-" + strings.Repeat("x", 10*j%40)
+			attrs[fmt.Sprintf("%s.attr%02d", h.Sources[i].Source, j)] = model.Values{"value-" + strings.Repeat("x", 10*j%40)}
 		}
 		h.Sources[i].Attributes = attrs
 	}
 	h.Sources = append(h.Sources, model.Provenance{Source: "inv", SourceType: "inventory", Scope: "s",
-		Attributes: map[string]string{"a": "1"}})
+		Attributes: map[string]model.Values{"a": {"1"}}})
 	return h
 }
 

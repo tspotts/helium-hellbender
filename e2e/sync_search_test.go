@@ -48,8 +48,9 @@ func TestSyncThenSearchAnsibleDocsInventory(t *testing.T) {
 	contains(t, r.stdout, "other2.example.com")
 	notContains(t, r.stdout, "mail.example.com")
 
-	// children groups do not leak into labels beyond direct membership,
-	// but host2 is in two groups
+	// children groups do not leak into the group Attribute beyond direct
+	// membership, but host2 is in two groups: one Attribute with two values.
+	// Only GCP has Labels, so an inventory Host has none.
 	r = e.runC("search", "--json", "name:host2$")
 	var hosts []map[string]any
 	if err := json.Unmarshal([]byte(r.stdout), &hosts); err != nil {
@@ -58,10 +59,17 @@ func TestSyncThenSearchAnsibleDocsInventory(t *testing.T) {
 	if len(hosts) != 1 {
 		t.Fatalf("hosts = %v", hosts)
 	}
-	labels := strings.Join(toStrings(hosts[0]["labels"]), ",")
-	contains(t, labels, "group=atlanta")
-	contains(t, labels, "group=raleigh")
-	notContains(t, labels, "group=all")
+	src := hosts[0]["sources"].([]any)[0].(map[string]any)
+	if labels, _ := hosts[0]["labels"].([]any); len(labels) != 0 {
+		t.Errorf("Host labels = %v, want none", labels)
+	}
+	if labels, _ := src["labels"].([]any); len(labels) != 0 {
+		t.Errorf("Source labels = %v, want none", labels)
+	}
+	groups, ok := src["attributes"].(map[string]any)["group"].([]any)
+	if !ok || strings.Join(toStrings(groups), ",") != "atlanta,raleigh" {
+		t.Errorf("group = %v, want [atlanta raleigh]", src["attributes"].(map[string]any)["group"])
+	}
 }
 
 func toStrings(v any) []string {

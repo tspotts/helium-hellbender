@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -39,7 +40,7 @@ func TestFilterTermMarksTheMatchedValueInAHostListRow(t *testing.T) {
 func TestFilterTermMarksOnlyTheFieldItsKeyMatchesInASourceTile(t *testing.T) {
 	withColor(t)
 	h := tiledHost()
-	h.Sources[0].Attributes["note"] = "improve" // contains "pro", but its key is not "environment"
+	h.Sources[0].Attributes["note"] = model.Values{"improve"} // contains "pro", but its key is not "environment"
 	m := New(fixedHosts(h), "environment:pro")
 	v := m.View(100, 40)
 	for _, want := range []string{
@@ -57,7 +58,7 @@ func TestFilterTermMarksAnAddressAndALabelInATile(t *testing.T) {
 	withColor(t)
 	for _, c := range []struct{ name, query, want string }{
 		{"address", "addr:0.0.9", row(New(fixedHosts(), ""), "internal", "10.0.0.9", append(marks(0, 3), marks(5, 0)...))},
-		{"label value", "team:stor", "team=" + New(fixedHosts(), "").highlight("storage", marks(4, 3), 40)},
+		{"label value", "team:stor", row(New(fixedHosts(), ""), "team", "storage", marks(4, 3))},
 	} {
 		if v := New(fixedHosts(tiledHost()), c.query).View(100, 40); !strings.Contains(v, c.want) {
 			t.Errorf("%s: want %q in:\n%s", c.name, c.want, v)
@@ -70,5 +71,41 @@ func TestFreeTermsStillMarkOnlyTheirOwnMatchesWhenAFilterIsPresent(t *testing.T)
 	m := New(fixedHosts(named("web-01.example.com")), "web team:zzz")
 	if want := m.highlight("web-01.example.com", marks(3, len("-01.example.com")), 100); !strings.Contains(m.View(120, 40), want) {
 		t.Errorf("free term not marked:\n%s", m.View(120, 40))
+	}
+}
+
+func TestFilterTermMarksTheMatchedValueInARelbaseTilesNestedBox(t *testing.T) {
+	withColor(t)
+	m := New(fixedHosts(relbaseHost()), "db:orders")
+	v := m.View(100, 40)
+	if want := row(m, "db", "orders", marks(6, 0)); !strings.Contains(v, want) {
+		t.Errorf("want %q in:\n%s", want, v)
+	}
+	if want := row(m, "db", "users", marks(0, 5)); !strings.Contains(v, want) {
+		t.Errorf("a value the term does not match is marked, or drawn differently:\n%s", v)
+	}
+}
+
+// A grouped Attribute is styled as any other: the dim key, a space, the value.
+func TestAGroupedAttributeIsStyledLikeAnOrdinaryOne(t *testing.T) {
+	withColor(t)
+	m := New(fixedHosts(relbaseHost()), "")
+	v := m.View(100, 40)
+	for _, c := range [][2]string{{"side", "A"}, {"db", "orders"}, {"db", "users"}, {"keyrange", "-55"}, {"tablet_type", "master"}} {
+		if want := row(m, c[0], c[1], marks(0, len(c[1]))); !strings.Contains(v, want) {
+			t.Errorf("want %q drawn as an ordinary row in:\n%s", want, v)
+		}
+	}
+}
+
+// A GCP Label is styled as any other row too, and it is a key and a value.
+func TestALabelIsStyledLikeAnOrdinaryAttribute(t *testing.T) {
+	withColor(t)
+	m := New(fixedHosts(tiledHost()), "")
+	v := m.View(100, 40)
+	for _, c := range [][2]string{{"os", "debian-12"}, {"team", "storage"}, {"cluster", "db"}} {
+		if want := row(m, c[0], c[1], marks(0, len(c[1]))); !strings.Contains(v, want) {
+			t.Errorf("want %q drawn as an ordinary row in:\n%s", want, v)
+		}
 	}
 }
