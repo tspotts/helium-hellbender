@@ -70,7 +70,7 @@ _Avoid_: Latency, elapsed time
 
 ## Picker UI
 
-What the user sees in the interactive screen: the Query line with its Match count, the Host list, the Host detail (Host header, Source tiles in a Tile flow, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. The Host detail sits below the Host list or beside it, depending on the Layout. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
+What the user sees in the interactive screen: the Query line with its Match count, the Host list, the Host detail (the Source tiles in a Tile flow, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. The Host detail sits below the Host list or beside it, depending on the Layout. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
 
 **Picker**:
 The full-screen interactive screen where the user searches for and chooses a Host.
@@ -130,12 +130,8 @@ The Layout with the Host list on the left and the Host detail in a pane on the r
 _Avoid_: Split view, two-pane, horizontal layout
 
 **Host detail**:
-Everything, below or beside the Host list, that describes the Selection: the Host header and the Source tiles.
+Everything, below or beside the Host list, that describes the Selection: the Source tiles, with an Overflow line if some do not fit, or the "no sources" line. It has no header of its own; the Selection row in the Host list is the Host's only caption, so the first line of the Host detail is a tile's top border.
 _Avoid_: Details pane, metadata, preview
-
-**Host header**:
-The first line of the Host detail: the Selection's FQDN, followed by its aliases.
-_Avoid_: Title, heading
 
 **Source tile**:
 One bordered card for each Source that observed the Selection, showing every Attribute that Source's Observation carries. Sources never override one another: each tile shows its own values as collected, and the Host takes from them only its names, aliases and addresses. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
@@ -162,7 +158,7 @@ The "Source / Scope" line under the Tile badge.
 _Avoid_: Tile header, tile name
 
 **Tile row**:
-One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A `name` address that only repeats the Observation's own name gets no Tile row: the Host header already shows it. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
+One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A `name` address that only repeats the Observation's own name gets no Tile row: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
 _Avoid_: Line, entry, property
 
 **Labels group**:
@@ -170,7 +166,7 @@ A Source tile's labels, drawn as their own bordered block nested inside the tile
 _Avoid_: Sub-tile, tag list, labels row
 
 **Highlight**:
-Emphasis on the characters that matched the Query, in the Host list, the Host header and the Source tiles. A Free term marks its match anywhere it is drawn; a Filter term marks the matched part of the value, only in a field its key applies to (never the key text, and nothing in a field the Picker does not draw, such as an alias). Bold and underlined unless the `picker_highlight` setting picks a colour, gradient or animated style.
+Emphasis on the characters that matched the Query, in the Host list and the Source tiles. A Free term marks its match anywhere it is drawn; a Filter term marks the matched part of the value, only in a field its key applies to (never the key text, and nothing in a field the Picker does not draw, such as an alias). Bold and underlined unless the `picker_highlight` setting picks a colour, gradient or animated style.
 _Avoid_: Match marking, bolding
 
 **Overflow line**:
