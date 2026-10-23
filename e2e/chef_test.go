@@ -1,11 +1,16 @@
 package e2e
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/url"
 	"os"
@@ -13,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
 )
@@ -396,13 +402,32 @@ func TestChefFailureClassesGiveTheirErrorLine(t *testing.T) {
 	}
 }
 
+// selfSignedCert is a CA certificate that signed no server.
+func selfSignedCert(t *testing.T) []byte {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "unrelated test CA"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
 // The Source trusts the CA file it names, and no other.
 func TestChefWrongCAViaSSLCAFileFailsWithAHint(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	f := e.fakeChef(chefFixture()...)
-	other := e.newChefFake(nil) // its certificate is not f's
-	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef\"\n" + strings.Replace(f.keys, f.ca, other.ca, 1))
+	other := e.writeFile("other-ca.pem", string(selfSignedCert(t)))
+	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef\"\n" + strings.Replace(f.keys, f.ca, other, 1))
 	if r := e.runC("sync"); r.code != 5 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
 	}
@@ -438,8 +463,13 @@ func TestChefPagesAcrossMoreThanAThousandNodes(t *testing.T) {
 	if strings.Join(starts, ",") != "0,1000,2000" {
 		t.Errorf("starts = %v", starts)
 	}
-	if len(e.searchJSON("n2499")) != 1 {
-		t.Error("last node of the last page is missing")
+	found := false
+	all := e.searchJSON("")
+	for _, h := range all {
+		found = found || h.Name == "n2499.example.com"
+	}
+	if len(all) != 2500 || !found {
+		t.Errorf("%d hosts, last node of the last page found = %v", len(all), found)
 	}
 }
 

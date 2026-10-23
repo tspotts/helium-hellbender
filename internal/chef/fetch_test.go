@@ -54,9 +54,9 @@ func nodes(n int) []map[string]any {
 	return out
 }
 
-func fetchOne(e fetchEnv, opts chef.NativeOptions) model.ScopeResult {
+func fetchOne(e fetchEnv, opts chef.Options) model.ScopeResult {
 	opts.Creds = e.creds
-	f := chef.FetchNative("corp-chef", opts)
+	f := chef.Fetch("corp-chef", opts)
 	if len(f.Results) != 1 {
 		panic(fmt.Sprintf("want one Scope result, got %d", len(f.Results)))
 	}
@@ -73,7 +73,7 @@ func mustOK(t *testing.T, r model.ScopeResult) {
 func TestNativeFirstRequestInFull(t *testing.T) {
 	e := newFetchEnv(t)
 	e.srv.SetNodes(nodes(2))
-	r := fetchOne(e, chef.NativeOptions{})
+	r := fetchOne(e, chef.Options{})
 	mustOK(t, r)
 
 	reqs := e.srv.Requests()
@@ -130,7 +130,7 @@ func TestNativeQueryFuzzing(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newFetchEnv(t)
-			mustOK(t, fetchOne(e, chef.NativeOptions{Query: c.query}))
+			mustOK(t, fetchOne(e, chef.Options{Query: c.query}))
 			reqs := e.srv.Requests()
 			if len(reqs) != 1 {
 				t.Fatalf("requests = %d", len(reqs))
@@ -156,7 +156,7 @@ func starts(t *testing.T, e fetchEnv) []string {
 func TestNativePagesSeriallyByThousand(t *testing.T) {
 	e := newFetchEnv(t)
 	e.srv.SetNodes(nodes(2500))
-	r := fetchOne(e, chef.NativeOptions{})
+	r := fetchOne(e, chef.Options{})
 	mustOK(t, r)
 	if got := strings.Join(starts(t, e), ","); got != "0,1000,2000" {
 		t.Errorf("starts = %s", got)
@@ -169,7 +169,7 @@ func TestNativePagesSeriallyByThousand(t *testing.T) {
 func TestNativeExactMultipleOfPageSizeStops(t *testing.T) {
 	e := newFetchEnv(t)
 	e.srv.SetNodes(nodes(2000))
-	mustOK(t, fetchOne(e, chef.NativeOptions{}))
+	mustOK(t, fetchOne(e, chef.Options{}))
 	if got := strings.Join(starts(t, e), ","); got != "0,1000" {
 		t.Errorf("starts = %s", got)
 	}
@@ -199,7 +199,7 @@ func TestNativeTotalGrowsBetweenPages(t *testing.T) {
 		}
 		return nil
 	})
-	r := fetchOne(e, chef.NativeOptions{})
+	r := fetchOne(e, chef.Options{})
 	mustOK(t, r)
 	if len(r.Observations) != 2500 || len(e.srv.Requests()) != 3 {
 		t.Errorf("observations %d, requests %d", len(r.Observations), len(e.srv.Requests()))
@@ -218,7 +218,7 @@ func TestNativeTotalShrinksAndDuplicatesAreDeduped(t *testing.T) {
 		}
 		return nil
 	})
-	r := fetchOne(e, chef.NativeOptions{})
+	r := fetchOne(e, chef.Options{})
 	mustOK(t, r)
 	if len(r.Observations) != 1200 || len(e.srv.Requests()) != 2 {
 		t.Errorf("observations %d, requests %d", len(r.Observations), len(e.srv.Requests()))
@@ -235,7 +235,7 @@ func TestNativeDeadlineCoversTheWholeScope(t *testing.T) {
 	e := newFetchEnv(t)
 	e.srv.SetNodes(nodes(3000))
 	e.srv.SetDelay(150 * time.Millisecond) // each page is within the deadline; three are not
-	r := fetchOne(e, chef.NativeOptions{Timeout: 400 * time.Millisecond})
+	r := fetchOne(e, chef.Options{Timeout: 400 * time.Millisecond})
 	if r.Status != model.StatusFailed || r.Err != "timed out after 400ms" {
 		t.Errorf("status %v err %q", r.Status, r.Err)
 	}
@@ -246,7 +246,7 @@ func TestNativeDeadlineCoversTheWholeScope(t *testing.T) {
 
 func TestNativeDueFalseContactsNothing(t *testing.T) {
 	e := newFetchEnv(t)
-	f := chef.FetchNative("corp-chef", chef.NativeOptions{Creds: e.creds, Due: func(string) bool { return false }})
+	f := chef.Fetch("corp-chef", chef.Options{Creds: e.creds, Due: func(string) bool { return false }})
 	if len(f.Results) != 0 || len(f.Exists) != 1 || len(e.srv.Requests()) != 0 {
 		t.Errorf("results %d, requests %d", len(f.Results), len(e.srv.Requests()))
 	}
@@ -257,7 +257,7 @@ func TestNativeDueFalseContactsNothing(t *testing.T) {
 
 func failsWith(t *testing.T, e fetchEnv, want string, requests int) {
 	t.Helper()
-	r := fetchOne(e, chef.NativeOptions{})
+	r := fetchOne(e, chef.Options{})
 	if r.Status != model.StatusFailed {
 		t.Fatalf("Scope status %v, want failed", r.Status)
 	}
@@ -295,7 +295,7 @@ func TestNativeError401Other(t *testing.T) {
 func TestNativeError401FromTheRealVerifierIsNotAClockError(t *testing.T) {
 	e := newFetchEnv(t)
 	e.creds.ClientName = "mallory" // the verifier rejects the userid
-	r := fetchOne(e, chef.NativeOptions{})
+	r := fetchOne(e, chef.Options{})
 	want := "authentication failed for client mallory: Failed to authenticate as bob. Ensure that your node_name and client key are correct."
 	if r.Err != want {
 		t.Errorf("got %q", r.Err)
@@ -336,7 +336,7 @@ func TestNativeError5xxNonJSONGivesStatusLine(t *testing.T) {
 func TestNativeErrorTLS(t *testing.T) {
 	e := newFetchEnv(t)
 	e.creds.CAPool = nil // system roots only: the fake's certificate is not trusted
-	r := fetchOne(e, chef.NativeOptions{})
+	r := fetchOne(e, chef.Options{})
 	if r.Status != model.StatusFailed ||
 		!strings.HasPrefix(r.Err, "TLS verification failed: x509: ") ||
 		!strings.HasSuffix(r.Err, "; set ssl_ca_file to trust the server's CA") {
@@ -367,7 +367,7 @@ func TestNativeSentinelAndNonStringAttributesAreAbsent(t *testing.T) {
 		{"name": "n1", "fqdn": "ERROR - undefined method", "ipaddress": 5, "platform_version": []string{"a"}, "policy_name": nil, "policy_group": "ERROR - x"},
 		{"name": "n2", "fqdn": "n2.example.com", "ipaddress": "ERROR - nope"},
 	})
-	r := fetchOne(e, chef.NativeOptions{})
+	r := fetchOne(e, chef.Options{})
 	mustOK(t, r)
 	if len(r.Observations) != 2 {
 		t.Fatalf("observations = %d", len(r.Observations))
@@ -385,7 +385,7 @@ func TestNativeSentinelAndNonStringAttributesAreAbsent(t *testing.T) {
 func TestNativeRowWithOnlyFQDNIsKept(t *testing.T) {
 	e := newFetchEnv(t)
 	e.srv.SetNodes([]map[string]any{{"fqdn": "a.example.com"}})
-	r := fetchOne(e, chef.NativeOptions{})
+	r := fetchOne(e, chef.Options{})
 	mustOK(t, r)
 	if len(r.Observations) != 1 || r.Observations[0].Name != "a.example.com" {
 		t.Errorf("observations = %+v", r.Observations)

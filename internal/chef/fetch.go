@@ -18,7 +18,7 @@ import (
 )
 
 // DefaultTimeout is the one deadline over a whole Scope fetch (every page)
-// when NativeOptions.Timeout is zero. It is not a config key.
+// when Options.Timeout is zero. It is not a config key.
 const DefaultTimeout = 5 * time.Minute
 
 // pageSize is the fixed number of rows requested per page; there is no config
@@ -33,9 +33,9 @@ const searchBody = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"
 // maxBody caps how much of one response is read.
 const maxBody = 64 << 20
 
-// NativeOptions configures one Chef Source that queries the Chef Server API
+// Options configures one Chef Source that queries the Chef Server API
 // in-process. It replaces Options when the knife Source is removed.
-type NativeOptions struct {
+type Options struct {
 	// Creds comes from ResolveCredentials. It carries key material: never
 	// log or format it.
 	Creds Credentials
@@ -50,17 +50,17 @@ type NativeOptions struct {
 	Due model.ScopeFilter
 }
 
-// FetchNative pages through the partial search and turns every node into an
+// Fetch pages through the partial search and turns every node into an
 // Observation. The Scope is the Source name: one Source is one Chef server,
 // and the row set is authoritative. Any failed page fails the whole Scope.
-func FetchNative(source string, opts NativeOptions) model.Fetched {
+func Fetch(source string, opts Options) model.Fetched {
 	out := model.Fetched{Exists: []string{source}, Authoritative: true}
 	if opts.Due != nil && !opts.Due(source) {
 		return out
 	}
 	res := model.ScopeResult{Scope: source, Status: model.StatusOK}
 	start := time.Now()
-	obs, err := runNative(source, opts)
+	obs, err := run(source, opts)
 	res.Duration = time.Since(start)
 	if err != nil {
 		res.Status, res.Err = model.StatusFailed, err.Error()
@@ -87,7 +87,7 @@ func searchQuery(q string) string {
 	return strings.Join(parts, " OR ")
 }
 
-func runNative(source string, opts NativeOptions) ([]model.Observation, error) {
+func run(source string, opts Options) ([]model.Observation, error) {
 	timeout := opts.Timeout
 	if timeout == 0 {
 		timeout = DefaultTimeout

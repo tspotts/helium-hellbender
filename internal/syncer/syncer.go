@@ -304,7 +304,8 @@ func (ex exclusion) matches(name string) bool {
 }
 
 // fetchFingerprint identifies what a Sync of the Source fetches and keeps: the
-// Chef search query or relbase url and query that narrow the fetch, and the
+// Chef search query and chef_server_url, or relbase url and query, that narrow
+// the fetch (the other Chef keys decide who asks, not what comes back), and the
 // Exclusion that drops Observations from it. A Source whose fingerprint has
 // changed since its data was synced is Stale (see FetchChanges). The
 // Exclusion list is a set, so order carries no meaning. Nothing configured
@@ -312,20 +313,22 @@ func (ex exclusion) matches(name string) bool {
 // as: such Sources never look changed. A Source with neither query nor url
 // hashes the list alone, as it always has, and url is hashed only when set
 // (only relbase sets it), so fingerprints recorded before query and url were
-// part of it still match.
+// part of it still match; chef_server_url likewise, so an upgrade does not
+// make an existing Chef Scope Stale.
 func fetchFingerprint(src config.Source) string {
-	if len(src.ExcludeHosts) == 0 && src.Query == "" && src.URL == "" {
+	if len(src.ExcludeHosts) == 0 && src.Query == "" && src.URL == "" && src.ChefServerURL == "" {
 		return ""
 	}
 	l := append([]string{}, src.ExcludeHosts...)
 	sort.Strings(l)
 	var v any = l
-	if src.Query != "" || src.URL != "" {
+	if src.Query != "" || src.URL != "" || src.ChefServerURL != "" {
 		v = struct {
 			Exclude []string `json:"exclude"`
 			Query   string   `json:"query"`
 			URL     string   `json:"url,omitempty"`
-		}{l, src.Query, src.URL}
+			Chef    string   `json:"chef_server_url,omitempty"`
+		}{l, src.Query, src.URL, src.ChefServerURL}
 	}
 	b, _ := json.Marshal(v)
 	sum := sha256.Sum256(b)

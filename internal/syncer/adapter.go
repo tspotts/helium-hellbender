@@ -70,11 +70,27 @@ type chefAdapter struct{}
 
 func (chefAdapter) fetch(src config.Source, req request) fetched {
 	return fetched{Fetched: req.reportOne(src, func() model.Fetched {
-		return chef.Fetch(src.Name, chef.Options{
-			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
-			Due: req.due,
-		})
+		creds, err := chef.ResolveCredentials(chef.CredentialsInput{
+			ClientName: src.ClientName, ClientKey: src.ClientKey, ServerURL: src.ChefServerURL,
+			Profile: src.Profile, SSLCAFile: src.SSLCAFile,
+		}, chef.EnvFromOS())
+		if err != nil {
+			return failedScope(src.Name, err, req.due)
+		}
+		return chef.Fetch(src.Name, chef.Options{Creds: creds, Query: src.Query, Due: req.due})
 	})}
+}
+
+// failedScope is a Source whose one Scope failed before any fetch: it exists,
+// is authoritative for nothing new, and so is Stale. A Scope that is not Due
+// is left alone.
+func failedScope(source string, err error, due model.ScopeFilter) model.Fetched {
+	out := model.Fetched{Exists: []string{source}, Authoritative: true}
+	if due != nil && !due(source) {
+		return out
+	}
+	out.Results = []model.ScopeResult{{Scope: source, Status: model.StatusFailed, Err: err.Error()}}
+	return out
 }
 
 type inventoryAdapter struct{}
