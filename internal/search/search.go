@@ -439,7 +439,8 @@ var (
 	SourceField = Field{kind: sourceField}
 	// AddrField is an address value.
 	AddrField = Field{kind: addrField}
-	// LabelField is a label, drawn as "key=value".
+	// LabelField is one key=value line of a nested box in a tile: a GCP Label,
+	// or one value of a grouped Attribute. Both highlight by their key.
 	LabelField = Field{kind: labelField}
 )
 

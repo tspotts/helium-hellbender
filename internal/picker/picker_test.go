@@ -174,9 +174,9 @@ func TestSourceTilesShowEveryAttributeOfTheirOwnSource(t *testing.T) {
 		t.Errorf("chef rows %+v", tiles[0].Rows)
 	}
 	want1 := []tileRow{
-		{Field: "internal", Value: "10.0.0.9", Address: true},             // addresses and labels of every Source are on the Host
-		{Field: "labels", Values: []string{"team=storage", "cluster=db"}}, // one grouped row, one value per label
-		{Field: "environment", Value: "production"},                       // a value another Source reports differently stays as collected
+		{Field: "internal", Value: "10.0.0.9", Address: true},                          // addresses and labels of every Source are on the Host
+		{Field: "labels", Values: []string{"team=storage", "cluster=db"}, Boxed: true}, // one grouped row, one value per label
+		{Field: "environment", Value: "production"},                                    // a value another Source reports differently stays as collected
 		{Field: "os", Value: "debian-12"},
 		{Field: "zone", Value: "us-central1-a"},
 	}
