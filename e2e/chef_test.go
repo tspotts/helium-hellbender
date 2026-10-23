@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,9 +28,12 @@ import (
 // e2e/testdata/chef/recorded): fqdn is null on a real server, and ipaddress and
 // platform_version are null on nodes that have not reported them. The last is
 // a guessed policyfile node, which no recording covers (UNVERIFIED: guessed shape).
+// No recording covers tags or roles either, so web1's tags and roles (each a
+// list of strings) are UNVERIFIED: guessed shape, to be settled by a recording
+// from `make smoke`.
 func chefFixture() []map[string]any {
 	return []map[string]any{
-		{"name": "web1", "fqdn": "web1.prod.example.com", "ipaddress": "10.1.2.3", "platform_version": "22.04", "platform": "ubuntu", "chef_environment": "prod", "run_list": []string{"role[base]", "recipe[nginx]", "role[web]"}, "tags": []string{"frontend", "canary"}, "policy_name": "web", "policy_group": "prod"},
+		{"name": "web1", "fqdn": "web1.prod.example.com", "ipaddress": "10.1.2.3", "platform_version": "22.04", "platform": "ubuntu", "chef_environment": "prod", "run_list": []string{"role[base]", "recipe[nginx]", "role[web]"}, "tags": []string{"frontend", "canary"}, "roles": []string{"base", "web"}, "policy_name": "web", "policy_group": "prod"},
 		{"name": "bare-node", "fqdn": nil, "ipaddress": nil, "platform": nil, "chef_environment": "_default", "run_list": []string{}, "tags": []string{}},
 		{"name": "nofields", "chef_environment": "lab"},
 		{"name": "dbfailover001a.example.test", "fqdn": nil, "ipaddress": "192.0.2.112", "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[base_init::default]", "recipe[hostgroup_dbfailover::default]"}, "tags": []string{}, "policy_name": "dbfailover", "policy_group": "stable"},
@@ -135,15 +139,34 @@ type jsonHost struct {
 	} `json:"addresses"`
 	Labels  []string `json:"labels"`
 	Sources []struct {
-		Source     string            `json:"source"`
-		SourceType string            `json:"source_type"`
-		Name       string            `json:"name"`
-		Attributes map[string]string `json:"attributes"`
+		Source     string   `json:"source"`
+		SourceType string   `json:"source_type"`
+		Name       string   `json:"name"`
+		Labels     []string `json:"labels"`
+		// Attributes are strings, or arrays of strings when a Source gave
+		// several values.
+		Attributes map[string]any `json:"attributes"`
 	} `json:"sources"`
 }
 
-// attr is the Attribute k of the Host's first Source.
-func (h jsonHost) attr(k string) string { return h.Sources[0].Attributes[k] }
+// attr is the single-valued Attribute k of the Host's first Source; it is empty
+// when the Attribute is absent or holds several values.
+func (h jsonHost) attr(k string) string {
+	s, _ := h.Sources[0].Attributes[k].(string)
+	return s
+}
+
+// attrList is the values of the multi-valued Attribute k of the Host's first
+// Source, nil unless it is a JSON array.
+func (h jsonHost) attrList(k string) []string {
+	vs, _ := h.Sources[0].Attributes[k].([]any)
+	var out []string
+	for _, v := range vs {
+		s, _ := v.(string)
+		out = append(out, s)
+	}
+	return out
+}
 
 func (e *env) searchJSON(q string) []jsonHost {
 	e.t.Helper()
@@ -177,8 +200,17 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.1.2.3" {
 		t.Errorf("addresses = %+v", h.Addresses)
 	}
-	if len(h.Labels) != 0 {
-		t.Errorf("labels = %v, want none: Chef nodes carry no tags or roles", h.Labels)
+	if len(h.Labels) != 0 || len(h.Sources[0].Labels) != 0 {
+		t.Errorf("labels = %v / %v, want none: only GCP has Labels", h.Labels, h.Sources[0].Labels)
+	}
+	if got := h.attrList("tag"); !slices.Equal(got, []string{"frontend", "canary"}) {
+		t.Errorf("tag = %v, want the node's tags", h.Sources[0].Attributes["tag"])
+	}
+	if got := h.attrList("role"); !slices.Equal(got, []string{"base", "web"}) {
+		t.Errorf("role = %v, want the node's roles", h.Sources[0].Attributes["role"])
+	}
+	if len(e.searchJSON("tag:canary")) != 1 || len(e.searchJSON("role:web")) != 1 || len(e.searchJSON("role:db")) != 0 {
+		t.Error("tag and role Attributes did not filter")
 	}
 	if h.attr("platform_version") != "22.04" || h.attr("policy_name") != "web" || h.attr("policy_group") != "prod" {
 		t.Errorf("attributes = %+v", h.Sources[0].Attributes)
@@ -192,7 +224,7 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	if q.Method != "POST" || q.Path != "/organizations/test/search/node" || vals.Get("q") != "*:*" || vals.Get("start") != "0" || vals.Get("rows") != "1000" {
 		t.Errorf("request = %s %s?%s", q.Method, q.Path, q.RawQuery)
 	}
-	if string(q.Body) != `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"]}` {
+	if string(q.Body) != `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"],"tags":["tags"],"roles":["roles"]}` {
 		t.Errorf("body = %s", q.Body)
 	}
 	if q.Header.Get("X-Ops-Userid") != chefClient || q.Header.Get("X-Ops-Authorization-1") == "" {

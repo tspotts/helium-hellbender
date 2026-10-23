@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -363,9 +364,10 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	}
 
 	// An enabled legacy row: the name is the FQDN, its one Address is that
-	// name, and its Attributes are exactly the six values the adapter keeps:
-	// mysql_role, db_number and port are not among them, and neither is
-	// vitess_tablet_types, which the tablet_type Labels already carry.
+	// name, and its Attributes are the six single values the adapter keeps plus
+	// db, keyrange and tablet_type: mysql_role, db_number and port are not
+	// among them, and neither is vitess_tablet_types, which tablet_type carries.
+	// Only GCP has Labels, so no Relbase Host has any.
 	h := hs["devdbcarts001b"]
 	if h.Name != certsB {
 		t.Errorf("name = %q, want %q", h.Name, certsB)
@@ -376,15 +378,18 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if len(h.Sources) != 1 {
 		t.Fatalf("sources = %+v", h.Sources)
 	}
-	wantAttrs := map[string]string{
+	wantAttrs := map[string]any{
 		"enabled": "true", "side": "B", "db_class": "acme_carts",
 		"dataset": "acme_carts", "zone": "us-central1-c", "is_vitess_native": "false",
+		"db": "acme_carts_B", "keyrange": "-", "tablet_type": "master",
 	}
-	if got := h.Sources[0].Attributes; !maps.Equal(got, wantAttrs) {
+	if got := h.Sources[0].Attributes; !reflect.DeepEqual(got, wantAttrs) {
 		t.Errorf("attributes = %v, want exactly %v", got, wantAttrs)
 	}
-	if got := strings.Join(h.Labels, " "); got != "db=acme_carts_B keyrange=- tablet_type=master" {
-		t.Errorf("labels = %q", got)
+	for name, h := range hs {
+		if len(h.Labels) != 0 || len(h.Sources[0].Labels) != 0 {
+			t.Errorf("%s labels = %v / %v, want none: only GCP has Labels", name, h.Labels, h.Sources[0].Labels)
+		}
 	}
 
 	// The disabled side of the same database is its own Host.
@@ -392,8 +397,8 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if h.attr("enabled") != "false" || h.attr("side") != "A" || h.attr("vitess_tablet_types") != "" {
 		t.Errorf("disabled row attributes = %v", h.Sources[0].Attributes)
 	}
-	if got := strings.Join(h.Labels, " "); got != "db=acme_carts_A keyrange=- tablet_type=replica" {
-		t.Errorf("disabled row labels = %q", got)
+	if h.attr("db") != "acme_carts_A" || h.attr("tablet_type") != "replica" {
+		t.Errorf("disabled row attributes = %v", h.Sources[0].Attributes)
 	}
 
 	// Vitess-native row.
@@ -401,30 +406,42 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if h.attr("is_vitess_native") != "true" || h.attr("dataset") != "acme_order_shard_-55" || h.attr("db_number") != "" {
 		t.Errorf("vitess-native attributes = %v", h.Sources[0].Attributes)
 	}
-	if got := strings.Join(h.Labels, " "); got != "db=vitess_native__acme_order_shard__-55_A keyrange=-55 tablet_type=master" {
-		t.Errorf("vitess-native labels = %q", got)
+	if h.attr("db") != "vitess_native__acme_order_shard__-55_A" || h.attr("keyrange") != "-55" || h.attr("tablet_type") != "master" {
+		t.Errorf("vitess-native attributes = %v", h.Sources[0].Attributes)
 	}
 
-	// Three databases on one host: one db and keyrange Label each.
+	// Three databases on one host: db and keyrange each hold three values, in
+	// order, as a JSON array. tablet_type has one, so it stays a string.
 	h = hs["devdbfallback001b"]
-	if got := strings.Join(h.Labels, " "); got != "db=acme_fallback_shard_001_B db=acme_fallback_shard_002_B db=acme_fallback_shard_003_B keyrange=-56 keyrange=56-ab keyrange=ab- tablet_type=master" {
-		t.Errorf("three-database labels = %q", got)
+	if got := h.attrList("db"); !slices.Equal(got, []string{"acme_fallback_shard_001_B", "acme_fallback_shard_002_B", "acme_fallback_shard_003_B"}) {
+		t.Errorf("three-database db = %v", got)
+	}
+	if got := h.attrList("keyrange"); !slices.Equal(got, []string{"-56", "56-ab", "ab-"}) {
+		t.Errorf("three-database keyrange = %v", got)
+	}
+	if h.attr("tablet_type") != "master" {
+		t.Errorf("three-database tablet_type = %v", h.Sources[0].Attributes["tablet_type"])
 	}
 	if h.attr("dataset") != "acme_fallback_shard_001-003" {
 		t.Errorf("three-database dataset = %q", h.attr("dataset"))
 	}
 
-	// No vitess key: the Host is still there, with no Vitess Labels.
+	// No vitess key: the Host is still there, with a db and no keyrange or
+	// tablet_type.
 	h = hs["devdbvoucher001a"]
-	if got := strings.Join(h.Labels, " "); got != "db=acme_voucher2_A" {
-		t.Errorf("no-vitess labels = %q", got)
+	if h.attr("db") != "acme_voucher2_A" {
+		t.Errorf("no-vitess db = %v", h.Sources[0].Attributes["db"])
+	}
+	if _, ok := h.Sources[0].Attributes["keyrange"]; ok {
+		t.Errorf("no-vitess attributes = %v, want no keyrange", h.Sources[0].Attributes)
 	}
 	if h.attr("db_class") != "acme_voucher" || h.attr("vitess_tablet_types") != "" {
 		t.Errorf("no-vitess attributes = %v", h.Sources[0].Attributes)
 	}
 
-	// Filter terms reach the Attributes and Labels.
-	for q, n := range map[string]int{"db_class:acme_carts": 2, "enabled:true": 4, "tablet_type=master": 3, "side:A": 3, "keyrange:56-ab": 1} {
+	// Filter terms reach the Attributes, and a multi-valued one matches any of
+	// its values.
+	for q, n := range map[string]int{"db_class:acme_carts": 2, "enabled:true": 4, "tablet_type=master": 3, "side:A": 3, "keyrange:56-ab": 1, "db:acme_fallback_shard_002_B": 1} {
 		if got := len(e.searchJSON(q)); got != n {
 			t.Errorf("search %q matched %d Hosts, want %d", q, got, n)
 		}
