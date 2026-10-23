@@ -1,18 +1,52 @@
 package e2e
 
 import (
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
 )
 
-// smokeRun runs scripts/smoke-live.sh with fake knife, gcloud and curl first
-// on PATH and the fake GCP server behind the curl shim and hh.
-func smokeRun(t *testing.T, e *env, f *fakeGCP, extra ...string) (string, int) {
+// goEnv is the Go toolchain's own cache locations, so a child that runs `go`
+// under a fake HOME still finds them.
+func goEnv(t *testing.T) []string {
 	t.Helper()
-	skipUntilDemoServesChef(t)
+	var out []string
+	for _, k := range []string{"GOCACHE", "GOMODCACHE", "GOPATH", "GOFLAGS"} {
+		b, err := exec.Command("go", "env", k).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, k+"="+strings.TrimSpace(string(b)))
+	}
+	return out
+}
+
+// smokeChefEnv is the credentials the smoke script's Chef section takes (the
+// chefrecord variables) for the fake Chef Server f.
+func smokeChefEnv(t *testing.T, f *chefFake) []string {
+	t.Helper()
+	key, err := filepath.Abs(chefKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []string{
+		"CHEFRECORD_CLIENT_NAME=" + chefClient,
+		"CHEFRECORD_CLIENT_KEY=" + key,
+		"CHEFRECORD_SERVER_URL=" + f.URL + "/organizations/" + chefOrg,
+		"CHEFRECORD_SSL_CA_FILE=" + f.ca,
+	}
+}
+
+// smokeRun runs scripts/smoke-live.sh with a fake gcloud and a curl shim first
+// on PATH, the fake GCP server behind the curl shim and hh, and the fake Chef
+// Server f behind the Chef Source (nil f: no Chef credentials, no Chef Source).
+func smokeRun(t *testing.T, e *env, f *fakeGCP, c *chefFake, extra ...string) (string, int) {
+	t.Helper()
 	realCurl, err := exec.LookPath("curl")
 	if err != nil {
 		t.Skip("curl not installed")
@@ -25,17 +59,17 @@ func smokeRun(t *testing.T, e *env, f *fakeGCP, extra ...string) (string, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// UNVERIFIED: guessed shape (chefFixture rows served for every knife query)
-	knifeOut := e.writeFile("knife-out.json", smokeKnifeFixture)
-	e.writeConfig(`[[source]]
-name = "chef"
-type = "chef"
-
-[[source]]
+	cfg := `[[source]]
 name = "gcp"
 type = "gcp"
 projects = ["proj-a"]
-`)
+`
+	var chefEnv []string
+	if c != nil {
+		cfg = e.chefSource("") + "\n" + cfg
+		chefEnv = smokeChefEnv(t, c)
+	}
+	e.writeConfig(cfg)
 	f.set("proj-a", 200, gcpItems("", map[string][]string{
 		"us-c1-a": {gcpInstance("web-1", "us-c1-a", "10.0.0.1", "prod")},
 	}))
@@ -46,10 +80,10 @@ projects = ["proj-a"]
 		"HOME=" + e.root,
 		"PATH=" + bin + ":" + os.Getenv("PATH"),
 		"REAL_CURL=" + realCurl,
-		"FAKE_KNIFE_OUT=" + knifeOut,
 		"HH_GCP_ENDPOINT=" + f.srv.URL,
 		"HH_CONFIG=" + e.config,
-	}, e.extraEnv...)
+	}, goEnv(t)...)
+	cmd.Env = append(append(cmd.Env, chefEnv...), e.extraEnv...)
 	out, err := cmd.CombinedOutput()
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
@@ -64,6 +98,14 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	f := newFakeGCP(t)
+	c := e.fakeChef(chefFixture()...)
+	c.SetInject(func(n int, r *http.Request) *fakechef.Response {
+		// UNVERIFIED: guessed shape of the real server's bad-query 400.
+		if strings.Contains(r.URL.Query().Get("q"), "name:[") {
+			return &fakechef.Response{Status: 400, Body: `{"error":["invalid query: name:["]}`}
+		}
+		return nil
+	})
 	e.extraEnv = []string{
 		"HH_LIVE=1",
 		"HH_LIVE_GCP_PROJECT=proj-a",
@@ -71,7 +113,7 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 		"HH_LIVE_GCP_FOLDER=123",
 		"HH_LIVE_GCP_QUOTA_PROJECT=quota-p",
 	}
-	out, code := smokeRun(t, e, f)
+	out, code := smokeRun(t, e, f, c)
 	if code != 0 {
 		t.Fatalf("smoke-live.sh exit = %d:\n%s", code, out)
 	}
@@ -80,46 +122,61 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 		"== gcp: ADC token via gcloud", "== gcp: aggregatedList shape",
 		"== gcp: disabled-API 403 body", "== gcp: quota project",
 		"== gcp: Resource Manager v3", "== gcp: hh sync against a scratch config",
-		"== chef: raw knife partial-search JSON shape", "== chef: row count",
-		"== chef: nodes with unset", "== chef: tags and run_list shapes",
-		"== chef: hh view of Chef Hosts", "== done",
+		"== chef: raw partial-search first page", "== chef: total reported vs rows fetched",
+		"== chef: nodes with unset fqdn/ipaddress", "== chef: malformed query",
+		"== chef: hh sync and search of Chef Hosts", "== done",
 	} {
 		contains(t, out, section)
 	}
 	notContains(t, out, "skipped")
-	contains(t, out, "results = 4 rows = 4")
+	notContains(t, out, "knife")
+	contains(t, out, "total = 4 rows = 4")
+	contains(t, out, "HTTP 400")
+	contains(t, out, "invalid query: name:[")
+	contains(t, out, "web1.prod.example.com")
 	contains(t, out, "web-1")
 	if !strings.Contains(strings.Join(f.requests, "\n"), "Bearer fake-adc-token /compute/v1/projects/proj-off") {
 		t.Errorf("curl sections did not reach the fake GCP server: %v", f.requests)
 	}
+
+	// The probes and hh reached the fake Chef Server with signed partial
+	// searches; the fake verifies every signature, so a 200 is a valid one.
+	var probes, total int
+	for _, r := range c.Requests() {
+		if r.Method != "POST" || r.Path != "/organizations/"+chefOrg+"/search/node" {
+			t.Errorf("unexpected Chef request %s %s", r.Method, r.Path)
+		}
+		if strings.Contains(r.RawQuery, "name%3A%5B") {
+			probes++
+		}
+		if r.Status == 401 {
+			t.Errorf("Chef request rejected: %s", r.RawQuery)
+		}
+		total++
+	}
+	if probes == 0 || total < 5 {
+		t.Errorf("Chef requests = %d (bad-query probes %d), want the probes plus hh's own", total, probes)
+	}
+}
+
+func TestSmokeLiveSkipsChefWithoutCredentials(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.extraEnv = []string{"HH_LIVE=1"}
+	out, code := smokeRun(t, e, newFakeGCP(t), nil)
+	if code != 0 {
+		t.Fatalf("smoke-live.sh exit = %d:\n%s", code, out)
+	}
+	contains(t, out, "chef: skipped (set CHEFRECORD_CLIENT_NAME, CHEFRECORD_CLIENT_KEY and CHEFRECORD_SERVER_URL to enable)")
+	notContains(t, out, "== chef: raw")
 }
 
 func TestSmokeLiveRefusesWithoutOptIn(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	out, code := smokeRun(t, e, newFakeGCP(t))
+	out, code := smokeRun(t, e, newFakeGCP(t), nil)
 	if code != 2 {
 		t.Fatalf("exit = %d, want 2:\n%s", code, out)
 	}
 	contains(t, out, "HH_LIVE=1 is not set")
 }
-
-func TestFakeKnifeRejectsBareFilterNames(t *testing.T) {
-	t.Parallel()
-	out, err := exec.Command("testdata/smokebin/knife", "search", "node", "*:*", "-F", "json", "-f", "name,fqdn").CombinedOutput()
-	if err == nil {
-		t.Fatalf("fake knife accepted bare -f names:\n%s", out)
-	}
-	contains(t, string(out), "not key=path")
-}
-
-// smokeKnifeFixture is the knife output the fake knife in smoke_live_test.go
-// serves. Slice 7 (#219) replaces that shim with the fake Chef server and
-// deletes this.
-// UNVERIFIED: guessed shape (the knife-era row envelope)
-const smokeKnifeFixture = `{"results":4,"rows":[
- {"url":"https://chef/nodes/web1","data":{"name":"web1","fqdn":"web1.prod.example.com","ipaddress":"10.1.2.3","platform_version":"22.04","platform":"ubuntu","chef_environment":"prod","run_list":["role[base]","recipe[nginx]","role[web]"],"tags":["frontend","canary"],"policy_name":"web","policy_group":"prod"}},
- {"url":"https://chef/nodes/bare","data":{"name":"bare-node","fqdn":null,"ipaddress":null,"platform":null,"chef_environment":"_default","run_list":[],"tags":[]}},
- {"url":"https://chef/nodes/nofields","data":{"name":"nofields","chef_environment":"lab"}},
- {"": {"name":"devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal","fqdn":null,"ipaddress":"10.248.0.112","platform":null,"chef_environment":"stable","run_list":["recipe[etsy_init::default]","recipe[hostgroup_devdbfailover::default]"],"tags":[],"policy_name":"devdbfailover","policy_group":"stable"}}
-]}`

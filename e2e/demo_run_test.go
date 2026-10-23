@@ -32,7 +32,6 @@ func runRunSh(t *testing.T, args []string, jobs string, extraEnv ...string) (str
 // one's images and stamps. The vhs log starts empty each run.
 func runRunShIn(t *testing.T, work string, args []string, jobs string, extraEnv ...string) (string, int, []string, string) {
 	t.Helper()
-	skipUntilDemoServesChef(t)
 	root := repoRoot(t)
 	out := filepath.Join(work, "out")
 	log := filepath.Join(work, "vhs.log")
