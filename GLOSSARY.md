@@ -170,7 +170,7 @@ A GCP tile's Labels, drawn as their own bordered block nested inside the tile, w
 _Avoid_: Sub-tile, tag list, labels row
 
 **Attribute group**:
-Attributes a Source type draws together as a nested bordered block under a heading, one line per value as `key=value`, instead of one Tile row each. Only a Relbase tile has one: `db`, `keyrange` and `tablet_type`, under the heading `database`. It looks like the Labels group but holds Attributes, not Labels, and a Filter term still matches each by its Attribute key.
+Attributes a Source type draws together as a nested bordered block under a heading, one line per value, each drawn as an ordinary Tile row (the key, then the value, in the same colours), instead of one Tile row for the key. Only a Relbase tile has one: `db`, `keyrange` and `tablet_type`, under the heading `database`. It looks like the Labels group but holds Attributes, not Labels, and a Filter term still matches each by its Attribute key.
 _Avoid_: Labels group (that is GCP's), sub-tile
 
 **Highlight**:
