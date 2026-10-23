@@ -307,13 +307,13 @@ func TestViewListRowsShowOnlyTheFQDN(t *testing.T) {
 	}
 }
 
-func TestViewHighlightsMatchesInListAndHeader(t *testing.T) {
+func TestViewHighlightsAFreeTermInTheHostListRow(t *testing.T) {
 	h := model.Host{Name: "web1.example.com", Aliases: []string{"web1"}}
 	v := New(fixedHosts(h), "wb1").View(100, 24)
-	// subsequence match on the name, in the list row and again in the header
+	// subsequence match on the name, in the Host list row and nowhere else
 	want := hlStyle.Render("w") + "e" + hlStyle.Render("b1") + ".example.com"
-	if strings.Count(v, want) < 2 {
-		t.Errorf("name not highlighted in list and header:\n%q", v)
+	if n := strings.Count(v, want); n != 1 {
+		t.Errorf("name highlighted %d times, want once, in the Host list row:\n%q", n, v)
 	}
 	if strings.Contains(New(fixedHosts(h), "").View(100, 24), hlStyle.Render("w")) {
 		t.Error("empty query must not highlight")

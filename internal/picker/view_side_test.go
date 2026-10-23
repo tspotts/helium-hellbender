@@ -32,8 +32,8 @@ func named(name string) model.Host {
 func TestSideBySideShowsTheHostDetailBesideTheHostList(t *testing.T) {
 	lines := sideLines(120, 30, named("a1.example.com"), named("a2.example.com"))
 	sel := lineIndex(lines, "▌ a1.example.com")
-	if sel < 0 || !strings.Contains(lines[sel], "│ a1.example.com") {
-		t.Fatalf("want the Host header beside the Selection:\n%s", strings.Join(lines, "\n"))
+	if sel < 0 || !strings.Contains(lines[sel], "│ ╭") {
+		t.Fatalf("want the first tile's top border beside the Selection:\n%s", strings.Join(lines, "\n"))
 	}
 	if i := lineIndex(lines, "│  CHEF"); i <= sel || !strings.Contains(lines[i], "│ │  CHEF") {
 		t.Fatalf("want the tiles in the right pane:\n%s", strings.Join(lines, "\n"))
@@ -56,7 +56,7 @@ func TestAutoFallsBackToStackedBelow100Columns(t *testing.T) {
 func TestSideBySideStaysSideBySideInANarrowTerminal(t *testing.T) {
 	for _, width := range []int{60, 99} {
 		out := sideLines(width, 40, named("a1.example.com"), named("a2.example.com"))
-		if i := lineIndex(out, "▌ a1.example.com"); i < 0 || !strings.Contains(out[i], "│ a1.example.com") {
+		if i := lineIndex(out, "▌ a1.example.com"); i < 0 || !strings.Contains(out[i], "│ ╭") {
 			t.Errorf("width %d: want the Host detail beside the list:\n%s", width, strings.Join(out, "\n"))
 		}
 	}

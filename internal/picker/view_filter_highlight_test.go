@@ -21,7 +21,7 @@ func row(m Model, label, value string, marks []bool) string {
 	return dimStyle.Render(label) + " " + m.highlight(value, marks, 40)
 }
 
-func TestFilterTermMarksTheMatchedValueInAHostListRowAndHeader(t *testing.T) {
+func TestFilterTermMarksTheMatchedValueInAHostListRow(t *testing.T) {
 	withColor(t)
 	m := New(fixedHosts(named("web-01.example.com")), "name:web")
 	want := m.highlight("web-01.example.com", marks(3, len("-01.example.com")), 100)
@@ -30,8 +30,8 @@ func TestFilterTermMarksTheMatchedValueInAHostListRowAndHeader(t *testing.T) {
 	}
 	for _, layout := range []settings.Layout{settings.LayoutStacked, settings.LayoutSideBySide} {
 		m.Options.Layout = layout
-		if v := m.View(120, 40); strings.Count(v, want) < 2 { // the list row and the header
-			t.Errorf("layout %d: want the name marked in the row and the header:\n%s", layout, v)
+		if v := m.View(120, 40); strings.Count(v, want) != 1 { // the Host list row, and nowhere else
+			t.Errorf("layout %d: want the name marked once, in its Host list row:\n%s", layout, v)
 		}
 	}
 }

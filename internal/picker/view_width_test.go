@@ -9,8 +9,7 @@ import (
 )
 
 func TestViewNoLineIsWiderThanTheWidth(t *testing.T) {
-	h := tiledHost()
-	h.Aliases = []string{"alias-one.example.com", "alias-two.example.com"}
+	h := named("web-01.a-long-subdomain.prod.example.com") // wider than the narrowest terminal, so the Host list rows are clipped
 	for i := range h.Sources {
 		h.Sources[i].Labels = []string{"team:search", "tier:frontend-long-label"}
 	}

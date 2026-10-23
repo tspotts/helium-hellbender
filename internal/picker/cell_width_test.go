@@ -15,7 +15,6 @@ import (
 func wideHost() model.Host {
 	h := tiledHost()
 	h.Name = "サーバー日本語ホスト.example.com"
-	h.Aliases = []string{"別名日本語.example.com", "🚀rocket🚀.example.com"}
 	for i := range h.Sources {
 		h.Sources[i].Source = "ソース" + h.Sources[i].Source
 		h.Sources[i].Scope = "プロジェクト🚀"

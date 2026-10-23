@@ -24,16 +24,14 @@ func manyFieldsHost() model.Host {
 	return h
 }
 
-func longAliasHost() model.Host {
-	h := tiledHost()
-	for i := 0; i < 40; i++ {
-		h.Aliases = append(h.Aliases, fmt.Sprintf("alias-%02d.example.com", i))
-	}
-	return h
+// longNameHost is tiledHost under a name wider than any terminal under test,
+// so every Host list row has to be clipped.
+func longNameHost() model.Host {
+	return named(strings.Repeat("long-name-", 20) + "example.com")
 }
 
 func TestViewNeverExceedsHeightAndKeepsTheTopAndKeyHints(t *testing.T) {
-	hosts := map[string]model.Host{"many fields": manyFieldsHost(), "long aliases": longAliasHost(), "tiled": tiledHost()}
+	hosts := map[string]model.Host{"many fields": manyFieldsHost(), "long name": longNameHost(), "tiled": tiledHost()}
 	for name, h := range hosts {
 		for _, footer := range []string{"", "stale: gcp"} {
 			for _, width := range []int{20, 40, 80, 100, 160} {
