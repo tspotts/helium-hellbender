@@ -81,6 +81,7 @@ projects = ["proj-a"]
 		"PATH=" + bin + ":" + os.Getenv("PATH"),
 		"REAL_CURL=" + realCurl,
 		"HH_GCP_ENDPOINT=" + f.srv.URL,
+		"GOOGLE_APPLICATION_CREDENTIALS=" + e.writeFile("adc.json", adcAuthorizedUser),
 		"HH_CONFIG=" + e.config,
 	}, goEnv(t)...)
 	cmd.Env = append(append(cmd.Env, chefEnv...), e.extraEnv...)
