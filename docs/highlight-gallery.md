@@ -7,7 +7,7 @@ Every `picker_highlight` style, drawn the same way so they compare fairly: the c
 picker_highlight = "sunset"
 ```
 
-Static styles show a still; animated styles show a short loop. The flickering styles (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) flicker at their real speed in the loops below, at most about six changes a second; pick a steady style if that bothers you. The reference table, with how each style is drawn, is in [ui.md](ui.md#highlight-styles).
+Static styles show a still; animated styles show a short loop. The flickering styles (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) flicker at their real speed in the loops below, at most about six changes a second; pick a steady style if that bothers you. `"shuriken"` flashes red every three seconds or so, so the same goes for it. The reference table, with how each style is drawn, is in [ui.md](ui.md#highlight-styles).
 
 The images are rendered by `make demos` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); the style list and which styles are animated come from the code.
 
@@ -240,3 +240,9 @@ Gold, with a white glint that sweeps past now and then.
 A deep green block cursor bouncing along the matched characters only, which are bold green. Unmatched characters are never covered.
 
 ![picker_highlight = "cursor"](assets/demos/highlight/cursor.gif)
+
+### `"shuriken"`
+
+Matched characters in deep blue. A spinning star flies in from the right and lodges just past the end of the Host name, the matched characters flash blood red and cool back to blue, and an underline sweeps along them from the end of the name to the start. This repeats every three seconds or so. The star is drawn only in the cells a Host list row has free, and Source tiles show the blue, underlined, without it.
+
+![picker_highlight = "shuriken"](assets/demos/highlight/shuriken.gif)
