@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -202,6 +203,15 @@ func SearchQuery(q string, start, rows int) string {
 	}
 	b.WriteString("&start=" + strconv.Itoa(start) + "&rows=" + strconv.Itoa(rows))
 	return b.String()
+}
+
+// requestHost is the Host header value: always host:port, as knife sends it,
+// even when the port is the https default.
+func requestHost(u *url.URL) string {
+	if u.Port() != "" {
+		return u.Host
+	}
+	return net.JoinHostPort(u.Hostname(), "443")
 }
 
 // page requests one page. The request is signed afresh on every call.
