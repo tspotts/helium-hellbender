@@ -3,6 +3,7 @@
 Back to the [README](../README.md).
 
 - [Settings](#settings)
+- [Overriding a setting with a flag](#overriding-a-setting-with-a-flag)
 - [Sources](#source)
 - [Excluding hosts](#excluding-hosts)
 - [Narrowing a Chef Source](#narrowing-a-chef-source)
@@ -58,6 +59,23 @@ query = "db_class=etsy_certs"
 | `picker_highlight` | `"underline"` | How the Picker draws the Highlight: `"underline"` (bold and underlined, works without colour), `"amber"`, `"pill"`, `"orchid"`, `"cyan"`, the gradients `"sunset"`, `"aurora"`, `"ocean"` and `"ember"`, or the animated `"shimmer"`, `"rainbow"`, `"tide"`, `"borealis"`, `"lava"`, `"pulse"`, `"scanner"`, `"sparkle"`, `"matrix"`, `"fire"`, `"disco"`, `"heartbeat"`, `"glitch"`, `"neon"`, `"comet"`, `"frost"`, `"wave"`, `"plasma"`, `"lightning"`, `"candle"`, `"stardust"`, `"ripple"`, `"barber"`, `"marquee"`, `"synthwave"`, `"toxic"` `"gilded"` and `"cursor"`. See [ui.md](ui.md#highlight-styles). |
 | `picker_autocomplete` | `true` | Tab in the Picker completes the Filter term at the Caret (see [ui.md](ui.md#completion-box)). When `false`, Tab does nothing. Must be a boolean. See the [demo](assets/demos/picker_autocomplete.gif). |
 | `picker_empty_choices` | `"dim"` | How the Completion box shows an Empty Choice, one that no Host kept by the rest of the Query has. `"dim"`: faint, after the others. `"hide"`: left out; if every choice is empty the box does not open. `"keep"`: shown like any other choice. An unknown value is an error. See the [demo of all three values](assets/demos/picker_empty_choices.gif) and [ui.md](ui.md#completion-box). |
+
+## Overriding a setting with a flag
+
+Every `[settings]` key has a flag of the same name in kebab-case that replaces the config file's value for one run, so you can use `hh` in another environment without editing the file. A flag is global: put it before or after the command (`hh --picker-layout side-by-side`, `hh sync --stale-after 1h`). A flag the command does not use is accepted and ignored.
+
+```sh
+hh --picker-layout side-by-side --picker-highlight sunset
+hh sync --stale-after 1h
+hh --no-warn-stale search web
+```
+
+- The flag beats the config file, which beats the default. Nothing is written to the config or the Cache, and the next run without the flag is back to the file.
+- A bool takes `--key` and `--no-key` (`--auto-sync`, `--no-warn-stale`), never `--key=false`.
+- Any other flag takes `--key VALUE` or `--key=VALUE`. A duration is a Go string such as `1h`; `--address-preference` takes a comma-separated list such as `internal,name`.
+- A bad value is a usage error (exit 2) with the same message the config file gives for that key.
+- When `auto_sync` starts a background Sync, that Sync gets the same flags as the run that started it.
+- `[[source]]` keys have no flags: change them in the file or point `--config` at another file.
 
 ## `[[source]]`
 
