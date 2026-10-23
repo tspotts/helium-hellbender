@@ -1,0 +1,18 @@
+#!/bin/sh
+# Fake vhs for the scripts/demo/run.sh test. It logs its argv and when it
+# starts and stops (to $FAKE_VHS_LOG, one short line per write so appends do
+# not interleave), waits $FAKE_VHS_SLEEP seconds, then creates the files the
+# tape names with Output and Screenshot. It fails for the style named in
+# $FAKE_VHS_FAIL.
+# UNVERIFIED: guessed shape. The real vhs renders a GIF; this makes a 1-byte file.
+tape="$1"
+echo "+ $$ argc=$# $tape" >>"$FAKE_VHS_LOG"
+sleep "${FAKE_VHS_SLEEP:-1}"
+status=0
+if [ -n "$FAKE_VHS_FAIL" ] && grep -q -- "--picker-highlight $FAKE_VHS_FAIL\"" "$tape"; then
+  status=1
+else
+  awk -F'"' '/^(Output|Screenshot) "/ { print $2 }' "$tape" | while read -r f; do printf x >"$f"; done
+fi
+echo "- $$" >>"$FAKE_VHS_LOG"
+exit "$status"

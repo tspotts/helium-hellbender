@@ -4,7 +4,7 @@ Labels use the terms in [GLOSSARY.md](../GLOSSARY.md#picker-ui). Layout comes fr
 
 ## Layouts
 
-The `picker_layout` setting picks the Layout. There is no flag and no toggle key.
+The `picker_layout` setting picks the Layout. Besides the `--picker-layout` flag there is no toggle key.
 
 | `picker_layout` | Layout |
 | --- | --- |
@@ -12,7 +12,11 @@ The `picker_layout` setting picks the Layout. There is no flag and no toggle key
 | `"side-by-side"` | Side-by-side layout at any width. In a narrow terminal the panes are cramped and tiles are clipped. |
 | `"auto"` | Side-by-side layout when the terminal is at least 100 columns wide; Stacked layout when narrower. |
 
-![The three picker_layout values on the demo fleet: stacked, side-by-side, and auto switching as the terminal is resized across 100 columns](assets/demos/picker_layout.gif)
+The three values side by side, each run on the demo fleet in the same 1300-pixel terminal (click one for full size). `"auto"` is resized across 100 columns while it runs:
+
+| `--picker-layout stacked` | `--picker-layout side-by-side` | `--picker-layout auto` |
+| --- | --- | --- |
+| [![stacked: the Host detail below the Host list](assets/demos/picker_layout_stacked.gif)](assets/demos/picker_layout_stacked.gif) | [![side-by-side: the Host detail in a pane to the right of the Host list](assets/demos/picker_layout_side-by-side.gif)](assets/demos/picker_layout_side-by-side.gif) | [![auto: side by side while the terminal is wide, stacked when it is resized below 100 columns](assets/demos/picker_layout_auto.gif)](assets/demos/picker_layout_auto.gif) |
 
 With `"auto"` the width is checked on every frame, so resizing the window switches between the two. The side-by-side Layout puts the Host list on the left, as wide as the longest Host name needs (at least 20 columns, at most about 40% of the width), then a divider, then the Host detail pane. The Host list gets the full height, and the tiles flow within the pane using the pane's width and height, in the Tile flow below.
 
@@ -70,7 +74,7 @@ The `picker_highlight` setting picks how the Highlight is drawn. Every style is 
 | `"toxic"` | Gradient from lime through green to violet, moving along the text. |
 | `"gilded"` | Gold, with a white glint that sweeps past now and then. |
 | `"cursor"` | A deep green block cursor bouncing along the matched characters only, which are bold green. Unmatched characters are never covered. |
-| `"shuriken"` | Matched characters in deep blue. Every three seconds or so a spinning star flies in from the right and lodges just past the end of the Host name, the matched characters flash blood red and cool back to blue, and an underline sweeps along them from the end of the name to the start. The star is drawn only in the cells a Host list row has free, so a name that fills its row gets no star. Source tiles show the blue, underlined, without the star. |
+| `"shuriken"` | A _shuriken_ (SHOOR-ih-ken) is a hand-thrown star-shaped blade. Matched characters in deep blue. Every three seconds or so a spinning star flies in from the right and lodges just past the end of the Host name, the matched characters flash blood red and cool back to blue, and an underline sweeps along them from the end of the name to the start. The star is drawn only in the cells a Host list row has free, so a name that fills its row gets no star. Source tiles show the blue, underlined, without the star. |
 
 The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you. `"shuriken"` flashes red every three seconds or so for as long as the Picker is open; pick a steady style if that bothers you.
 
@@ -113,9 +117,13 @@ Source tile colour follows the Source type (GCP blue, Chef orange, inventory gre
 
 ## Tile flows
 
-The `tile_flow` setting picks how the Source tiles are arranged. It applies in both Layouts, using the width and height the Host detail has in that Layout. There is no flag and no toggle key.
+The `tile_flow` setting picks how the Source tiles are arranged. It applies in both Layouts, using the width and height the Host detail has in that Layout. Besides the `--tile-flow` flag there is no toggle key.
 
-![One host seen by eight Sources, drawn with tile_flow "strips", "columns" and "packed-columns", each after its config line; every flow ends in a "+N more sources" line.](assets/demos/tile_flow.gif)
+One host seen by eight Sources, drawn with each flow in the same terminal (click one for full size); every flow ends in a "+N more sources" line:
+
+| `--tile-flow strips` | `--tile-flow columns` | `--tile-flow packed-columns` |
+| --- | --- | --- |
+| [![strips: Tile strips whose tiles share a height](assets/demos/tile_flow_strips.gif)](assets/demos/tile_flow_strips.gif) | [![columns: every tile at the size it needs, in columns filled in tile order](assets/demos/tile_flow_columns.gif)](assets/demos/tile_flow_columns.gif) | [![packed-columns: columns of balanced height, a small tile filling a gap](assets/demos/tile_flow_packed-columns.gif)](assets/demos/tile_flow_packed-columns.gif) |
 
 | `tile_flow` | Flow |
 | --- | --- |
@@ -192,7 +200,7 @@ A Filter term is `field:value` or `field=value`. The two separators are intercha
 
 With `picker_autocomplete` on (the default), Tab completes the Filter term before the Caret, when the Caret is at the end of that term. A grid box under the Query line lists the choices, and the Host list previews the highlighted one. Nothing is offered while you type: `na` should find `name-01`, not offer `name:`.
 
-![Tab offers every key, then the values of region: with counts that drop once policy_group:prod narrows the Hosts; with picker_autocomplete off, Tab opens no box.](assets/demos/picker_autocomplete.gif)
+![Tab offers every key, then the values of region: with counts that drop once policy_group:prod narrows the Hosts; with --no-picker-autocomplete, Tab opens no box.](assets/demos/picker_autocomplete.gif)
 
 | Term typed | Choices |
 | --- | --- |
@@ -209,7 +217,11 @@ Matching ignores case, and the key and separator stay as typed. A value that is 
 | `"hide"` | Left out; if every choice is empty the box does not open. |
 | `"keep"` | Shown like any other choice. |
 
-![The Query `prod platform_version:` under each value: 18.04 is an Empty Choice, shown faint under dim, left out under hide and normal under keep. Under hide, `app canary:` has only empty choices, so Tab opens no box.](assets/demos/picker_empty_choices.gif)
+The Query `prod platform_version:` under each value (click one for full size). 18.04 is an Empty Choice. Under `hide`, `app canary:` has only empty choices, so Tab opens no box:
+
+| `--picker-empty-choices dim` | `--picker-empty-choices hide` | `--picker-empty-choices keep` |
+| --- | --- | --- |
+| [![dim: 18.04 faint, after 22.04 and 20.04](assets/demos/picker_empty_choices_dim.gif)](assets/demos/picker_empty_choices_dim.gif) | [![hide: 18.04 left out; app canary: opens no box](assets/demos/picker_empty_choices_hide.gif)](assets/demos/picker_empty_choices_hide.gif) | [![keep: 18.04 shown like any other choice](assets/demos/picker_empty_choices_keep.gif)](assets/demos/picker_empty_choices_keep.gif) |
 
 The setting only matters while `picker_autocomplete` is on; with it off there is no box.
 
