@@ -47,14 +47,14 @@ var overrideFlags = []overrideFlag{
 		return func(s *Settings) { s.AddressPreference = kinds }, nil
 	}},
 	boolFlag("probe-ssh-config", func(s *Settings, v bool) { s.ProbeSSHConfig = v }),
-	enumFlag("picker-layout", func(v string) error { _, err := settings.ParseLayout(v); return err },
+	enumFlag("picker-layout", discard(settings.ParseLayout),
 		func(s *Settings, v string) { s.PickerLayout = v }),
-	enumFlag("tile-flow", func(v string) error { _, err := settings.ParseTileFlow(v); return err },
+	enumFlag("tile-flow", discard(settings.ParseTileFlow),
 		func(s *Settings, v string) { s.TileFlow = v }),
-	enumFlag("picker-highlight", func(v string) error { _, err := settings.ParseHighlight(v); return err },
+	enumFlag("picker-highlight", discard(settings.ParseHighlight),
 		func(s *Settings, v string) { s.PickerHighlight = v }),
 	boolFlag("picker-autocomplete", func(s *Settings, v bool) { s.PickerAutocomplete = v }),
-	enumFlag("picker-empty-choices", func(v string) error { _, err := settings.ParseEmptyChoices(v); return err },
+	enumFlag("picker-empty-choices", discard(settings.ParseEmptyChoices),
 		func(s *Settings, v string) { s.PickerEmptyChoices = v }),
 }
 
@@ -72,6 +72,12 @@ func durationFlag(name string, set func(*Settings, Duration)) overrideFlag {
 		}
 		return func(s *Settings) { set(s, Duration{Duration: d, Set: true}) }, nil
 	}}
+}
+
+// discard adapts an enum's Parse function to the check an enumFlag needs: only
+// whether the name is valid.
+func discard[T any](parse func(string) (T, error)) func(string) error {
+	return func(v string) error { _, err := parse(v); return err }
 }
 
 func enumFlag(name string, check func(string) error, set func(*Settings, string)) overrideFlag {
@@ -119,7 +125,7 @@ func ParseOverrides(args []string) (Overrides, []string, error) {
 		if err != nil {
 			return Overrides{}, nil, err
 		}
-		ov.items = append(ov.items, override{arg: f.arg(negated, value), apply: apply})
+		ov.items = append(ov.items, override{arg: f.spelling(negated, value), apply: apply})
 	}
 	return ov, rest, nil
 }
@@ -146,8 +152,8 @@ func OverrideTakesValue(arg string) bool {
 	return strings.HasPrefix(arg, "--") && f != nil && !f.isBool
 }
 
-// arg writes the flag back in its canonical form.
-func (f overrideFlag) arg(negated bool, value string) string {
+// spelling writes the flag back as an argument in its canonical form.
+func (f overrideFlag) spelling(negated bool, value string) string {
 	switch {
 	case f.isBool && negated:
 		return "--no-" + f.name

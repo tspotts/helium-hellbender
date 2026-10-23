@@ -77,6 +77,19 @@ func TestFlagOverridesTheConfigFileAndTheFileOverridesTheDefault(t *testing.T) {
 	}
 }
 
+// The argv of the detached auto-sync child: the config, the run's Overrides,
+// then `sync --background`.
+func TestBackgroundSyncAcceptsTheOverridesItIsGiven(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.inventoryConfig(e.writeFile("a.ini", "alpha\n"))
+	r := e.run("--config", e.config, "--stale-after=1h", "--no-warn-stale", "sync", "--background")
+	if r.code != 0 {
+		t.Fatalf("exit = %d: %+v", r.code, r)
+	}
+	contains(t, e.runC("search").stdout, "alpha")
+}
+
 func TestOverrideIsNeverSavedToTheConfig(t *testing.T) {
 	t.Parallel()
 	e := syncedEnv(t, "[settings]\nstale_after = \"1ns\"\n\n")
