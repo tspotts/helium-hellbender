@@ -56,6 +56,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	apiVersion := fs.String("api-version", "", "X-Ops-Server-API-Version to send and sign (default 1; knife sends 2)")
 	noUA := fs.Bool("no-user-agent", false, "send no User-Agent header (knife sends none)")
 	count := fs.Bool("count", false, "page through the query (default *:*) and print total reported against rows fetched")
+	byReceived := fs.Bool("by-received", false, "with -count, advance start by the rows received instead of by 1000 (compare the two walks)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -141,12 +142,12 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		if *query != "" {
 			q = *query
 		}
-		total, rows, err := countRows(send, q)
+		w, err := countRows(send, q, *byReceived)
 		if err != nil {
 			fmt.Fprintf(stderr, "chefrecord: %v\n", err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "total = %d rows = %d\n", total, rows)
+		fmt.Fprintf(stdout, "total = %d rows = %d distinct = %d requests = %d\n", w.total, w.rows, w.distinct, w.requests)
 		return 0
 	}
 
@@ -190,33 +191,58 @@ func probeNames() string {
 	return strings.Join(n, ", ")
 }
 
+// walk is what a paged search returned: the total the server reported, the rows
+// it sent, how many distinct node names those were, and the requests it took.
+type walk struct{ total, rows, distinct, requests int }
+
+// maxRequests stops a -by-received walk that does not advance.
+const maxRequests = 500
+
 // countRows pages through q the way hh does (start += 1000 until start >=
-// total) and returns the total the server reported and the rows it sent.
-func countRows(send func(probe) (*http.Response, error), q string) (total, rows int, err error) {
-	for start := 0; ; start += 1000 {
+// total), or with byReceived advances start by the rows each page held, and
+// stops on an empty page.
+func countRows(send func(probe) (*http.Response, error), q string, byReceived bool) (walk, error) {
+	var w walk
+	seen := map[string]bool{}
+	for start := 0; w.requests < maxRequests; {
 		resp, err := send(probe{"count", q, start})
 		if err != nil {
-			return 0, 0, err
+			return walk{}, err
 		}
+		w.requests++
 		raw, rerr := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if rerr != nil {
-			return 0, 0, rerr
+			return walk{}, rerr
 		}
 		if resp.StatusCode != 200 {
-			return 0, 0, fmt.Errorf("HTTP %d at start=%d: %s", resp.StatusCode, start, raw)
+			return walk{}, fmt.Errorf("HTTP %d at start=%d: %s", resp.StatusCode, start, raw)
 		}
 		var page struct {
-			Total int               `json:"total"`
-			Rows  []json.RawMessage `json:"rows"`
+			Total int `json:"total"`
+			Rows  []struct {
+				Data struct {
+					Name string `json:"name"`
+				} `json:"data"`
+			} `json:"rows"`
 		}
 		if err := json.Unmarshal(raw, &page); err != nil {
-			return 0, 0, fmt.Errorf("start=%d: %v", start, err)
+			return walk{}, fmt.Errorf("start=%d: %v", start, err)
 		}
-		total = page.Total
-		rows += len(page.Rows)
-		if start+1000 >= total {
-			return total, rows, nil
+		w.total = page.Total
+		w.rows += len(page.Rows)
+		for _, r := range page.Rows {
+			seen[r.Data.Name] = true
 		}
+		w.distinct = len(seen)
+		step := 1000
+		if byReceived {
+			step = len(page.Rows)
+		}
+		if step == 0 || start+step >= w.total {
+			return w, nil
+		}
+		start += step
 	}
+	return w, fmt.Errorf("gave up after %d requests", maxRequests)
 }
