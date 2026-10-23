@@ -196,8 +196,9 @@ func loadProfile(want string, env Env, chefDir string) (profileFields, string, s
 		return notFound()
 	}
 	var p profileFields
+	var clientName string // client_name, used when node_name is absent
 	for k, dst := range map[string]*string{
-		"node_name": &p.NodeName, "client_key": &p.ClientKey, "chef_server_url": &p.ServerURL,
+		"node_name": &p.NodeName, "client_name": &clientName, "client_key": &p.ClientKey, "chef_server_url": &p.ServerURL,
 		"ssl_ca_file": &p.SSLCAFile, "ssl_ca_path": &p.SSLCAPath, "ssl_verify_mode": &p.SSLVerifyMode,
 	} {
 		v, present := tbl[k]
@@ -209,6 +210,9 @@ func loadProfile(want string, env Env, chefDir string) (profileFields, string, s
 			return profileFields{}, name, file, fmt.Errorf("chef source: profile %q in %s: %s must be a string", name, file, k)
 		}
 		*dst = s
+	}
+	if p.NodeName == "" {
+		p.NodeName = clientName
 	}
 	return p, name, file, nil
 }
