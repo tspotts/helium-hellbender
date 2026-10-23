@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/lock"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
@@ -72,9 +73,28 @@ func (a *app) cmdSync(args []string) int {
 	}
 	var reports []syncer.Report
 	var err error
-	if isTerminal(a.err) {
-		prog := newSyncProgress(a.err)
-		reports, err = syncer.SyncProgress(a.cfg, a.cache, names, a.now(), prog.update)
+	timed := isTerminal(a.err)
+	started := a.now()
+	if timed {
+		prog := newSyncProgress(a.err, a.now)
+		stop := make(chan struct{})
+		stopped := make(chan struct{})
+		go func() {
+			defer close(stopped)
+			t := time.NewTicker(100 * time.Millisecond)
+			defer t.Stop()
+			for {
+				select {
+				case <-t.C:
+					prog.tick()
+				case <-stop:
+					return
+				}
+			}
+		}()
+		reports, err = syncer.SyncProgress(a.cfg, a.cache, names, started, prog.update)
+		close(stop)
+		<-stopped
 		prog.finish()
 	} else {
 		reports, err = syncer.Sync(a.cfg, a.cache, names, a.now())
@@ -82,7 +102,11 @@ func (a *app) cmdSync(args []string) int {
 	if err != nil {
 		return a.fail(err)
 	}
-	return a.printReports(a.out, reports, isTerminal(a.err))
+	code = a.printReports(a.out, reports, timed)
+	if timed {
+		fmt.Fprintf(a.out, "total: %s\n", syncer.FormatDuration(a.now().Sub(started)))
+	}
+	return code
 }
 
 // printReports prints one summary per Source, with its runtime when timed:
