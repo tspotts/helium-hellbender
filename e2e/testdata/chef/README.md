@@ -28,6 +28,8 @@ nulls are as recorded, and `Date` is a fixed value.
 - `bad-query.http`: `name:[`, answered 400.
 - `percent-query.http`: `name:a%b` (sent as `%25`), answered 400 with the query
   echoed back decoded once.
+  A `+` also survives: `name:a+[` (not recorded as a file) was echoed back as
+  `name:a+[`, not with a space.
 - `wrong-org.http`: an organisation that does not exist, answered 404.
 
 Not recorded, so still `UNVERIFIED` where they appear: the 401 body, the
