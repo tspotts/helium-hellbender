@@ -73,16 +73,24 @@ if [[ -n "${HH_LIVE_GCP_PROJECT:-}" ]]; then
   else
     token_url="https://oauth2.googleapis.com/token"
     token_post() { # POST the form on stdin; print the status, leave the body in token.json
-      curl -sS -o "$scratch/token.json" -w 'HTTP %{http_code}\n' -X POST \
+      rm -f "$scratch/token.json"
+      curl -sS --max-time 30 -o "$scratch/token.json" -w 'HTTP %{http_code}\n' -X POST \
         -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- "$token_url"
     }
+    # A failed probe is reported, not fatal: the steps after it still run.
     echo "-- refresh with the real refresh token (secrets removed):"
-    jq -j '"grant_type=refresh_token&client_id=\(.client_id|@uri)&client_secret=\(.client_secret|@uri)&refresh_token=\(.refresh_token|@uri)"' "$adc" | token_post
-    jq 'del(.access_token, .id_token, .refresh_token) + {access_token_present: has("access_token")}' "$scratch/token.json"
+    if jq -j '"grant_type=refresh_token&client_id=\(.client_id|@uri)&client_secret=\(.client_secret|@uri)&refresh_token=\(.refresh_token|@uri)"' "$adc" | token_post; then
+      jq 'del(.access_token, .id_token, .refresh_token) + {access_token_present: has("access_token"), id_token_present: has("id_token")}' "$scratch/token.json"
+    else
+      echo "token request failed (curl exit $?)"
+    fi
     echo "-- refresh with a refresh token Google never issued (expect HTTP 400, error invalid_grant):"
-    jq -j '"grant_type=refresh_token&client_id=\(.client_id|@uri)&client_secret=\(.client_secret|@uri)&refresh_token=never-issued"' "$adc" | token_post
-    cat "$scratch/token.json"
-    echo
+    if jq -j '"grant_type=refresh_token&client_id=\(.client_id|@uri)&client_secret=\(.client_secret|@uri)&refresh_token=never-issued"' "$adc" | token_post; then
+      cat "$scratch/token.json"
+      echo
+    else
+      echo "token request failed (curl exit $?)"
+    fi
   fi
 
   step "gcp: aggregatedList shape (RUNNING, returnPartialSuccess, maxResults=500)"

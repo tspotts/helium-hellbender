@@ -122,8 +122,10 @@ func TestGCPRevokedLoginIsNamedAndKeepsOldData(t *testing.T) {
 
 	f.mu.Lock()
 	f.tokenStatus = 400
-	// UNVERIFIED: guessed shape. Not a recording of a real invalid_grant response.
-	f.tokenBody = `{"error":"invalid_grant","error_description":"Token has been expired or revoked."}`
+	// Recorded 2026-10-23 with scripts/smoke-live.sh: HTTP 400 from
+	// oauth2.googleapis.com/token for a refresh token Google never issued. A
+	// revoked or expired token may carry a different error_description.
+	f.tokenBody = `{"error":"invalid_grant","error_description":"Bad Request"}`
 	f.mu.Unlock()
 
 	r := e.runC("sync")

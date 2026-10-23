@@ -134,6 +134,7 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 	// The token step prints the response with the tokens removed and never
 	// the secrets it read from the credentials file.
 	contains(t, out, `"access_token_present": true`)
+	contains(t, out, `"id_token_present": false`)
 	notContains(t, out, "test-refresh-token")
 	notContains(t, out, "test-client-secret")
 	var real, bad int
