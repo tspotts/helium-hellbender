@@ -25,10 +25,12 @@ type Signer struct {
 	Now        func() time.Time // injected clock; time.Now when nil
 }
 
-// Sign sets the Accept and X-Ops-* headers on req. Call it again on every
-// attempt: the timestamp is part of the signature. The request body, if any,
-// is read and restored.
+// Sign sets the Accept and X-Ops-* headers on req, and its Host to host:port
+// as knife does (see requestHost). Call it again on every attempt: the
+// timestamp is part of the signature. The request body, if any, is read and
+// restored.
 func (s Signer) Sign(req *http.Request) error {
+	req.Host = requestHost(req.URL)
 	body, err := readBody(req)
 	if err != nil {
 		return fmt.Errorf("chef: read request body: %w", err)
