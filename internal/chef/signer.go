@@ -23,6 +23,7 @@ type Signer struct {
 	ClientName string
 	Key        *rsa.PrivateKey
 	Now        func() time.Time // injected clock; time.Now when nil
+	APIVersion string           // X-Ops-Server-API-Version; "1" when empty
 }
 
 // Sign sets the Accept and X-Ops-* headers on req, and its Host to host:port
@@ -34,6 +35,10 @@ func (s Signer) Sign(req *http.Request) error {
 	body, err := readBody(req)
 	if err != nil {
 		return fmt.Errorf("chef: read request body: %w", err)
+	}
+	apiVersion := s.APIVersion
+	if apiVersion == "" {
+		apiVersion = "1"
 	}
 	now := time.Now
 	if s.Now != nil {
@@ -50,7 +55,7 @@ func (s Signer) Sign(req *http.Request) error {
 		"X-Ops-Sign:version=1.3",
 		"X-Ops-Timestamp:" + ts,
 		"X-Ops-UserId:" + s.ClientName,
-		"X-Ops-Server-API-Version:1",
+		"X-Ops-Server-API-Version:" + apiVersion,
 	}, "\n")
 	digest := sha256.Sum256([]byte(canonical))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, s.Key, crypto.SHA256, digest[:])
@@ -64,7 +69,7 @@ func (s Signer) Sign(req *http.Request) error {
 	h.Set("X-Ops-Userid", s.ClientName)
 	h.Set("X-Ops-Timestamp", ts)
 	h.Set("X-Ops-Content-Hash", hash)
-	h.Set("X-Ops-Server-API-Version", "1")
+	h.Set("X-Ops-Server-API-Version", apiVersion)
 	enc := base64.StdEncoding.EncodeToString(sig)
 	for i := 1; len(enc) > 0; i++ {
 		n := min(60, len(enc))
