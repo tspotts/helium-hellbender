@@ -73,7 +73,7 @@ func (a *app) cmdSync(args []string) int {
 	var reports []syncer.Report
 	var err error
 	if isTerminal(a.err) {
-		prog := &syncProgress{w: a.err}
+		prog := newSyncProgress(a.err)
 		reports, err = syncer.SyncProgress(a.cfg, a.cache, names, a.now(), prog.update)
 		prog.finish()
 	} else {
