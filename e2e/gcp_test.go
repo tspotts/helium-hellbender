@@ -19,9 +19,10 @@ type tokenRequest struct {
 	form                      url.Values
 }
 
-// UNVERIFIED: guessed shape. Not yet a recording of a real token response;
-// scripts/smoke-live.sh records the real one.
-const defaultTokenBody = `{"access_token":"fake-adc-token","expires_in":3599,"token_type":"Bearer"}`
+// Recorded 2026-10-23 with scripts/smoke-live.sh from an authorized_user
+// refresh at oauth2.googleapis.com/token (HTTP 200); the token is fake and
+// the scope is shortened. hh reads only access_token.
+const defaultTokenBody = `{"access_token":"fake-adc-token","expires_in":3599,"scope":"https://www.googleapis.com/auth/cloud-platform openid","token_type":"Bearer"}`
 
 // fakeGCP is an in-process fake of the Compute API: each project serves
 // whatever body/status is currently set for it.
