@@ -25,26 +25,26 @@ func NewClient() *Client {
 // Sync (tokens live about an hour). hh stores no credentials.
 func adcToken() func(context.Context) (string, error) {
 	var (
-		mu  sync.Mutex
-		tok string
-		err error
-		got bool
+		mu        sync.Mutex
+		tok       string
+		cachedErr error
+		got       bool
 	)
 	return func(ctx context.Context) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if got {
-			return tok, err
+			return tok, cachedErr
 		}
-		out, e := exec.CommandContext(ctx, "gcloud", "auth", "application-default", "print-access-token").Output()
+		out, err := exec.CommandContext(ctx, "gcloud", "auth", "application-default", "print-access-token").Output()
 		got = true
-		if e != nil {
-			msg := e.Error()
-			if ee, ok := e.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
+		if err != nil {
+			msg := err.Error()
+			if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
 				msg = strings.TrimSpace(string(ee.Stderr))
 			}
-			err = fmt.Errorf("gcloud application-default credentials unavailable: %s (run `gcloud auth application-default login`)", msg)
-			return "", err
+			cachedErr = fmt.Errorf("gcloud application-default credentials unavailable: %s (run `gcloud auth application-default login`)", msg)
+			return "", cachedErr
 		}
 		tok = strings.TrimSpace(string(out))
 		return tok, nil
