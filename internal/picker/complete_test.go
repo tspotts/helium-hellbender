@@ -340,7 +340,7 @@ func TestAShortTerminalGetsOneLineInsteadOfTheBox(t *testing.T) {
 
 func TestKeyHintsFollowTheCompletion(t *testing.T) {
 	plain := New(engine, "")
-	if !strings.Contains(strip(plain.View(80, 24)), "enter: connect  esc: cancel\n") {
+	if !strings.Contains(strip(plain.View(80, 24)), "enter: connect  esc: cancel  ?: help\n") {
 		t.Fatalf("completion off changed the hints:\n%s", strip(plain.View(80, 24)))
 	}
 	m := completing(regionHosts(8), "region:")
