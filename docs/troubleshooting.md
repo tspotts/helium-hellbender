@@ -10,14 +10,14 @@ Back to the [README](../README.md). Start with `hh sources`: it shows per-Scope 
 | `hh` runs a different program | Run `type hh`. An alias, or another `hh` earlier on your `PATH`, is shadowing it. Remove the alias or call the binary by its path. |
 | `ssh not found in PATH` | Install OpenSSH, or fix your `PATH`. |
 | GCP Sync fails with an authentication error | Run `gcloud auth application-default login`. |
-| Chef Sync fails or finds nothing | Run the same `knife search node '<query>' -i` yourself. `profile`, `config` and credentials are knife's. Use `name:` rather than `fqdn:` in queries. |
+| Chef Sync fails or finds nothing | `hh sources` shows the error line; see [Chef errors](configuration.md#chef-errors). Check the credentials (`~/.chef/credentials` profile, or `client_name`, `client_key` and `chef_server_url`), that the server certificate is trusted (`ssl_ca_file`), and the `query`. Use `name:` rather than `fqdn:` in queries. |
 | Relbase Sync fails or finds nothing | `hh sources` shows the HTTP status, the `status` Relbase answered or the parse error; the cached Hosts stay until a Sync succeeds. Open `url` (with `?` and `query` appended) in a browser or with `curl`: it must answer `{"status": "success", "data": [...]}`. Relbase ignores a parameter name it does not know, and a `query` that matches nothing empties the Source without a warning. |
 | `unknown config keys: ...` | A key is misspelled, or belongs to a different Source `type`. |
 | A host is missing | Run `hh sources` to see per-Scope errors. Check `exclude_hosts`, Chef or Relbase `query` and GCP `include`/`exclude`. |
 | `hh sync` exits 5 | At least one Scope failed or was partial. `hh sources` shows which, and why. |
 | The stale warning keeps appearing | Run `hh sync`, set `auto_sync = true`, or raise `stale_after`. Turn the warning off with `warn_stale = false`. |
 | Background Sync seems to do nothing | For `auto_sync`, read `~/.local/state/hh/sync.log`; it is overwritten on each run. For a scheduled job, read the log you redirected to (or `journalctl --user -u hh-sync.service`). |
-| The scheduled job fails but the same command works in your shell | Cron, launchd and systemd all start with a minimal `PATH`. Set `PATH` in the crontab, plist or unit so it includes `gcloud` and `knife`, and use absolute paths. |
+| The scheduled job fails but the same command works in your shell | Cron, launchd and systemd all start with a minimal `PATH`. Set `PATH` in the crontab, plist or unit so it includes `gcloud` (Chef and Relbase Sources need no tool), and use absolute paths. |
 | `several matches` and exit 4 | There is no terminal for the picker. Refine the query or pipe `hh search --json`. |
 | Results look wrong or corrupt | Run `hh clear-cache`, then `hh sync`. |
 
