@@ -60,7 +60,7 @@ func (r Report) line(timed bool) string {
 	}
 	took := ""
 	if timed {
-		took = ", " + formatDuration(r.Duration)
+		took = ", " + FormatDuration(r.Duration)
 	}
 	s := fmt.Sprintf("%s: %s (%d scopes, %d hosts%s%s)", r.Source, state, r.Scopes, r.Hosts, excluded, took)
 	for _, e := range r.Errors {
@@ -72,9 +72,9 @@ func (r Report) line(timed bool) string {
 	return s
 }
 
-// formatDuration shows tenths of a second from one second up, whole
+// FormatDuration is how hh prints a runtime: it shows tenths of a second from one second up, whole
 // milliseconds below, and "<1ms" under that.
-func formatDuration(d time.Duration) string {
+func FormatDuration(d time.Duration) string {
 	if d >= time.Second {
 		return d.Round(100 * time.Millisecond).String()
 	}
