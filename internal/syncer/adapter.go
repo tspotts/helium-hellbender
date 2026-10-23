@@ -66,11 +66,15 @@ func (gcpAdapter) fetch(src config.Source, req request) fetched {
 	return fetchGCP(src, req)
 }
 
+// resolveChefCredentials is chef.ResolveCredentials; a test replaces it to see
+// whether credentials were touched.
+var resolveChefCredentials = chef.ResolveCredentials
+
 type chefAdapter struct{}
 
 func (chefAdapter) fetch(src config.Source, req request) fetched {
 	return fetched{Fetched: req.reportOne(src, func() model.Fetched {
-		creds, err := chef.ResolveCredentials(chef.CredentialsInput{
+		creds, err := resolveChefCredentials(chef.CredentialsInput{
 			ClientName: src.ClientName, ClientKey: src.ClientKey, ServerURL: src.ChefServerURL,
 			Profile: src.Profile, SSLCAFile: src.SSLCAFile,
 		}, chef.EnvFromOS())
