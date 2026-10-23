@@ -34,13 +34,14 @@ const searchBody = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"
 const maxBody = 64 << 20
 
 // Options configures one Chef Source that queries the Chef Server API
-// in-process. It replaces Options when the knife Source is removed.
+// in-process.
 type Options struct {
 	// Creds comes from ResolveCredentials. It carries key material: never
 	// log or format it.
 	Creds Credentials
 	// Query is the search query: default "*:*", surrounding whitespace
-	// trimmed; a query with no ":" is fuzzed as knife does.
+	// trimmed; a query with no ":" is fuzzed (the rewrite knife applied, kept for
+	// compatibility).
 	Query string
 	// Timeout bounds the whole Scope fetch, all pages; zero means
 	// DefaultTimeout.
@@ -71,7 +72,7 @@ func Fetch(source string, opts Options) model.Fetched {
 	return out
 }
 
-// searchQuery trims the query and applies knife's fuzzing.
+// searchQuery trims the query and applies the fuzzing rewrite knife applied, kept for compatibility.
 func searchQuery(q string) string {
 	q = strings.TrimSpace(q)
 	switch {
