@@ -36,6 +36,9 @@ type Options struct {
 	// not Authoritative and Enumerated is false.
 	SkipEnumeration bool
 	KnownProjects   []string
+	// Progress, when set, hears how many Scopes will be fetched, then each as
+	// it finishes. It is called from several goroutines.
+	Progress func(model.Progress)
 }
 
 const (
@@ -113,7 +116,10 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 			enumerated = false
 			res.Exists = append(res.Exists, parent)
 			if opts.Due == nil || opts.Due(parent) {
-				res.Scopes = append(res.Scopes, model.ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error(), Duration: took})
+				failed := model.ScopeResult{Scope: parent, Status: model.StatusFailed, Err: "enumerating projects: " + err.Error(), Duration: took}
+				res.Scopes = append(res.Scopes, failed)
+				report(opts, model.Progress{Source: source, Planned: 1})
+				report(opts, model.Progress{Source: source, Scope: failed})
 			}
 		}
 	}
@@ -133,6 +139,13 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 		workers = defaultWorkers
 	}
 	res.Exists = append(res.Exists, projects...)
+	planned := 0
+	for _, p := range projects {
+		if opts.Due == nil || opts.Due(p) {
+			planned++
+		}
+	}
+	report(opts, model.Progress{Source: source, Planned: planned})
 	results := make([]model.ScopeResult, len(projects))
 	fetchedAt := make([]bool, len(projects))
 	sem := make(chan struct{}, workers)
@@ -150,6 +163,7 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 			start := time.Now()
 			results[i] = fetchProject(ctx, source, p, opts, c)
 			results[i].Duration = time.Since(start)
+			report(opts, model.Progress{Source: source, Scope: results[i]})
 		}()
 	}
 	wg.Wait()
@@ -161,6 +175,12 @@ func Fetch(ctx context.Context, source string, opts Options, c *Client) Result {
 	sort.SliceStable(res.Scopes, func(i, j int) bool { return res.Scopes[i].Scope < res.Scopes[j].Scope })
 	sort.Strings(res.Exists)
 	return res
+}
+
+func report(opts Options, p model.Progress) {
+	if opts.Progress != nil {
+		opts.Progress(p)
+	}
 }
 
 func parents(opts Options) []string {

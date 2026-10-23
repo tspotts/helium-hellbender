@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/lock"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
@@ -58,7 +59,7 @@ func (a *app) cmdSync(args []string) int {
 		if err != nil {
 			return a.fail(err)
 		}
-		return a.printReports(a.out, reports)
+		return a.printReports(a.out, reports, false)
 	}
 
 	l, waited, code := a.acquireForeground()
@@ -70,17 +71,54 @@ func (a *app) cmdSync(args []string) int {
 		// The sync we waited for has just filled the Cache.
 		return ExitOK
 	}
-	reports, err := syncer.Sync(a.cfg, a.cache, names, a.now())
+	var reports []syncer.Report
+	var err error
+	timed := isTerminal(a.err)
+	started := a.now()
+	if timed {
+		prog := newSyncProgress(a.err, a.now)
+		stop := make(chan struct{})
+		stopped := make(chan struct{})
+		go func() {
+			defer close(stopped)
+			t := time.NewTicker(100 * time.Millisecond)
+			defer t.Stop()
+			for {
+				select {
+				case <-t.C:
+					prog.tick()
+				case <-stop:
+					return
+				}
+			}
+		}()
+		reports, err = syncer.SyncProgress(a.cfg, a.cache, names, started, prog.update)
+		close(stop)
+		<-stopped
+		prog.finish()
+	} else {
+		reports, err = syncer.Sync(a.cfg, a.cache, names, a.now())
+	}
 	if err != nil {
 		return a.fail(err)
 	}
-	return a.printReports(a.out, reports)
+	code = a.printReports(a.out, reports, timed)
+	if timed {
+		fmt.Fprintf(a.out, "total: %s\n", syncer.FormatDuration(a.now().Sub(started)))
+	}
+	return code
 }
 
-func (a *app) printReports(w io.Writer, reports []syncer.Report) int {
+// printReports prints one summary per Source, with its runtime when timed:
+// the runtime varies run to run, so it stays out of output a script reads.
+func (a *app) printReports(w io.Writer, reports []syncer.Report, timed bool) int {
 	code := ExitOK
 	for _, r := range reports {
-		fmt.Fprintln(w, r.Line())
+		if timed {
+			fmt.Fprintln(w, r.TimedLine())
+		} else {
+			fmt.Fprintln(w, r.Line())
+		}
 		if !r.OK() {
 			code = ExitPartial
 		}

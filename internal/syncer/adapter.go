@@ -21,6 +21,28 @@ type request struct {
 	background bool
 	cached     []cache.ScopeStatus // this Source's Scopes in the Cache
 	staleAfter time.Duration       // the Source's Stale threshold
+	// progress, when set, hears how many Scopes the adapter will fetch, then
+	// each as it finishes. It may be called from several goroutines.
+	progress func(model.Progress)
+}
+
+func (r request) report(p model.Progress) {
+	if r.progress != nil {
+		r.progress(p)
+	}
+}
+
+// reportOne is the progress of a Source with a single Scope that is fetched
+// in one call: planned before the fetch, finished after it.
+func (r request) reportOne(src config.Source, fetch func() model.Fetched) model.Fetched {
+	if r.due == nil || r.due(src.Name) {
+		r.report(model.Progress{Source: src.Name, Planned: 1})
+	}
+	f := fetch()
+	for _, res := range f.Results {
+		r.report(model.Progress{Source: src.Name, Scope: res})
+	}
+	return f
 }
 
 // adapter fetches one configured Source. Sync alone stamps SourceType on
@@ -47,20 +69,31 @@ func (gcpAdapter) fetch(src config.Source, req request) fetched {
 type chefAdapter struct{}
 
 func (chefAdapter) fetch(src config.Source, req request) fetched {
-	return fetched{Fetched: chef.Fetch(src.Name, chef.Options{
-		Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
-		Due: req.due,
+	return fetched{Fetched: req.reportOne(src, func() model.Fetched {
+		return chef.Fetch(src.Name, chef.Options{
+			Profile: src.Profile, Config: src.Config, Knife: src.Knife, Query: src.Query,
+			Due: req.due,
+		})
 	})}
 }
 
 type inventoryAdapter struct{}
 
 func (inventoryAdapter) fetch(src config.Source, req request) fetched {
-	return fetched{Fetched: inventory.Fetch(src.Name, src.Paths, req.due)}
+	// Reading local files is quick, so the Scopes are planned and finished
+	// together once they are read.
+	f := inventory.Fetch(src.Name, src.Paths, req.due)
+	req.report(model.Progress{Source: src.Name, Planned: len(f.Results)})
+	for _, res := range f.Results {
+		req.report(model.Progress{Source: src.Name, Scope: res})
+	}
+	return fetched{Fetched: f}
 }
 
 type relbaseAdapter struct{}
 
 func (relbaseAdapter) fetch(src config.Source, req request) fetched {
-	return fetched{Fetched: relbase.Fetch(src.Name, relbase.Options{URL: src.URL, Query: src.Query, Due: req.due})}
+	return fetched{Fetched: req.reportOne(src, func() model.Fetched {
+		return relbase.Fetch(src.Name, relbase.Options{URL: src.URL, Query: src.Query, Due: req.due})
+	})}
 }
