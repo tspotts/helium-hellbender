@@ -256,3 +256,9 @@ Matched characters in deep blue. A spinning star flies in from the right and lod
 A bare light-green spinner glyph (`─ \ │ /`) bouncing along the matched characters only, which are bold green, drawn in place of the matched character it is on. It moves one match about every 0.1 second and turns one frame each step: clockwise heading right, counterclockwise heading left. Unmatched characters are never covered.
 
 ![picker_highlight = "spinline"](assets/demos/highlight/spinline.gif)
+
+### `"blackhole"`
+
+A fall into a black hole, about every two seconds. The match brightens from blue toward white as you speed up, then the tide pulls each character toward the middle of the match, the ends first: it is drawn out into a line, reddens and goes dark. One star is left at the middle, and fades. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched.
+
+![picker_highlight = "blackhole"](assets/demos/highlight/blackhole.gif)
