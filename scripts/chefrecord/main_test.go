@@ -36,9 +36,9 @@ func fixture(t *testing.T) (*fakechef.Server, []string) {
 	}
 	srv.SetNodes(nodes)
 	srv.SetInject(func(n int, r *http.Request) *fakechef.Response {
-		// UNVERIFIED: guessed shape of a real server's bad-query 400.
+		// The recorded bad-query 400 (e2e/testdata/chef/recorded/bad-query.http).
 		if strings.Contains(r.URL.Query().Get("q"), "[") {
-			return &fakechef.Response{Status: 400, Body: `{"error":["invalid query"]}`}
+			return &fakechef.Response{Status: 400, Body: `{"error":["invalid search query: 'name:['"]}`}
 		}
 		return nil
 	})
@@ -95,7 +95,7 @@ func TestRecordsRawResponsePerProbe(t *testing.T) {
 
 	// What we write: status, headers and raw body per probe.
 	o := out.String()
-	for _, want := range []string{"HTTP 200", "HTTP 400", "Content-Type: application/json", `"total":1500`, `{"error":["invalid query"]}`, "node0000.example.test"} {
+	for _, want := range []string{"HTTP 200", "HTTP 400", "Content-Type: application/json", `"total":1500`, `{"error":["invalid search query: 'name:['"]}`, "node0000.example.test"} {
 		if !strings.Contains(o, want) {
 			t.Errorf("output missing %q", want)
 		}

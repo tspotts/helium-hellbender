@@ -237,7 +237,7 @@ func (f fetcher) page(ctx context.Context, start int) (pageResult, error) {
 	if resp.StatusCode != http.StatusOK {
 		return pageResult{}, f.statusError(resp, body)
 	}
-	// UNVERIFIED: guessed shape (total as a number, rows[].data).
+	// Recorded shape: {"total":N,"start":N,"rows":[{"url":…,"data":{…}}]}.
 	var doc struct {
 		Total int         `json:"total"`
 		Rows  []searchRow `json:"rows"`
@@ -267,7 +267,7 @@ func (f fetcher) transportError(err error) error {
 
 // statusError turns a non-200 answer into the error line.
 func (f fetcher) statusError(resp *http.Response, body []byte) error {
-	// UNVERIFIED: guessed shape (error bodies are {"error":["..."]}).
+	// Recorded for 400 and 404 (not for 401, 403 or 5xx): {"error":["..."]}.
 	var doc struct {
 		Error []string `json:"error"`
 	}
@@ -291,7 +291,8 @@ func (f fetcher) statusError(resp *http.Response, body []byte) error {
 		if msg == "" {
 			msg = "HTTP " + resp.Status
 		}
-		return fmt.Errorf("%s; check chef_server_url", msg)
+		// The server's sentence ends in a period ("organization 'x' does not exist.").
+		return fmt.Errorf("%s; check chef_server_url", strings.TrimSuffix(msg, "."))
 	case status == 400:
 		return fmt.Errorf("Chef rejected the query: %s", msg)
 	case status >= 500:

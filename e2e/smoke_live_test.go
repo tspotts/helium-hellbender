@@ -100,9 +100,9 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 	f := newFakeGCP(t)
 	c := e.fakeChef(chefFixture()...)
 	c.SetInject(func(n int, r *http.Request) *fakechef.Response {
-		// UNVERIFIED: guessed shape of the real server's bad-query 400.
+		// The recorded bad-query 400 (e2e/testdata/chef/recorded/bad-query.http).
 		if strings.Contains(r.URL.Query().Get("q"), "name:[") {
-			return &fakechef.Response{Status: 400, Body: `{"error":["invalid query: name:["]}`}
+			return &fakechef.Response{Status: 400, Body: `{"error":["invalid search query: 'name:['"]}`}
 		}
 		return nil
 	})
@@ -132,7 +132,7 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 	notContains(t, out, "knife")
 	contains(t, out, "total = 4 rows = 4")
 	contains(t, out, "HTTP 400")
-	contains(t, out, "invalid query: name:[")
+	contains(t, out, "invalid search query: 'name:['")
 	contains(t, out, "web1.prod.example.com")
 	contains(t, out, "web-1")
 	if !strings.Contains(strings.Join(f.requests, "\n"), "Bearer fake-adc-token /compute/v1/projects/proj-off") {
