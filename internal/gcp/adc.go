@@ -38,6 +38,7 @@ func NewClient() *Client {
 		src.url = c.Endpoint + "/token"
 	}
 	c.Token = src.token
+	c.Remint = src.remint
 	return c
 }
 
@@ -47,10 +48,31 @@ type tokenSource struct {
 	http *http.Client
 	url  string
 
-	mu     sync.Mutex
-	tok    string
-	err    error
-	loaded bool
+	mu       sync.Mutex
+	tok      string
+	err      error
+	loaded   bool
+	reminted bool
+}
+
+// remint drops rejected so the next token call exchanges again, and reports
+// whether it did. Only the first rejection of the current token does, and
+// only once per process: concurrent requests rejected with the same token
+// share one exchange, and a token rejected a second time stays rejected.
+func (s *tokenSource) remint(rejected string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reminted {
+		// A concurrent request already replaced the token, or is doing so
+		// now (!loaded): retry with it. If the replacement itself was
+		// rejected, there is nothing left to try.
+		return !s.loaded || s.tok != rejected
+	}
+	if !s.loaded || s.tok != rejected {
+		return false
+	}
+	s.loaded, s.reminted = false, true
+	return true
 }
 
 func (s *tokenSource) token(ctx context.Context) (string, error) {
