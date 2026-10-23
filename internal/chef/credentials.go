@@ -196,7 +196,7 @@ func loadProfile(want string, env Env, chefDir string) (profileFields, string, s
 		return notFound()
 	}
 	var p profileFields
-	var clientName string // client_name, used when node_name is absent
+	var clientName string // client_name, preferred over node_name (Chef RFC 099)
 	for k, dst := range map[string]*string{
 		"node_name": &p.NodeName, "client_name": &clientName, "client_key": &p.ClientKey, "chef_server_url": &p.ServerURL,
 		"ssl_ca_file": &p.SSLCAFile, "ssl_ca_path": &p.SSLCAPath, "ssl_verify_mode": &p.SSLVerifyMode,
@@ -211,7 +211,7 @@ func loadProfile(want string, env Env, chefDir string) (profileFields, string, s
 		}
 		*dst = s
 	}
-	if p.NodeName == "" {
+	if clientName != "" {
 		p.NodeName = clientName
 	}
 	return p, name, file, nil
