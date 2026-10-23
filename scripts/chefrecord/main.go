@@ -53,6 +53,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	caFile := fs.String("ssl-ca-file", getenv("CHEFRECORD_SSL_CA_FILE"), "extra CA bundle to trust (env CHEFRECORD_SSL_CA_FILE)")
 	probeName := fs.String("probe", "", "run only this probe: "+probeNames())
 	query := fs.String("query", "", "run one probe with this query instead of the fixed probes")
+	apiVersion := fs.String("api-version", "", "X-Ops-Server-API-Version to send and sign (default 1; knife sends 2)")
+	noUA := fs.Bool("no-user-agent", false, "send no User-Agent header (knife sends none)")
 	count := fs.Bool("count", false, "page through the query (default *:*) and print total reported against rows fetched")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -116,7 +118,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		Timeout:   time.Minute,
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}},
 	}
-	signer := chef.Signer{ClientName: *name, Key: key}
+	signer := chef.Signer{ClientName: *name, Key: key, APIVersion: *apiVersion}
 
 	send := func(p probe) (*http.Response, error) {
 		u := strings.TrimSuffix(*server, "/") + "/search/node?" + chef.SearchQuery(p.q, p.start, 1000)
@@ -127,6 +129,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		req.Header.Set("Content-Type", "application/json")
 		if err := signer.Sign(req); err != nil {
 			return nil, err
+		}
+		if *noUA {
+			req.Header.Set("User-Agent", "") // an empty value suppresses Go's default
 		}
 		return client.Do(req)
 	}
