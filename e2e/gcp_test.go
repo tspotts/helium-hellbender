@@ -38,6 +38,11 @@ type fakeGCP struct {
 	tokens      []tokenRequest
 	tokenStatus int
 	tokenBody   string
+	// tokenQueue holds access tokens the token endpoint hands out in order
+	// before it falls back to tokenBody. acceptToken, when set, makes every
+	// Compute request that does not carry it answer 401.
+	tokenQueue  []string
+	acceptToken string
 }
 
 func newFakeGCP(t *testing.T) *fakeGCP {
@@ -49,6 +54,10 @@ func newFakeGCP(t *testing.T) *fakeGCP {
 			f.mu.Lock()
 			f.tokens = append(f.tokens, tokenRequest{r.Method, r.URL.Path, r.Header.Get("Content-Type"), form})
 			st, body := f.tokenStatus, f.tokenBody
+			if len(f.tokenQueue) > 0 {
+				body = fmt.Sprintf(`{"access_token":%q,"expires_in":3599,"token_type":"Bearer"}`, f.tokenQueue[0])
+				f.tokenQueue = f.tokenQueue[1:]
+			}
 			f.mu.Unlock()
 			w.WriteHeader(st)
 			w.Write([]byte(body))
@@ -71,7 +80,14 @@ func newFakeGCP(t *testing.T) *fakeGCP {
 		f.mu.Lock()
 		st, body := f.status[p], f.body[p]
 		f.requests = append(f.requests, r.Header.Get("Authorization")+" "+r.URL.Path)
+		accept := f.acceptToken
 		f.mu.Unlock()
+		if accept != "" && r.Header.Get("Authorization") != "Bearer "+accept {
+			// UNVERIFIED: guessed shape (401 body)
+			w.WriteHeader(401)
+			w.Write([]byte(`{"error":{"code":401,"message":"Invalid Credentials","errors":[{"reason":"authError"}]}}`))
+			return
+		}
 		if st == 0 {
 			st = 200
 		}
