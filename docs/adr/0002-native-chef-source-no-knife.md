@@ -8,7 +8,7 @@ Decisions that are hard to reverse and surprising without context:
 - **`knife.rb` is no longer read.** `hh` does not discover `~/.chef/config.rb` or `knife.rb`. A user whose `knife.rb` shadowed their credentials profile may now reach a different server or use a different key.
 - **Explicit keys wholly override the profile.** Setting any of `client_name`, `client_key` or `chef_server_url` requires all three and never reads `~/.chef/credentials`; mixing in `profile` is an error. There is no field-by-field merge.
 - **TLS is always verified.** There is no off switch: a profile with `:verify_none` is rejected, and a private CA is trusted through `ssl_ca_file`. No mutual TLS.
-- **Hand-rolled signing.** Chef protocol 1.3 (RSA PKCS#1 v1.5 over SHA-256) on the standard library, with no Chef client library, because the available Go library is stale and pulls in a large dependency tree.
+- **Hand-rolled signing.** Chef protocol 1.3 (RSA PKCS#1 v1.5 over SHA-256) on the standard library, with no Chef client library, because the available Go library is stale and pulls in a large dependency tree. The signer reproduces mixlib-authentication's own v1.3 test vector byte for byte (`internal/chef/mixlib_vector_test.go`), and the Chef SaaS front end additionally requires an `X-Chef-Version` header, or it answers an HTML 404 before authenticating.
 
 ## Consequences
 
