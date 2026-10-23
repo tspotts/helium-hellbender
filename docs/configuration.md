@@ -97,6 +97,10 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef`
 | `quota_project` | Project to bill API calls to. |
 | `workers` | Parallel fetches. Default 8. |
 
+**GCP credentials.** `hh` calls the Google APIs itself and never runs `gcloud`. It uses your Application Default Credentials, found in this order: the file named by `GOOGLE_APPLICATION_CREDENTIALS`, then `~/.config/gcloud/application_default_credentials.json` (the file `gcloud auth application-default login` writes; `CLOUDSDK_CONFIG` moves its directory). Two credential types are supported: `authorized_user` (a `gcloud` login) and `service_account` (a key file). Any other type, such as workload identity federation, is rejected with an error naming it. `hh` asks Google for one access token per run, keeps it in memory, and never writes to the credentials file. If the API rejects the token, it asks once more, then gives up. A revoked or expired login fails the Scope, keeps the cached Hosts and marks the Scope Stale; run `gcloud auth application-default login` again.
+
+`hh` reads only the environment variables `GOOGLE_APPLICATION_CREDENTIALS` and `CLOUDSDK_CONFIG` for GCP.
+
 **`chef`** queries the Chef Server API itself (a signed partial search over HTTPS): no tool needs to be installed. Every key is optional when a `~/.chef/credentials` profile supplies the credentials.
 
 | Key | Meaning |
