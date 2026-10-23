@@ -12,6 +12,7 @@ package main
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -51,8 +52,28 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	keyPath := fs.String("client-key", getenv("CHEFRECORD_CLIENT_KEY"), "path to the RSA client key (env CHEFRECORD_CLIENT_KEY)")
 	server := fs.String("server-url", getenv("CHEFRECORD_SERVER_URL"), "https URL including /organizations/<org> (env CHEFRECORD_SERVER_URL)")
 	caFile := fs.String("ssl-ca-file", getenv("CHEFRECORD_SSL_CA_FILE"), "extra CA bundle to trust (env CHEFRECORD_SSL_CA_FILE)")
+	probeName := fs.String("probe", "", "run only this probe: "+probeNames())
+	query := fs.String("query", "", "run one probe with this query instead of the fixed probes")
+	count := fs.Bool("count", false, "page through the query (default *:*) and print total reported against rows fetched")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+
+	run1 := probes
+	if *query != "" {
+		run1 = []probe{{"custom", *query, 0}}
+	}
+	if *probeName != "" {
+		run1 = nil
+		for _, p := range probes {
+			if p.name == *probeName {
+				run1 = []probe{p}
+			}
+		}
+		if run1 == nil {
+			fmt.Fprintf(stderr, "chefrecord: unknown probe %q (probes: %s)\n", *probeName, probeNames())
+			return 2
+		}
 	}
 
 	var unset []string
@@ -98,23 +119,37 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	}
 	signer := chef.Signer{ClientName: *name, Key: key}
 
-	code := 0
-	for _, p := range probes {
-		fmt.Fprintf(stdout, "=== probe %s (q=%s start=%d) ===\n", p.name, p.q, p.start)
+	send := func(p probe) (*http.Response, error) {
 		u := fmt.Sprintf("%s/search/node?q=%s&start=%d&rows=1000", strings.TrimSuffix(*server, "/"), url.QueryEscape(p.q), p.start)
 		req, err := http.NewRequest("POST", u, strings.NewReader(body))
 		if err != nil {
-			fmt.Fprintf(stdout, "error: %v\n\n", err)
-			code = 1
-			continue
+			return nil, err
 		}
 		req.Header.Set("Content-Type", "application/json")
 		if err := signer.Sign(req); err != nil {
-			fmt.Fprintf(stdout, "error: %v\n\n", err)
-			code = 1
-			continue
+			return nil, err
 		}
-		resp, err := client.Do(req)
+		return client.Do(req)
+	}
+
+	if *count {
+		q := "*:*"
+		if *query != "" {
+			q = *query
+		}
+		total, rows, err := countRows(send, q)
+		if err != nil {
+			fmt.Fprintf(stderr, "chefrecord: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "total = %d rows = %d\n", total, rows)
+		return 0
+	}
+
+	code := 0
+	for _, p := range run1 {
+		fmt.Fprintf(stdout, "=== probe %s (q=%s start=%d) ===\n", p.name, p.q, p.start)
+		resp, err := send(p)
 		if err != nil {
 			fmt.Fprintf(stdout, "error: %v\n\n", err)
 			code = 1
@@ -141,4 +176,43 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		fmt.Fprintln(stdout)
 	}
 	return code
+}
+
+func probeNames() string {
+	var n []string
+	for _, p := range probes {
+		n = append(n, p.name)
+	}
+	return strings.Join(n, ", ")
+}
+
+// countRows pages through q the way hh does (start += 1000 until start >=
+// total) and returns the total the server reported and the rows it sent.
+func countRows(send func(probe) (*http.Response, error), q string) (total, rows int, err error) {
+	for start := 0; ; start += 1000 {
+		resp, err := send(probe{"count", q, start})
+		if err != nil {
+			return 0, 0, err
+		}
+		raw, rerr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if rerr != nil {
+			return 0, 0, rerr
+		}
+		if resp.StatusCode != 200 {
+			return 0, 0, fmt.Errorf("HTTP %d at start=%d: %s", resp.StatusCode, start, raw)
+		}
+		var page struct {
+			Total int               `json:"total"`
+			Rows  []json.RawMessage `json:"rows"`
+		}
+		if err := json.Unmarshal(raw, &page); err != nil {
+			return 0, 0, fmt.Errorf("start=%d: %v", start, err)
+		}
+		total = page.Total
+		rows += len(page.Rows)
+		if start+1000 >= total {
+			return total, rows, nil
+		}
+	}
 }
