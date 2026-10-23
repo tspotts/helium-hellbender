@@ -12,7 +12,11 @@ The `picker_layout` setting picks the Layout. Besides the `--picker-layout` flag
 | `"side-by-side"` | Side-by-side layout at any width. In a narrow terminal the panes are cramped and tiles are clipped. |
 | `"auto"` | Side-by-side layout when the terminal is at least 100 columns wide; Stacked layout when narrower. |
 
-![The three --picker-layout values on the demo fleet: stacked, side-by-side, and auto switching as the terminal is resized across 100 columns](assets/demos/picker_layout.gif)
+The three values side by side, each run on the demo fleet in the same 1300-pixel terminal (click one for full size). `"auto"` is resized across 100 columns while it runs:
+
+| `--picker-layout stacked` | `--picker-layout side-by-side` | `--picker-layout auto` |
+| --- | --- | --- |
+| [![stacked: the Host detail below the Host list](assets/demos/picker_layout_stacked.gif)](assets/demos/picker_layout_stacked.gif) | [![side-by-side: the Host detail in a pane to the right of the Host list](assets/demos/picker_layout_side-by-side.gif)](assets/demos/picker_layout_side-by-side.gif) | [![auto: side by side while the terminal is wide, stacked when it is resized below 100 columns](assets/demos/picker_layout_auto.gif)](assets/demos/picker_layout_auto.gif) |
 
 With `"auto"` the width is checked on every frame, so resizing the window switches between the two. The side-by-side Layout puts the Host list on the left, as wide as the longest Host name needs (at least 20 columns, at most about 40% of the width), then a divider, then the Host detail pane. The Host list gets the full height, and the tiles flow within the pane using the pane's width and height, in the Tile flow below.
 
@@ -115,7 +119,11 @@ Source tile colour follows the Source type (GCP blue, Chef orange, inventory gre
 
 The `tile_flow` setting picks how the Source tiles are arranged. It applies in both Layouts, using the width and height the Host detail has in that Layout. Besides the `--tile-flow` flag there is no toggle key.
 
-![One host seen by eight Sources, drawn with --tile-flow strips, columns and packed-columns; every flow ends in a "+N more sources" line.](assets/demos/tile_flow.gif)
+One host seen by eight Sources, drawn with each flow in the same terminal (click one for full size); every flow ends in a "+N more sources" line:
+
+| `--tile-flow strips` | `--tile-flow columns` | `--tile-flow packed-columns` |
+| --- | --- | --- |
+| [![strips: Tile strips whose tiles share a height](assets/demos/tile_flow_strips.gif)](assets/demos/tile_flow_strips.gif) | [![columns: every tile at the size it needs, in columns filled in tile order](assets/demos/tile_flow_columns.gif)](assets/demos/tile_flow_columns.gif) | [![packed-columns: columns of balanced height, a small tile filling a gap](assets/demos/tile_flow_packed-columns.gif)](assets/demos/tile_flow_packed-columns.gif) |
 
 | `tile_flow` | Flow |
 | --- | --- |
@@ -209,7 +217,11 @@ Matching ignores case, and the key and separator stay as typed. A value that is 
 | `"hide"` | Left out; if every choice is empty the box does not open. |
 | `"keep"` | Shown like any other choice. |
 
-![The Query `prod platform_version:` under each --picker-empty-choices value: 18.04 is an Empty Choice, shown faint under dim, left out under hide and normal under keep. Under hide, `app canary:` has only empty choices, so Tab opens no box.](assets/demos/picker_empty_choices.gif)
+The Query `prod platform_version:` under each value (click one for full size). 18.04 is an Empty Choice. Under `hide`, `app canary:` has only empty choices, so Tab opens no box:
+
+| `--picker-empty-choices dim` | `--picker-empty-choices hide` | `--picker-empty-choices keep` |
+| --- | --- | --- |
+| [![dim: 18.04 faint, after 22.04 and 20.04](assets/demos/picker_empty_choices_dim.gif)](assets/demos/picker_empty_choices_dim.gif) | [![hide: 18.04 left out; app canary: opens no box](assets/demos/picker_empty_choices_hide.gif)](assets/demos/picker_empty_choices_hide.gif) | [![keep: 18.04 shown like any other choice](assets/demos/picker_empty_choices_keep.gif)](assets/demos/picker_empty_choices_keep.gif) |
 
 The setting only matters while `picker_autocomplete` is on; with it off there is no box.
 
