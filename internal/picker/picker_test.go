@@ -248,7 +248,7 @@ func TestViewShowsListAndFooter(t *testing.T) {
 func TestViewKeepsAddressesAndLabelsInsideTheirTile(t *testing.T) {
 	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
 	above, tiles, _ := strings.Cut(v, "╭")
-	for _, s := range []string{"10.0.0.9", "team=storage"} {
+	for _, s := range []string{"10.0.0.9", "team storage"} {
 		if strings.Contains(above, s) {
 			t.Errorf("%q leaks above the tiles:\n%s", s, v)
 		}
@@ -426,7 +426,7 @@ func TestViewHighlightsMatchesInTiles(t *testing.T) {
 		t.Errorf("tile value not highlighted:\n%q", v)
 	}
 	v = New(fixedHosts(tiledHost()), "storage").View(120, 30)
-	if !strings.Contains(v, "team="+hlStyle.Render("storage")) {
+	if !strings.Contains(v, dimStyle.Render("team")+" "+hlStyle.Render("storage")) {
 		t.Errorf("label not highlighted:\n%q", v)
 	}
 }

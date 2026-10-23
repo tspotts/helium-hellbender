@@ -124,7 +124,6 @@ func TestHighlight(t *testing.T) {
 		// Only a Host name is matched as a subsequence.
 		{"wb1", "web1.example.com", AddrField, "web1.example.com"},
 		{"wb1", "web1", SourceField, "web1"},
-		{"wb1", "env=web1", LabelField, "env=web1"},
 		{"wb1", "web1", AttributeField("chef.name"), "web1"},
 		{"WEB ex", "web1.example.com", NameField, "WEB1.EXample.com"},
 		{"env:prod web", "web1", NameField, "WEB1"},
@@ -418,18 +417,18 @@ func TestHighlightFilterTerms(t *testing.T) {
 		{"a partial segment is not the key", "env:prod", AttributeField("chef.environment"), "production", "production"},
 		{"dotted suffix key", "chef-policy:counter", AttributeField("chef.chef_policy"), "web-counter-v2", "web-COUNTER-v2"},
 		{"other key marks nothing", "environment:prod", AttributeField("chef.policy"), "production", "production"},
-		{"label value only", "env:prod", LabelField, "env=prod-east", "env=PROD-east"},
-		{"label key never marked", "env:env", LabelField, "env=prod", "env=prod"},
-		{"label of another key", "env:prod", LabelField, "team=prod", "team=prod"},
-		{"case preserved", "env:prod", LabelField, "Env=Prod-East", "Env=PROD-East"},
+		{"value only", "env:prod", AttributeField("env"), "prod-east", "PROD-east"},
+		{"key never marked", "env:env", AttributeField("env"), "prod", "prod"},
+		{"another key", "env:prod", AttributeField("team"), "prod", "prod"},
+		{"case preserved", "env:prod", AttributeField("Env"), "Prod-East", "PROD-East"},
 		{"name key marks the name", "name:web", NameField, "my-web1", "my-WEB1"},
 		{"name key skips an attribute called name", "name:web", AttributeField("name"), "web", "web"},
 		{"addr alias", "ip:exam", AddrField, "db.example.com", "db.EXAMple.com"},
 		{"source key marks the source", "source:gcp", SourceField, "gcp", "GCP"},
 		{"source matches whole", "source:gc", SourceField, "gcp", "gcp"},
-		{"exact marks the whole value", "env:prod$", LabelField, "env=prod", "env=PROD"},
-		{"exact needs the whole value", "env:prod$", LabelField, "env=prod-east", "env=prod-east"},
-		{"multibyte offsets", "ñk:é", LabelField, "ñk=aéa", "ñk=aÉa"},
+		{"exact marks the whole value", "env:prod$", AttributeField("env"), "prod", "PROD"},
+		{"exact needs the whole value", "env:prod$", AttributeField("env"), "prod-east", "prod-east"},
+		{"multibyte offsets", "ñk:é", AttributeField("ñk"), "aéa", "aÉa"},
 		{"free term unchanged", "web", NameField, "my-web1", "my-WEB1"},
 	}
 	for _, c := range cases {
@@ -481,10 +480,10 @@ func TestFilterTermSplitsAtTheFirstSeparator(t *testing.T) {
 // Highlight and UnknownKeys see the key a Filter term has, not a later separator.
 func TestHighlightAndUnknownKeysAgreeWithSearchOnTheKey(t *testing.T) {
 	// "a" is a Label key, but "a:b" and "b" are not keys.
-	if got := marked("a=b:c", Parse("a=b:c").Highlight("a=b:c", LabelField)); got != "a=B:C" {
-		t.Errorf("Highlight label = %q, want a=B:C", got)
+	if got := marked("b:c", Parse("a=b:c").Highlight("b:c", AttributeField("a"))); got != "B:C" {
+		t.Errorf("Highlight label = %q, want B:C", got)
 	}
-	if got := marked("b=c", Parse("a:b=c").Highlight("b=c", LabelField)); got != "b=c" {
+	if got := marked("c", Parse("a:b=c").Highlight("c", AttributeField("b"))); got != "c" {
 		t.Errorf("Highlight of another key = %q, want it unmarked", got)
 	}
 	if got := UnknownKeys(sepHosts(), Parse("zz=a:b")); !reflect.DeepEqual(got, []UnknownKey{{Key: "zz"}}) {
