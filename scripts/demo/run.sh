@@ -9,6 +9,13 @@
 #
 # Adding a demo: drop NAME.tape in docs/assets/demos/ (see teaser.tape for the
 # two Source lines) and run `make demos`. No script or Makefile edit needed.
+# A demo shows its Setting as a flag (`hh --picker-layout side-by-side`) over
+# the one unchanged demo config; only the Highlight gallery below writes the
+# config. A tape that needs another config (exclude_hosts.tape) writes its own
+# copy and a private XDG_CACHE_HOME, so no demo changes what the next one sees.
+# The fake knife waits DEMO_KNIFE_DELAY seconds (sync_progress.tape sets it).
+# Pacing is shared: scripts/demo/settings.tape sets TypingSpeed 140ms and each
+# tape's Sleeps allow for it. The gallery keeps real speed.
 set -euo pipefail
 
 if [[ "${HH_DEMOS:-}" != "1" ]]; then

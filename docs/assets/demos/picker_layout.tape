@@ -1,5 +1,6 @@
 # Picker Layouts: stacked, side-by-side, and auto switching at 100 columns.
-# Each run first shows the config line being set. Regenerate with `make demos`.
+# Each run is `hh --picker-layout NAME`, one flag over one unchanged config.
+# Regenerate with `make demos`.
 Output docs/assets/demos/picker_layout.gif
 Source scripts/demo/settings.tape
 
@@ -10,51 +11,36 @@ Set Width 1300
 Set Height 560
 Source scripts/demo/prelude.tape
 
-# Hidden: setcfg puts the line it reads on stdin ahead of the demo Sources.
-Hide
-Type "cp $HH_CONFIG ~/sources.toml; setcfg() { { echo '[settings]'; cat; cat ~/sources.toml; } > $HH_CONFIG; }"
+Type "hh --picker-layout stacked web prod"
+Sleep 750ms
 Enter
-Sleep 300ms
-Ctrl+L
-Sleep 300ms
-Show
-
-Type `echo 'picker_layout = "stacked"' | setcfg`
-Sleep 500ms
-Enter
-Type "hh web prod"
-Enter
-Sleep 3s
+Sleep 4500ms
 Escape
-Sleep 500ms
+Sleep 750ms
 
 Ctrl+L
-Sleep 300ms
-Type `echo 'picker_layout = "side-by-side"' | setcfg`
-Sleep 500ms
+Sleep 450ms
+Type "hh --picker-layout side-by-side web prod"
+Sleep 750ms
 Enter
-Type "hh web prod"
-Enter
-Sleep 3s
+Sleep 4500ms
 Escape
-Sleep 500ms
+Sleep 750ms
 
 Ctrl+L
-Sleep 300ms
+Sleep 450ms
 # Hidden: vhs cannot resize the terminal mid-recording, so for this run hh is
 # wrapped to shrink the pty to 80 columns and restore it, which the Picker sees
 # as a window resize (SIGWINCH).
 Hide
-Type `set +m; c=$(stty size | cut -d' ' -f2); hh() { ( sleep 2.5; stty cols 80; sleep 3; stty cols $c ) </dev/tty >/dev/null 2>&1 & command hh "$@"; }`
+Type `set +m; c=$(stty size | cut -d' ' -f2); hh() { ( sleep 3.75; stty cols 80; sleep 4.5; stty cols $c ) </dev/tty >/dev/null 2>&1 & command hh "$@"; }`
 Enter
-Sleep 300ms
+Sleep 450ms
 Show
 
-Type `echo 'picker_layout = "auto"' | setcfg`
-Sleep 500ms
+Type "hh --picker-layout auto web prod"
+Sleep 750ms
 Enter
-Type "hh web prod"
-Enter
-Sleep 8500ms
+Sleep 12750ms
 Escape
-Sleep 500ms
+Sleep 750ms

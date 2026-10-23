@@ -9,5 +9,5 @@ Set Width 1000
 Set Height 520
 Set Padding 16
 Set Framerate 15
-Set TypingSpeed 90ms
+Set TypingSpeed 140ms
 Set PlaybackSpeed 1

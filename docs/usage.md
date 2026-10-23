@@ -37,7 +37,13 @@ hh sync --stale-after 1h           # treat data older than an hour as Stale
 hh --no-warn-stale search web      # booleans take --key and --no-key
 ```
 
+![A config file that holds only Sources, then hh run with two or three Setting flags: the Picker changes with each, the file does not.](assets/demos/flag_overrides.gif)
+
 See [Overriding a setting with a flag](configuration.md#overriding-a-setting-with-a-flag).
+
+On a terminal, `hh sync` draws a line per Scope, a progress bar with a running time, a runtime per Source and a total. Piped output and `--background` print none of that.
+
+![hh sync on a terminal: a line per Scope, a progress bar with a running time while the slow Chef Source runs, then a runtime per Source and the total.](assets/demos/sync_progress.gif)
 
 ## Shell completion
 
@@ -103,6 +109,8 @@ A Host has a name, aliases, addresses, labels and `sources` (plus `"unaddressed"
 - `--addr KIND|ADDRESS` chooses the address: `ansible_host`, `internal`, `external`, `name`, or a literal address.
 - By default an FQDN beats any IP. Set `address_preference` to change that.
 - `hh` runs ssh with an FQDN or IP and nothing else: no `-l` and no `-p`, so the user and port come from your ssh config. (`hh admin@web` still connects as `admin`.) `hh` also runs `ssh -G` to see whether your ssh config has a block for the host. If it does, `hh` connects by plain name. Disable this with `probe_ssh_config = false`.
+
+![hh web-01.prod connects to its FQDN; hh --address-preference ansible_host web-01.prod connects to the inventory's address 10.10.0.11.](assets/demos/address_preference.gif)
 
 ## Picker keys
 

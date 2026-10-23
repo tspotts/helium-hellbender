@@ -36,7 +36,7 @@ func TestDemoTileFlowHostHasManySourceTiles(t *testing.T) {
 	}
 }
 
-func TestTileFlowTapeShowsEachConfigLineBeforeItsRun(t *testing.T) {
+func TestTileFlowTapeRunsEachFlowAsAFlag(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
 	b, err := os.ReadFile(filepath.Join(root, "docs/assets/demos/tile_flow.tape"))
@@ -45,24 +45,20 @@ func TestTileFlowTapeShowsEachConfigLineBeforeItsRun(t *testing.T) {
 	}
 	src := string(b)
 	contains(t, src, "Output docs/assets/demos/tile_flow.gif")
-	// Each value is typed as a visible config line, in this order, and each is
-	// followed by a run of the picker on the same host.
+	// Each value is typed as a visible --tile-flow flag, in this order, and each
+	// run queries the same host. The config file is never rewritten.
+	notContains(t, src, "tile_flow = ")
 	pos := 0
 	for _, flow := range []string{"strips", "columns", "packed-columns"} {
-		line := `tile_flow = "` + flow + `"`
-		i := strings.Index(src[pos:], line)
+		cmd := `Type "hh --tile-flow ` + flow + `"`
+		i := strings.Index(src[pos:], cmd)
 		if i < 0 {
-			t.Fatalf("tape has no visible %q after offset %d", line, pos)
+			t.Fatalf("tape has no %s after offset %d", cmd, pos)
 		}
-		pos += i + len(line)
-		j := strings.Index(src[pos:], `Type "hh"`)
-		if j < 0 {
-			t.Fatalf("no picker run after %s config line", flow)
-		}
-		pos += j
+		pos += i + len(cmd)
 		k := strings.Index(src[pos:], `Type "mesh-01"`)
 		if k < 0 {
-			t.Fatalf("picker run after %s config line does not query mesh-01", flow)
+			t.Fatalf("picker run for %s does not query mesh-01", flow)
 		}
 		pos += k
 	}

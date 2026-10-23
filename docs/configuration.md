@@ -51,8 +51,8 @@ query = "db_class=etsy_certs"
 | `auto_sync` | `false` | When true, `hh` starts a detached background Sync whenever a Scope is due. |
 | `stale_after` | `"12h"` | How old a Scope's data may get before it is Stale. |
 | `retry_after` | `"1h"` | Backoff before retrying a Scope whose last Sync failed. |
-| `warn_stale` | `true` | Warn on a terminal when cached data is Stale. |
-| `address_preference` | unset | Order of `ansible_host`, `internal`, `external`, `name`. Unset means an FQDN first, then that order. |
+| `warn_stale` | `true` | Warn on a terminal when cached data is Stale. See the [demo](assets/demos/stale_warning.gif). |
+| `address_preference` | unset | Order of `ansible_host`, `internal`, `external`, `name`. Unset means an FQDN first, then that order. See the [demo](assets/demos/address_preference.gif). |
 | `probe_ssh_config` | `true` | Check your ssh config for a block for the host, and connect by plain name when one exists. |
 | `picker_layout` | `"stacked"` | Picker Layout: `"stacked"` puts the Host detail below the Host list; `"side-by-side"` puts it in a pane to the right; `"auto"` is side by side when the terminal is at least 100 columns wide and stacked when narrower. See [ui.md](ui.md) and the [demo recording](assets/demos/picker_layout.gif). |
 | `tile_flow` | `"strips"` | How the Host detail arranges Source tiles: `"strips"` draws Tile strips whose tiles share a height; `"columns"` draws every tile at the size it needs in Tile columns, filled in tile order; `"packed-columns"` does the same in columns of balanced height, a later small tile filling a gap under an earlier column. See [ui.md](ui.md#tile-flows) and the [recording of all three](assets/demos/tile_flow.gif). |
@@ -62,7 +62,7 @@ query = "db_class=etsy_certs"
 
 ## Overriding a setting with a flag
 
-Every `[settings]` key has a flag of the same name in kebab-case that replaces the config file's value for one run, so you can use `hh` in another environment without editing the file. A flag is global: put it before or after the command (`hh --picker-layout side-by-side`, `hh sync --stale-after 1h`). A flag the command does not use is accepted and ignored.
+Every `[settings]` key has a flag of the same name in kebab-case that replaces the config file's value for one run, so you can use `hh` in another environment without editing the file. A flag is global: put it before or after the command (`hh --picker-layout side-by-side`, `hh sync --stale-after 1h`). A flag the command does not use is accepted and ignored. The [demo](assets/demos/flag_overrides.gif) runs `hh` with two or three flags over a config file that holds only Sources, and the [stale warning demo](assets/demos/stale_warning.gif) uses `--stale-after=1s` and `--no-warn-stale`.
 
 ```sh
 hh --picker-layout side-by-side --picker-highlight sunset
@@ -119,7 +119,7 @@ Failure is all-or-nothing: an answer that is not HTTP 2xx, has a `status` other 
 
 ## Excluding hosts
 
-Any `[[source]]` may set `exclude_hosts`, a list of regexes. During Sync, an Observation whose name matches one is dropped and never reaches the Cache.
+Any `[[source]]` may set `exclude_hosts`, a list of regexes. During Sync, an Observation whose name matches one is dropped and never reaches the Cache. `hh sync` counts the drops: `chef: ok (1 scopes, 28 hosts, 2 excluded)`. The [demo](assets/demos/exclude_hosts.gif) excludes the stage web Hosts from a Chef Source: `hh sync` reports `2 excluded`, and `hh search web-04` then finds it only in the inventory.
 
 ```toml
 [[source]]

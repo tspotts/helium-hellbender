@@ -6,8 +6,8 @@ Source scripts/demo/prelude.tape
 
 Type "hh"
 Enter
-Sleep 1500ms
+Sleep 2250ms
 Type "web prod"
-Sleep 2500ms
+Sleep 3750ms
 Enter
-Sleep 2500ms
+Sleep 3750ms

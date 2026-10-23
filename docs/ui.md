@@ -4,7 +4,7 @@ Labels use the terms in [GLOSSARY.md](../GLOSSARY.md#picker-ui). Layout comes fr
 
 ## Layouts
 
-The `picker_layout` setting picks the Layout. There is no flag and no toggle key.
+The `picker_layout` setting picks the Layout. Besides the `--picker-layout` flag there is no toggle key.
 
 | `picker_layout` | Layout |
 | --- | --- |
@@ -12,7 +12,7 @@ The `picker_layout` setting picks the Layout. There is no flag and no toggle key
 | `"side-by-side"` | Side-by-side layout at any width. In a narrow terminal the panes are cramped and tiles are clipped. |
 | `"auto"` | Side-by-side layout when the terminal is at least 100 columns wide; Stacked layout when narrower. |
 
-![The three picker_layout values on the demo fleet: stacked, side-by-side, and auto switching as the terminal is resized across 100 columns](assets/demos/picker_layout.gif)
+![The three --picker-layout values on the demo fleet: stacked, side-by-side, and auto switching as the terminal is resized across 100 columns](assets/demos/picker_layout.gif)
 
 With `"auto"` the width is checked on every frame, so resizing the window switches between the two. The side-by-side Layout puts the Host list on the left, as wide as the longest Host name needs (at least 20 columns, at most about 40% of the width), then a divider, then the Host detail pane. The Host list gets the full height, and the tiles flow within the pane using the pane's width and height, in the Tile flow below.
 
@@ -113,9 +113,9 @@ Source tile colour follows the Source type (GCP blue, Chef orange, inventory gre
 
 ## Tile flows
 
-The `tile_flow` setting picks how the Source tiles are arranged. It applies in both Layouts, using the width and height the Host detail has in that Layout. There is no flag and no toggle key.
+The `tile_flow` setting picks how the Source tiles are arranged. It applies in both Layouts, using the width and height the Host detail has in that Layout. Besides the `--tile-flow` flag there is no toggle key.
 
-![One host seen by eight Sources, drawn with tile_flow "strips", "columns" and "packed-columns", each after its config line; every flow ends in a "+N more sources" line.](assets/demos/tile_flow.gif)
+![One host seen by eight Sources, drawn with --tile-flow strips, columns and packed-columns; every flow ends in a "+N more sources" line.](assets/demos/tile_flow.gif)
 
 | `tile_flow` | Flow |
 | --- | --- |
@@ -192,7 +192,7 @@ A Filter term is `field:value` or `field=value`. The two separators are intercha
 
 With `picker_autocomplete` on (the default), Tab completes the Filter term before the Caret, when the Caret is at the end of that term. A grid box under the Query line lists the choices, and the Host list previews the highlighted one. Nothing is offered while you type: `na` should find `name-01`, not offer `name:`.
 
-![Tab offers every key, then the values of region: with counts that drop once policy_group:prod narrows the Hosts; with picker_autocomplete off, Tab opens no box.](assets/demos/picker_autocomplete.gif)
+![Tab offers every key, then the values of region: with counts that drop once policy_group:prod narrows the Hosts; with --no-picker-autocomplete, Tab opens no box.](assets/demos/picker_autocomplete.gif)
 
 | Term typed | Choices |
 | --- | --- |
@@ -209,7 +209,7 @@ Matching ignores case, and the key and separator stay as typed. A value that is 
 | `"hide"` | Left out; if every choice is empty the box does not open. |
 | `"keep"` | Shown like any other choice. |
 
-![The Query `prod platform_version:` under each value: 18.04 is an Empty Choice, shown faint under dim, left out under hide and normal under keep. Under hide, `app canary:` has only empty choices, so Tab opens no box.](assets/demos/picker_empty_choices.gif)
+![The Query `prod platform_version:` under each --picker-empty-choices value: 18.04 is an Empty Choice, shown faint under dim, left out under hide and normal under keep. Under hide, `app canary:` has only empty choices, so Tab opens no box.](assets/demos/picker_empty_choices.gif)
 
 The setting only matters while `picker_autocomplete` is on; with it off there is no box.
 
