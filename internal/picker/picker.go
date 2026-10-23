@@ -44,6 +44,7 @@ const (
 	KeyPageDown // the Selection down by Page Host list rows
 	KeyTab      // complete the Filter term at the Caret, or the next Completion
 	KeyShiftTab // the previous Completion
+	KeyHelp     // open or close the Help box (F1)
 )
 
 // Key is one key press.
@@ -70,12 +71,13 @@ type Action struct {
 
 // Model is the picker state.
 type Model struct {
-	Query   string
-	Caret   int // edit position in Query, counted in characters
-	Matches []model.Host
-	Cursor  int
-	Footer  string // e.g. the stale warning; empty for none
-	CaretOn bool   // draw the query's caret; the driver blinks it
+	Query    string
+	Caret    int // edit position in Query, counted in characters
+	Matches  []model.Host
+	Cursor   int
+	Footer   string // e.g. the stale warning; empty for none
+	CaretOn  bool   // draw the query's caret; the driver blinks it
+	HelpOpen bool   // the Help box is drawn over the Picker and takes the keys
 
 	// Options are the resolved enum settings; the zero value is the defaults.
 	Options settings.PickerOptions
