@@ -2,17 +2,19 @@ package e2e
 
 import (
 	"fmt"
-	"os"
+	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
 )
 
-// syncThenForgetKnife runs a sync and clears the fake knife's argv log, so a
-// later existence check shows whether knife ran again.
-func (e *env) syncThenForgetKnife(argv string) {
+// syncChef runs a sync and returns how many requests the fake Chef Server has
+// seen, so a later count shows whether Chef was asked again.
+func (e *env) syncChef(f *chefFake) int {
 	e.t.Helper()
 	e.runC("sync")
-	os.Remove(argv)
+	return len(f.Requests())
 }
 
 func (f *fakeGCP) resetRequests() {
@@ -81,48 +83,49 @@ func TestExplicitSyncFetchesEveryGCPScope(t *testing.T) {
 	contains(t, got, "/projects/proj-b/")
 }
 
-func TestBackgroundSyncDoesNotRunKnifeForFreshChefScope(t *testing.T) {
+func TestBackgroundSyncDoesNotAskChefForAFreshChefScope(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	// UNVERIFIED: guessed shape (empty knife result)
-	argv := e.fakeKnife(`{"rows":[]}`, 0)
+	f := e.fakeChef() // no nodes
 	e.chefConfig("")
-	e.syncThenForgetKnife(argv)
+	before := e.syncChef(f)
 
 	if r := e.runC("sync", "--background"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	if _, err := os.Stat(argv); err == nil {
-		t.Error("knife ran for a fresh Chef Scope during a background sync")
+	if got := len(f.Requests()); got != before {
+		t.Errorf("Chef was asked %d more times for a fresh Chef Scope during a background sync", got-before)
 	}
 }
 
-func TestBackgroundSyncRunsKnifeForStaleChefScope(t *testing.T) {
+func TestBackgroundSyncAsksChefForAStaleChefScope(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.writeConfig("[settings]\nretry_after = \"0s\"\n[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
-	argv := e.fakeKnife("", 1)
-	e.syncThenForgetKnife(argv) // fails -> Stale
+	f := e.fakeChef()
+	e.writeConfig("[settings]\nretry_after = \"0s\"\n" + e.chefSource(""))
+	f.SetInject(func(int, *http.Request) *fakechef.Response {
+		// UNVERIFIED: guessed shape (401 body)
+		return &fakechef.Response{Status: 401, Body: `{"error":["Invalid signature"]}`}
+	})
+	before := e.syncChef(f) // fails -> Stale
+	f.SetInject(nil)
 
 	e.runC("sync", "--background")
-	b, err := os.ReadFile(argv)
-	if err != nil {
-		t.Fatalf("knife did not run for a Stale Chef Scope: %v", err)
+	if got := len(f.Requests()); got <= before {
+		t.Errorf("Chef was not asked for a Stale Chef Scope (%d requests, %d before)", got, before)
 	}
-	contains(t, string(b), "search\nnode\n*:*\n-F\njson\n-f\n")
 }
 
-func TestExplicitSyncRunsKnifeForFreshChefScope(t *testing.T) {
+func TestExplicitSyncAsksChefForAFreshChefScope(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	// UNVERIFIED: guessed shape (empty knife result)
-	argv := e.fakeKnife(`{"rows":[]}`, 0)
+	f := e.fakeChef()
 	e.chefConfig("")
-	e.syncThenForgetKnife(argv)
+	before := e.syncChef(f)
 
 	e.runC("sync")
-	if _, err := os.Stat(argv); err != nil {
-		t.Errorf("explicit sync must fetch a fresh Chef Scope: %v", err)
+	if got := len(f.Requests()); got <= before {
+		t.Errorf("explicit sync must fetch a fresh Chef Scope (%d requests, %d before)", got, before)
 	}
 }
 
