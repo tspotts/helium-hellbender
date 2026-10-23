@@ -25,10 +25,17 @@ func runGallery(t *testing.T, jobs string, extraEnv ...string) (string, int, []s
 // gallery in its highlight/ subdir) beside the output, exit code and vhs log.
 func runRunSh(t *testing.T, args []string, jobs string, extraEnv ...string) (string, int, []string, string) {
 	t.Helper()
+	return runRunShIn(t, t.TempDir(), args, jobs, extraEnv...)
+}
+
+// runRunShIn is runRunSh in a given work dir, so a second run sees the first
+// one's images and stamps. The vhs log starts empty each run.
+func runRunShIn(t *testing.T, work string, args []string, jobs string, extraEnv ...string) (string, int, []string, string) {
+	t.Helper()
 	root := repoRoot(t)
-	work := t.TempDir()
 	out := filepath.Join(work, "out")
 	log := filepath.Join(work, "vhs.log")
+	_ = os.Remove(log)
 	cmd := exec.Command(filepath.Join(root, "scripts/demo/run.sh"), args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(),
@@ -36,6 +43,7 @@ func runRunSh(t *testing.T, args []string, jobs string, extraEnv ...string) (str
 		"VHS="+filepath.Join(root, "e2e/testdata/vhsbin/vhs"),
 		"DEMO_DIR="+filepath.Join(work, "scratch"),
 		"DEMO_OUT_DIR="+out,
+		"DEMO_STAMP_DIR="+filepath.Join(work, "stamps"),
 		"DEMO_STYLES="+strings.Join(galleryStyles, " "),
 		"DEMO_JOBS="+jobs,
 		"FAKE_VHS_LOG="+log,
