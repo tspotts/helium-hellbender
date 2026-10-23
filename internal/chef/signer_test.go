@@ -98,6 +98,27 @@ func TestSignedRequestVerifiesAtFakechef(t *testing.T) {
 	}
 }
 
+// knife's working request carries X-Ops-Server-API-Version: 2 (the server
+// supports 0 to 2), and the version is part of the signed canonical string.
+func TestSignerAPIVersionIsSentAndSigned(t *testing.T) {
+	now := epoch
+	srv := newFake(t, &now)
+	req, err := http.NewRequest("POST", srv.URL+searchPath, strings.NewReader(`{"name":["name"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := chef.Signer{ClientName: "hh-test", Key: testKey(t), Now: func() time.Time { return now }, APIVersion: "2"}
+	if err := s.Sign(req); err != nil {
+		t.Fatal(err)
+	}
+	if got := req.Header.Get("X-Ops-Server-API-Version"); got != "2" {
+		t.Errorf("X-Ops-Server-API-Version = %q, want 2", got)
+	}
+	if resp, body := do(t, srv, req); resp.StatusCode != 200 {
+		t.Fatalf("status %d body %s", resp.StatusCode, body)
+	}
+}
+
 func TestSignerSetsHeaders(t *testing.T) {
 	now := epoch
 	srv := newFake(t, &now)
