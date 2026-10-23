@@ -21,7 +21,10 @@ nulls are as recorded, and `Date` is a fixed value.
 
 - `first-page.http`: `*:*`, `start=0`. The real page had 703 rows for a
   request of `rows=1000` (the cause is not confirmed; stale index entries are
-  the likely one), and `total` was
+  the likely one). Stepping `start` by 1000, as `hh` does, loses no nodes: a
+  walk stepping by the rows received (`chefrecord -count -by-received`, 18
+  requests, overlapping pages) found the same 6350 distinct names as the walk
+  by 1000 (9 requests), against a `total` of 8994. `total` was
   8977; here the rows are trimmed to five that show every null case, and
   `total` is kept. `fqdn` was null on every row.
 - `empty-result.http`: a query that matches nothing.
