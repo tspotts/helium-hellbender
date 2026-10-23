@@ -104,7 +104,7 @@ func TestBadOverrideExitsWithUsageAndTheConfigFilesMessage(t *testing.T) {
 		{[]string{"sources", "--address-preference=bogus"}, `address_preference: unknown address kind "bogus"`},
 		{[]string{"sources", "--stale-after=soon"}, `--stale-after: time: invalid duration "soon"`},
 		{[]string{"sources", "--stale-after"}, `--stale-after needs a value`},
-		{[]string{"--auto-sync=false", "sources"}, `--auto-sync takes no value`},
+		{[]string{"--auto-sync=false", "sources"}, `--auto-sync=false takes no value; use --auto-sync or --no-auto-sync`},
 	}
 	for _, c := range cases {
 		r := e.runC(c.args...)

@@ -31,8 +31,11 @@ type app struct {
 	out, err io.Writer
 	cfg      *config.Config
 	cfgPath  string
-	cache    *cache.Cache
-	now      func() time.Time
+	// overrides are this run's Setting flags, already applied to cfg; kept to
+	// pass on to a background Sync.
+	overrides config.Overrides
+	cache     *cache.Cache
+	now       func() time.Time
 }
 
 const usageText = `usage: hh [--config FILE] <command>
@@ -83,6 +86,12 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		}
 	}
 
+	overrides, rest, err := config.ParseOverrides(rest)
+	if err != nil {
+		return a.usage(err.Error())
+	}
+	a.overrides = overrides
+
 	path := config.DefaultPath(configFlag)
 	if len(rest) > 0 {
 		// Commands that work without a config file.
@@ -108,6 +117,7 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		fmt.Fprintf(stderr, "hh: %v\n", err)
 		return ExitError
 	}
+	overrides.Apply(&cfg.Settings)
 	a.cfg = cfg
 	a.cfgPath = path
 
