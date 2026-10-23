@@ -2,69 +2,53 @@
 # an Empty Choice (18.04: only lab Hosts run it, none are prod). Faint under
 # "dim", absent under "hide", normal under "keep". Under hide a second Query,
 # `app canary:`, has only empty choices, so the box does not open.
+# Each run is `hh --picker-empty-choices VALUE` over the unchanged config.
 # Regenerate with `make demos`.
 Output docs/assets/demos/picker_empty_choices.gif
 Source scripts/demo/settings.tape
 Source scripts/demo/prelude.tape
 
-# Hidden: `setcfg LINE` writes a [settings] table holding LINE, then the Sources,
-# and echoes it, so the viewer sees the exact line in effect.
-Hide
-Type `cp "$HH_CONFIG" "$HOME/base.toml"`
+Type "hh --picker-empty-choices dim"
+Sleep 750ms
 Enter
-Type `setcfg() { printf "[settings]\n%s\n\n" "$1" > "$HH_CONFIG"; cat "$HOME/base.toml" >> "$HH_CONFIG"; printf "[settings]\n%s\n" "$1"; }`
-Enter
-Type "clear"
-Enter
-Show
-
-Type `setcfg 'picker_empty_choices = "dim"'`
-Enter
-Sleep 1500ms
-Type "hh"
-Enter
-Sleep 1500ms
+Sleep 2250ms
 Type "prod platform_version:"
-Sleep 800ms
+Sleep 1200ms
 Tab
-Sleep 3500ms
+Sleep 5250ms
 Ctrl+C
-Sleep 300ms
+Sleep 450ms
 Type "clear"
 Enter
 
-Type `setcfg 'picker_empty_choices = "hide"'`
+Type "hh --picker-empty-choices hide"
+Sleep 750ms
 Enter
-Sleep 1500ms
-Type "hh"
-Enter
-Sleep 1500ms
+Sleep 2250ms
 Type "prod platform_version:"
-Sleep 800ms
+Sleep 1200ms
 Tab
-Sleep 3500ms
+Sleep 5250ms
 # Every choice empty: only the web Hosts have canary, `app` keeps none of them,
 # so under hide there is nothing to offer and Tab opens no box.
 Ctrl+U
-Sleep 300ms
+Sleep 450ms
 Type "app canary:"
-Sleep 800ms
+Sleep 1200ms
 Tab
-Sleep 2500ms
+Sleep 3750ms
 Ctrl+C
-Sleep 300ms
+Sleep 450ms
 Type "clear"
 Enter
 
-Type `setcfg 'picker_empty_choices = "keep"'`
+Type "hh --picker-empty-choices keep"
+Sleep 750ms
 Enter
-Sleep 1500ms
-Type "hh"
-Enter
-Sleep 1500ms
+Sleep 2250ms
 Type "prod platform_version:"
-Sleep 800ms
+Sleep 1200ms
 Tab
-Sleep 3500ms
+Sleep 5250ms
 Ctrl+C
-Sleep 500ms
+Sleep 750ms
