@@ -1,0 +1,114 @@
+package picker
+
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func screen(m Model, w, h int) string { return ansi.Strip(m.View(w, h)) }
+
+func TestQuestionMarkOnAnEmptyQueryOpensTheHelpBox(t *testing.T) {
+	m := typeString(New(engine, ""), "?")
+	if !m.HelpOpen || m.Query != "" {
+		t.Fatalf("HelpOpen=%v Query=%q", m.HelpOpen, m.Query)
+	}
+	got := screen(m, 100, 30)
+	for _, want := range []string{"Keyboard shortcuts", "ctrl-w", "delete the Filter term before the Caret", "shift-tab", "esc: close"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("help box lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestQuestionMarkInsideAQueryIsTyped(t *testing.T) {
+	m := typeString(New(engine, ""), "web?")
+	if m.HelpOpen || m.Query != "web?" {
+		t.Fatalf("HelpOpen=%v Query=%q", m.HelpOpen, m.Query)
+	}
+}
+
+func TestF1OpensTheHelpBoxWhateverTheQuery(t *testing.T) {
+	m := press(typeString(New(engine, ""), "web"), KeyHelp)
+	if !m.HelpOpen || m.Query != "web" {
+		t.Fatalf("HelpOpen=%v Query=%q", m.HelpOpen, m.Query)
+	}
+}
+
+func TestHelpBoxTakesTheKeysAndEscClosesItWithoutCancelling(t *testing.T) {
+	m := press(typeString(New(engine, "web"), "?"), KeyHelp)
+	m = typeString(m, "xyz")
+	m = press(m, KeyBackspace, KeyDeleteToStart, KeyDown)
+	if m.Query != "web" || m.Cursor != 0 {
+		t.Fatalf("keys leaked through the Help box: Query=%q Cursor=%d", m.Query, m.Cursor)
+	}
+	m, act := m.Update(Key{Kind: KeyEnter})
+	if act.Kind != ActionNone {
+		t.Fatalf("Enter under the Help box acted: %+v", act)
+	}
+	m, act = m.Update(Key{Kind: KeyEsc})
+	if m.HelpOpen || act.Kind != ActionNone || m.Query != "web" {
+		t.Fatalf("Esc: HelpOpen=%v act=%+v Query=%q", m.HelpOpen, act, m.Query)
+	}
+	if _, act = m.Update(Key{Kind: KeyEsc}); act.Kind != ActionCancel {
+		t.Fatalf("second Esc did not cancel: %+v", act)
+	}
+}
+
+func TestQuestionMarkAndQCloseTheHelpBox(t *testing.T) {
+	for _, r := range "?q" {
+		m := press(New(engine, ""), KeyHelp)
+		m, _ = m.Update(Key{Kind: KeyRune, Rune: r})
+		if m.HelpOpen {
+			t.Fatalf("%q did not close the Help box", r)
+		}
+	}
+}
+
+func TestHelpBoxFitsAndStaysOverThePicker(t *testing.T) {
+	m := press(New(engine, ""), KeyHelp)
+	for _, sz := range [][2]int{{120, 24}, {80, 24}, {60, 12}} {
+		out := screen(m, sz[0], sz[1])
+		lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+		if len(lines) > sz[1] {
+			t.Fatalf("%dx%d: %d lines", sz[0], sz[1], len(lines))
+		}
+		for _, l := range lines {
+			if w := ansi.StringWidth(l); w > sz[0] {
+				t.Fatalf("%dx%d: line of %d cells: %q", sz[0], sz[1], w, l)
+			}
+		}
+	}
+	// wide enough for two columns the whole box fits 24 lines
+	out := screen(m, 120, 24)
+	if !strings.Contains(out, "ctrl-k") || !strings.Contains(out, "pgdn") {
+		t.Fatalf("two-column box lost bindings at 120x24:\n%s", out)
+	}
+	// the Picker shows around the box
+	if !strings.Contains(out, "app2.example.com") {
+		t.Fatalf("Picker not visible behind the box:\n%s", out)
+	}
+}
+
+func TestKeyHintsAdvertiseHelpOnlyWhereQuestionMarkWorks(t *testing.T) {
+	m := New(engine, "")
+	if !strings.Contains(screen(m, 80, 20), "?: help") {
+		t.Fatalf("empty query: no help hint:\n%s", screen(m, 80, 20))
+	}
+	m = typeString(m, "w")
+	if strings.Contains(screen(m, 80, 20), "?: help") {
+		t.Fatalf("?: help hinted though ? would be typed")
+	}
+	if !strings.Contains(screen(m, 80, 20), "F1: help") {
+		t.Fatalf("no F1 hint over a non-empty query")
+	}
+}
+
+func TestF1IsTheHelpKey(t *testing.T) {
+	got := keysFromMsg(tea.KeyMsg{Type: tea.KeyF1})
+	if len(got) != 1 || got[0].Kind != KeyHelp {
+		t.Fatalf("got %+v", got)
+	}
+}
