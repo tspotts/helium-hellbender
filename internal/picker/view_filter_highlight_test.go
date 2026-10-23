@@ -77,11 +77,23 @@ func TestFreeTermsStillMarkOnlyTheirOwnMatchesWhenAFilterIsPresent(t *testing.T)
 func TestFilterTermMarksTheMatchedValueInARelbaseTilesNestedBox(t *testing.T) {
 	withColor(t)
 	m := New(fixedHosts(relbaseHost()), "db:orders")
-	want := "db=" + m.highlight("orders", marks(6, 0), 40)
-	if v := m.View(100, 40); !strings.Contains(v, want) {
+	v := m.View(100, 40)
+	if want := row(m, "db", "orders", marks(6, 0)); !strings.Contains(v, want) {
 		t.Errorf("want %q in:\n%s", want, v)
 	}
-	if v := m.View(100, 40); strings.Contains(v, "db="+m.highlight("users", marks(5, 0), 40)) {
-		t.Errorf("a value the term does not match is marked:\n%s", v)
+	if want := row(m, "db", "users", marks(0, 5)); !strings.Contains(v, want) {
+		t.Errorf("a value the term does not match is marked, or drawn differently:\n%s", v)
+	}
+}
+
+// A grouped Attribute is styled as any other: the dim key, a space, the value.
+func TestAGroupedAttributeIsStyledLikeAnOrdinaryOne(t *testing.T) {
+	withColor(t)
+	m := New(fixedHosts(relbaseHost()), "")
+	v := m.View(100, 40)
+	for _, c := range [][2]string{{"side", "A"}, {"db", "orders"}, {"db", "users"}, {"keyrange", "-55"}, {"tablet_type", "master"}} {
+		if want := row(m, c[0], c[1], marks(0, len(c[1]))); !strings.Contains(v, want) {
+			t.Errorf("want %q drawn as an ordinary row in:\n%s", want, v)
+		}
 	}
 }

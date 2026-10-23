@@ -808,7 +808,7 @@ func TestRelbaseTileGroupsDBKeyrangeAndTabletTypeInANestedBox(t *testing.T) {
 	// One line per value, in key order, inside the box and below the heading.
 	_, box, _ := strings.Cut(v, "database")
 	last := -1
-	for _, line := range []string{"db=orders", "db=users", "keyrange=-55", "tablet_type=master"} {
+	for _, line := range []string{"db orders", "db users", "keyrange -55", "tablet_type master"} {
 		at := strings.Index(box, line)
 		if at <= last {
 			t.Errorf("%q missing or out of order after the heading:\n%s", line, v)
@@ -820,9 +820,12 @@ func TestRelbaseTileGroupsDBKeyrangeAndTabletTypeInANestedBox(t *testing.T) {
 	if at := strings.Index(v, "side A"); at < 0 || at > strings.Index(v, "database") {
 		t.Errorf("want side as an ordinary row above the box:\n%s", v)
 	}
-	for _, dup := range []string{"db orders", "keyrange -55", "tablet_type master"} {
-		if strings.Contains(v, dup) {
-			t.Errorf("%q is drawn as a row as well as in the box:\n%s", dup, v)
+	for _, once := range []string{"db orders", "keyrange -55", "tablet_type master"} {
+		if n := strings.Count(v, once); n != 1 {
+			t.Errorf("%q is drawn %d times, want once (in the box):\n%s", once, n, v)
 		}
+	}
+	if strings.Contains(v, "=") {
+		t.Errorf("a grouped Attribute is a key and a value, not key=value:\n%s", v)
 	}
 }
