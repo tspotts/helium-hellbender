@@ -114,8 +114,8 @@ func TestProfileModeReadsDefault(t *testing.T) {
 	}
 }
 
-// Knife writes node_name, but the profile in the wild (and the Source key)
-// is client_name; both must work, and node_name wins when both are present.
+// Chef RFC 099: a profile identifies the client by node_name or client_name,
+// and client_name is preferred when both are present.
 func TestProfileAcceptsClientNameAsWellAsNodeName(t *testing.T) {
 	h := newHome(t)
 	h.creds(t, "[default]\nclient_name = \"carol\"\nclient_key = \"client.pem\"\nchef_server_url = \""+srvURL+"\"\n")
@@ -123,8 +123,8 @@ func TestProfileAcceptsClientNameAsWellAsNodeName(t *testing.T) {
 		t.Fatalf("client_name profile: got %q", c.ClientName)
 	}
 	h.creds(t, "[default]\nnode_name = \"alice\"\nclient_name = \"carol\"\nclient_key = \"client.pem\"\nchef_server_url = \""+srvURL+"\"\n")
-	if c := mustResolve(t, chef.CredentialsInput{}, h.env()); c.ClientName != "alice" {
-		t.Fatalf("both set: got %q, want node_name to win", c.ClientName)
+	if c := mustResolve(t, chef.CredentialsInput{}, h.env()); c.ClientName != "carol" {
+		t.Fatalf("both set: got %q, want client_name to win", c.ClientName)
 	}
 }
 
