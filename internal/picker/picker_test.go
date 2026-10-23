@@ -767,3 +767,15 @@ func TestTileRowLabelsDrawTheStoredKeyWhateverTheSourceIsCalled(t *testing.T) {
 		}
 	}
 }
+
+func TestViewDrawsAMultiValuedAttributeAsOneRowAndGivesNoLabelsGroupToANonGCPTile(t *testing.T) {
+	h := model.Host{Name: "db1", Sources: []model.Provenance{{Source: "relbase", SourceType: "relbase", Scope: "relbase",
+		Attributes: map[string]model.Values{"db": {"orders", "users"}, "side": {"A"}}}}}
+	v := strip(New(fixedHosts(h), "").View(120, 30))
+	if !strings.Contains(v, "db orders, users") {
+		t.Errorf("want one db row holding both values:\n%s", v)
+	}
+	if strings.Contains(v, "labels") || strings.Count(v, "╭") != 1 {
+		t.Errorf("a tile with no Labels draws no Labels group:\n%s", v)
+	}
+}

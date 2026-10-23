@@ -1,7 +1,7 @@
 # Generated demo fleet: one row per Observation. Edit this table to add hosts.
 # Columns (tab-separated): source, fqdn, ip, groups, vars. A source is `chef`
 # or `inv:<file>` (one inventory file, so one Scope). Groups apply to inv rows
-# only and become Labels; vars are space-separated key=value, or - for none.
+# only and become the `group` Attribute; vars are space-separated key=value, or - for none.
 # UNVERIFIED: guessed shape. Invented hosts, not a recording of any real fleet.
 chef	web-01.prod.example.com	10.10.0.11	-	policy_name=web policy_group=prod platform_version=22.04
 inv:ansible-prod	web-01.prod.example.com	10.10.0.11	web,prod	region=us-east1 ansible_user=deploy

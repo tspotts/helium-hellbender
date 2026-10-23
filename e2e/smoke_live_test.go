@@ -124,7 +124,7 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 		"== gcp: disabled-API 403 body", "== gcp: quota project",
 		"== gcp: Resource Manager v3", "== gcp: hh sync against a scratch config",
 		"== chef: raw partial-search first page", "== chef: total reported vs rows fetched",
-		"== chef: nodes with unset fqdn/ipaddress", "== chef: malformed query",
+		"== chef: nodes with unset fqdn/ipaddress", "== chef: nodes with tags or roles", "== chef: malformed query",
 		"== chef: hh sync and search of Chef Hosts", "== done",
 	} {
 		contains(t, out, section)

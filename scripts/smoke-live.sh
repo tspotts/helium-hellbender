@@ -167,6 +167,10 @@ if [[ -n "${CHEFRECORD_CLIENT_NAME:-}" && -n "${CHEFRECORD_CLIENT_KEY:-}" && -n 
   chefrecord -query 'NOT fqdn:* OR NOT ipaddress:*' | preview 1500
   echo
 
+  step "chef: nodes with tags or roles (how a list looks; the tag and role fixtures stay UNVERIFIED until this is recorded)"
+  chefrecord -query 'tags:* OR roles:*' | preview 1500
+  echo
+
   step "chef: malformed query (expect HTTP 400 and its message)"
   chefrecord -probe bad-query | preview 1500
   echo
