@@ -181,6 +181,79 @@ func TestCompleteSkipsTheValueOfAValueFlag(t *testing.T) {
 	equalLines(t, r.stdout)
 }
 
+// completeZsh runs the zsh completion function with the given words, the last
+// being the one under the cursor, and returns what it handed to compadd.
+// compadd, _files and compdef are stubs: the completion system is not loaded.
+func completeZsh(t *testing.T, e *env, words ...string) []string {
+	t.Helper()
+	script := e.run("completion", "zsh").stdout
+	f := filepath.Join(t.TempDir(), "hh.zsh")
+	if err := os.WriteFile(f, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	quoted := make([]string, len(words))
+	for i, w := range words {
+		quoted[i] = fmt.Sprintf("%q", w)
+	}
+	driver := fmt.Sprintf(`compdef() { :; }
+_files() { :; }
+compadd() {
+	local n
+	if [[ $1 == -a ]]; then
+		shift
+		for n in "$@"; do print -l -- ${(P)n}; done
+	else
+		print -l -- "$@"
+	fi
+}
+source %q
+words=(%s)
+CURRENT=%d
+_hh
+`, f, strings.Join(quoted, " "), len(words))
+	cmd := exec.Command("zsh", "-f", "-c", driver)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + e.root}
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("zsh: %v\n%s", err, out)
+	}
+	return lines(string(out))
+}
+
+func TestZshCompletionSkipsTheValueOfAValueFlag(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("zsh"); err != nil {
+		t.Skip("zsh not installed")
+	}
+	e := seedCompletionEnv(t)
+	has := func(got []string, want string) bool {
+		for _, g := range got {
+			if g == want {
+				return true
+			}
+		}
+		return false
+	}
+	// "1h" is the flag's value, not the subcommand, so subcommands still come.
+	if got := completeZsh(t, e, "hh", "--stale-after", "1h", ""); !has(got, "sync") {
+		t.Errorf("hh --stale-after 1h <TAB> = %q, want the subcommands", got)
+	}
+	// Nothing to complete in a value position.
+	if got := completeZsh(t, e, "hh", "--stale-after", ""); len(got) != 0 {
+		t.Errorf("hh --stale-after <TAB> = %q, want none", got)
+	}
+	// A bool flag takes no value: the next word is still the subcommand.
+	if got := completeZsh(t, e, "hh", "--no-warn-stale", ""); !has(got, "sync") {
+		t.Errorf("hh --no-warn-stale <TAB> = %q, want the subcommands", got)
+	}
+	// Every subcommand offers the Setting flags.
+	for _, words := range [][]string{{"hh", "-"}, {"hh", "sync", "-"}, {"hh", "search", "-"}, {"hh", "web1", "-"}} {
+		if got := completeZsh(t, e, words...); !has(got, "--picker-layout") {
+			t.Errorf("%q<TAB> = %q, want --picker-layout among them", words, got)
+		}
+	}
+}
+
 func TestBashCompletionSkipsTheValueOfAValueFlag(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("bash"); err != nil {
