@@ -70,7 +70,15 @@ func (a *app) cmdSync(args []string) int {
 		// The sync we waited for has just filled the Cache.
 		return ExitOK
 	}
-	reports, err := syncer.Sync(a.cfg, a.cache, names, a.now())
+	var reports []syncer.Report
+	var err error
+	if isTerminal(a.err) {
+		prog := &syncProgress{w: a.err}
+		reports, err = syncer.SyncProgress(a.cfg, a.cache, names, a.now(), prog.update)
+		prog.finish()
+	} else {
+		reports, err = syncer.Sync(a.cfg, a.cache, names, a.now())
+	}
 	if err != nil {
 		return a.fail(err)
 	}

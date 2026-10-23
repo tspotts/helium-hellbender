@@ -62,7 +62,18 @@ func (r Report) Line() string {
 
 // Sync pulls the given Sources (all when names is empty) into the Cache.
 func Sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time) ([]Report, error) {
-	return sync(cfg, c, names, now, nil)
+	return sync(cfg, c, names, now, nil, nil)
+}
+
+// SyncProgress is Sync that also tells progress how many Scopes each Source
+// will fetch and each Scope as it finishes. Calls to progress are serialized.
+func SyncProgress(cfg *config.Config, c *cache.Cache, names []string, now time.Time, progress func(model.Progress)) ([]Report, error) {
+	var mu stdsync.Mutex
+	return sync(cfg, c, names, now, nil, func(p model.Progress) {
+		mu.Lock()
+		defer mu.Unlock()
+		progress(p)
+	})
 }
 
 // SyncDue is the background Sync: it syncs only Scopes that are Stale and
@@ -72,7 +83,7 @@ func SyncDue(cfg *config.Config, c *cache.Cache, now time.Time) ([]Report, error
 	if err != nil {
 		return nil, err
 	}
-	return sync(cfg, c, nil, now, fresh)
+	return sync(cfg, c, nil, now, fresh, nil)
 }
 
 // PruneRemoved drops the cached data of Sources no longer in the config.
@@ -96,7 +107,7 @@ type fetched struct {
 // are not fetched by the adapters (kept as they are in the Cache).
 // Sources are fetched concurrently, since each fetch is network-bound, then
 // applied to the Cache one at a time in config order.
-func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fresh *Freshness) ([]Report, error) {
+func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fresh *Freshness, progress func(model.Progress)) ([]Report, error) {
 	want := map[string]bool{}
 	for _, n := range names {
 		want[n] = true
@@ -132,7 +143,7 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		if err != nil {
 			return nil, err
 		}
-		reqs[i] = request{state: state, now: now}
+		reqs[i] = request{state: state, now: now, progress: progress}
 		if fresh == nil {
 			continue
 		}
