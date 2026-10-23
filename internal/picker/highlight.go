@@ -75,6 +75,8 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 		return boldFg(shurikenSteel).Underline(true).Render(run)
 	case settings.HighlightBlackhole:
 		return renderBlackhole(run, phase)
+	case settings.HighlightFade:
+		return renderFade(run, phase)
 	case settings.HighlightPulse:
 		// One colour for the whole run, breathing with a 24-step cycle.
 		w := (1 + math.Sin(2*math.Pi*float64(phase)/24)) / 2
@@ -499,3 +501,28 @@ func renderBlackhole(run string, phase int) string {
 }
 
 func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
+
+const (
+	fadeCycle = 37.5 // phases in one fade: three seconds
+	fadeOut   = 0.85 // the share of the cycle spent darkening; the rest brightens again
+	fadeWhite = "#FFFFFF"
+	fadeFloor = "#222222"
+)
+
+// renderFade draws the whole run in one bold colour that slowly darkens from
+// white to a dark grey, easing in and out, then brightens again in the last
+// part of the cycle.
+func renderFade(run string, phase int) string {
+	t := math.Mod(float64(phase), fadeCycle) / fadeCycle
+	w := smoothstep(t / fadeOut)
+	if t > fadeOut {
+		w = 1 - smoothstep((t-fadeOut)/(1-fadeOut))
+	}
+	return boldFg(blend(fadeWhite, fadeFloor, w)).Render(run)
+}
+
+// smoothstep eases x, clamped to 0..1, with no slope at either end.
+func smoothstep(x float64) float64 {
+	x = clamp01(x)
+	return x * x * (3 - 2*x)
+}
