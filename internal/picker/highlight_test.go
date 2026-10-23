@@ -181,7 +181,7 @@ func TestSpinlineHeadIsOnAMatchedCharacterAndIsBareGreen(t *testing.T) {
 	marks := []bool{false, true, true, false, true}
 	for phase := 0; phase < 30; phase++ {
 		got := highlight("abcde", marks, 5, settings.HighlightSpinline, phase)
-		plain := ansi.Strip(got)
+		plain := []rune(ansi.Strip(got))
 		if plain[0] != 'a' || plain[3] != 'd' {
 			t.Fatalf("phase %d: head covered an unmatched character: %q", phase, plain)
 		}
@@ -191,7 +191,7 @@ func TestSpinlineHeadIsOnAMatchedCharacterAndIsBareGreen(t *testing.T) {
 		if !strings.Contains(got, "1;38;2;140;255;176m") {
 			t.Fatalf("phase %d: no light green head in %q", phase, got)
 		}
-		if !strings.Contains(got, "1;38;2;74;222;128m") {
+		if !strings.Contains(got, "1;38;2;73;222;128m") {
 			t.Fatalf("phase %d: no bold green matched character in %q", phase, got)
 		}
 	}
@@ -203,7 +203,7 @@ func TestSpinlineIsAbsentWithoutAMatchAndStaysOnASingleMatch(t *testing.T) {
 		t.Errorf("no match drew styling: %q", got)
 	}
 	for phase := 0; phase < 12; phase++ {
-		got := ansi.Strip(highlight("abc", []bool{false, true, false}, 3, settings.HighlightSpinline, phase))
+		got := []rune(ansi.Strip(highlight("abc", []bool{false, true, false}, 3, settings.HighlightSpinline, phase)))
 		if got[0] != 'a' || got[2] != 'c' || got[1] == 'b' {
 			t.Errorf("phase %d: head left the only match: %q", phase, got)
 		}
