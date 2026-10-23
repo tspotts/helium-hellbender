@@ -1,6 +1,6 @@
 # Highlight style gallery
 
-Every `picker_highlight` style, drawn the same way so they compare fairly: the config line, then the Picker with the Query `web prod`, which lights up the matched characters in the Host list, the Host header and the Source tiles. Set one in `[settings]`:
+Every `picker_highlight` style, drawn the same way so they compare fairly: the config line, then the Picker with the Query `web prod`, which lights up the matched characters in the Host list and the Source tiles. Set one in `[settings]`:
 
 ```toml
 [settings]

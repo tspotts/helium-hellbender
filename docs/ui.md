@@ -19,10 +19,9 @@ With `"auto"` the width is checked on every frame, so resizing the window switch
 ```
  │ ❯ web prod█
  │   3/3
- │ ▌ web-01.prod.example.com │ web-01.prod.example.com  aka web-01, w1
- │   web-02.prod.example.com │ ╭─────────────────────────╮ ╭──────────────────────────╮
- │   web-03.prod.example.com │ │  CHEF                   │ │  GCP  STALE              │
- │                           │ ╰─────────────────────────╯ ╰──────────────────────────╯
+ │ ▌ web-01.prod.example.com │ ╭─────────────────────────╮ ╭──────────────────────────╮
+ │   web-02.prod.example.com │ │  CHEF                   │ │  GCP  STALE              │
+ │   web-03.prod.example.com │ ╰─────────────────────────╯ ╰──────────────────────────╯
  │ enter: connect  esc: cancel
 ```
 
@@ -88,8 +87,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │   web-02.prod.example.com                         ←   other Hosts, Highlight on matched chars
  │   web-03.prod.example.com
  │                                                   ← blank separator
- │ web-01.prod.example.com  aka web-01, w1           ← Host detail: Host header (FQDN + aliases)
- │ ╭─────────────────────────╮ ╭──────────────────────────╮
+ │ ╭─────────────────────────╮ ╭──────────────────────────╮  ← Host detail: Source tiles; the Selection row names the Host
  │ │  CHEF                   │ │  GCP  STALE              │  ← Tile strip: Source tiles, one per Source/Scope
  │ │ chef / chef.example.com │ │ gcp / proj               │  ←   Tile badge, Tile title
  │ │                         │ │                          │
@@ -112,7 +110,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, its Labels group and then every Attribute, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one): the Host header already shows it.
+Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, its Labels group and then every Attribute, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one): it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row.
 
 ## Tile flows
 

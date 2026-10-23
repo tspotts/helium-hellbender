@@ -19,7 +19,7 @@ func flowLines(h model.Host, flow settings.TileFlow, layout settings.Layout, wid
 }
 
 // flowCase is one Layout with the terminal height that gives the tiles a
-// budget of 14 lines (stacked: height-8; side by side: height-4) and a width
+// budget of 14 lines (stacked: height-7; side by side: height-3) and a width
 // at which the pane is 60 cells wide when narrow, 100 when wide.
 type flowCase struct {
 	name   string
@@ -28,8 +28,8 @@ type flowCase struct {
 }
 
 var flowCases = []flowCase{
-	{"stacked", settings.LayoutStacked, 22},
-	{"side-by-side", settings.LayoutSideBySide, 18},
+	{"stacked", settings.LayoutStacked, 21},
+	{"side-by-side", settings.LayoutSideBySide, 17},
 }
 
 // narrowWidth is a terminal width at which the tile area is 60 cells wide.
