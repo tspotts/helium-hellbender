@@ -1,0 +1,116 @@
+# hh config. Save it as ~/.config/hh/config.toml (or pass --config FILE or set
+# HH_CONFIG). Print this file with: hh example-config > ~/.config/hh/config.toml
+#
+# Every setting and every Source key is listed below. Lines that start with "#"
+# and no space are the real config, commented out: delete the "#" to use one.
+# Settings are shown at their defaults, so leaving them commented changes
+# nothing, and a later hh that changes a default reaches you. Unknown keys are
+# an error. Durations are Go strings such as "12h".
+#
+# Full reference, in the hh repository: docs/configuration.md. Each setting
+# also has a flag of the same name that replaces it for one run, such as
+# --picker-layout side-by-side.
+
+# Settings -------------------------------------------------------------------
+# See docs/configuration.md, "Settings". The Picker settings are shown side
+# by side in docs/ui.md.
+[settings]
+
+# Start a detached background sync whenever a Source's data is due.
+# Without it, run "hh sync" yourself.
+#auto_sync = false
+
+# How old a Source's cached data may get before it is Stale.
+#stale_after = "12h"
+
+# How long to wait before retrying a Source whose last sync failed.
+#retry_after = "1h"
+
+# Warn on a terminal when the cached data is Stale.
+#warn_stale = true
+
+# Which address to connect to, in order: ansible_host, internal, external, name.
+# Unset by default: an FQDN is used first, then that order. This is a sample.
+#address_preference = ["ansible_host", "internal", "external", "name"]
+
+# Check your ssh config for a block for the host, and connect by plain name
+# when there is one.
+#probe_ssh_config = true
+
+# How the Picker lays out the host list and the host detail:
+# "stacked" (detail below the list), "side-by-side" (detail in a pane to the
+# right) or "auto" (side by side when the terminal is 100 columns or wider).
+#picker_layout = "stacked"
+
+# How the host detail arranges Source tiles:
+# "strips", "columns" or "packed-columns".
+#tile_flow = "strips"
+
+# How the Picker draws the characters your query matched. "underline" works
+# without colour; docs/ui.md lists the colours, gradients and animated styles.
+#picker_highlight = "underline"
+
+# Tab in the Picker completes the filter term at the cursor.
+#picker_autocomplete = true
+
+# How the completion box shows a choice that no host has: "dim", "hide" or "keep".
+#picker_empty_choices = "dim"
+
+# Sources ---------------------------------------------------------------------
+# A Source is a place hh pulls hosts from. "name" is required and unique; "type"
+# is inventory, gcp, chef or relbase. Every type also takes:
+#   stale_after   this Source's own staleness threshold, instead of the setting
+#   exclude_hosts a list of case-insensitive, unanchored regexes (RE2); a host
+#                 whose name matches one is dropped from this Source only
+
+# Ansible INI inventory files. ansible_host, group vars and children are used.
+[[source]]
+name = "static"
+type = "inventory"
+paths = ["~/inventory/*.ini"] # file globs; "~" is expanded
+#stale_after = "6h"
+#exclude_hosts = ["^test-", '\.sandbox\.']
+
+# Google Compute instances, read through Google's APIs with your Application
+# Default Credentials (gcloud auth application-default login). gcloud itself
+# is never run. Set at least one of projects, folders or organizations;
+# folders and organizations are walked recursively.
+#[[source]]
+#name = "gcp"
+#type = "gcp"
+#projects = ["my-project"]
+#folders = ["123456789"]
+#organizations = ["987654321"]
+#include = ["prod-*"]        # globs on project IDs
+#exclude = ["*-sandbox"]     # globs on project IDs, applied after include
+#quota_project = "my-billing-project" # project to bill API calls to
+#workers = 8                 # parallel fetches (default 8)
+
+# Chef Server, queried directly: no Chef tooling is needed. Explicit mode:
+# all three of client_name, client_key and chef_server_url are required, and
+# ~/.chef/credentials is never read.
+#[[source]]
+#name = "chef"
+#type = "chef"
+#client_name = "hh-readonly"
+#client_key = "~/.chef/hh-readonly.pem"   # an unencrypted RSA key
+#chef_server_url = "https://chef.example.com/organizations/etsy" # https only
+#ssl_ca_file = "~/.chef/corp-ca.pem"      # trusted in addition to system roots
+#query = "chef_environment:prod"          # Chef search; default "*:*"
+
+# Chef Server, credentials from a profile in ~/.chef/credentials. Do not set
+# client_name, client_key or chef_server_url together with profile. Without
+# profile, the CHEF_PROFILE variable, ~/.chef/context and "default" are tried.
+#[[source]]
+#name = "chef-profile"
+#type = "chef"
+#profile = "prod"
+#query = "role:web"
+
+# Relbase, Etsy's registry of MySQL/Vitess database hosts: one anonymous GET of
+# the /mysqld endpoint per sync, with no credentials.
+#[[source]]
+#name = "relbase"
+#type = "relbase"
+#url = "https://relbase.example.com/mysqld"  # the complete /mysqld endpoint
+#query = "db_class=etsy_certs&side=A"        # appended to url after "?"
