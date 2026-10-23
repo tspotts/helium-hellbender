@@ -25,7 +25,7 @@ func smokeRun(t *testing.T, e *env, f *fakeGCP, extra ...string) (string, int) {
 		t.Fatal(err)
 	}
 	// UNVERIFIED: guessed shape (chefFixture rows served for every knife query)
-	knifeOut := e.writeFile("knife-out.json", chefFixture)
+	knifeOut := e.writeFile("knife-out.json", smokeKnifeFixture)
 	e.writeConfig(`[[source]]
 name = "chef"
 type = "chef"
@@ -111,3 +111,14 @@ func TestFakeKnifeRejectsBareFilterNames(t *testing.T) {
 	}
 	contains(t, string(out), "not key=path")
 }
+
+// smokeKnifeFixture is the knife output the fake knife in smoke_live_test.go
+// serves. Slice 7 (#219) replaces that shim with the fake Chef server and
+// deletes this.
+// UNVERIFIED: guessed shape (the knife-era row envelope)
+const smokeKnifeFixture = `{"results":4,"rows":[
+ {"url":"https://chef/nodes/web1","data":{"name":"web1","fqdn":"web1.prod.example.com","ipaddress":"10.1.2.3","platform_version":"22.04","platform":"ubuntu","chef_environment":"prod","run_list":["role[base]","recipe[nginx]","role[web]"],"tags":["frontend","canary"],"policy_name":"web","policy_group":"prod"}},
+ {"url":"https://chef/nodes/bare","data":{"name":"bare-node","fqdn":null,"ipaddress":null,"platform":null,"chef_environment":"_default","run_list":[],"tags":[]}},
+ {"url":"https://chef/nodes/nofields","data":{"name":"nofields","chef_environment":"lab"}},
+ {"": {"name":"devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal","fqdn":null,"ipaddress":"10.248.0.112","platform":null,"chef_environment":"stable","run_list":["recipe[etsy_init::default]","recipe[hostgroup_devdbfailover::default]"],"tags":[],"policy_name":"devdbfailover","policy_group":"stable"}}
+]}`

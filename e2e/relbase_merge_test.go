@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -16,12 +15,12 @@ const (
 	certsBIP = "10.248.0.5"
 )
 
-// chefCertsB is chefFixture's recorded devdbfailover001a row shape with the
-// certs B host's name and IP in it.
+// chefCertsB is chefFixture's devdbfailover001a node shape with the certs B
+// host's name and IP in it.
 // UNVERIFIED: guessed shape (a hand-written variant of a recording).
-const chefCertsB = `{"results":1,"rows":[
- {"": {"name":"` + certsB + `","fqdn":null,"ipaddress":"` + certsBIP + `","platform":null,"chef_environment":"stable","run_list":["recipe[etsy_init::default]","recipe[hostgroup_devdbcerts::default]"],"tags":[],"policy_name":"devdbcerts","policy_group":"stable"}}
-]}`
+func chefCertsB() map[string]any {
+	return map[string]any{"name": certsB, "fqdn": nil, "ipaddress": certsBIP, "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[etsy_init::default]", "recipe[hostgroup_devdbcerts::default]"}, "tags": []string{}, "policy_name": "devdbcerts", "policy_group": "stable"}
+}
 
 // gcpCertsB points the env at a fake GCP whose etsy-mysql-dev project runs the
 // certs B instance (so GCP names it certsB) and returns its [[source]] block.
@@ -39,16 +38,8 @@ func relbaseSource(url string) string {
 	return "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n"
 }
 
-const chefSource = "[[source]]\nname = \"chef\"\ntype = \"chef\"\n"
-
 func inventorySource(path string) string {
 	return "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + path + "\"]\n"
-}
-
-// oneFakePATH puts the fake gcloud (gcpEnv) and the fake knife (fakeKnife) on
-// one PATH: each of them sets PATH to its own directory, and the last wins.
-func (e *env) oneFakePATH() {
-	e.extraEnv = append(e.extraEnv, "PATH="+filepath.Join(e.root, "bin")+":"+filepath.Join(e.root, "fakebin")+":"+os.Getenv("PATH"))
 }
 
 // tiles is the Host's Source tiles as "type/source", in order.
@@ -68,9 +59,8 @@ func TestGCPRelbaseAndChefObservationsOfOneFQDNAreOneHost(t *testing.T) {
 	e := newEnv(t)
 	gcp := e.gcpCertsB()
 	f := newFakeRelbase(t, relbaseFixture)
-	e.fakeKnife(chefCertsB, 0)
-	e.oneFakePATH()
-	e.writeConfig(gcp + chefSource + relbaseSource(f.url("/mysqld")))
+	e.fakeChef(chefCertsB())
+	e.writeConfig(gcp + e.chefSource("") + relbaseSource(f.url("/mysqld")))
 	r := e.runC("sync")
 	if r.code != 0 {
 		t.Fatalf("sync: %+v", r)
@@ -121,12 +111,11 @@ func TestSourceTilesSortInventoryChefGCPRelbase(t *testing.T) {
 	e := newEnv(t)
 	gcp := e.gcpCertsB()
 	f := newFakeRelbase(t, relbaseFixture)
-	e.fakeKnife(chefCertsB, 0)
-	e.oneFakePATH()
+	e.fakeChef(chefCertsB())
 	inv := e.writeFile("inv.ini", certsB+" ansible_host="+certsBIP+"\n")
 	// Configured in the reverse of tile order, so the order can only come from
 	// the Source types.
-	e.writeConfig(relbaseSource(f.url("/mysqld")) + gcp + chefSource + inventorySource(inv))
+	e.writeConfig(relbaseSource(f.url("/mysqld")) + gcp + e.chefSource("") + inventorySource(inv))
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}

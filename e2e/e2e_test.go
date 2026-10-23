@@ -35,6 +35,8 @@ type env struct {
 	config string
 	// extraEnv is appended to the child environment (later entries win).
 	extraEnv []string
+	// chefFakes are the fake Chef Servers started for this env.
+	chefFakes []*chefFake
 }
 
 func newEnv(t *testing.T) *env {

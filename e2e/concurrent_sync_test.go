@@ -1,49 +1,42 @@
 package e2e
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
 )
 
-// rendezvousKnife writes a knife that marks itself started, then waits for
-// peer's marker before printing an empty result. It exits 1 if peer never
-// starts, which is what happens when Sources are fetched one after another.
-func (e *env) rendezvousKnife(name, peer string) string {
-	e.t.Helper()
-	dir := filepath.Join(e.root, "rendezvous")
-	os.MkdirAll(dir, 0o755)
-	script := fmt.Sprintf(`#!/bin/sh
-touch %[1]q
-i=0
-while [ ! -e %[2]q ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done
-[ -e %[2]q ] || { echo 'peer knife never started' >&2; exit 1; }
-# UNVERIFIED: guessed shape (empty knife result)
-echo '{"rows":[]}'
-`, filepath.Join(dir, name+".started"), filepath.Join(dir, peer+".started"))
-	path := filepath.Join(e.root, name+"-knife")
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		e.t.Fatal(err)
+// rendezvous holds each fake's first response until the other has received a
+// request, and answers 500 if the peer never does: which is what happens when
+// Sources are fetched one after another.
+func rendezvous(a, b *chefFake) {
+	started := map[*chefFake]chan struct{}{a: make(chan struct{}), b: make(chan struct{})}
+	hold := func(self, peer *chefFake) {
+		self.SetInject(func(n int, r *http.Request) *fakechef.Response {
+			if n == 1 {
+				close(started[self])
+				select {
+				case <-started[peer]:
+				case <-time.After(5 * time.Second):
+					return &fakechef.Response{Status: 500, Body: `{"error":["peer never received a request"]}`}
+				}
+			}
+			return nil
+		})
 	}
-	return path
+	hold(a, b)
+	hold(b, a)
 }
 
 func TestSyncFetchesSourcesConcurrently(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	a, b := e.rendezvousKnife("a", "b"), e.rendezvousKnife("b", "a")
-	e.writeConfig(fmt.Sprintf(`[[source]]
-name = "chef-a"
-type = "chef"
-knife = %q
-
-[[source]]
-name = "chef-b"
-type = "chef"
-knife = %q
-`, a, b))
+	a, b := e.newChefFake(nil), e.newChefFake(nil)
+	rendezvous(a, b)
+	e.writeConfig(chefSourceOn("chef-a", a, "") + "\n" + chefSourceOn("chef-b", b, ""))
 
 	r := e.runC("sync")
 	if r.code != 0 {

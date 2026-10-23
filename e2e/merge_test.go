@@ -78,9 +78,9 @@ func TestSameMachineInTwoScopesIsOneHostWithProvenance(t *testing.T) {
 func TestSourcesNeverOverrideEachOther(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.fakeKnife(chefFixture, 0)
+	e.fakeChef(chefFixture()...)
 	inv := e.writeFile("inv/a.ini", "web1 ansible_host=10.1.2.3 env=live\n")
-	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\n[[source]]\nname = \"chef\"\ntype = \"chef\"\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\n" + e.chefSource(""))
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}
