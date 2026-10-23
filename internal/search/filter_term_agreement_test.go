@@ -73,7 +73,7 @@ func hostHighlighted(h model.Host, q Query) bool {
 		}
 	}
 	for _, l := range h.Labels {
-		if marked(l, LabelField) {
+		if k, v, ok := cutLabel(l); ok && marked(v, AttributeField(k)) {
 			return true
 		}
 	}

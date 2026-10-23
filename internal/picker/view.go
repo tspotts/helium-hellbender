@@ -62,9 +62,8 @@ const (
 type tileRow struct {
 	Field, Value string
 	Address      bool        // the row is an address, its Field the address kind
-	Values       []string    // a boxed row only: one key=value line per Label, in order
-	Pairs        [][2]string // a boxed row only: one Attribute key and value per line, in order
-	Boxed        bool        // the row is a nested box headed by its Field, holding Values or Pairs
+	Pairs        [][2]string // a boxed row only: one key and value per line, in order
+	Boxed        bool        // the row is a nested box headed by its Field, holding Pairs
 }
 
 // tile is everything one Source (Scope) says about a Host.
@@ -125,7 +124,11 @@ func sourceTiles(h model.Host) []tile {
 			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k].String()})
 		}
 		if len(p.Labels) > 0 {
-			t.Rows = append(t.Rows, tileRow{Field: labelsField, Values: p.Labels, Boxed: true})
+			pairs := make([][2]string, len(p.Labels))
+			for i, l := range p.Labels {
+				pairs[i][0], pairs[i][1], _ = strings.Cut(l, "=")
+			}
+			t.Rows = append(t.Rows, tileRow{Field: labelsField, Pairs: pairs, Boxed: true})
 		}
 		if hasGroup {
 			var pairs [][2]string
@@ -500,9 +503,6 @@ func tileWidth(t tile) int {
 	for _, r := range t.Rows {
 		if r.Boxed {
 			inner = max(inner, ansi.StringWidth(r.Field))
-			for _, l := range r.Values {
-				inner = max(inner, ansi.StringWidth(l)+labelBoxChrome)
-			}
 			for _, kv := range r.Pairs {
 				inner = max(inner, ansi.StringWidth(kv[0])+1+ansi.StringWidth(kv[1])+labelBoxChrome)
 			}
@@ -569,7 +569,7 @@ func tileBox(t tile, w int, lines []string, height int) string {
 func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 	if r.Boxed {
 		// a nested box: the border and padding take 4 of the tile's inner width
-		lines := labelLines(r.Values, inner-4, hl)
+		var lines []string
 		for _, kv := range r.Pairs {
 			lines = append(lines, rowLines(t, tileRow{Field: kv[0], Value: kv[1]}, inner-4, hl)...)
 		}
@@ -592,16 +592,6 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 // hlFunc returns value, a value of the Host field f, clipped to room cells with
 // the query's matches marked.
 type hlFunc func(f search.Field, value string, room int) string
-
-// labelLines lays the Labels of a nested box out one per line, each clipped to
-// room cells.
-func labelLines(labels []string, room int, hl hlFunc) []string {
-	lines := make([]string, len(labels))
-	for i, l := range labels {
-		lines[i] = hl(search.LabelField, l, room)
-	}
-	return lines
-}
 
 // runeCells is the terminal cells r takes: 2 for CJK and emoji, 0 for
 // combining marks, otherwise 1.

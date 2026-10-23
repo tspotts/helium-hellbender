@@ -166,7 +166,7 @@ One field and its value inside a Source tile, such as `os` and its value, or an 
 _Avoid_: Line, entry, property
 
 **Labels group**:
-A GCP tile's Labels, drawn as their own bordered block nested inside the tile, wrapped over as many lines as needed and broken only between labels. With the Attribute group, it is one of the two Tile rows that is not a single field and value.
+A GCP tile's Labels, drawn as their own bordered block nested inside the tile below every Attribute, one line per Label, each drawn as an ordinary Tile row (the key, then the value, in the same colours). With the Attribute group, it is one of the two Tile rows that is not a single field and value.
 _Avoid_: Sub-tile, tag list, labels row
 
 **Attribute group**:
