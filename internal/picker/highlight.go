@@ -271,8 +271,39 @@ func cellHash(cell, step int) uint32 {
 	return h
 }
 
-// shurikenSteel is the matched characters' colour at rest.
-const shurikenSteel = "#4FA9F5"
+const (
+	shurikenSteel  = "#4FA9F5" // matched characters at rest
+	shurikenCycle  = 36        // steps from one throw to the next
+	shurikenFlight = 4         // steps the star is in the air
+)
+
+// shurikenFrames are the star's spinning glyphs, two per step in flight.
+var shurikenFrames = []rune("✦✶✷✸✹✸✷✶")
+
+// renderShuriken draws a Host name on a row: matched characters bold steel
+// blue, and a spinning star that flies in from the right and lodges one cell
+// past the end of the name. room is how many cells the name leaves free; the
+// star is drawn only in a cell that is free.
+func renderShuriken(rs []rune, marks []bool, room, phase int) string {
+	t := phase % shurikenCycle
+	var b strings.Builder
+	for i, r := range rs {
+		if marks[i] {
+			b.WriteString(boldFg(shurikenSteel).Render(string(r)))
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	if t < shurikenFlight {
+		// The star slows as it lands: 4, 2, 1 and 0 cells from its lodged cell.
+		away := int(math.Round(float64((shurikenFlight-t)*(shurikenFlight-t)) / shurikenFlight))
+		if at := 1 + away; at < room {
+			b.WriteString(strings.Repeat(" ", at))
+			b.WriteString(boldFg("#FFFFFF").Render(string(shurikenFrames[phase*2%len(shurikenFrames)])))
+		}
+	}
+	return b.String()
+}
 
 const (
 	cursorBg      = "#1E9E43" // the block

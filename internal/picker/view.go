@@ -160,7 +160,7 @@ func (m Model) sideBySideAt(width int) bool {
 // value with the query's matches in value marked, clipped to w as a whole.
 func (m Model) fieldIn(q search.Query, w int) func(prefix, value string) string {
 	return func(prefix, value string) string {
-		return prefix + m.highlight(value, q.Highlight(value, search.NameField), max(w-lipgloss.Width(prefix), 0))
+		return prefix + m.highlightRow(value, q.Highlight(value, search.NameField), max(w-lipgloss.Width(prefix), 0))
 	}
 }
 
@@ -582,14 +582,9 @@ func fitRunes(rs []rune, room int) int {
 // Clipping happens before styling so an escape sequence is never cut, and
 // never splits a double-width character.
 func highlight(s string, marks []bool, width int, hs settings.Highlight, phase int) string {
-	rs := []rune(s)
-	cut := false
-	if ansi.StringWidth(s) > width {
-		if width <= 0 {
-			return ""
-		}
-		n := fitRunes(rs, width-1)
-		rs, marks, cut = rs[:n], marks[:n], true
+	rs, marks, cut, ok := clipRunes(s, marks, width)
+	if !ok {
+		return ""
 	}
 	if hs == settings.HighlightCursor {
 		out := renderCursor(rs, marks, phase)
@@ -617,8 +612,43 @@ func highlight(s string, marks []bool, width int, hs settings.Highlight, phase i
 	return b.String()
 }
 
+// clipRunes returns the runes of s that fit width cells, with room for a
+// trailing "~" when cut, and their marks. ok is false when width has no room.
+func clipRunes(s string, marks []bool, width int) (rs []rune, ms []bool, cut, ok bool) {
+	rs = []rune(s)
+	if ansi.StringWidth(s) <= width {
+		return rs, marks, false, true
+	}
+	if width <= 0 {
+		return nil, nil, false, false
+	}
+	n := fitRunes(rs, width-1)
+	return rs[:n], marks[:n], true, true
+}
+
 func (m Model) highlight(s string, marks []bool, width int) string {
 	return highlight(s, marks, width, m.Options.Highlight, m.Phase)
+}
+
+// highlightRow is highlight for a Host list row's name. The one style that
+// draws past the end of its text, shuriken, uses the cells the name leaves
+// free; every other style is drawn as highlight draws it.
+func highlightRow(s string, marks []bool, width int, hs settings.Highlight, phase int) string {
+	if hs != settings.HighlightShuriken {
+		return highlight(s, marks, width, hs, phase)
+	}
+	rs, marks, cut, ok := clipRunes(s, marks, width)
+	if !ok {
+		return ""
+	}
+	if cut {
+		return renderShuriken(rs, marks, 0, phase) + "~"
+	}
+	return renderShuriken(rs, marks, width-ansi.StringWidth(s), phase)
+}
+
+func (m Model) highlightRow(s string, marks []bool, width int) string {
+	return highlightRow(s, marks, width, m.Options.Highlight, m.Phase)
 }
 
 // clip returns s in at most width cells, ending in "~" when cut.
