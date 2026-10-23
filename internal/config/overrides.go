@@ -37,7 +37,10 @@ var overrideFlags = []overrideFlag{
 	durationFlag("retry-after", func(s *Settings, d Duration) { s.RetryAfter = d }),
 	boolFlag("warn-stale", func(s *Settings, v bool) { s.WarnStale = v }),
 	{name: "address-preference", parse: func(v string) (func(*Settings), error) {
-		kinds := strings.Split(v, ",")
+		var kinds []string // empty is the default order, as in the config file
+		if v != "" {
+			kinds = strings.Split(v, ",")
+		}
 		if err := validateAddressPreference(kinds); err != nil {
 			return nil, err
 		}
