@@ -46,6 +46,7 @@ const (
 	HighlightGilded              // animated: gold with a white glint that sweeps past now and then
 	HighlightCursor              // animated: a deep green block cursor bouncing along the matched text
 	HighlightShuriken            // animated: a star lodges past the Host name, the match flashes blood red and an underline sweeps along it
+	HighlightSpinline            // animated: a green ─ \ │ / spinner bouncing along the matched text, turning as it goes
 	HighlightBlackhole           // animated: the match is pulled apart toward its middle, redshifts, goes dark and leaves one star
 
 	// highlightCount ends the list; it is not a Highlight.
@@ -96,6 +97,7 @@ var highlightNames = [highlightCount]string{
 	HighlightGilded:    "gilded",
 	HighlightCursor:    "cursor",
 	HighlightShuriken:  "shuriken",
+	HighlightSpinline:  "spinline",
 	HighlightBlackhole: "blackhole",
 }
 

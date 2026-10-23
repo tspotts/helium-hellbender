@@ -7,15 +7,15 @@ import (
 
 // recordedHighlightNames is the recorded picker_highlight list, in docs order. It is
 // written out so a rename or reorder in the module cannot pass by construction.
-var recordedHighlightNames = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer", "rainbow", "tide", "borealis", "lava", "pulse", "scanner", "sparkle", "matrix", "fire", "disco", "heartbeat", "glitch", "neon", "comet", "frost", "wave", "plasma", "lightning", "candle", "stardust", "ripple", "barber", "marquee", "synthwave", "toxic", "gilded", "cursor", "shuriken", "blackhole"}
+var recordedHighlightNames = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer", "rainbow", "tide", "borealis", "lava", "pulse", "scanner", "sparkle", "matrix", "fire", "disco", "heartbeat", "glitch", "neon", "comet", "frost", "wave", "plasma", "lightning", "candle", "stardust", "ripple", "barber", "marquee", "synthwave", "toxic", "gilded", "cursor", "shuriken", "spinline", "blackhole"}
 
 func TestHighlightNamesAreTheDocumentedList(t *testing.T) {
 	got := HighlightNames()
 	if strings.Join(got, ",") != strings.Join(recordedHighlightNames, ",") {
 		t.Errorf("HighlightNames = %v", got)
 	}
-	if len(got) != 39 {
-		t.Errorf("%d highlight names, want 39", len(got))
+	if len(got) != 40 {
+		t.Errorf("%d highlight names, want 40", len(got))
 	}
 }
 
@@ -56,7 +56,7 @@ func TestHighlightDefaultIsUnderlineAndTheZeroValue(t *testing.T) {
 
 func TestParseHighlightRejectsUnknownNameInTheStandardFormat(t *testing.T) {
 	_, err := ParseHighlight("nonsense")
-	want := `picker_highlight: unknown style "nonsense" (want ` + strings.Join(recordedHighlightNames[:38], ", ") + ` or blackhole)`
+	want := `picker_highlight: unknown style "nonsense" (want ` + strings.Join(recordedHighlightNames[:39], ", ") + ` or blackhole)`
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v\nwant %s", err, want)
 	}

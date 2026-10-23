@@ -376,6 +376,50 @@ func renderCursor(rs []rune, marks []bool, phase int) string {
 }
 
 const (
+	spinlineHead  = "#8CFFB0" // the spinner glyph
+	spinlineMatch = "#4ADE80" // matched characters the spinner is not on
+)
+
+// spinlineFrames are the spinner's glyphs in clockwise order.
+var spinlineFrames = []rune("─\\│/")
+
+// renderSpinline draws rs with a bare green spinner glyph bouncing along the
+// matched characters only, from the first to the last and back, drawn in place
+// of the matched character it is on. A step lasts 1.4 phases (about 112ms) and
+// moves the head one match; the glyph follows the head's position, so it turns
+// one frame per step: clockwise heading right, counterclockwise heading left.
+// Unmatched characters stay plain and are never covered; with no match there
+// is no spinner. Matched characters are bold green.
+func renderSpinline(rs []rune, marks []bool, phase int) string {
+	var matched []int
+	for i := range rs {
+		if marks[i] {
+			matched = append(matched, i)
+		}
+	}
+	at, glyph := -1, ' '
+	if len(matched) > 0 {
+		pos := pingPong(phase*5/7, max(len(matched)-1, 1))
+		at = matched[pos%len(matched)]
+		glyph = spinlineFrames[pos%len(spinlineFrames)]
+	}
+	var b strings.Builder
+	for i, r := range rs {
+		switch {
+		case i == at:
+			// Pad to the width of the character it replaces, so a double-width
+			// one does not shift the rest of the row.
+			b.WriteString(boldFg(spinlineHead).Render(string(glyph)) + strings.Repeat(" ", max(runeCells(r)-1, 0)))
+		case marks[i]:
+			b.WriteString(boldFg(spinlineMatch).Render(string(r)))
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+const (
 	blackholeCycle = 96 // steps in one fall
 	blackholeSpeed = 4  // steps a phase, so a fall takes 24 phases
 	blackholeCross = 30 // the blueshift is complete and the fall has begun
