@@ -94,7 +94,7 @@ func TestNativeFirstRequestInFull(t *testing.T) {
 		t.Errorf("body = %s", q.Body)
 	}
 	for k, want := range map[string]string{
-		"Accept": "application/json", "Content-Type": "application/json", "X-Ops-Sign": "version=1.3",
+		"Accept": "application/json", "Content-Type": "application/json", "X-Ops-Sign": "algorithm=sha256;version=1.3;",
 		"X-Ops-Userid": "bob", "X-Ops-Server-API-Version": "1",
 	} {
 		if got := q.Header.Get(k); got != want {
