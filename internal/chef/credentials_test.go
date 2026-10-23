@@ -322,16 +322,16 @@ func TestTLSProfileCA(t *testing.T) {
 
 func TestTLSSourceCAWinsOverProfileCA(t *testing.T) {
 	h := newHome(t)
-	s, other := newServer(t), newServer(t)
-	h.write(t, ".chef/profile-ca.pem", string(other.CertPEM()))
+	s := newServer(t)
+	h.write(t, ".chef/profile-ca.pem", string(s.CertPEM()))
 	h.creds(t, defaultProfile+"ssl_ca_file = \"profile-ca.pem\"\n")
 	src := h.write(t, "src-ca.pem", string(s.CertPEM()))
 	c := mustResolve(t, chef.CredentialsInput{SSLCAFile: src}, h.env())
 	if !reaches(t, c, s) {
 		t.Error("source ssl_ca_file not trusted")
 	}
-	if reaches(t, c, other) {
-		t.Error("profile CA must not be added when the Source sets ssl_ca_file")
+	if c.CAFile != src { // httptest servers share one certificate, so assert the file chosen
+		t.Errorf("CAFile = %q, want the Source's %q", c.CAFile, src)
 	}
 }
 
