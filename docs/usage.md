@@ -31,7 +31,7 @@ hh --version
 
 ## Shell completion
 
-Add one line to your rc file to get TAB completion for subcommands, flags, Source names and Host names (FQDNs and aliases):
+Add one line to your rc file to get TAB completion for subcommands and flags:
 
 ```sh
 eval "$(hh completion zsh)"    # ~/.zshrc
