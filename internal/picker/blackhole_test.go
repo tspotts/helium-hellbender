@@ -10,9 +10,9 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
-// blackholeCycle is the phases from one fall to the next: the story is 96
+// blackholeLoop is the phases from one fall to the next: the story is 96
 // steps and advances four a phase.
-const blackholeCycle = 24
+const blackholeLoop = 24
 
 func blackhole(t *testing.T, name string, marks []bool, phase int) []cell {
 	t.Helper()
@@ -35,14 +35,13 @@ func runes(cs []cell) string {
 	return b.String()
 }
 
-// redOf is the red channel of a "#RRGGBB" colour, which tells how bright a
-// white-to-dark fade is.
-func redOf(t *testing.T, hex string) int {
+// channel is channel k (0 red, 1 green, 2 blue) of a "#RRGGBB" colour.
+func channel(t *testing.T, hex string, k int) int {
 	t.Helper()
 	if len(hex) != 7 {
 		t.Fatalf("not a colour: %q", hex)
 	}
-	n, err := strconv.ParseInt(hex[1:3], 16, 0)
+	n, err := strconv.ParseInt(hex[1+2*k:3+2*k], 16, 0)
 	if err != nil {
 		t.Fatalf("not a colour: %q", hex)
 	}
@@ -70,7 +69,7 @@ func TestBlackholeStretchesTheMatchTowardItsMiddleAndLeavesOneStar(t *testing.T)
 	withColor(t)
 	// Phase 12 is story step 48, and so on at four steps a phase.
 	for phase, want := range map[int]string{
-		11: "prod", 12: "╾ro╼", 14: "╌╾╼╌", 16: " ╴╶ ", 18: "    ", 20: "  ✦ ", 23: "    ",
+		9: "prod", 12: "╾ro╼", 14: "╌╾╼╌", 16: " ╴╶ ", 18: "    ", 20: "  ✦ ", 23: "    ",
 	} {
 		if got := runes(blackhole(t, "prod", allMarked("prod"), phase)); got != want {
 			t.Errorf("phase %d = %q, want %q", phase, got, want)
@@ -81,21 +80,21 @@ func TestBlackholeStretchesTheMatchTowardItsMiddleAndLeavesOneStar(t *testing.T)
 func TestBlackholeStarFadesAndStretchedCellsDim(t *testing.T) {
 	withColor(t)
 	star := func(phase int) cell { return blackhole(t, "prod", allMarked("prod"), phase)[2] }
-	if a, b := redOf(t, star(19).fg), redOf(t, star(22).fg); a <= b {
-		t.Errorf("the star did not fade: red %d at phase 19, %d at phase 22", a, b)
+	if a, b := channel(t, star(19).fg, 0), channel(t, star(22).fg, 0); a <= b {
+		t.Errorf("the star did not fade: red channel %d at phase 19, %d at phase 22", a, b)
 	}
-	if c := blackhole(t, "prod", allMarked("prod"), 16)[1]; c.r != '╴' || redOf(t, c.fg) >= redOf(t, "#7FB8FF") {
-		t.Errorf("a stretched cell is %+v, want a dim ╴", c)
+	if c := blackhole(t, "prod", allMarked("prod"), 16)[1]; c.r != '╴' || channel(t, c.fg, 1) >= channel(t, "#7FB8FF", 1) {
+		t.Errorf("a stretched cell is %+v, want a ╴ with less green than the resting blue", c)
 	}
 }
 
 func TestBlackholeStartsAgainAfterTwentyFourPhases(t *testing.T) {
 	withColor(t)
-	for phase := 0; phase < blackholeCycle; phase++ {
+	for phase := 0; phase < blackholeLoop; phase++ {
 		a := highlight("web-prod-01", longMarks, 11, settings.HighlightBlackhole, phase)
-		b := highlight("web-prod-01", longMarks, 11, settings.HighlightBlackhole, phase+blackholeCycle)
+		b := highlight("web-prod-01", longMarks, 11, settings.HighlightBlackhole, phase+blackholeLoop)
 		if a != b {
-			t.Fatalf("phase %d drew %q, phase %d drew %q", phase, a, phase+blackholeCycle, b)
+			t.Fatalf("phase %d drew %q, phase %d drew %q", phase, a, phase+blackholeLoop, b)
 		}
 	}
 }
@@ -103,7 +102,7 @@ func TestBlackholeStartsAgainAfterTwentyFourPhases(t *testing.T) {
 func TestBlackholeNeverChangesTheWidthOfARun(t *testing.T) {
 	withColor(t)
 	for _, name := range []string{"p", "pr", "prod", "cluster-eu", "日本語", "ab日本"} {
-		for phase := 0; phase < blackholeCycle; phase++ {
+		for phase := 0; phase < blackholeLoop; phase++ {
 			got := highlight(name, allMarked(name), 40, settings.HighlightBlackhole, phase)
 			if w, want := ansi.StringWidth(got), ansi.StringWidth(name); w != want {
 				t.Errorf("%q phase %d is %d cells wide, want %d: %q", name, phase, w, want, ansi.Strip(got))

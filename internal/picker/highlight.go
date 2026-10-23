@@ -73,6 +73,8 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 		// The resting look, which is all a tile draws: the Host list adds the star
 		// and the flash through renderShuriken.
 		return boldFg(shurikenSteel).Underline(true).Render(run)
+	case settings.HighlightBlackhole:
+		return renderBlackhole(run, phase)
 	case settings.HighlightPulse:
 		// One colour for the whole run, breathing with a 24-step cycle.
 		w := (1 + math.Sin(2*math.Pi*float64(phase)/24)) / 2
@@ -372,3 +374,84 @@ func renderCursor(rs []rune, marks []bool, phase int) string {
 	}
 	return b.String()
 }
+
+const (
+	blackholeCycle = 96 // steps in one fall
+	blackholeSpeed = 4  // steps a phase, so a fall takes 24 phases
+	blackholeCross = 30 // the blueshift is complete and the fall has begun
+	blackholeTide  = 25 // the tide starts to stretch the run
+	blackholeCore  = 75 // everything is gone but one star
+	blackholeDark  = 90 // the star is gone
+
+	blackholeBlue   = "#7FB8FF" // matched characters at rest
+	blackholeWhite  = "#EAF4FF" // blueshifted as the fall speeds up
+	blackholeOrange = "#FF9A3C" // heated as they stretch
+	blackholeRed    = "#B01E1E" // redshifted
+	blackholeEmber  = "#3A0A0A" // last light
+	blackholeDim    = "#222222" // nothing left
+)
+
+// blackholeLeft and blackholeRight are the glyphs a cell is drawn with as it
+// stretches, from intact to gone. A cell left of the middle is drawn out
+// rightward and one right of it leftward, so every tail points at the middle.
+var (
+	blackholeLeft  = []string{"", "╺", "╾", "╌", "╴", "·", " "}
+	blackholeRight = []string{"", "╸", "╼", "╌", "╶", "·", " "}
+)
+
+// renderBlackhole draws one matched run as a fall into a black hole, which
+// repeats every blackholeCycle/blackholeSpeed phases. The run turns from blue
+// to white as it speeds up, then each character is pulled toward the middle of
+// the run, ends first: it is drawn out into a line, reddens and goes dark. One
+// star is left at the middle, and fades. Width never changes: a stretched
+// character is replaced by glyphs of the same cells.
+func renderBlackhole(run string, phase int) string {
+	t := phase * blackholeSpeed % blackholeCycle
+	rs := []rune(run)
+	n := len(rs)
+	var b strings.Builder
+	for i, r := range rs {
+		cells := max(runeCells(r), 0)
+		x := 0.5
+		if n > 1 {
+			x = float64(i) / float64(n-1)
+		}
+		edge := math.Abs(x-0.5) * 2 // 0 in the middle, 1 at the ends
+
+		// How far the tide has pulled this cell apart, 0 to 1. It eases in, and the
+		// middle holds out longest.
+		sev := 1.0
+		if t < blackholeCore {
+			k := clamp01(float64(t-blackholeTide) / (blackholeCore - blackholeTide))
+			sev = clamp01(k*k*1.7 - (1-edge)*0.4)
+		}
+		colour := blend(blackholeBlue, blackholeWhite, clamp01(float64(t)/blackholeCross))
+		colour = blend(colour, blackholeOrange, clamp01(sev*2))
+		colour = blend(colour, blackholeRed, clamp01(sev*2-1))
+		colour = blend(colour, blackholeEmber, clamp01(sev*3-2))
+
+		glyphs := blackholeRight
+		if float64(i) < float64(n-1)/2 {
+			glyphs = blackholeLeft
+		}
+		g := string(r)
+		stretched := int(sev*float64(len(glyphs)-1)) > 0
+		if stretched {
+			g = strings.Repeat(glyphs[int(sev*float64(len(glyphs)-1))], cells)
+		}
+		if t >= blackholeCore {
+			g, colour = strings.Repeat(" ", cells), blackholeDim
+			if i == n/2 && t < blackholeDark {
+				g = "✦" + strings.Repeat(" ", max(cells-1, 0))
+				colour = blend(blackholeDim, blackholeWhite, 1-float64(t-blackholeCore)/(blackholeDark-blackholeCore))
+			}
+		}
+		if cells == 0 && stretched {
+			continue // a combining mark has nothing left to attach to
+		}
+		b.WriteString(boldFg(colour).Render(g))
+	}
+	return b.String()
+}
+
+func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
