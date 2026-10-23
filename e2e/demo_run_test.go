@@ -48,6 +48,9 @@ func runRunShIn(t *testing.T, work string, args []string, jobs string, extraEnv 
 		"DEMO_JOBS="+jobs,
 		"FAKE_VHS_LOG="+log,
 		"FAKE_VHS_SLEEP=1",
+		// Not built per run: a go build in every parallel run.sh shifts the
+		// timing the in-flight gallery test depends on.
+		"DEMO_CHEF_BIN="+demoChefBin(t),
 	)
 	cmd.Env = append(cmd.Env, extraEnv...)
 	b, err := cmd.CombinedOutput()
@@ -125,8 +128,10 @@ func TestGalleryWithDemoJobs1RendersOneAtATime(t *testing.T) {
 
 func TestGalleryFailsWhenOneStyleFailsAndStillReportsTheOnesInFlight(t *testing.T) {
 	t.Parallel()
-	// underline starts first; amber and shimmer are running beside it when it fails.
-	out, code, _, _ := runGallery(t, "3", "FAKE_VHS_FAIL=underline")
+	// The animated styles (shimmer, rainbow) and underline start first; amber
+	// takes the slot the first finisher frees. underline fails 3s after they
+	// finish, so amber is running beside it whatever the poll timing.
+	out, code, _, _ := runGallery(t, "3", "FAKE_VHS_FAIL=underline", "FAKE_VHS_FAIL_SLEEP=3")
 	if code == 0 {
 		t.Fatalf("run.sh succeeded although vhs failed for underline:\n%s", out)
 	}
