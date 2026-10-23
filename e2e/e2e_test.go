@@ -131,16 +131,48 @@ func TestVersion(t *testing.T) {
 	}
 }
 
-func TestNoConfigPrintsExampleAndExits1WithoutWritingFiles(t *testing.T) {
+func TestNoConfigPointsToExampleConfigAndExits1WithoutWritingFiles(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	r := e.run("search", "x")
 	if r.code != 1 {
 		t.Fatalf("exit = %d", r.code)
 	}
-	contains(t, r.stderr, "[[source]]")
-	contains(t, r.stderr, `type = "inventory"`)
+	contains(t, r.stderr, "no config file found at")
+	contains(t, r.stderr, "hh example-config > ")
+	notContains(t, r.stderr, "[[source]]")
 	if _, err := os.Stat(filepath.Join(e.root, "xdg-config")); err == nil {
 		t.Error("config dir was created")
 	}
+}
+
+// example-config needs no config file and prints the sample the repo ships.
+func TestExampleConfigPrintsTheShippedSampleToStdout(t *testing.T) {
+	t.Parallel()
+	want, err := os.ReadFile("../internal/config/config.example.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newEnv(t).run("example-config")
+	if r.code != 0 || r.stderr != "" {
+		t.Fatalf("got %+v", r)
+	}
+	if r.stdout != string(want) {
+		t.Errorf("stdout differs from config.example.toml:\n%s", r.stdout)
+	}
+}
+
+func TestExampleConfigRejectsArguments(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"example-config", "x"}, {"example-config", "--bogus"}} {
+		r := newEnv(t).run(args...)
+		if r.code != 2 {
+			t.Errorf("%v: exit %d, want 2 (%+v)", args, r.code, r)
+		}
+	}
+}
+
+func TestHelpListsExampleConfig(t *testing.T) {
+	t.Parallel()
+	contains(t, newEnv(t).run("--help").stdout, "example-config")
 }
