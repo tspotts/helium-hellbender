@@ -53,6 +53,19 @@ commands:
 flags:
   --config FILE   config file (default ~/.config/hh/config.toml, or $HH_CONFIG)
   --version       print version
+
+Setting flags replace the matching [settings] key of the config file for one
+run, before or after the command (see docs/configuration.md):
+  --auto-sync, --no-auto-sync                 start a background Sync when a Scope is due
+  --stale-after DUR, --retry-after DUR        how old data may get; backoff after a failure
+  --warn-stale, --no-warn-stale               warn on a terminal about Stale data
+  --address-preference KIND,...               order of ansible_host, internal, external, name
+  --probe-ssh-config, --no-probe-ssh-config   connect by plain name when ssh config has a block
+  --picker-layout NAME, --tile-flow NAME      Picker layout; how Source tiles flow
+  --picker-highlight NAME                     how the Picker draws the Highlight
+  --picker-autocomplete, --no-picker-autocomplete
+                                              Tab completes the Filter term at the Caret
+  --picker-empty-choices dim|hide|keep        how the Completion box shows Empty Choices
 `
 
 // Run executes hh with args (excluding argv[0]) and returns the exit code.

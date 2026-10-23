@@ -57,7 +57,7 @@ func (a *app) cmdComplete(words []string) int {
 		switch w := before[i]; {
 		case w == "--":
 			return ExitOK
-		case w == "--config" || w == "--addr":
+		case w == "--config" || w == "--addr" || config.OverrideTakesValue(w):
 			if i == len(before)-1 {
 				return ExitOK // cur is this flag's value
 			}

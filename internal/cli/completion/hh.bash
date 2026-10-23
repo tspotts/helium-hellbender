@@ -6,6 +6,9 @@ _hh_complete() {
 	local cur=${COMP_WORDS[COMP_CWORD]} prev=""
 	local cfg="" cfgargs=() sub="" skip=0 i w flags="" cands=""
 	local subcommands=$'sync\nsearch\nsources\nconnect\nclear-cache\ncompletion'
+	# Setting flags; the ones in valueflags take a value in the next word.
+	local settingflags="--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices"
+	local valueflags=" --stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices "
 	COMPREPLY=()
 	((COMP_CWORD > 0)) && prev=${COMP_WORDS[COMP_CWORD - 1]}
 
@@ -14,7 +17,7 @@ _hh_complete() {
 		COMPREPLY=($(compgen -f -- "$cur"))
 		return
 	fi
-	[[ $prev == --addr ]] && return
+	[[ $prev == --addr || $valueflags == *" $prev "* ]] && return
 
 	for ((i = 1; i < COMP_CWORD; i++)); do
 		w=${COMP_WORDS[i]}
@@ -29,7 +32,7 @@ _hh_complete() {
 			;;
 		--addr) skip=1 ;;
 		--) return ;; # everything after -- goes to ssh
-		-*) ;;
+		-*) [[ $valueflags == *" $w "* ]] && skip=1 ;;
 		*) [[ -z $sub ]] && sub=$w ;;
 		esac
 	done
@@ -44,7 +47,7 @@ _hh_complete() {
 		*) flags="--addr --dry-run --config" ;; # connect, or a bare Query
 		esac
 		# shellcheck disable=SC2207
-		COMPREPLY=($(compgen -W "$flags" -- "$cur"))
+		COMPREPLY=($(compgen -W "$flags $settingflags" -- "$cur"))
 		return
 	fi
 
