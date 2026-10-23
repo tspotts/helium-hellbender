@@ -22,7 +22,7 @@
 | You need | When |
 | --- | --- |
 | `ssh` on your `PATH` | Always. `hh` hands the connection to it. |
-| `gcloud` | Only for `gcp` Sources. `hh` runs `gcloud auth application-default print-access-token` once per Sync and stores no credentials. |
+| `gcloud` | Only to log in once for `gcp` Sources (`gcloud auth application-default login`). `hh` reads the credentials file that writes, or `GOOGLE_APPLICATION_CREDENTIALS`, and never runs `gcloud`. It stores no credentials. |
 | Network access to Relbase | Only for `relbase` Sources. No tool and no credentials: `hh` makes one anonymous HTTP GET of the configured `/mysqld` URL per Sync. |
 | Go (version in `go.mod`) | Only to build from source. No C toolchain is needed. |
 

@@ -4,7 +4,7 @@
 # (REAL_CURL).
 for a in "$@"; do
   case "$a" in
-    https://compute.googleapis.com/*|https://cloudresourcemanager.googleapis.com/*)
+    https://compute.googleapis.com/*|https://cloudresourcemanager.googleapis.com/*|https://oauth2.googleapis.com/*)
       a="$HH_GCP_ENDPOINT/${a#https://*/}" ;;
   esac
   set -- "$@" "$a"

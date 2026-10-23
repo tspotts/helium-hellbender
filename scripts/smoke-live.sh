@@ -56,8 +56,34 @@ if [[ -n "${HH_LIVE_GCP_PROJECT:-}" ]]; then
   gcp_curl() { curl -sS -H "Authorization: Bearer $gcp_token" "$@"; }
   gcp_project="$HH_LIVE_GCP_PROJECT"
 
-  step "gcp: ADC token via gcloud (hh uses the same command)"
+  step "gcp: ADC token via gcloud (for the curl probes below; hh itself never runs gcloud)"
   [[ -n "$gcp_token" ]] && echo "token ok (${#gcp_token} chars)"
+
+  # Records what hh's own token exchange sees (ADR 0003): the real response to
+  # an authorized_user refresh, and to a refresh token Google has never issued
+  # (the invalid_grant case). Paste both over the UNVERIFIED fixtures in
+  # e2e/gcp_test.go and e2e/gcp_credentials_test.go. Secrets are read from the
+  # credentials file and sent on stdin, never printed or put in argv.
+  step "gcp: token endpoint responses (what hh's exchange sees)"
+  adc="${GOOGLE_APPLICATION_CREDENTIALS:-${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json}"
+  if ! command -v jq >/dev/null; then
+    echo "skipped (needs jq)"
+  elif [[ "$(jq -r .type "$adc" 2>/dev/null)" != "authorized_user" ]]; then
+    echo "skipped ($adc is not an authorized_user credentials file)"
+  else
+    token_url="https://oauth2.googleapis.com/token"
+    token_post() { # POST the form on stdin; print the status, leave the body in token.json
+      curl -sS -o "$scratch/token.json" -w 'HTTP %{http_code}\n' -X POST \
+        -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- "$token_url"
+    }
+    echo "-- refresh with the real refresh token (secrets removed):"
+    jq -j '"grant_type=refresh_token&client_id=\(.client_id|@uri)&client_secret=\(.client_secret|@uri)&refresh_token=\(.refresh_token|@uri)"' "$adc" | token_post
+    jq 'del(.access_token, .id_token, .refresh_token) + {access_token_present: has("access_token")}' "$scratch/token.json"
+    echo "-- refresh with a refresh token Google never issued (expect HTTP 400, error invalid_grant):"
+    jq -j '"grant_type=refresh_token&client_id=\(.client_id|@uri)&client_secret=\(.client_secret|@uri)&refresh_token=never-issued"' "$adc" | token_post
+    cat "$scratch/token.json"
+    echo
+  fi
 
   step "gcp: aggregatedList shape (RUNNING, returnPartialSuccess, maxResults=500)"
   gcp_curl -G "https://compute.googleapis.com/compute/v1/projects/$gcp_project/aggregated/instances" \
