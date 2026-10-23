@@ -377,7 +377,7 @@ func TestNativeSentinelAndNonStringAttributesAreAbsent(t *testing.T) {
 		t.Errorf("n1 = %+v", a)
 	}
 	b := r.Observations[1]
-	if b.Name != "n2.example.com" || len(b.Addresses) != 0 || b.Attributes["unaddressed"] != "true" {
+	if b.Name != "n2.example.com" || len(b.Addresses) != 0 || len(b.Attributes) != 0 { // has an fqdn: not unaddressed
 		t.Errorf("n2 = %+v", b)
 	}
 }
