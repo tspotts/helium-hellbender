@@ -70,7 +70,7 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 	case settings.HighlightCyan:
 		return cyanStyle.Render(run)
 	case settings.HighlightShuriken:
-		// The rest look, which is all a tile draws: the Host list adds the star
+		// The resting look, which is all a tile draws: the Host list adds the star
 		// and the flash through renderShuriken.
 		return boldFg(shurikenSteel).Underline(true).Render(run)
 	case settings.HighlightPulse:
@@ -282,6 +282,10 @@ const (
 	shurikenBloodLight = "#B3001B" // background at the peak
 	shurikenBloodDark  = "#2A0610" // background as it fades out
 	shurikenBlood      = "#E0334C" // the lodged star at the peak
+	shurikenAirborne   = "#FFFFFF" // the star in flight
+
+	// shurikenBloodFloor is the flash intensity below which there is no background.
+	shurikenBloodFloor = 0.15
 )
 
 // shurikenFrames are the star's spinning glyphs, two per step in flight.
@@ -300,10 +304,10 @@ const shurikenLodged = '✶'
 func renderShuriken(rs []rune, marks []bool, room, phase int) string {
 	t := phase % shurikenCycle
 	landed := t >= shurikenFlight
-	// i is the flash intensity: 1 at the impact, 0 once it has cooled or before it.
-	i := 0.0
+	// flash is the intensity of the flash: 1 at the impact, 0 once it has cooled or before it.
+	flash := 0.0
 	if landed {
-		i = math.Max(0, 1-float64(t-shurikenFlight)/shurikenGlow)
+		flash = math.Max(0, 1-float64(t-shurikenFlight)/shurikenGlow)
 	}
 	front := len(rs) - 1 - (t-shurikenFlight)*shurikenSweep
 
@@ -313,19 +317,19 @@ func renderShuriken(rs []rune, marks []bool, room, phase int) string {
 			b.WriteRune(r)
 			continue
 		}
-		s := boldFg(blend(shurikenSteel, shurikenFlash, i)).Underline(landed && j >= front)
-		if i > 0.15 {
-			s = s.Background(lipgloss.Color(blend(shurikenBloodDark, shurikenBloodLight, (i-0.15)/0.85)))
+		s := boldFg(blend(shurikenSteel, shurikenFlash, flash)).Underline(landed && j >= front)
+		if flash > shurikenBloodFloor {
+			s = s.Background(lipgloss.Color(blend(shurikenBloodDark, shurikenBloodLight, (flash-shurikenBloodFloor)/(1-shurikenBloodFloor))))
 		}
 		b.WriteString(s.Render(string(r)))
 	}
 
 	// The star slows as it lands: 4, 2, 1 and 0 cells from its lodged cell.
 	away := 0
-	star := boldFg(blend(shurikenSteel, shurikenBlood, i)).Render(string(shurikenLodged))
+	star := boldFg(blend(shurikenSteel, shurikenBlood, flash)).Render(string(shurikenLodged))
 	if !landed {
 		away = int(math.Round(float64((shurikenFlight-t)*(shurikenFlight-t)) / shurikenFlight))
-		star = boldFg("#FFFFFF").Render(string(shurikenFrames[phase*2%len(shurikenFrames)]))
+		star = boldFg(shurikenAirborne).Render(string(shurikenFrames[phase*2%len(shurikenFrames)]))
 	}
 	if at := 1 + away; at < room {
 		b.WriteString(strings.Repeat(" ", at))
