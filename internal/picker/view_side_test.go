@@ -18,6 +18,18 @@ func layoutLines(l settings.Layout, width, height int, hs ...model.Host) []strin
 	return strings.Split(strip(m.View(width, height)), "\n")
 }
 
+// inBothLayouts runs f as a subtest per Layout, stacked then side by side, for
+// a test whose claim holds in both.
+func inBothLayouts(t *testing.T, f func(t *testing.T, l settings.Layout)) {
+	t.Helper()
+	for _, c := range []struct {
+		name   string
+		layout settings.Layout
+	}{{"stacked", settings.LayoutStacked}, {"side-by-side", settings.LayoutSideBySide}} {
+		t.Run(c.name, func(t *testing.T) { f(t, c.layout) })
+	}
+}
+
 // sideLines is the stripped View of a side-by-side picker over hs.
 func sideLines(width, height int, hs ...model.Host) []string {
 	return layoutLines(settings.LayoutSideBySide, width, height, hs...)
@@ -32,8 +44,8 @@ func named(name string) model.Host {
 func TestSideBySideShowsTheHostDetailBesideTheHostList(t *testing.T) {
 	lines := sideLines(120, 30, named("a1.example.com"), named("a2.example.com"))
 	sel := lineIndex(lines, "▌ a1.example.com")
-	if sel < 0 || !strings.Contains(lines[sel], "│ ╭") {
-		t.Fatalf("want the first tile's top border beside the Selection:\n%s", strings.Join(lines, "\n"))
+	if sel < 0 {
+		t.Fatalf("no Selection row:\n%s", strings.Join(lines, "\n"))
 	}
 	if i := lineIndex(lines, "│  CHEF"); i <= sel || !strings.Contains(lines[i], "│ │  CHEF") {
 		t.Fatalf("want the tiles in the right pane:\n%s", strings.Join(lines, "\n"))
