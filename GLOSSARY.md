@@ -166,8 +166,12 @@ One field and its value inside a Source tile, such as `os` and its value, or an 
 _Avoid_: Line, entry, property
 
 **Labels group**:
-A GCP tile's Labels, drawn as their own bordered block nested inside the tile, wrapped over as many lines as needed and broken only between labels. It is the one Tile row that is not a single field and value.
+A GCP tile's Labels, drawn as their own bordered block nested inside the tile, wrapped over as many lines as needed and broken only between labels. With the Attribute group, it is one of the two Tile rows that is not a single field and value.
 _Avoid_: Sub-tile, tag list, labels row
+
+**Attribute group**:
+Attributes a Source type draws together as a nested bordered block under a heading, one line per value as `key=value`, instead of one Tile row each. Only a Relbase tile has one: `db`, `keyrange` and `tablet_type`, under the heading `database`. It looks like the Labels group but holds Attributes, not Labels, and a Filter term still matches each by its Attribute key.
+_Avoid_: Labels group (that is GCP's), sub-tile
 
 **Highlight**:
 Emphasis on the characters that matched the Query, in the Host list and the Source tiles. A Free term marks its match anywhere it is drawn; a Filter term marks the matched part of the value, only in a field its key applies to (never the key text, and nothing in a field the Picker does not draw, such as an alias). Bold and underlined unless the `picker_highlight` setting picks a colour, gradient or animated style.
