@@ -39,7 +39,8 @@ func TestSourceKeysMustBelongToSourceType(t *testing.T) {
 func TestValidSourcesOfEachTypeLoad(t *testing.T) {
 	_, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\n"+
 		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nworkers=2\n"+
-		"[[source]]\nname=\"c\"\ntype=\"chef\"\nknife=\"k\"\nquery=\"q\"\n"+
+		"[[source]]\nname=\"c\"\ntype=\"chef\"\nclient_name=\"n\"\nclient_key=\"k.pem\"\nchef_server_url=\"https://chef.example/organizations/o\"\nssl_ca_file=\"ca.pem\"\nquery=\"q\"\n"+
+		"[[source]]\nname=\"c2\"\ntype=\"chef\"\nprofile=\"prod\"\n"+
 		"[[source]]\nname=\"r\"\ntype=\"relbase\"\nurl=\"https://relbase.example/mysqld\"\nquery=\"db_class=etsy_certs\"\n")
 	if err != nil {
 		t.Fatal(err)
@@ -233,6 +234,24 @@ func TestPickerOptionsCarryPickerEmptyChoices(t *testing.T) {
 		}
 		if got := cfg.Settings.PickerOptions().EmptyChoices; got != want {
 			t.Errorf("%s: got %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestRemovedChefKeysAreUnknown(t *testing.T) {
+	for _, key := range []string{"knife", "config", "chef_server_root"} {
+		_, err := load(t, "[[source]]\nname=\"c\"\ntype=\"chef\"\n"+key+"=\"x\"\n")
+		if err == nil || !strings.Contains(err.Error(), "unknown config keys") || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s: err = %v", key, err)
+		}
+	}
+}
+
+func TestNativeChefKeysBelongToChefOnly(t *testing.T) {
+	for _, kv := range []string{"client_name=\"n\"", "client_key=\"k\"", "chef_server_url=\"https://c/organizations/o\"", "ssl_ca_file=\"ca\""} {
+		_, err := load(t, "[[source]]\nname=\"a\"\ntype=\"inventory\"\npaths=[\"x\"]\n"+kv+"\n")
+		if err == nil || !strings.Contains(err.Error(), "not valid for type") {
+			t.Errorf("%s on inventory: err = %v", kv, err)
 		}
 	}
 }

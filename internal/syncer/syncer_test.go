@@ -419,3 +419,33 @@ func TestChangedExcludeHostsMakesCachedScopesStale(t *testing.T) {
 		t.Fatal("changed exclude_hosts should make the Scope Stale and give a background Sync work")
 	}
 }
+
+// Only chef_server_url, of the chef credential keys, changes what a Sync
+// fetches: the other keys decide who asks and how, not what comes back.
+func TestFetchFingerprintChangesWithChefServerURLOnly(t *testing.T) {
+	base := config.Source{Name: "c", Type: "chef", Query: "role:web"}
+	moved := base
+	moved.ChefServerURL = "https://other.example/organizations/o"
+	if fetchFingerprint(moved) == fetchFingerprint(base) {
+		t.Error("changing chef_server_url left the fingerprint alone")
+	}
+	same := base
+	same.ClientName, same.ClientKey, same.Profile, same.SSLCAFile = "n", "k.pem", "prod", "ca.pem"
+	if fetchFingerprint(same) != fetchFingerprint(base) {
+		t.Error("client_name, client_key, profile or ssl_ca_file changed the fingerprint")
+	}
+	onlyURL := config.Source{Name: "c", Type: "chef", ChefServerURL: "https://x/organizations/o"}
+	if fetchFingerprint(onlyURL) == "" {
+		t.Error("a chef_server_url alone must be fingerprinted")
+	}
+}
+
+// An upgrade must not make an existing Chef Scope Stale: a Source configured
+// before chef_server_url existed fingerprints exactly as it was recorded.
+func TestFetchFingerprintOfAPreUpgradeChefSourceIsUnchanged(t *testing.T) {
+	src := config.Source{Name: "c", Type: "chef", Query: "role:web"}
+	const recorded = "a8466f1680a2ce1c60c3cb3eececc3b608634210ceaaa7d677a2d7c3cf144f74"
+	if got := fetchFingerprint(src); got != recorded {
+		t.Errorf("fingerprint = %s, want the pre-upgrade %s", got, recorded)
+	}
+}
