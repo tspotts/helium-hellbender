@@ -174,14 +174,26 @@ func TestSourceTilesShowEveryAttributeOfTheirOwnSource(t *testing.T) {
 		t.Errorf("chef rows %+v", tiles[0].Rows)
 	}
 	want1 := []tileRow{
-		{Field: "internal", Value: "10.0.0.9", Address: true},                          // addresses and labels of every Source are on the Host
-		{Field: "labels", Values: []string{"team=storage", "cluster=db"}, Boxed: true}, // one grouped row, one value per label
-		{Field: "environment", Value: "production"},                                    // a value another Source reports differently stays as collected
+		{Field: "internal", Value: "10.0.0.9", Address: true}, // addresses and labels of every Source are on the Host
+		{Field: "environment", Value: "production"},           // a value another Source reports differently stays as collected
 		{Field: "os", Value: "debian-12"},
 		{Field: "zone", Value: "us-central1-a"},
+		{Field: "labels", Values: []string{"team=storage", "cluster=db"}, Boxed: true}, // one grouped row, one value per label, below every Attribute
 	}
 	if !reflect.DeepEqual(tiles[1].Rows, want1) {
 		t.Errorf("gcp rows %+v", tiles[1].Rows)
+	}
+}
+
+func TestSourceTilesSortAttributesAlphabeticallyIgnoringCase(t *testing.T) {
+	h := model.Host{Name: "x", Sources: []model.Provenance{{Source: "s", Scope: "sc",
+		Attributes: map[string]model.Values{"Zone": {"z"}, "apple": {"a"}, "Banana": {"b"}, "cherry": {"c"}}}}}
+	var got []string
+	for _, r := range sourceTiles(h)[0].Rows {
+		got = append(got, r.Field)
+	}
+	if want := []string{"apple", "Banana", "cherry", "Zone"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("rows = %v, want %v", got, want)
 	}
 }
 
@@ -803,9 +815,10 @@ func TestRelbaseTileGroupsDBKeyrangeAndTabletTypeInANestedBox(t *testing.T) {
 		}
 		last = at
 	}
-	// What is not in the box stays an ordinary row, and nothing is drawn twice.
-	if !strings.Contains(v, "side A") {
-		t.Errorf("want side as an ordinary row:\n%s", v)
+	// What is not in the box stays an ordinary row, above the box, and nothing
+	// is drawn twice.
+	if at := strings.Index(v, "side A"); at < 0 || at > strings.Index(v, "database") {
+		t.Errorf("want side as an ordinary row above the box:\n%s", v)
 	}
 	for _, dup := range []string{"db orders", "keyrange -55", "tablet_type master"} {
 		if strings.Contains(v, dup) {
