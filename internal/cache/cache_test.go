@@ -28,7 +28,7 @@ func open(t *testing.T) (*Cache, string) {
 func ob(src, typ, scope, name, env string, addrs ...model.Address) model.Observation {
 	o := model.Observation{Source: src, SourceType: typ, Scope: scope, Name: name, Addresses: addrs}
 	if env != "" {
-		o.Attributes = map[string]string{"environment": env}
+		o.Attributes = map[string]model.Values{"environment": {env}}
 	}
 	return o
 }
@@ -76,7 +76,7 @@ func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs, _ := c.Hosts()
-	if len(hs) != 1 || len(hs[0].Sources) != 2 || hs[0].Sources[1].Attributes["environment"] != "prod" {
+	if len(hs) != 1 || len(hs[0].Sources) != 2 || hs[0].Sources[1].Attributes["environment"].String() != "prod" {
 		t.Fatalf("after second scope: %+v", hs)
 	}
 
@@ -191,7 +191,7 @@ func randomScope(r *rand.Rand, ref scopeRef) []model.Observation {
 	var out []model.Observation
 	for i := r.Intn(5); i > 0; i-- {
 		o := ob(ref.source, ref.typ, ref.scope, fmt.Sprintf("h%d", r.Intn(5)), fmt.Sprintf("env%d", r.Intn(2)))
-		o.Attributes = map[string]string{"zone": fmt.Sprintf("z%d", r.Intn(3))}
+		o.Attributes = map[string]model.Values{"zone": {fmt.Sprintf("z%d", r.Intn(3))}}
 		if ref.typ == "gcp" {
 			o.Project = ref.scope
 		}
@@ -357,7 +357,7 @@ func TestPartialScopeKeepsObservationsOfUnreachableZones(t *testing.T) {
 	c, _ := open(t)
 	inZone := func(name, zone string) model.Observation {
 		o := ob("gcp", "gcp", "p1", name, "", ip("10.0.0.1"))
-		o.Attributes = map[string]string{"zone": zone}
+		o.Attributes = map[string]model.Values{"zone": {zone}}
 		return o
 	}
 	first := model.ScopeResult{Scope: "p1", Status: model.StatusOK,

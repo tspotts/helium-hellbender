@@ -100,7 +100,7 @@ func sourceTiles(h model.Host) []tile {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k]})
+			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k].String()})
 		}
 		out = append(out, t)
 	}

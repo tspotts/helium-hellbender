@@ -1,7 +1,11 @@
 // Package model holds the domain types shared by Sources, Cache, merge and search.
 package model
 
-import "time"
+import (
+	"encoding/json"
+	"strings"
+	"time"
+)
 
 // Address kinds, in the vocabulary of the address preference list.
 const (
@@ -10,6 +14,34 @@ const (
 	KindExternal    = "external"
 	KindName        = "name"
 )
+
+// Values are the one or more values of an Attribute. They are a JSON string
+// when there is one value and a JSON array when there are several.
+type Values []string
+
+func (v Values) MarshalJSON() ([]byte, error) {
+	if len(v) == 1 {
+		return json.Marshal(v[0])
+	}
+	return json.Marshal([]string(v))
+}
+
+func (v *Values) UnmarshalJSON(b []byte) error {
+	var one string
+	if err := json.Unmarshal(b, &one); err == nil {
+		*v = Values{one}
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(b, &many); err != nil {
+		return err
+	}
+	*v = many
+	return nil
+}
+
+// String is the values joined by ", ": a single value as it is.
+func (v Values) String() string { return strings.Join(v, ", ") }
 
 type Address struct {
 	Kind  string `json:"kind"`
@@ -68,8 +100,8 @@ type Observation struct {
 	Project    string            `json:"project,omitempty"` // GCP project ID; implied domain c.<project>.internal for conflict checks
 	Name       string            `json:"name"`
 	Addresses  []Address         `json:"addresses,omitempty"`
-	Labels     []string          `json:"labels,omitempty"`
-	Attributes map[string]string `json:"attributes,omitempty"`
+	Labels     []string          `json:"labels,omitempty"` // GCP instance labels; no other Source has any
+	Attributes map[string]Values `json:"attributes,omitempty"`
 }
 
 // Provenance records which Observation a Host field came from.
@@ -82,7 +114,7 @@ type Provenance struct {
 	// Addresses and Labels are this Source's own; the Host's are their union.
 	Addresses  []Address         `json:"addresses,omitempty"`
 	Labels     []string          `json:"labels,omitempty"`
-	Attributes map[string]string `json:"attributes,omitempty"`
+	Attributes map[string]Values `json:"attributes,omitempty"`
 }
 
 // Host is the merged view of one or more Observations.

@@ -15,7 +15,7 @@ import (
 func regionHost(i int, region string) model.Host {
 	return model.Host{Name: fmt.Sprintf("host-%02d", i), Sources: []model.Provenance{{
 		Source: "inv", SourceType: "inventory", Scope: "s",
-		Attributes: map[string]string{"region": region, "regional_tier": "t", "env": "prod"}}}}
+		Attributes: map[string]model.Values{"region": {region}, "regional_tier": {"t"}, "env": {"prod"}}}}}
 }
 
 // regionHosts is n Hosts, each in its own region r01, r02, ...

@@ -132,29 +132,42 @@ func observe(source string, r row) model.Observation {
 		Source: source, Scope: source,
 		Name:      r.Host,
 		Addresses: []model.Address{{Kind: model.KindName, Value: r.Host}},
-		Attributes: map[string]string{
-			"enabled":          strconv.FormatBool(r.Enabled),
-			"is_vitess_native": strconv.FormatBool(r.IsVitessNative),
+		Attributes: map[string]model.Values{
+			"enabled":          {strconv.FormatBool(r.Enabled)},
+			"is_vitess_native": {strconv.FormatBool(r.IsVitessNative)},
 		},
 	}
 	for k, v := range map[string]string{
 		"side": r.Side, "db_class": r.DBClass, "dataset": r.Dataset, "zone": r.Zone,
 	} {
 		if v != "" {
-			o.Attributes[k] = v
+			o.Attributes[k] = model.Values{v}
 		}
 	}
-	labels := map[string]bool{}
+	dbs, keyranges, tabletTypes := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for db := range r.DBs {
-		labels[model.Label("db", db)] = true
+		dbs[db] = true
 	}
 	for _, t := range r.Vitess {
-		labels[model.Label("keyrange", t.KeyRange)] = true
-		labels[model.Label("tablet_type", t.TabletType)] = true
+		keyranges[t.KeyRange] = true
+		tabletTypes[t.TabletType] = true
 	}
-	for l := range labels {
-		o.Labels = append(o.Labels, l)
+	for k, set := range map[string]map[string]bool{"db": dbs, "keyrange": keyranges, "tablet_type": tabletTypes} {
+		if vs := sortedValues(set); len(vs) > 0 {
+			o.Attributes[k] = vs
+		}
 	}
-	sort.Strings(o.Labels)
 	return o
+}
+
+// sortedValues is the non-empty members of set, in order.
+func sortedValues(set map[string]bool) model.Values {
+	var out model.Values
+	for v := range set {
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

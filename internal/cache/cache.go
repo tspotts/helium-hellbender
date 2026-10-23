@@ -82,7 +82,7 @@ func Open(path string) (*Cache, error) {
 // layout changes whenever what the Cache stores changes in a way that cannot be
 // migrated. A Cache from another layout is emptied, so every Scope is Due and
 // the next Sync refetches everything.
-const layout = "v2"
+const layout = "v3"
 
 // dropOldLayout empties a Cache written under another layout. A new database
 // has nothing to drop and is just stamped.
@@ -512,7 +512,7 @@ func retention(r model.ScopeResult) func(model.Observation) bool {
 	for _, z := range r.UnreachableZones {
 		zones[z] = true
 	}
-	return func(o model.Observation) bool { return zones[o.Attributes["zone"]] }
+	return func(o model.Observation) bool { return zones[o.Attributes["zone"].String()] }
 }
 
 // Remove deletes the Cache database at path and its WAL and SHM files. It

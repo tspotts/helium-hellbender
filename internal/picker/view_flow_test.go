@@ -52,21 +52,21 @@ func chefInvGcp() model.Host {
 // aws, nagios, cmdb, vault, k8s).
 func manyHost() model.Host {
 	srcs := []model.Provenance{
-		{Source: "chef", SourceType: "chef", Scope: "chef.example.com", Attributes: map[string]string{
-			"policy_group": "stable", "last_run": "4m ago", "policy": "etsy-base", "run_list": "recipe[base]"}},
+		{Source: "chef", SourceType: "chef", Scope: "chef.example.com", Attributes: map[string]model.Values{
+			"policy_group": {"stable"}, "last_run": {"4m ago"}, "policy": {"etsy-base"}, "run_list": {"recipe[base]"}}},
 		{Source: "gcp", SourceType: "gcp", Scope: "etsy-prod-a",
 			Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}, {Kind: model.KindExternal, Value: "34.1.2.3"}},
 			Labels:     []string{"team=storage", "cluster=db", "tier=backend", "owner=sre"},
-			Attributes: map[string]string{"zone": "us-central1-a", "machine_type": "n2-standard-16", "status": "RUNNING", "preemptible": "false"}},
-		{Source: "inv", SourceType: "inventory", Scope: "s", Attributes: map[string]string{"a": "1"}},
+			Attributes: map[string]model.Values{"zone": {"us-central1-a"}, "machine_type": {"n2-standard-16"}, "status": {"RUNNING"}, "preemptible": {"false"}}},
+		{Source: "inv", SourceType: "inventory", Scope: "s", Attributes: map[string]model.Values{"a": {"1"}}},
 		{Source: "aws", SourceType: "aws", Scope: "us-west-2", Addresses: []model.Address{{Kind: model.KindInternal, Value: "172.16.4.2"}},
-			Attributes: map[string]string{"instance_id": "i-0abc123def456", "type": "m5.xlarge", "az": "us-west-2c"}},
-		{Source: "nagios", SourceType: "monitoring", Scope: "mon-1", Attributes: map[string]string{"state": "OK"}},
+			Attributes: map[string]model.Values{"instance_id": {"i-0abc123def456"}, "type": {"m5.xlarge"}, "az": {"us-west-2c"}}},
+		{Source: "nagios", SourceType: "monitoring", Scope: "mon-1", Attributes: map[string]model.Values{"state": {"OK"}}},
 		{Source: "cmdb", SourceType: "cmdb", Scope: "global", Labels: []string{"service=checkout", "pci=true", "tier=1", "oncall=payments", "cost-center=4410"},
-			Attributes: map[string]string{"owner": "payments-platform", "criticality": "high", "ticket": "CHG-20931", "notes": "migrated from the legacy datacenter in the 2024 consolidation"}},
-		{Source: "vault", SourceType: "secrets", Scope: "prod", Stale: true, Attributes: map[string]string{"role": "web"}},
-		{Source: "k8s", SourceType: "kubernetes", Scope: "gke-prod-1", Attributes: map[string]string{
-			"node": "gke-prod-1-pool-a-7f3", "pool": "pool-a", "version": "1.31.2", "taints": "none", "pods": "37"}},
+			Attributes: map[string]model.Values{"owner": {"payments-platform"}, "criticality": {"high"}, "ticket": {"CHG-20931"}, "notes": {"migrated from the legacy datacenter in the 2024 consolidation"}}},
+		{Source: "vault", SourceType: "secrets", Scope: "prod", Stale: true, Attributes: map[string]model.Values{"role": {"web"}}},
+		{Source: "k8s", SourceType: "kubernetes", Scope: "gke-prod-1", Attributes: map[string]model.Values{
+			"node": {"gke-prod-1-pool-a-7f3"}, "pool": {"pool-a"}, "version": {"1.31.2"}, "taints": {"none"}, "pods": {"37"}}},
 	}
 	return model.Host{Name: "many-001.example.com", Sources: srcs}
 }

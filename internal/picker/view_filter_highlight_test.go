@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -39,7 +40,7 @@ func TestFilterTermMarksTheMatchedValueInAHostListRow(t *testing.T) {
 func TestFilterTermMarksOnlyTheFieldItsKeyMatchesInASourceTile(t *testing.T) {
 	withColor(t)
 	h := tiledHost()
-	h.Sources[0].Attributes["note"] = "improve" // contains "pro", but its key is not "environment"
+	h.Sources[0].Attributes["note"] = model.Values{"improve"} // contains "pro", but its key is not "environment"
 	m := New(fixedHosts(h), "environment:pro")
 	v := m.View(100, 40)
 	for _, want := range []string{

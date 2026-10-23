@@ -209,8 +209,11 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	if got := h.attrList("role"); !slices.Equal(got, []string{"base", "web"}) {
 		t.Errorf("role = %v, want the node's roles", h.Sources[0].Attributes["role"])
 	}
-	if len(e.searchJSON("tag:canary")) != 1 || len(e.searchJSON("role:web")) != 1 || len(e.searchJSON("role:db")) != 0 {
+	if len(e.searchJSON("tag:canary")) != 1 || len(e.searchJSON("role:web")) != 1 {
 		t.Error("tag and role Attributes did not filter")
+	}
+	if r := e.runC("search", "--json", "role:db"); r.code != 3 || !strings.Contains(r.stderr, "no match") {
+		t.Errorf("role:db matched a node that has no such role: %+v", r)
 	}
 	if h.attr("platform_version") != "22.04" || h.attr("policy_name") != "web" || h.attr("policy_group") != "prod" {
 		t.Errorf("attributes = %+v", h.Sources[0].Attributes)
