@@ -95,3 +95,70 @@ func TestShurikenInATileIsBoldBlueAndUnderlinedAtEveryPhase(t *testing.T) {
 		}
 	}
 }
+
+// near reports whether two "#RRGGBB" colours are within one unit on every
+// channel: the shared blend truncates toward zero where the spec's arithmetic
+// rounds, so a blend can land one unit off an exact spec value.
+func near(t *testing.T, got, want string) bool {
+	t.Helper()
+	if len(got) != 7 || len(want) != 7 {
+		return got == want
+	}
+	for k := 1; k < 7; k += 2 {
+		g, err1 := strconv.ParseInt(got[k:k+2], 16, 0)
+		w, err2 := strconv.ParseInt(want[k:k+2], 16, 0)
+		if err1 != nil || err2 != nil || g-w > 1 || w-g > 1 {
+			return false
+		}
+	}
+	return true
+}
+
+// A Host name with its matches (web, prod), and one whose last rune is unmatched.
+var (
+	shortName  = "web-01"
+	shortMarks = []bool{false, true, true, false, true, true}
+	longName   = "web-prod-01"
+	longMarks  = []bool{true, true, true, false, true, true, true, true, false, false, false}
+)
+
+func shurikenRow(t *testing.T, name string, marks []bool, width, phase int) []cell {
+	t.Helper()
+	return decode(t, highlightRow(name, marks, width, settings.HighlightShuriken, phase))
+}
+
+func plain(c cell) bool { return c == cell{r: c.r} }
+
+func TestShurikenFliesInFromTheRightAndDecelerates(t *testing.T) {
+	withColor(t)
+	// The star is airborne for steps 0 to 3. It lodges one blank cell past the
+	// name; its distance from there is 4, 2, 1, 0 cells.
+	for _, c := range []struct {
+		phase, away int
+		glyph       rune
+	}{{0, 4, '✦'}, {1, 2, '✷'}, {2, 1, '✹'}, {3, 0, '✷'}} {
+		cells := shurikenRow(t,shortName, shortMarks, 20, c.phase)
+		n := len([]rune(shortName))
+		if len(cells) != n+2+c.away {
+			t.Fatalf("phase %d: %d cells, want %d (name, a blank, %d cells of flight, the star)", c.phase, len(cells), n+2+c.away, c.away)
+		}
+		for i, cl := range cells[:n] {
+			if shortMarks[i] {
+				if !cl.bold || cl.underline || cl.fg != "#4FA9F5" || cl.bg != "" {
+					t.Errorf("phase %d: matched cell %d = %+v, want bold #4FA9F5 with no underline or background", c.phase, i, cl)
+				}
+			} else if !plain(cl) {
+				t.Errorf("phase %d: unmatched cell %d is styled: %+v", c.phase, i, cl)
+			}
+		}
+		for i, cl := range cells[n : len(cells)-1] {
+			if cl.r != ' ' || !plain(cl) {
+				t.Errorf("phase %d: cell %d past the name = %+v, want a plain blank", c.phase, i, cl)
+			}
+		}
+		star := cells[len(cells)-1]
+		if star.r != c.glyph || !star.bold || star.underline || star.fg != "#FFFFFF" || star.bg != "" {
+			t.Errorf("phase %d: star = %+v, want bold white %q with no background", c.phase, star, c.glyph)
+		}
+	}
+}
