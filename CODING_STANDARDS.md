@@ -9,13 +9,13 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 ## External tools and APIs
 
 - A fixture of an external tool's or API's output is either a sanitized recording of the real thing, or it carries a `// UNVERIFIED: guessed shape` comment saying so. A guess presented as a recording is a defect.
-- Tests of a command we run (`knife`, `ssh`, `gcloud`) assert the argv we build, not just the output we parse. The Chef `-f` bug shipped because only the output side was tested.
+- Tests of a command we run (`ssh`, `gcloud`) assert the argv we build, not just the output we parse. A past bug shipped because only the output side of a command was tested. The same applies to the HTTP requests we build (the Chef search request is asserted in full).
 - Anything in the spec's "Unverified facts" list is settled by a recording spike before the tickets that depend on it are built.
 
 ## Tests
 
 - Test external behaviour: Sources in, Hosts out, the `ssh` command line out, exit codes, stdout and stderr. Internals stay free to change.
-- Fake at the outermost edge: a fake HTTP server for GCP and for Relbase, a fake `knife`, `ssh` and `gcloud` on `PATH`, real INI fixture files.
+- Fake at the outermost edge: a fake HTTP server for GCP, for Relbase and for Chef (`internal/chef/fakechef`, a TLS server that verifies request signatures), a fake `ssh` and `gcloud` on `PATH`, real INI fixture files.
 - Build behaviour red-green, one slice at a time. Commit the failing test before the implementation so the order is visible in history.
 - Always run tests with `-count=1`. The e2e tests build the binary, and Go's test cache cannot see source changes, so a cached pass can be stale.
 

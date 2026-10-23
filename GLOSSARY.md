@@ -13,7 +13,7 @@ A Host's fully qualified domain name, used as its display name when any Source k
 _Avoid_: Hostname, display name
 
 **Source**:
-An external place that knows about hosts (GCP, Ansible inventory, Chef, Relbase). Relbase is Etsy's registry of MySQL/Vitess database hosts.
+An external place that knows about hosts (GCP, Ansible inventory, Chef, Relbase). Chef is queried through the Chef Server API directly, with no Chef tooling installed. Relbase is Etsy's registry of MySQL/Vitess database hosts.
 _Avoid_: Provider, backend, inventory
 
 **Sync**:
@@ -37,7 +37,7 @@ The shell offering subcommands and flags when the user presses TAB. It offers no
 _Avoid_: Autocomplete, suggestions
 
 **Stale**:
-A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion, query (Chef and Relbase) or url (Relbase) has changed since it was synced.
+A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion, query (Chef and Relbase), chef_server_url (Chef) or url (Relbase) has changed since it was synced.
 _Avoid_: Expired, outdated
 
 **Due**:
