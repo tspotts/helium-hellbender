@@ -238,7 +238,9 @@ func columnsOnTopRow(lines []string) (top, n int) {
 
 func TestPackedColumnsUseThreeColumnsAndCountTheTileThatFitsNowhere(t *testing.T) {
 	// cmdb is 49 cells wide: no height places it beside two other columns, so
-	// the flow balances nothing and the Overflow line counts it.
+	// the flow balances nothing and the Overflow line counts it. Height 35 is
+	// the tallest that still gives three columns: from 36 up the flow balances
+	// into two.
 	lines := manyLines(manyHost(), settings.TileFlowPackedColumns, 100, 35)
 	out := strings.Join(lines, "\n")
 	if _, n := columnsOnTopRow(lines); n != 3 {

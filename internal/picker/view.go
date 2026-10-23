@@ -477,8 +477,7 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 	if t.Stale {
 		badge += " " + staleStyle.Render("STALE")
 	}
-	lines := []string{badge}
-	lines = append(lines, "")
+	lines := []string{badge, ""}
 
 	groups := make([][]string, len(t.Rows))
 	total := 0

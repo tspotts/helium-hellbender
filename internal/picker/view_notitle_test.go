@@ -19,7 +19,7 @@ func TestTilesDrawNoSourceScopeTitleAndKeepABlankLineUnderTheBadge(t *testing.T)
 						t.Errorf("tile title %q is drawn:\n%s", title, out)
 					}
 				}
-				b := lineIndex(lines, "CHEF")
+				b := lineIndex(lines, "│  CHEF")
 				if b < 0 {
 					t.Fatalf("no chef Tile badge:\n%s", out)
 				}
