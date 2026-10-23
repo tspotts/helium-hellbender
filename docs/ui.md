@@ -70,8 +70,9 @@ The `picker_highlight` setting picks how the Highlight is drawn. Every style is 
 | `"toxic"` | Gradient from lime through green to violet, moving along the text. |
 | `"gilded"` | Gold, with a white glint that sweeps past now and then. |
 | `"cursor"` | A deep green block cursor bouncing along the matched characters only, which are bold green. Unmatched characters are never covered. |
+| `"shuriken"` | Matched characters in deep blue. Every three seconds or so a spinning star flies in from the right and lodges just past the end of the Host name, the matched characters flash blood red and cool back to blue, and an underline sweeps along them from the end of the name to the start. The star is drawn only in the cells a Host list row has free, so a name that fills its row gets no star. Source tiles show the blue, underlined, without the star. |
 
-The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you.
+The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you. `"shuriken"` flashes red every three seconds or so for as long as the Picker is open; pick a steady style if that bothers you.
 
 Gradients need a colour terminal; on fewer colours the terminal approximates them.
 
