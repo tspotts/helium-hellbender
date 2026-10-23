@@ -1,4 +1,4 @@
-.PHONY: build vet test lint check cross hooks smoke demos
+.PHONY: build vet test lint check cross hooks smoke demos demos-all
 
 build:
 	CGO_ENABLED=0 go build -o hh ./cmd/hh
@@ -36,8 +36,13 @@ smoke: build
 	HH_LIVE=1 scripts/smoke-live.sh $(or $(HH),./hh)
 
 # Manual, outside check and cross: re-records every docs/assets/demos/*.tape
-# against the offline demo fleet. Needs vhs (brew install vhs).
+# against the offline demo fleet, skipping what no input changed (demos-all
+# records everything). Needs vhs (brew install vhs).
 VHS ?= vhs
 demos:
 	@command -v $(VHS) >/dev/null || { echo "vhs not found: brew install vhs (it needs ffmpeg and ttyd)" >&2; exit 1; }
 	HH_DEMOS=1 VHS=$(VHS) scripts/demo/run.sh
+
+demos-all:
+	@command -v $(VHS) >/dev/null || { echo "vhs not found: brew install vhs (it needs ffmpeg and ttyd)" >&2; exit 1; }
+	HH_DEMOS=1 DEMO_FORCE=1 VHS=$(VHS) scripts/demo/run.sh

@@ -10,6 +10,11 @@
 # finish and the run fails.
 # DEMO_OUT_DIR is where the images go (default docs/assets/demos; the gallery
 # goes in its highlight/ subdir); a tape's own Output line only names the file.
+# A recording whose inputs did not change is skipped: its tape (or the gallery
+# template and style), the shared settings and prelude, env.sh, the fleet and
+# fakes, the size caps and the built hh are hashed into a stamp in DEMO_STAMP_DIR
+# (default .cache/demos, untracked), written when the job succeeds. A missing
+# image is recorded again too. DEMO_FORCE=1 records everything (make demos-all).
 # DEMO_STYLES limits the gallery to some styles; DEMO_STYLE_MAX_BYTES caps each image.
 # Refuses to run without HH_DEMOS=1 (`make demos` sets it), and refuses a DEMO_DIR it did not make.
 # VHS names the vhs binary; DEMO_DIR is the scratch dir (default /tmp/hh-demo); DEMO_MAX_BYTES is the per-GIF size cap.
@@ -73,6 +78,8 @@ style_max="${DEMO_STYLE_MAX_BYTES:-150000}"
 outdir="${DEMO_OUT_DIR:-docs/assets/demos}"
 galdir="$outdir/highlight"
 mkdir -p "$outdir"
+stamps="${DEMO_STAMP_DIR:-.cache/demos}"
+mkdir -p "$stamps"
 
 # Every recording is a job in one queue, longest first so the slowest tapes
 # start at once and the short ones fill the gaps. DEMO_JOBS of them run at
@@ -110,6 +117,41 @@ isolate() {
   cp -R "$base_cache" "$d/cache"
   cp -R "$base_state" "$d/state"
   export XDG_CACHE_HOME="$d/cache" XDG_STATE_HOME="$d/state"
+}
+
+# tape_img TAPE: the image the tape's Output line names, moved into $outdir.
+tape_img() {
+  awk -v d="$outdir" '/^Output[ \t]/ { n = $2; gsub(/"/, "", n); sub(/.*\//, "", n); print d "/" n; exit }' "$1"
+}
+
+# style_img STYLE MOTION: the gallery image of a style.
+style_img() {
+  if [[ "$2" == animated ]]; then echo "$galdir/$1.gif"; else echo "$galdir/$1.png"; fi
+}
+
+# shared_hash: everything every recording depends on besides its own tape.
+shared_hash() {
+  {
+    echo "$max $style_max $outdir"
+    cat scripts/demo/settings.tape scripts/demo/prelude.tape scripts/demo/env.sh \
+      scripts/demo/fleet.sh scripts/demo/fleet.tsv scripts/demo/bin/* "$scratch/hh"
+  } | shasum -a 256 | cut -d' ' -f1
+}
+
+# job_hash INPUT...: the stamp of a recording, from the shared hash and its own
+# inputs: files are read, anything else is taken as given.
+job_hash() {
+  local x
+  {
+    echo "$shared"
+    for x in "$@"; do if [[ -f "$x" ]]; then cat "$x"; else echo "$x"; fi; done
+  } | shasum -a 256 | cut -d' ' -f1
+}
+
+# unchanged ID HASH IMG: true when ID was recorded with exactly these inputs and
+# its image is still there.
+unchanged() {
+  [[ "${DEMO_FORCE:-}" != 1 && -f "$3" && "$(cat "$stamps/$1" 2>/dev/null)" == "$2" ]]
 }
 
 # check_size IMG CAP: fails when the image is over the cap.
@@ -165,33 +207,40 @@ run_style() {
   check_size "$img" "$style_max" "shorten scripts/demo/highlight.tape.tmpl or lower its size"
 }
 
-# The queue: "weight position kind name arg" lines, sorted heaviest first.
+# The queue: "weight position hash kind name arg" lines, sorted heaviest first.
+# A recording that is unchanged (see the header) is reported and left out.
+shared="$(shared_hash)"
 queue="$scratch/queue"
 : >"$queue"
 pos=0
 for tape in ${tapes[@]+"${tapes[@]}"}; do
+  name="$(basename "$tape" .tape)"
+  hash="$(job_hash "$tape")"
+  if unchanged "tape-$name" "$hash" "$(tape_img "$tape")"; then echo "== $tape: unchanged, skipped"; continue; fi
   pos=$((pos + 1))
-  printf '%s %s tape %s %s\n' "$(tape_weight "$(basename "$tape" .tape)")" "$pos" "$(basename "$tape" .tape)" "$tape" >>"$queue"
+  printf '%s %s %s tape %s %s\n' "$(tape_weight "$name")" "$pos" "$hash" "$name" "$tape" >>"$queue"
 done
 if [[ "$gallery" -eq 1 ]]; then
   mkdir -p "$galdir"
   while read -r style motion; do
     if [[ -n "${DEMO_STYLES:-}" && " $DEMO_STYLES " != *" $style "* ]]; then continue; fi
+    hash="$(job_hash scripts/demo/highlight.tape.tmpl "$style $motion")"
+    if unchanged "style-$style" "$hash" "$(style_img "$style" "$motion")"; then echo "== highlight $style ($motion): unchanged, skipped"; continue; fi
     pos=$((pos + 1))
     w=8; [[ "$motion" == animated ]] && w=15
-    printf '%s %s style %s %s\n' "$w" "$pos" "$style" "$motion" >>"$queue"
+    printf '%s %s %s style %s %s\n' "$w" "$pos" "$hash" "$style" "$motion" >>"$queue"
   done < <("$scratch/hh" __highlights)
 fi
-q_kind=(); q_name=(); q_arg=()
-while read -r _ _ kind name arg; do
-  q_kind+=("$kind"); q_name+=("$name"); q_arg+=("$arg")
+q_hash=(); q_kind=(); q_name=(); q_arg=()
+while read -r _ _ hash kind name arg; do
+  q_hash+=("$hash"); q_kind+=("$kind"); q_name+=("$name"); q_arg+=("$arg")
 done < <(sort -k1,1nr -k2,2n "$queue")
 
 # The pool: slots hold the pid, log and name of the job in them. bash 3.2 has no
 # `wait -n`, so poll `jobs -rp`. A job's report is printed when it finishes.
 # After a failure no new job starts; the running ones finish, then the run fails.
-slot_pid=(); slot_log=(); slot_name=()
-for ((s = 0; s < jobs_max; s++)); do slot_pid+=(""); slot_log+=(""); slot_name+=(""); done
+slot_pid=(); slot_log=(); slot_name=(); slot_id=(); slot_hash=()
+for ((s = 0; s < jobs_max; s++)); do slot_pid+=(""); slot_log+=(""); slot_name+=(""); slot_id+=(""); slot_hash+=(""); done
 next=0
 failed_names=""
 while :; do
@@ -201,7 +250,11 @@ while :; do
     pid="${slot_pid[$s]}"
     if [[ -n "$pid" ]]; then
       if [[ "$running" == *" $pid "* ]]; then busy=$((busy + 1)); continue; fi
-      wait "$pid" || failed_names="$failed_names ${slot_name[$s]}"
+      if wait "$pid"; then
+        echo "${slot_hash[$s]}" >"$stamps/${slot_id[$s]}"
+      else
+        failed_names="$failed_names ${slot_name[$s]}"
+      fi
       cat "${slot_log[$s]}"
       slot_pid[s]=""
     fi
@@ -214,6 +267,7 @@ while :; do
         run_style "$name" "${q_arg[$next]}" >"$log" 2>&1 </dev/null &
       fi
       slot_pid[s]="$!"; slot_log[s]="$log"; slot_name[s]="$name"
+      slot_id[s]="${q_kind[$next]}-$name"; slot_hash[s]="${q_hash[$next]}"
       next=$((next + 1))
       busy=$((busy + 1))
     fi
