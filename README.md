@@ -23,7 +23,6 @@
 | --- | --- |
 | `ssh` on your `PATH` | Always. `hh` hands the connection to it. |
 | `gcloud` | Only for `gcp` Sources. `hh` runs `gcloud auth application-default print-access-token` once per Sync and stores no credentials. |
-| `knife` | Only for `chef` Sources. Chef authentication, profile and config are knife's own. |
 | Network access to Relbase | Only for `relbase` Sources. No tool and no credentials: `hh` makes one anonymous HTTP GET of the configured `/mysqld` URL per Sync. |
 | Go (version in `go.mod`) | Only to build from source. No C toolchain is needed. |
 

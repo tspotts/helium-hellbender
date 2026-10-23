@@ -97,14 +97,57 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef`
 | `quota_project` | Project to bill API calls to. |
 | `workers` | Parallel fetches. Default 8. |
 
-**`chef`** runs `knife search node`. Every key is optional.
+**`chef`** queries the Chef Server API itself (a signed partial search over HTTPS): no tool needs to be installed. Every key is optional when a `~/.chef/credentials` profile supplies the credentials.
 
 | Key | Meaning |
 | --- | --- |
+| `client_name` | The Chef client (or user) name to sign requests as. |
+| `client_key` | Path to the client's RSA private key (PEM). `~` is expanded; a relative path is relative to `~/.chef` (or `CHEF_HOME`). |
+| `chef_server_url` | The server URL including the organization, such as `https://chef.example.com/organizations/etsy`. Must be `https://`. |
+| `profile` | A profile in `~/.chef/credentials` to read the three values above from. |
+| `ssl_ca_file` | A PEM file of CA certificates to trust, in addition to the system roots. |
 | `query` | Chef search query. Default `*:*`. See [Narrowing a Chef Source](#narrowing-a-chef-source). |
-| `profile` | Passed to knife as `--profile`. |
-| `config` | Passed to knife as `--config`. |
-| `knife` | The knife binary. Default `knife`. |
+
+**Explicit mode.** Setting any of `client_name`, `client_key` or `chef_server_url` requires all three, and the credentials file is never read. Combining `profile` with any of them is a config error.
+
+**Profile mode.** With none of those three set, `hh` reads the profile from `~/.chef/credentials` (a TOML file with one table per profile; the client name is stored as `node_name`; other keys in the profile are ignored). The profile is chosen by, in order: the `profile` key, the `CHEF_PROFILE` environment variable, the name in `~/.chef/context`, then `default`. A missing `default` profile is ignored, so the error names the keys that are unset; any other missing profile is an error. `CHEF_HOME` moves the `~/.chef` directory and `CHEF_CREDENTIALS_FILE` names the credentials file directly.
+
+Client key: the file must be an unencrypted RSA private key (PKCS#1 or PKCS#8); an encrypted key is not supported. Errors name the key file by path and never print key material, and nothing secret is written to the Cache or the logs.
+
+TLS is always verified; there is no switch to turn it off, and no client certificate is sent. `hh` trusts the system roots plus `SSL_CERT_FILE` (if set) plus one more source: the Source's `ssl_ca_file`, else the profile's `ssl_ca_file` or `ssl_ca_path`, else the PEM files in `~/.chef/trusted_certs`. A profile that sets `ssl_verify_mode :verify_none` is rejected with an error; set `ssl_ca_file` to trust a private CA instead.
+
+`hh` reads only the environment variables `CHEF_PROFILE`, `CHEF_HOME`, `CHEF_CREDENTIALS_FILE` and `SSL_CERT_FILE`.
+
+```toml
+[[source]]
+name = "chef"
+type = "chef"
+client_name = "hh-readonly"
+client_key = "~/.chef/hh-readonly.pem"
+chef_server_url = "https://chef.example.com/organizations/etsy"
+ssl_ca_file = "~/.chef/corp-ca.pem"
+```
+
+One Source is one Scope, named after the Source. The fetch is one signed request per page of 1000 nodes, run one after another under a single 5-minute deadline for the whole fetch. A node is identified by its `name` (or `fqdn` when it has no name) and listed once. A node attribute that the server cannot supply (reported as an `ERROR - ...` value) or that is not a string counts as absent. A node with neither a `name` nor an `fqdn` fails the Scope and the error names its position.
+
+Failure is all-or-nothing: any failed page fails the Scope, keeps the Hosts from the last good Sync and marks the Scope Stale (`hh sources` shows the error). `hh` makes no retries within a Sync.
+
+### Chef errors
+
+`hh sources` shows one of these lines for a failed Chef Scope (`<host>` is the server's host, never key material):
+
+| Line | Meaning |
+| --- | --- |
+| `authentication failed: synchronise this host's clock` | The server rejected the request's timestamp. |
+| `authentication failed for client <name>: <server message>` | The name or key is wrong, or the client lacks access. |
+| `not authorised for this organization on <host>; check chef_server_url` | HTTP 403. A wrong organization in the URL also gives this. |
+| `<server message>; check chef_server_url` | HTTP 404. |
+| `Chef rejected the query: <server message>` | HTTP 400: the `query` is malformed. |
+| `Chef server error (<status>): <server message>` | HTTP 5xx. With no JSON message the line is `Chef server error (503 Service Unavailable)`, the status line only. |
+| `TLS verification failed: <x509 error>; set ssl_ca_file to trust the server's CA` | The certificate is not trusted. |
+| `timed out after 5m0s` | The whole fetch exceeded the deadline. |
+| `chef row <n> has no name` | A node had neither `name` nor `fqdn`. |
+| `chef source: ...` | Credentials could not be resolved: unset keys and where `hh` looked (profile name and file), an unreadable key or CA file (by path), a non-`https://` URL, or a rejected `:verify_none`. |
 
 **`relbase`** reads Relbase's `/mysqld` endpoint (Relbase is Etsy's registry of MySQL/Vitess database hosts) with one anonymous GET per Sync: no tool, no credentials, a 30-second timeout. One Source is one Scope, named after the Source.
 
@@ -132,12 +175,12 @@ exclude_hosts = ["^test-", '\.sandbox\.']
 - The pattern is matched against the name that Source reports for the host, not the merged Host's FQDN. An inventory file may list short names.
 - The list applies to its own Source only. A host excluded from Chef still appears if another Source reports it; to hide it everywhere, add the pattern to each Source.
 - `hh sync` reports the number dropped: `chef: ok (3 scopes, 120 hosts, 4 excluded)`.
-- Editing the list, a Chef or Relbase Source's `query`, or a Relbase Source's `url`, makes that Source's Scopes Stale, so the next background Sync (or `hh sync`) applies it.
+- Editing the list, a Chef or Relbase Source's `query`, a Chef Source's `chef_server_url`, or a Relbase Source's `url`, makes that Source's Scopes Stale, so the next background Sync (or `hh sync`) applies it. Changing a Chef Source's `client_name`, `client_key`, `profile` or `ssl_ca_file` does not: the next Sync uses them.
 - This is separate from a `gcp` Source's `exclude`, which takes globs on project IDs.
 
 ## Narrowing a Chef Source
 
-`exclude_hosts` drops nodes after `knife` has fetched them all. To fetch fewer, set `query` on a Chef Source: a [Chef search](https://docs.chef.io/infra_language/search/) query, default `*:*`, passed to `knife search node`. The Chef server evaluates it, so a narrow query also makes Sync faster.
+`exclude_hosts` drops nodes after `hh` has fetched them all. To fetch fewer, set `query` on a Chef Source: a [Chef search](https://docs.chef.io/infra_language/search/) query, default `*:*`, sent to the Chef server's node search. The Chef server evaluates it, so a narrow query also makes Sync faster.
 
 ```toml
 [[source]]
@@ -150,7 +193,8 @@ query = "name:*.etsy-mysql-* OR name:*.etsy-redis-*"
 - Match on `name:`, the node name, which is the FQDN on GCP nodes. `fqdn:` can match nothing on nodes that report no `fqdn` attribute (seen on policyfile nodes).
 - Other useful fields: `chef_environment:prod`, `role:web`.
 - Surrounding whitespace is ignored, so a TOML multi-line string (`query = """` ... `"""`) works. Chef itself rejects it, so `hh` trims it.
-- Test a query before syncing: `knife search node '<query>' -i` prints how many nodes match.
+- A query with no `:` is a free-text term and is fuzzed: `web` is sent as `tags:*web* OR roles:*web* OR fqdn:*web* OR addresses:*web* OR policy_name:*web* OR policy_group:*web*` (the same rewrite knife's `search node` applies). A query containing `:` is sent unchanged.
+- Test a query before syncing: set it and run `hh sync`, then `hh sources`. A malformed query shows `Chef rejected the query: ...`; one that matches nothing empties the Scope.
 - `query` and `exclude_hosts` combine: the query picks what is fetched, then `exclude_hosts` drops from that.
 
 ## Narrowing a Relbase Source
@@ -191,4 +235,4 @@ Merging by FQDN (so that a Relbase row and the GCP instance of that name are one
 
 ## How syncing works
 
-`hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file, one Chef server or one Relbase server) is Stale when its data is older than `stale_after`, its last Sync failed or was partial, or its `exclude_hosts`, its Chef or Relbase `query`, or its Relbase `url` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.
+`hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file, one Chef server or one Relbase server) is Stale when its data is older than `stale_after`, its last Sync failed or was partial, or its `exclude_hosts`, its Chef or Relbase `query`, its Chef `chef_server_url`, or its Relbase `url` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.
