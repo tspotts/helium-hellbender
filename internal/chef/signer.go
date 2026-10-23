@@ -60,7 +60,7 @@ func (s Signer) Sign(req *http.Request) error {
 
 	h := req.Header
 	h.Set("Accept", "application/json")
-	h.Set("X-Ops-Sign", "version=1.3")
+	h.Set("X-Ops-Sign", "algorithm=sha256;version=1.3;")
 	h.Set("X-Ops-Userid", s.ClientName)
 	h.Set("X-Ops-Timestamp", ts)
 	h.Set("X-Ops-Content-Hash", hash)

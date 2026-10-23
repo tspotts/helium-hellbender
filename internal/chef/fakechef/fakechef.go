@@ -195,7 +195,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 func (s *Server) verify(r *http.Request, body []byte) string {
 	fail := "Failed to authenticate as " + s.cfg.ClientName + ". Ensure that your node_name and client key are correct."
 	h := r.Header
-	if h.Get("X-Ops-Sign") != "version=1.3" || h.Get("X-Ops-Userid") != s.cfg.ClientName ||
+	if h.Get("X-Ops-Sign") != "algorithm=sha256;version=1.3;" || h.Get("X-Ops-Userid") != s.cfg.ClientName ||
 		h.Get("X-Ops-Server-API-Version") != "1" {
 		return fail
 	}
