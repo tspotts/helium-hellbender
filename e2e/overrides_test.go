@@ -2,7 +2,11 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -114,6 +118,80 @@ func TestBadOverrideExitsWithUsageAndTheConfigFilesMessage(t *testing.T) {
 		contains(t, r.stderr, c.want)
 		if r.stdout != "" {
 			t.Errorf("%q: stdout = %q, want none", c.args, r.stdout)
+		}
+	}
+}
+
+// settingFlags is every Setting flag, as the usage text and the completion
+// scripts must name it.
+var settingFlags = []string{
+	"--auto-sync", "--no-auto-sync",
+	"--stale-after", "--retry-after",
+	"--warn-stale", "--no-warn-stale",
+	"--address-preference",
+	"--probe-ssh-config", "--no-probe-ssh-config",
+	"--picker-layout", "--tile-flow", "--picker-highlight",
+	"--picker-autocomplete", "--no-picker-autocomplete",
+	"--picker-empty-choices",
+}
+
+func TestUsageTextNamesEverySettingFlag(t *testing.T) {
+	t.Parallel()
+	usage := newEnv(t).run("--help").stdout
+	for _, f := range settingFlags {
+		contains(t, usage, f)
+	}
+}
+
+// completeBash runs the bash completion function with the given words, the
+// last being the one under the cursor, and returns the candidates.
+func completeBash(t *testing.T, e *env, words ...string) []string {
+	t.Helper()
+	script := e.run("completion", "bash").stdout
+	f := filepath.Join(t.TempDir(), "hh.bash")
+	if err := os.WriteFile(f, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	quoted := make([]string, len(words))
+	for i, w := range words {
+		quoted[i] = fmt.Sprintf("%q", w)
+	}
+	driver := fmt.Sprintf("source %q\nCOMP_WORDS=(%s)\nCOMP_CWORD=%d\n_hh_complete\nprintf '%%s\\n' \"${COMPREPLY[@]}\"\n",
+		f, strings.Join(quoted, " "), len(words)-1)
+	cmd := exec.Command("bash", "-c", driver)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + e.root}
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("bash: %v\n%s", err, out)
+	}
+	return lines(string(out))
+}
+
+func TestBashCompletionSkipsTheValueOfAValueFlag(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not installed")
+	}
+	e := seedCompletionEnv(t)
+	// The value "1h" is not the subcommand, so "sy" still completes to sync.
+	got := completeBash(t, e, "hh", "--stale-after", "1h", "sy")
+	if strings.Join(got, ",") != "sync" {
+		t.Errorf("hh --stale-after 1h sy<TAB> = %q, want sync", got)
+	}
+	// Nothing to complete in a value position.
+	if got := completeBash(t, e, "hh", "--stale-after", ""); len(got) != 0 {
+		t.Errorf("hh --stale-after <TAB> = %q, want none", got)
+	}
+	// A bool flag takes no value: the next word is still the subcommand.
+	got = completeBash(t, e, "hh", "--no-warn-stale", "sy")
+	if strings.Join(got, ",") != "sync" {
+		t.Errorf("hh --no-warn-stale sy<TAB> = %q, want sync", got)
+	}
+	// Every subcommand offers the Setting flags.
+	for _, words := range [][]string{{"hh", "--pick"}, {"hh", "sync", "--pick"}, {"hh", "search", "--pick"}, {"hh", "web1", "--pick"}} {
+		got := completeBash(t, e, words...)
+		if !strings.Contains(strings.Join(got, " "), "--picker-layout") {
+			t.Errorf("%q<TAB> = %q, want --picker-layout among them", words, got)
 		}
 	}
 }
