@@ -15,10 +15,20 @@ import (
 // the Query "web prod" in the generated demo fleet.
 const teaserHost = "web-01.prod.example.com"
 
+// skipUntilDemoServesChef skips a test that needs the demo or smoke
+// environment to sync a Chef Source. Those still fake `knife`, which hh no
+// longer runs; slice 7 (#219) serves their Chef Source from fakechef and
+// removes this.
+func skipUntilDemoServesChef(t *testing.T) {
+	t.Helper()
+	t.Skip("demo/smoke still fake knife; they move to fakechef in #219")
+}
+
 // demoShell runs script in sh with the demo environment of scripts/demo/env.sh
 // loaded (the same `eval` the demo runner uses), and returns its output.
 func demoShell(t *testing.T, script string, extraEnv ...string) (string, int) {
 	t.Helper()
+	skipUntilDemoServesChef(t)
 	root := repoRoot(t)
 	dir := t.TempDir()
 	cmd := exec.Command("sh", "-c", `eval "$("$ROOT/scripts/demo/env.sh" "$DIR" "$HH")" && `+script)

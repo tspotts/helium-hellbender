@@ -12,6 +12,7 @@ import (
 // on PATH and the fake GCP server behind the curl shim and hh.
 func smokeRun(t *testing.T, e *env, f *fakeGCP, extra ...string) (string, int) {
 	t.Helper()
+	skipUntilDemoServesChef(t)
 	realCurl, err := exec.LookPath("curl")
 	if err != nil {
 		t.Skip("curl not installed")

@@ -92,9 +92,13 @@ type Source struct {
 	Workers       int      `toml:"workers"`
 
 	// chef
-	Profile string `toml:"profile"`
-	Config  string `toml:"config"`
-	Knife   string `toml:"knife"`
+	// Explicit credentials (all three together) or a ~/.chef/credentials
+	// Profile; see chef.ResolveCredentials.
+	ClientName    string `toml:"client_name"`
+	ClientKey     string `toml:"client_key"`
+	ChefServerURL string `toml:"chef_server_url"`
+	Profile       string `toml:"profile"`
+	SSLCAFile     string `toml:"ssl_ca_file"`
 
 	// chef and relbase: what narrows the Source. A Chef search query, or a
 	// raw query string (no leading "?") appended to a relbase url.
@@ -243,8 +247,10 @@ var typedKeys = []struct {
 	{"quota_project", func(s Source) bool { return s.QuotaProject != "" }, []string{"gcp"}},
 	{"workers", func(s Source) bool { return s.Workers != 0 }, []string{"gcp"}},
 	{"profile", func(s Source) bool { return s.Profile != "" }, []string{"chef"}},
-	{"config", func(s Source) bool { return s.Config != "" }, []string{"chef"}},
-	{"knife", func(s Source) bool { return s.Knife != "" }, []string{"chef"}},
+	{"client_name", func(s Source) bool { return s.ClientName != "" }, []string{"chef"}},
+	{"client_key", func(s Source) bool { return s.ClientKey != "" }, []string{"chef"}},
+	{"chef_server_url", func(s Source) bool { return s.ChefServerURL != "" }, []string{"chef"}},
+	{"ssl_ca_file", func(s Source) bool { return s.SSLCAFile != "" }, []string{"chef"}},
 	{"query", func(s Source) bool { return s.Query != "" }, []string{"chef", "relbase"}},
 	{"url", func(s Source) bool { return s.URL != "" }, []string{"relbase"}},
 }
