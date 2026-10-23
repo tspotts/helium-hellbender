@@ -10,7 +10,7 @@ import (
 )
 
 // drawnListRows counts the Host list rows in a View: the lines that start with
-// a Host name after the two-cell marker. The detail header has no marker.
+// a Host name after the two-cell marker. Nothing in the Host detail has one.
 func drawnListRows(view string) int {
 	n := 0
 	for _, l := range strings.Split(strip(view), "\n") {
