@@ -66,18 +66,18 @@ func TestTheHostDetailOfAHostWithoutSourcesStartsWithTheNoSourcesLine(t *testing
 }
 
 func TestStackedGivesTheTilesEveryLineBelowTheBlankSeparator(t *testing.T) {
-	// 80x19 with one Host leaves 16 body lines: the Selection, the blank
-	// separator and 14 for the tiles, exactly the gcp tile's height, so its
+	// 80x18 with one Host leaves 15 body lines: the Selection, the blank
+	// separator and 13 for the tiles, exactly the gcp tile's height, so its
 	// last Tile row is drawn instead of being cut for an Overflow line.
-	lines := layoutLines(settings.LayoutStacked, 80, 19, named("web-01.example.com"))
+	lines := layoutLines(settings.LayoutStacked, 80, 18, named("web-01.example.com"))
 	lines = lines[:len(lines)-1] // drop the empty string after the last line break
 	out := strings.Join(lines, "\n")
 	if strings.Contains(out, "more fields") || !strings.Contains(out, "zone us-central1-a") {
 		t.Errorf("the last Tile row was cut:\n%s", out)
 	}
-	if len(lines) != 19 || !strings.HasPrefix(lines[2], "▌ web-01.example.com") || lines[3] != "" ||
-		!strings.HasPrefix(lines[4], "╭") || !strings.HasPrefix(lines[17], "╰") || !strings.HasPrefix(lines[18], "enter: connect") {
-		t.Errorf("want the Selection, the blank separator, 14 tile lines and the Key hints:\n%s", out)
+	if len(lines) != 18 || !strings.HasPrefix(lines[2], "▌ web-01.example.com") || lines[3] != "" ||
+		!strings.HasPrefix(lines[4], "╭") || !strings.HasPrefix(lines[16], "╰") || !strings.HasPrefix(lines[17], "enter: connect") {
+		t.Errorf("want the Selection, the blank separator, 13 tile lines and the Key hints:\n%s", out)
 	}
 }
 

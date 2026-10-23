@@ -248,7 +248,7 @@ func TestViewKeepsAddressesAndLabelsInsideTheirTile(t *testing.T) {
 
 func TestViewDrawsOneTilePerSource(t *testing.T) {
 	v := strip(New(fixedHosts(tiledHost()), "").View(120, 30))
-	for _, s := range []string{"chef", "chef.example.com", "gcp", "proj", "STALE",
+	for _, s := range []string{"CHEF", "GCP", "STALE",
 		"stable", "4m ago", "us-central1-a", "debian-12", "production"} {
 		if !strings.Contains(v, s) {
 			t.Errorf("view missing %q:\n%s", s, v)
@@ -280,11 +280,12 @@ func TestViewRowsArePlainWithNoMarksOrLegend(t *testing.T) {
 func TestViewSummarisesTilesThatDoNotFit(t *testing.T) {
 	h := model.Host{Name: "x.example.com"}
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
-		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: strings.Repeat("s", 30) + n})
+		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: "sc", Attributes: map[string]string{"k": strings.Repeat("s", 30) + n}})
 	}
 	// Each tile is capped at about half the width, so two fit per strip; the
-	// 12 lines of tile budget hold two strips of 5 and leave a line for the note.
-	v := strip(New(fixedHosts(h), "").View(80, 20))
+	// 14 lines of tile budget hold two strips of 5, and the 4 left are under
+	// the minimum tile height.
+	v := strip(New(fixedHosts(h), "").View(80, 19))
 	if !strings.Contains(v, "+1 more sources") {
 		t.Errorf("no overflow note:\n%s", v)
 	}

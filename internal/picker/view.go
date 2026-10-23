@@ -53,9 +53,9 @@ const (
 	listPaneMinWidth = 20
 	listPaneGap      = 3
 	listMinRows      = 3 // preferred Host list rows; given up last, and only down to the Selection
-	// tileMinHeight is the smallest tile worth drawing: border, badge, title,
-	// blank line and one line for the "+N more fields" Overflow line.
-	tileMinHeight = 6
+	// tileMinHeight is the smallest tile worth drawing: border, badge, blank
+	// line and one line for the "+N more fields" Overflow line.
+	tileMinHeight = 5
 )
 
 // tileRow is one value a Source reports.
@@ -442,14 +442,13 @@ const (
 )
 
 // tileWidth is the width tile t needs to show all its content on one line
-// each: the widest of its badge (with STALE), title, rows and Labels group,
+// each: the widest of its badge (with STALE), rows and Labels group,
 // plus border and padding.
 func tileWidth(t tile) int {
 	inner := ansi.StringWidth(strings.ToUpper(typeName(t))) + badgeChrome
 	if t.Stale {
 		inner += 1 + ansi.StringWidth("STALE")
 	}
-	inner = max(inner, ansi.StringWidth(t.Source+" / "+t.Scope))
 	for _, r := range t.Rows {
 		if r.Field == labelsField {
 			inner = max(inner, ansi.StringWidth(labelsField))
@@ -468,8 +467,8 @@ func tileHeight(t tile, w int, hl hlFunc) int {
 	return len(tileBody(t, w, math.MaxInt, hl)) + 2
 }
 
-// tileBody is the lines inside tile t's border at width w: the badge, title
-// and as many rows as fit in budget lines (border included), ending in an
+// tileBody is the lines inside tile t's border at width w: the badge, a blank
+// line and as many rows as fit in budget lines (border included), ending in an
 // Overflow line when rows are left out.
 func tileBody(t tile, w, budget int, hl hlFunc) []string {
 	inner := w - tileChrome
@@ -478,8 +477,7 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 	if t.Stale {
 		badge += " " + staleStyle.Render("STALE")
 	}
-	lines := []string{badge}
-	lines = append(lines, titleLine(t, inner, hl), "")
+	lines := []string{badge, ""}
 
 	groups := make([][]string, len(t.Rows))
 	total := 0
@@ -487,7 +485,7 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 		groups[i] = rowLines(t, r, inner, hl)
 		total += len(groups[i])
 	}
-	body := budget - 2 - len(lines) // lines left for rows under the border, Tile badge, Tile title and blank line
+	body := budget - 2 - len(lines) // lines left for rows under the border, Tile badge and blank line
 	shown, used := len(groups), total
 	if total > body {
 		shown, used = 0, 0
@@ -503,18 +501,6 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 		lines = append(lines, dimStyle.Render(fmt.Sprintf("+%d more fields", extra)))
 	}
 	return lines
-}
-
-// titleLine is tile t's "source / scope" title in inner cells, dim. When the
-// title fits and a Filter term marks the Source name, the name is drawn marked.
-func titleLine(t tile, inner int, hl hlFunc) string {
-	title := t.Source + " / " + t.Scope
-	if ansi.StringWidth(title) <= inner {
-		if src := hl(search.SourceField, t.Source, inner); src != t.Source {
-			return src + dimStyle.Render(" / "+t.Scope)
-		}
-	}
-	return dimStyle.Render(clip(title, inner))
 }
 
 // tileBox draws lines in tile t's border, padded with blank lines to height

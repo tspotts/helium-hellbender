@@ -153,10 +153,6 @@ _Avoid_: Tile strip (that is horizontal)
 The first line of a Source tile: the Source's type in capitals, tinted by type. A STALE mark follows it when the tile's Scope is Stale, and the tile's border turns grey.
 _Avoid_: Tag, label, type chip
 
-**Tile title**:
-The "Source / Scope" line under the Tile badge.
-_Avoid_: Tile header, tile name
-
 **Tile row**:
 One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A `name` address that only repeats the Observation's own name gets no Tile row: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
 _Avoid_: Line, entry, property
