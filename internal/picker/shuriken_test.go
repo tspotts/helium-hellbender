@@ -162,3 +162,106 @@ func TestShurikenFliesInFromTheRightAndDecelerates(t *testing.T) {
 		}
 	}
 }
+
+func TestShurikenLodgesAndFlashesBloodRedOnImpact(t *testing.T) {
+	withColor(t)
+	cells := shurikenRow(t, shortName, shortMarks, 20, 4)
+	n := len([]rune(shortName))
+	if len(cells) != n+2 {
+		t.Fatalf("%d cells, want the name, a blank and the lodged star (%d)", len(cells), n+2)
+	}
+	for i, cl := range cells[:n] {
+		if !shortMarks[i] {
+			if !plain(cl) {
+				t.Errorf("unmatched cell %d is styled: %+v", i, cl)
+			}
+			continue
+		}
+		// Pale text on crimson at the peak, and the underline only under the last matched rune.
+		if !cl.bold || !near(t, cl.fg, "#FFD9DE") || !near(t, cl.bg, "#B3001B") {
+			t.Errorf("matched cell %d = %+v, want bold #FFD9DE on #B3001B", i, cl)
+		}
+		if cl.underline != (i == n-1) {
+			t.Errorf("matched cell %d underline = %v, want only the last rune underlined", i, cl.underline)
+		}
+	}
+	if gap := cells[n]; gap.r != ' ' || !plain(gap) {
+		t.Errorf("cell between the name and the star = %+v, want a plain blank", gap)
+	}
+	if star := cells[n+1]; star.r != '✶' || !star.bold || star.bg != "" || !near(t, star.fg, "#E0334C") {
+		t.Errorf("lodged star = %+v, want a bold ✶ in #E0334C with no background", star)
+	}
+}
+
+func TestShurikenFlashCoolsThroughMaroonBackToBlue(t *testing.T) {
+	withColor(t)
+	for _, c := range []struct {
+		phase          int
+		fg, bg, starFg string // bg "" means no background
+	}{
+		{10, "#C4C9E6", "#7D0217", "#B05A84"},
+		{19, "#6CB1F1", "#2D0610", "#6795D9"}, // the last step with a background (i is just over 0.15)
+		{20, "#63AEF2", "", "#5F9CE2"},
+		{22, "#4FA9F5", "", "#4FA9F5"}, // cooled: blue again
+		{35, "#4FA9F5", "", "#4FA9F5"},
+	} {
+		cells := shurikenRow(t, shortName, shortMarks, 20, c.phase)
+		m, star := cells[1], cells[len(cells)-1]
+		if !near(t, m.fg, c.fg) || (c.bg == "") != (m.bg == "") || (c.bg != "" && !near(t, m.bg, c.bg)) {
+			t.Errorf("phase %d: matched cell = fg %s bg %q, want fg %s bg %q", c.phase, m.fg, m.bg, c.fg, c.bg)
+		}
+		if star.r != '✶' || !near(t, star.fg, c.starFg) {
+			t.Errorf("phase %d: star = %q %s, want ✶ %s", c.phase, star.r, star.fg, c.starFg)
+		}
+	}
+}
+
+func TestShurikenUnderlineSweepsLeftAcrossTheMatchedRunesOnly(t *testing.T) {
+	withColor(t)
+	// "web-prod-01" is 11 runes; the front starts at 10 and moves 3 cells a step.
+	for _, c := range []struct {
+		phase int
+		want  []int // matched runes underlined
+	}{
+		{3, nil},
+		{4, nil}, // the last rune is unmatched, so the first position underlines nothing
+		{5, []int{7}},
+		{6, []int{4, 5, 6, 7}},
+		{7, []int{1, 2, 4, 5, 6, 7}},
+		{8, []int{0, 1, 2, 4, 5, 6, 7}},
+		{35, []int{0, 1, 2, 4, 5, 6, 7}}, // stays until the next throw
+	} {
+		under := map[int]bool{}
+		for _, i := range c.want {
+			under[i] = true
+		}
+		for i, cl := range shurikenRow(t, longName, longMarks, 30, c.phase)[:len(longMarks)] {
+			if cl.underline != under[i] {
+				t.Errorf("phase %d: rune %d (%q) underline = %v, want %v", c.phase, i, cl.r, cl.underline, under[i])
+			}
+		}
+	}
+}
+
+func TestShurikenStartsAgainAfterThirtySixSteps(t *testing.T) {
+	withColor(t)
+	for _, phase := range []int{0, 2, 4, 7} {
+		want := highlightRow(longName, longMarks, 30, settings.HighlightShuriken, phase)
+		for _, again := range []int{phase + 36, phase + 72} {
+			if got := highlightRow(longName, longMarks, 30, settings.HighlightShuriken, again); got != want {
+				t.Errorf("phase %d drew %q, phase %d drew %q", again, got, phase, want)
+			}
+		}
+	}
+}
+
+func TestShurikenNeverStylesAnUnmatchedRune(t *testing.T) {
+	withColor(t)
+	for phase := 0; phase < 36; phase++ {
+		for i, cl := range shurikenRow(t, longName, longMarks, 30, phase)[:len(longMarks)] {
+			if !longMarks[i] && !plain(cl) {
+				t.Errorf("phase %d: unmatched rune %d (%q) is styled: %+v", phase, i, cl.r, cl)
+			}
+		}
+	}
+}
