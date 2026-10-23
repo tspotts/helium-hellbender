@@ -15,11 +15,11 @@ const (
 	certsBIP = "10.248.0.5"
 )
 
-// chefCertsB is chefFixture's devdbfailover001a node shape with the certs B
+// chefCertsB is chefFixture's dbfailover001a node shape with the certs B
 // host's name and IP in it.
 // UNVERIFIED: guessed shape (a hand-written variant of a recording).
 func chefCertsB() map[string]any {
-	return map[string]any{"name": certsB, "fqdn": nil, "ipaddress": certsBIP, "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[etsy_init::default]", "recipe[hostgroup_devdbcerts::default]"}, "tags": []string{}, "policy_name": "devdbcerts", "policy_group": "stable"}
+	return map[string]any{"name": certsB, "fqdn": nil, "ipaddress": certsBIP, "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[base_init::default]", "recipe[hostgroup_devdbcerts::default]"}, "tags": []string{}, "policy_name": "devdbcerts", "policy_group": "stable"}
 }
 
 // gcpCertsB points the env at a fake GCP whose etsy-mysql-dev project runs the

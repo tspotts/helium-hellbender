@@ -186,14 +186,14 @@ exclude_hosts = ["^test-", '\.sandbox\.']
 [[source]]
 name = "chef"
 type = "chef"
-query = "name:*.etsy-mysql-* OR name:*.etsy-redis-*"
+query = "name:*.mysql-* OR name:*.redis-*"
 ```
 
 - Chef search is Lucene syntax, not regex: `*` and `?` wildcards (a leading `*` is allowed), `AND`, `OR`, `NOT`, and parentheses.
 - Match on `name:`, the node name, which is the FQDN on GCP nodes. `fqdn:` can match nothing on nodes that report no `fqdn` attribute (seen on policyfile nodes).
 - Other useful fields: `chef_environment:prod`, `role:web`.
 - Surrounding whitespace is ignored, so a TOML multi-line string (`query = """` ... `"""`) works. Chef itself rejects it, so `hh` trims it.
-- A query with no `:` is a free-text term and is fuzzed: `web` is sent as `tags:*web* OR roles:*web* OR fqdn:*web* OR addresses:*web* OR policy_name:*web* OR policy_group:*web*` (the same rewrite knife's `search node` applies). A query containing `:` is sent unchanged.
+- A query with no `:` is a free-text term and is fuzzed: `web` is sent as `tags:*web* OR roles:*web* OR fqdn:*web* OR addresses:*web* OR policy_name:*web* OR policy_group:*web*` (the rewrite knife applied, kept for compatibility). A query containing `:` is sent unchanged.
 - Test a query before syncing: set it and run `hh sync`, then `hh sources`. A malformed query shows `Chef rejected the query: ...`; one that matches nothing empties the Scope.
 - `query` and `exclude_hosts` combine: the query picks what is fetched, then `exclude_hosts` drops from that.
 

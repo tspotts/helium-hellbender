@@ -24,15 +24,14 @@ import (
 )
 
 // UNVERIFIED: guessed shape. The Chef Server API fixtures in this package are
-// guesses until the slice 3 recordings land. The last node is the shape of a
-// policyfile node as the live server's old knife output showed it (fqdn and
-// platform null); the rows around it are hand-written.
+// guesses until the slice 3 recordings land. Every row is hand-written; the
+// last is a guessed policyfile node (fqdn and platform null).
 func chefFixture() []map[string]any {
 	return []map[string]any{
 		{"name": "web1", "fqdn": "web1.prod.example.com", "ipaddress": "10.1.2.3", "platform_version": "22.04", "platform": "ubuntu", "chef_environment": "prod", "run_list": []string{"role[base]", "recipe[nginx]", "role[web]"}, "tags": []string{"frontend", "canary"}, "policy_name": "web", "policy_group": "prod"},
 		{"name": "bare-node", "fqdn": nil, "ipaddress": nil, "platform": nil, "chef_environment": "_default", "run_list": []string{}, "tags": []string{}},
 		{"name": "nofields", "chef_environment": "lab"},
-		{"name": "devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal", "fqdn": nil, "ipaddress": "10.248.0.112", "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[etsy_init::default]", "recipe[hostgroup_devdbfailover::default]"}, "tags": []string{}, "policy_name": "devdbfailover", "policy_group": "stable"},
+		{"name": "dbfailover001a.example.test", "fqdn": nil, "ipaddress": "192.0.2.112", "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[base_init::default]", "recipe[hostgroup_dbfailover::default]"}, "tags": []string{}, "policy_name": "dbfailover", "policy_group": "stable"},
 	}
 }
 
@@ -205,18 +204,18 @@ func TestChefSourceKeepsNodesWithNullAttributes(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.fakeChef(
-		map[string]any{"name": "async-worker-red-xftf.us-central1-c.c.etsy-async-compute-prod.internal", "fqdn": nil, "ipaddress": "10.249.192.37", "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[etsy_init::default]"}, "tags": []string{}},
-		map[string]any{"name": "ubuntu-builder.c.etsy-jenkins-try-prod.internal", "fqdn": nil, "ipaddress": nil, "platform": nil, "chef_environment": "stable", "run_list": []string{}, "tags": []string{}},
+		map[string]any{"name": "async-worker.example.test", "fqdn": nil, "ipaddress": "192.0.2.37", "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[base_init::default]"}, "tags": []string{}},
+		map[string]any{"name": "ubuntu-builder.example.test", "fqdn": nil, "ipaddress": nil, "platform": nil, "chef_environment": "stable", "run_list": []string{}, "tags": []string{}},
 	)
 	e.chefConfig("")
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
 	hs := e.searchJSON("async-worker")
-	if len(hs) != 1 || hs[0].Name != "async-worker-red-xftf.us-central1-c.c.etsy-async-compute-prod.internal" {
+	if len(hs) != 1 || hs[0].Name != "async-worker.example.test" {
 		t.Fatalf("hosts = %+v", hs)
 	}
-	if len(hs[0].Addresses) != 1 || hs[0].Addresses[0].Value != "10.249.192.37" {
+	if len(hs[0].Addresses) != 1 || hs[0].Addresses[0].Value != "192.0.2.37" {
 		t.Errorf("addresses = %+v", hs[0].Addresses)
 	}
 	if len(e.searchJSON("ubuntu-builder")) != 1 {
@@ -266,7 +265,7 @@ func TestChefQueryWithAColonIsSentUnchanged(t *testing.T) {
 	}
 }
 
-func TestChefQueryWithoutAColonIsFuzzedAsKnifeDid(t *testing.T) {
+func TestChefQueryWithoutAColonIsFuzzed(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	f := e.fakeChef(chefFixture()...)
@@ -532,7 +531,7 @@ func TestChefErrorSentinelAttributeIsAbsent(t *testing.T) {
 	}
 }
 
-func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
+func TestChefSourcePolicyfileNode(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.fakeChef(chefFixture()...)
@@ -540,24 +539,24 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	hs := e.searchJSON("devdbfailover001a")
+	hs := e.searchJSON("dbfailover001a")
 	if len(hs) != 1 {
 		t.Fatalf("hosts = %+v", hs)
 	}
 	h := hs[0]
-	if h.Name != "devdbfailover001a.us-central1-a.c.etsy-mysql-dev.internal" {
+	if h.Name != "dbfailover001a.example.test" {
 		t.Errorf("host = %+v", h)
 	}
-	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.248.0.112" {
+	if len(h.Addresses) != 1 || h.Addresses[0].Value != "192.0.2.112" {
 		t.Errorf("addresses = %+v", h.Addresses)
 	}
 	if len(h.Labels) != 0 {
 		t.Errorf("labels = %q", h.Labels)
 	}
-	if h.attr("policy_name") != "devdbfailover" || h.attr("policy_group") != "stable" || h.attr("unaddressed") != "" {
+	if h.attr("policy_name") != "dbfailover" || h.attr("policy_group") != "stable" || h.attr("unaddressed") != "" {
 		t.Errorf("attributes = %+v", h.Sources[0].Attributes)
 	}
-	if len(e.searchJSON("policy_name=devdbfailover")) != 1 {
+	if len(e.searchJSON("policy_name=dbfailover")) != 1 {
 		t.Error("policy_name Attribute did not match")
 	}
 	for k := range h.Sources[0].Attributes {
@@ -565,7 +564,7 @@ func TestChefSourceRecordedPolicyfileNode(t *testing.T) {
 			t.Errorf("Attribute %q keeps the chef. prefix", k)
 		}
 	}
-	r := e.runC("search", "--json", "chef.policy_name=devdbfailover")
+	r := e.runC("search", "--json", "chef.policy_name=dbfailover")
 	if r.code != 3 || !strings.Contains(r.stderr, `unknown filter key "chef.policy_name" (did you mean "policy_name"?)`) {
 		t.Errorf("the old chef.policy_name spelling: %+v", r)
 	}
