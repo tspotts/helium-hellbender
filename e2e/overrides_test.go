@@ -167,6 +167,20 @@ func completeBash(t *testing.T, e *env, words ...string) []string {
 	return lines(string(out))
 }
 
+func TestCompleteSkipsTheValueOfAValueFlag(t *testing.T) {
+	t.Parallel()
+	e := seedCompletionEnv(t)
+	// "1h" is the flag's value, so the subcommand is sync: Source names.
+	r := e.runC("__complete", "--stale-after", "1h", "sync", "")
+	equalLines(t, r.stdout, "inv", "inv2")
+	// A bool flag has no value, so the next word is the subcommand.
+	r = e.runC("__complete", "--no-warn-stale", "sync", "")
+	equalLines(t, r.stdout, "inv", "inv2")
+	// The word under the cursor is the flag's value: nothing to offer.
+	r = e.runC("__complete", "--picker-layout", "")
+	equalLines(t, r.stdout)
+}
+
 func TestBashCompletionSkipsTheValueOfAValueFlag(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("bash"); err != nil {
