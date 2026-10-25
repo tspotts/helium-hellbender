@@ -89,11 +89,13 @@ type Model struct {
 	hint   string // hintOf(Query), kept in step by refresh
 
 	complete completion
+
+	layouts *layoutCache // Host detail lines already drawn; shared by the copies of the Model
 }
 
 // New returns a picker over the results of search for query.
 func New(search SearchFunc, query string) Model {
-	m := Model{Query: query, Caret: utf8.RuneCountInString(query), search: search}
+	m := Model{Query: query, Caret: utf8.RuneCountInString(query), search: search, layouts: &layoutCache{}}
 	m.refresh()
 	return m
 }
