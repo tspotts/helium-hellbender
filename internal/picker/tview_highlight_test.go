@@ -26,7 +26,7 @@ func (s *tviewSession) marked() []string {
 		}
 		for x := range w {
 			c := cs[y*w+x]
-			_, _, attrs := c.Style.Decompose()
+			attrs := attrsOf(c.Style)
 			if attrs&tcell.AttrBold != 0 && attrs&tcell.AttrUnderline != 0 && len(c.Runes) > 0 {
 				run.WriteRune(c.Runes[0])
 				continue
