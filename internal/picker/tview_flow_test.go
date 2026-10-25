@@ -41,8 +41,15 @@ func (s *tviewSession) boxOf(title string) cellBox {
 		s.t.Fatalf("%q is not on the screen:\n%s", title, s.screen())
 	}
 	lines := s.lines()
-	b := cellBox{x: col - 2, y: row} // the title is set in after a corner and a space
-	for i, r := range []rune(lines[row])[b.x:] {
+	b := cellBox{y: row}
+	runes := []rune(lines[row])
+	for x := col; x >= 0; x-- { // the title is set into the top border, right of its corner
+		if runes[x] == '┌' {
+			b.x = x
+			break
+		}
+	}
+	for i, r := range runes[b.x:] {
 		if r == '┐' {
 			b.w = i + 1
 			break
@@ -102,7 +109,8 @@ func TestTviewColumnsStackTilesWithNoGapRowsAtExactlyTheSizeTheirContentNeeds(t 
 	for _, flow := range []settings.TileFlow{settings.TileFlowColumns, settings.TileFlowPackedColumns} {
 		s := startTview(t, flowModel(gapSources(), flow, settings.LayoutSideBySide), 120, 30)
 		a, b, c := s.boxOf("chef · a"), s.boxOf("chef · b"), s.boxOf("chef · c")
-		if a.x != b.x || b.x != c.x || b.y != a.bottom()+1 || c.y != b.bottom()+1 {
+		// Packed-columns balances the columns, so only columns keeps one column here.
+		if flow == settings.TileFlowColumns && (a.x != b.x || b.x != c.x || b.y != a.bottom()+1 || c.y != b.bottom()+1) {
 			t.Errorf("%v: want one column with no gap rows: a=%+v b=%+v c=%+v\n%s", flow, a, b, c, s.screen())
 		}
 		if a.w != 20 || b.w != 20 || c.w != 14 {

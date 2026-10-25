@@ -9,11 +9,11 @@ import (
 	"github.com/rivo/tview"
 
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // The Host detail of the tview Picker: one bordered Source tile per Observation
-// of the Selection, stacked down the pane. Tile flows are a later ticket; the
-// content of a tile is final.
+// of the Selection, placed in the pane by the Tile flow (tview_flow.go).
 
 const (
 	paneTileSides = 4 // border and padding of a tile or nested block, both sides
@@ -32,6 +32,7 @@ const nestedBorder = "#555555"
 type detailPane struct {
 	*tview.Box
 	tiles []tile
+	flow  settings.TileFlow
 	hl    tviewHL
 }
 
@@ -54,40 +55,23 @@ func (d *detailPane) Draw(screen tcell.Screen) {
 		tview.Print(screen, "[gray] no sources", x, y, w, tview.AlignLeft, tcell.ColorDefault)
 		return
 	}
-	heights := paneTileHeights(d.tiles, w, h)
-	for i, th := range heights {
-		d.drawTile(screen, d.tiles[i], x, y, w, th)
-		y += th
+	l := flowTiles(d.tiles, w, h, d.flow)
+	for _, p := range l.placed {
+		d.drawTile(screen, d.tiles[p.i], x+p.x, y+p.y, p.w, p.h)
 	}
-	if hidden := len(d.tiles) - len(heights); hidden > 0 && h-sumInts(heights) >= 1 {
-		tview.Print(screen, fmt.Sprintf("[gray]+%d more sources", hidden), x, y, w, tview.AlignLeft, tcell.ColorDefault)
+	if l.overflow {
+		tview.Print(screen, fmt.Sprintf("[gray]+%d more sources", l.hidden), x, y+l.rows-1, w, tview.AlignLeft, tcell.ColorDefault)
 	}
 }
 
-// paneTileHeights is the height of each tile that gets drawn, in order. A tile gets
-// the height its content needs and is drawn only if it fits at paneTileMinHeight in
-// what remains; a tile never shrinks to make room for a later one. While tiles
-// would be left out, one line is kept back for the "+N more sources" Overflow
-// line, unless even the first tile cannot spare it at paneTileMinHeight.
-func paneTileHeights(tiles []tile, w, budget int) []int {
-	var heights []int
-	remaining := budget
-	for i, t := range tiles {
-		avail := remaining
-		if i < len(tiles)-1 {
-			avail-- // a later tile may not fit: keep a line for the Overflow line
-		}
-		if i == 0 && avail < paneTileMinHeight {
-			avail = remaining // the Overflow line cannot be afforded
-		}
-		if avail < paneTileMinHeight {
-			break
-		}
-		h := min(paneTileHeight(t, w-paneTileSides), avail)
-		heights = append(heights, h)
-		remaining -= h
+// tileTitle is the text of tile t's Tile title as drawn, without colours: Source
+// and Scope, and a STALE mark when the Scope is Stale.
+func tileTitle(t tile) string {
+	title := fmt.Sprintf(" %s · %s ", t.Source, t.Scope)
+	if t.Stale {
+		title += "STALE "
 	}
-	return heights
+	return title
 }
 
 func sumInts(xs []int) int {
