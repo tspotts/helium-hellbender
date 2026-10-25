@@ -3,11 +3,11 @@
 == rune grid 100x20 ==
 ❯
   1/1
-┌──────────────── hosts ───────────────┐┌───────────────── chef · chef.example.com ────────────────┐
-│app-01.example.com                    ││ environment   prod                                       │
-│                                      ││ last_run      4m ago                                     │
-│                                      ││ policy_group  stable                                     │
-│                                      │└──────────────────────────────────────────────────────────┘
+┌──────────────── hosts ───────────────┐┌ chef · chef.example.com ┐
+│app-01.example.com                    ││ environment   prod      │
+│                                      ││ last_run      4m ago    │
+│                                      ││ policy_group  stable    │
+│                                      │└─────────────────────────┘
 │                                      │
 │                                      │
 │                                      │
