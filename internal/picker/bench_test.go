@@ -49,3 +49,28 @@ func BenchmarkViewFrame(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkViewFrameMixed is BenchmarkViewFrame on the mixed golden fixture:
+// several Sources and large tiles, in both Layouts, so the tile layout is
+// measured every frame.
+// Run: go test ./internal/picker -run '^$' -bench ViewFrameMixed -benchmem
+func BenchmarkViewFrameMixed(b *testing.B) {
+	f := mixedFixture()
+	for _, l := range []struct {
+		name          string
+		layout        settings.Layout
+		width, height int
+	}{
+		{"side-by-side", settings.LayoutSideBySide, 120, 30},
+		{"stacked", settings.LayoutStacked, 80, 24},
+	} {
+		b.Run(l.name, func(b *testing.B) {
+			m := goldenModel(f, settings.HighlightPlasma, l.layout, 0)
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				m.Phase = i
+				m.View(l.width, l.height)
+			}
+		})
+	}
+}
