@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gdamore/tcell/v2"
+
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
@@ -31,10 +33,10 @@ func (s *tviewSession) coloured() string {
 					parts = append(parts, fmt.Sprintf("bg #%06x", bg.Hex()))
 				}
 				for _, n := range []struct {
-					flag int
+					flag tcell.AttrMask
 					name string
-				}{{1, "bold"}, {4, "underline"}, {32, "reverse"}} {
-					if int(attrs)&n.flag != 0 {
+				}{{tcell.AttrBold, "bold"}, {tcell.AttrUnderline, "underline"}, {tcell.AttrReverse, "reverse"}} {
+					if attrs&n.flag != 0 {
 						parts = append(parts, n.name)
 					}
 				}
