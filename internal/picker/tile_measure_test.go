@@ -62,12 +62,12 @@ func TestTilesFollowSelectionAndWindow(t *testing.T) {
 	m := goldenModel(mixedFixture(), settings.HighlightPlasma, settings.LayoutSideBySide, 0)
 	m.Cursor = 0
 	first := ansi.Strip(m.View(120, 40))
-	if !strings.Contains(first, "CHEF") || strings.Contains(first, "RELBASE") {
-		t.Errorf("Selection 0 should draw the GCP and Chef tiles:\n%s", first)
+	if !strings.Contains(first, "GCP") || !strings.Contains(first, "INVENTORY") {
+		t.Errorf("Selection 0 should draw the GCP and inventory tiles:\n%s", first)
 	}
 	m.Cursor = 2
-	if third := ansi.Strip(m.View(120, 40)); !strings.Contains(third, "RELBASE") {
-		t.Errorf("Selection 2 should draw the Relbase tile:\n%s", third)
+	if third := ansi.Strip(m.View(120, 40)); !strings.Contains(third, "GCP") || strings.Contains(third, "INVENTORY") {
+		t.Errorf("Selection 2 should draw the GCP tile alone:\n%s", third)
 	}
 	for _, l := range strings.Split(m.View(70, 40), "\n") {
 		if w := ansi.StringWidth(l); w > 70 {
