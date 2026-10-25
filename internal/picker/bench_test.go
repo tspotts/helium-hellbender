@@ -55,16 +55,20 @@ func BenchmarkViewFrame(b *testing.B) {
 // measured every frame.
 // Run: go test ./internal/picker -run '^$' -bench ViewFrameMixed -benchmem
 func BenchmarkViewFrameMixed(b *testing.B) {
-	f := mixedFixture()
 	for _, l := range []struct {
 		name          string
+		query         string // "second" matches inside the selected Host's tile
 		layout        settings.Layout
 		width, height int
 	}{
-		{"side-by-side", settings.LayoutSideBySide, 120, 30},
-		{"stacked", settings.LayoutStacked, 80, 24},
+		{"side-by-side", mixedFixture().query, settings.LayoutSideBySide, 120, 30},
+		{"stacked", mixedFixture().query, settings.LayoutStacked, 80, 24},
+		{"side-by-side-matched", "second", settings.LayoutSideBySide, 120, 30},
+		{"stacked-matched", "second", settings.LayoutStacked, 80, 24},
 	} {
 		b.Run(l.name, func(b *testing.B) {
+			f := mixedFixture()
+			f.query = l.query
 			m := goldenModel(f, settings.HighlightPlasma, l.layout, 0)
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {
