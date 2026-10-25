@@ -216,15 +216,20 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 }
 
 // gradientColours memoises gradientColor: a gradient has gradientPeriod
-// colours, so each is blended once, keyed by the address of the gradient's
-// first stop (the stops are package-level and never move).
-var gradientColours sync.Map // *string -> *[gradientPeriod]string
+// colours, so each is blended once, keyed by the address and length of the
+// gradient's stops (the stops are package-level and never move).
+var gradientColours sync.Map // gradientKey -> *[gradientPeriod]string
+
+type gradientKey struct {
+	first *string
+	n     int
+}
 
 // gradientColor is the colour at cell pos along a cyclic gradient, linearly
 // interpolated between stops in RGB.
 func gradientColor(stops []string, pos int) string {
 	pos = (pos%gradientPeriod + gradientPeriod) % gradientPeriod
-	tbl, ok := gradientColours.Load(&stops[0])
+	tbl, ok := gradientColours.Load(gradientKey{&stops[0], len(stops)})
 	if !ok {
 		var built [gradientPeriod]string
 		for p := range built {
@@ -232,7 +237,7 @@ func gradientColor(stops []string, pos int) string {
 			i := min(int(f), len(stops)-2)
 			built[p] = blend(stops[i], stops[i+1], f-float64(i))
 		}
-		tbl, _ = gradientColours.LoadOrStore(&stops[0], &built)
+		tbl, _ = gradientColours.LoadOrStore(gradientKey{&stops[0], len(stops)}, &built)
 	}
 	return tbl.(*[gradientPeriod]string)[pos]
 }
