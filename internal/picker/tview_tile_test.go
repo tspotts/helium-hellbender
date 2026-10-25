@@ -9,11 +9,14 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // hostModel is the Picker over the one Host h, with query typed.
 func hostModel(h model.Host, query string) Model {
-	return New(func(q string) []model.Host { return search.Run([]model.Host{h}, search.Parse(q)) }, query)
+	m := New(func(q string) []model.Host { return search.Run([]model.Host{h}, search.Parse(q)) }, query)
+	m.Options.Layout = settings.LayoutSideBySide // the Layout these tests were written against
+	return m
 }
 
 // cellAt is the cell at column x, row y of the screen.
