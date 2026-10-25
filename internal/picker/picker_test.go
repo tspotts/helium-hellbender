@@ -1,28 +1,19 @@
 package picker
 
 import (
-	"os"
 	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
-
-// TestMain forces colour so style assertions see real escape sequences even
-// though the tests run without a TTY.
-func TestMain(m *testing.M) {
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	os.Exit(m.Run())
-}
 
 // envSource is one Source reporting an environment Attribute.
 func envSource(env string) []model.Provenance {
@@ -343,44 +334,44 @@ func TestHighlightClipsBeforeStyling(t *testing.T) {
 
 func TestKeyFromMsg(t *testing.T) {
 	for _, c := range []struct {
-		msg  tea.KeyMsg
+		msg  tea.KeyPressMsg
 		want Key
 		ok   bool
 	}{
-		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")}, Key{Kind: KeyRune, Rune: 'a'}, true},
-		{tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" ")}, Key{Kind: KeyRune, Rune: ' '}, true},
-		{tea.KeyMsg{Type: tea.KeyBackspace}, Key{Kind: KeyBackspace}, true},
-		{tea.KeyMsg{Type: tea.KeyEnter}, Key{Kind: KeyEnter}, true},
-		{tea.KeyMsg{Type: tea.KeyUp}, Key{Kind: KeyUp}, true},
-		{tea.KeyMsg{Type: tea.KeyDown}, Key{Kind: KeyDown}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlP}, Key{Kind: KeyUp}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlN}, Key{Kind: KeyDown}, true},
-		{tea.KeyMsg{Type: tea.KeyEsc}, Key{Kind: KeyEsc}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlC}, Key{Kind: KeyCtrlC}, true},
-		{tea.KeyMsg{Type: tea.KeyLeft}, Key{Kind: KeyLeft}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlB}, Key{Kind: KeyLeft}, true},
-		{tea.KeyMsg{Type: tea.KeyRight}, Key{Kind: KeyRight}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlF}, Key{Kind: KeyRight}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlA}, Key{Kind: KeyHome}, true},
-		{tea.KeyMsg{Type: tea.KeyHome}, Key{Kind: KeyHome}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlE}, Key{Kind: KeyEnd}, true},
-		{tea.KeyMsg{Type: tea.KeyEnd}, Key{Kind: KeyEnd}, true},
-		{tea.KeyMsg{Type: tea.KeyDelete}, Key{Kind: KeyDelete}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlD}, Key{Kind: KeyDelete}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlW}, Key{Kind: KeyDeleteWord}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlU}, Key{Kind: KeyDeleteToStart}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlK}, Key{Kind: KeyDeleteToEnd}, true},
-		{tea.KeyMsg{Type: tea.KeyLeft, Alt: true}, Key{Kind: KeyWordLeft}, true},
-		{tea.KeyMsg{Type: tea.KeyRight, Alt: true}, Key{Kind: KeyWordRight}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlLeft}, Key{Kind: KeyWordLeft}, true},
-		{tea.KeyMsg{Type: tea.KeyCtrlRight}, Key{Kind: KeyWordRight}, true},
-		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b"), Alt: true}, Key{Kind: KeyWordLeft}, true},
-		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f"), Alt: true}, Key{Kind: KeyWordRight}, true},
-		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x"), Alt: true}, Key{}, false},
-		{tea.KeyMsg{Type: tea.KeyPgUp}, Key{Kind: KeyPageUp}, true},
-		{tea.KeyMsg{Type: tea.KeyPgDown}, Key{Kind: KeyPageDown}, true},
-		{tea.KeyMsg{Type: tea.KeyTab}, Key{Kind: KeyTab}, true},
-		{tea.KeyMsg{Type: tea.KeyShiftTab}, Key{Kind: KeyShiftTab}, true},
+		{tea.KeyPressMsg{Text: "a"}, Key{Kind: KeyRune, Rune: 'a'}, true},
+		{tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, Key{Kind: KeyRune, Rune: ' '}, true},
+		{tea.KeyPressMsg{Code: tea.KeyBackspace}, Key{Kind: KeyBackspace}, true},
+		{tea.KeyPressMsg{Code: tea.KeyEnter}, Key{Kind: KeyEnter}, true},
+		{tea.KeyPressMsg{Code: tea.KeyUp}, Key{Kind: KeyUp}, true},
+		{tea.KeyPressMsg{Code: tea.KeyDown}, Key{Kind: KeyDown}, true},
+		{tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}, Key{Kind: KeyUp}, true},
+		{tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl}, Key{Kind: KeyDown}, true},
+		{tea.KeyPressMsg{Code: tea.KeyEscape}, Key{Kind: KeyEsc}, true},
+		{tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}, Key{Kind: KeyCtrlC}, true},
+		{tea.KeyPressMsg{Code: tea.KeyLeft}, Key{Kind: KeyLeft}, true},
+		{tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}, Key{Kind: KeyLeft}, true},
+		{tea.KeyPressMsg{Code: tea.KeyRight}, Key{Kind: KeyRight}, true},
+		{tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl}, Key{Kind: KeyRight}, true},
+		{tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}, Key{Kind: KeyHome}, true},
+		{tea.KeyPressMsg{Code: tea.KeyHome}, Key{Kind: KeyHome}, true},
+		{tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}, Key{Kind: KeyEnd}, true},
+		{tea.KeyPressMsg{Code: tea.KeyEnd}, Key{Kind: KeyEnd}, true},
+		{tea.KeyPressMsg{Code: tea.KeyDelete}, Key{Kind: KeyDelete}, true},
+		{tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}, Key{Kind: KeyDelete}, true},
+		{tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl}, Key{Kind: KeyDeleteWord}, true},
+		{tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, Key{Kind: KeyDeleteToStart}, true},
+		{tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl}, Key{Kind: KeyDeleteToEnd}, true},
+		{tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModAlt}, Key{Kind: KeyWordLeft}, true},
+		{tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModAlt}, Key{Kind: KeyWordRight}, true},
+		{tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModCtrl}, Key{Kind: KeyWordLeft}, true},
+		{tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl}, Key{Kind: KeyWordRight}, true},
+		{tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt}, Key{Kind: KeyWordLeft}, true},
+		{tea.KeyPressMsg{Code: 'f', Mod: tea.ModAlt}, Key{Kind: KeyWordRight}, true},
+		{tea.KeyPressMsg{Code: 'x', Mod: tea.ModAlt}, Key{}, false},
+		{tea.KeyPressMsg{Code: tea.KeyPgUp}, Key{Kind: KeyPageUp}, true},
+		{tea.KeyPressMsg{Code: tea.KeyPgDown}, Key{Kind: KeyPageDown}, true},
+		{tea.KeyPressMsg{Code: tea.KeyTab}, Key{Kind: KeyTab}, true},
+		{tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, Key{Kind: KeyShiftTab}, true},
 	} {
 		got, ok := keyFromMsg(c.msg)
 		if ok != c.ok || got != c.want {
@@ -455,7 +446,7 @@ func TestCaretBlinksOnTickAndShowsAfterAKeyPress(t *testing.T) {
 		t.Error("tick should turn the caret back on")
 	}
 	p.m.CaretOn = false
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("w")})
+	p.Update(tea.KeyPressMsg{Text: "w"})
 	if !p.m.CaretOn {
 		t.Error("typing should show the caret")
 	}

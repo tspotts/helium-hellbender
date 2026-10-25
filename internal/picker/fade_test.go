@@ -19,7 +19,6 @@ func fade(t *testing.T, name string, marks []bool, phase int) []cell {
 }
 
 func TestFadeAtRestIsBoldWhiteAndUnmatchedTextIsUntouched(t *testing.T) {
-	withColor(t)
 	marks := []bool{false, false, false, false, true, true, true, true, false, false, false}
 	got := fade(t, "web-prod-01", marks, 0)
 	if runes(got) != "web-prod-01" {
@@ -36,7 +35,6 @@ func TestFadeAtRestIsBoldWhiteAndUnmatchedTextIsUntouched(t *testing.T) {
 }
 
 func TestFadeDarkensTheWholeMatchTogetherDownToGreyAndNoFurther(t *testing.T) {
-	withColor(t)
 	marks := allMarked("web-prod")
 	lowest := 255
 	for phase := 0; phase < fadePhases; phase++ {
@@ -59,7 +57,6 @@ func TestFadeDarkensTheWholeMatchTogetherDownToGreyAndNoFurther(t *testing.T) {
 }
 
 func TestFadeDarkensSlowlyThenComesBackQuickly(t *testing.T) {
-	withColor(t)
 	marks := allMarked("web-prod")
 	var down, up int
 	prev := channel(t, fade(t, "web-prod", marks, 0)[0].fg, 0)
@@ -79,7 +76,6 @@ func TestFadeDarkensSlowlyThenComesBackQuickly(t *testing.T) {
 }
 
 func TestFadeStartsAgainWhiteAfterOneLoop(t *testing.T) {
-	withColor(t)
 	marks := allMarked("web-prod")
 	// Two loops is 75 phases, which is whole, so the fade must be back at rest.
 	if got := fade(t, "web-prod", marks, 75)[0]; got.fg != "#FFFFFF" {

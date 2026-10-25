@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -119,5 +120,46 @@ func TestProgressBarShowsElapsedTimeAndTicksWithoutEvents(t *testing.T) {
 	p.tick()
 	if !strings.Contains(buf.String(), "3s") || !strings.Contains(buf.String(), "0/1") {
 		t.Errorf("a tick must redraw the bar with the elapsed time, got %q", buf.String())
+	}
+}
+
+// sgr matches a colour or text-attribute escape; the bar's own cursor
+// escapes (\r, ESC[K) are not styling.
+var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// A writer that is not a colour terminal gets plain text, whatever the
+// environment asks for.
+func TestProgressDrawsNoStylingOnAWriterThatIsNotAColourTerminal(t *testing.T) {
+	t.Setenv("COLORTERM", "truecolor")
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("CLICOLOR_FORCE", "")
+	var buf bytes.Buffer
+	p := newSyncProgress(&buf, func() time.Time { return time.Unix(1_700_000_000, 0) })
+	p.update(model.Progress{Source: "chef", Planned: 1})
+	p.update(model.Progress{Source: "chef", Scope: model.ScopeResult{Scope: "prod", Status: model.StatusFailed, Err: "boom"}})
+	if got := sgr.FindAllString(buf.String(), -1); len(got) != 0 {
+		t.Errorf("styling escapes %q in %q", got, buf.String())
+	}
+}
+
+// Render emits full colour; the progress downsamples it to its writer's profile.
+func TestProgressStylesForTheProfileOfItsWriter(t *testing.T) {
+	for _, c := range []struct {
+		profile colorprofile.Profile
+		styled  bool
+	}{
+		{colorprofile.TrueColor, true},
+		{colorprofile.ANSI, true},
+		{colorprofile.NoTTY, false},
+	} {
+		t.Run(c.profile.String(), func(t *testing.T) {
+			var buf bytes.Buffer
+			p := newSyncProgress(&buf, func() time.Time { return time.Unix(1_700_000_000, 0) })
+			p.profile = c.profile
+			p.update(model.Progress{Source: "chef", Scope: model.ScopeResult{Scope: "prod", Status: model.StatusOK}})
+			if got := sgr.MatchString(buf.String()); got != c.styled {
+				t.Errorf("styled = %v, want %v in %q", got, c.styled, buf.String())
+			}
+		})
 	}
 }

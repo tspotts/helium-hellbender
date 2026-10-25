@@ -4,22 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
-func withColor(t *testing.T) {
-	t.Helper()
-	old := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(old) })
-}
-
 func TestEveryHighlightStyleKeepsTheMatchedTextAndItsWidth(t *testing.T) {
-	withColor(t)
 	marks := []bool{false, true, true, false, true, true}
 	for hs := settings.HighlightUnderline; hs <= settings.HighlightSpinline; hs++ {
 		got := highlight("web-01", marks, 6, hs, 3)
@@ -38,7 +28,6 @@ func TestEveryHighlightStyleKeepsTheMatchedTextAndItsWidth(t *testing.T) {
 }
 
 func TestGradientColoursEveryMatchedCharacterDifferently(t *testing.T) {
-	withColor(t)
 	got := highlight("abcd", []bool{true, true, true, true}, 4, settings.HighlightSunset, 0)
 	if n := strings.Count(got, "\x1b[1;38;2;"); n != 4 {
 		t.Errorf("styled cells = %d in %q", n, got)
@@ -65,7 +54,6 @@ func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
 }
 
 func TestEveryAnimatedStyleChangesWithPhase(t *testing.T) {
-	withColor(t)
 	marks := []bool{true, true, true, true, true, true, true, true}
 	for hs := settings.HighlightShimmer; hs <= settings.HighlightCursor; hs++ {
 		seen := map[string]bool{}
@@ -79,7 +67,6 @@ func TestEveryAnimatedStyleChangesWithPhase(t *testing.T) {
 }
 
 func TestEveryAnimatedStyleIsAFunctionOfPhaseAlone(t *testing.T) {
-	withColor(t)
 	marks := []bool{true, true, true, true}
 	for hs := settings.HighlightShimmer; hs <= settings.HighlightCursor; hs++ {
 		if highlight("abcd", marks, 4, hs, 9) != highlight("abcd", marks, 4, hs, 9) {
@@ -89,7 +76,6 @@ func TestEveryAnimatedStyleIsAFunctionOfPhaseAlone(t *testing.T) {
 }
 
 func TestPulseColoursTheWholeRunAlike(t *testing.T) {
-	withColor(t)
 	got := highlight("abcd", []bool{true, true, true, true}, 4, settings.HighlightPulse, 6)
 	if n := strings.Count(got, "\x1b[1;38;2;"); n != 1 {
 		t.Errorf("styled runs = %d in %q", n, got)
@@ -105,7 +91,6 @@ func TestPingPongBouncesWithinItsRange(t *testing.T) {
 }
 
 func TestCursorBouncesAlongTheMatchedCharactersOnly(t *testing.T) {
-	withColor(t)
 	// Matches at 1, 2 and 4 of "abcde": the cursor never lands on a, d or e.
 	marks := []bool{false, true, true, false, true}
 	at := func(phase int) int {
@@ -134,7 +119,6 @@ func TestCursorBouncesAlongTheMatchedCharactersOnly(t *testing.T) {
 }
 
 func TestCursorIsAbsentWithoutAMatchAndStaysOnASingleMatch(t *testing.T) {
-	withColor(t)
 	if got := highlight("abc", []bool{false, false, false}, 3, settings.HighlightCursor, 4); strings.Contains(got, "\x1b[") {
 		t.Errorf("no match drew styling: %q", got)
 	}
@@ -147,7 +131,6 @@ func TestCursorIsAbsentWithoutAMatchAndStaysOnASingleMatch(t *testing.T) {
 }
 
 func TestCursorKeepsItsClipMarker(t *testing.T) {
-	withColor(t)
 	got := highlight("abcdef", []bool{true, true, true, true, true, true}, 4, settings.HighlightCursor, 0)
 	if ansi.Strip(got) != "abc~" {
 		t.Errorf("got %q", ansi.Strip(got))
@@ -155,7 +138,6 @@ func TestCursorKeepsItsClipMarker(t *testing.T) {
 }
 
 func TestSpinlineTurnsOneFramePerStepAndReversesWithTheHead(t *testing.T) {
-	withColor(t)
 	// All five matched, so the head bounces over a..e: positions 0 1 2 3 4 3 2 1 0.
 	// The frames ─ \ │ / follow the position, so the glyph turns one frame per
 	// step: forward heading right, backward heading left. A step lasts 1.4
@@ -176,7 +158,6 @@ func TestSpinlineTurnsOneFramePerStepAndReversesWithTheHead(t *testing.T) {
 }
 
 func TestSpinlineHeadIsOnAMatchedCharacterAndIsBareGreen(t *testing.T) {
-	withColor(t)
 	// Matches at 1, 2 and 4 of "abcde": the head never lands on a, d or e.
 	marks := []bool{false, true, true, false, true}
 	for phase := 0; phase < 30; phase++ {
@@ -191,14 +172,13 @@ func TestSpinlineHeadIsOnAMatchedCharacterAndIsBareGreen(t *testing.T) {
 		if !strings.Contains(got, "1;38;2;140;255;176m") {
 			t.Fatalf("phase %d: no light green head in %q", phase, got)
 		}
-		if !strings.Contains(got, "1;38;2;73;222;128m") {
+		if !strings.Contains(got, "1;38;2;74;222;128m") {
 			t.Fatalf("phase %d: no bold green matched character in %q", phase, got)
 		}
 	}
 }
 
 func TestSpinlineIsAbsentWithoutAMatchAndStaysOnASingleMatch(t *testing.T) {
-	withColor(t)
 	if got := highlight("abc", []bool{false, false, false}, 3, settings.HighlightSpinline, 4); strings.Contains(got, "\x1b[") {
 		t.Errorf("no match drew styling: %q", got)
 	}
@@ -211,7 +191,6 @@ func TestSpinlineIsAbsentWithoutAMatchAndStaysOnASingleMatch(t *testing.T) {
 }
 
 func TestSpinlineKeepsItsClipMarker(t *testing.T) {
-	withColor(t)
 	got := highlight("abcdef", []bool{true, true, true, true, true, true}, 4, settings.HighlightSpinline, 0)
 	if w := ansi.StringWidth(got); w != 4 || !strings.HasSuffix(ansi.Strip(got), "~") {
 		t.Errorf("got %q", ansi.Strip(got))
@@ -219,7 +198,6 @@ func TestSpinlineKeepsItsClipMarker(t *testing.T) {
 }
 
 func TestEveryHighlightNameHasARendererInThePicker(t *testing.T) {
-	withColor(t)
 	marks := []bool{false, true, true, false, true, true}
 	plain := highlight("web-01", marks, 6, settings.HighlightUnderline, 3)
 	for _, name := range settings.HighlightNames() {
