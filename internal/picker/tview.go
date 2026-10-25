@@ -10,6 +10,7 @@ import (
 	"github.com/rivo/tview"
 
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // The tview Picker. It is built beside the bubbletea one in terminal.go and is
@@ -47,7 +48,7 @@ type tviewPicker struct {
 	query, count, footer, hints *tview.TextView
 	detail                      *detailPane
 	hosts                       *hostList
-	root                        *tview.Flex
+	root, body                  *tview.Flex
 	pages                       *tview.Pages
 
 	listedFor string // the Query the Host list rows were built for
@@ -66,7 +67,8 @@ func newTviewPicker(m Model) *tviewPicker {
 		hosts:  &hostList{tview.NewTable().SetSelectable(true, false)},
 	}
 	p.hosts.SetSelectedStyle(tcell.StyleDefault.Reverse(true)).SetBorder(true).SetTitle(" hosts ")
-	body := tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.detail, 0, 3, false)
+	p.body = tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.detail, 0, 3, false)
+	body := p.body
 	p.root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(p.query, 1, 0, false).
 		AddItem(p.count, 1, 0, false).
@@ -78,6 +80,12 @@ func newTviewPicker(m Model) *tviewPicker {
 	// known then: the hint beside the Query is left out when it does not fit.
 	p.query.SetDrawFunc(func(_ tcell.Screen, x, y, w, h int) (int, int, int, int) {
 		p.query.SetText(p.queryLine(w))
+		return x, y, w, h
+	})
+	// The Layout is chosen for the size the body is drawn at, so auto follows
+	// the window as it resizes.
+	p.body.SetDrawFunc(func(_ tcell.Screen, x, y, w, h int) (int, int, int, int) {
+		p.arrange(w, h)
 		return x, y, w, h
 	})
 	p.app.SetRoot(p.pages, true).SetFocus(p.query)
@@ -102,6 +110,29 @@ func (l *hostList) Draw(screen tcell.Screen) {
 	if cell := l.GetCell(row, 0); cell != nil && row >= offset && row-offset < h {
 		tview.Print(screen, "[::r]"+cell.Text, x, y+row-offset, w, tview.AlignLeft, tcell.ColorDefault)
 	}
+}
+
+// arrange sets the body's Layout for w by h cells: side by side gives the Host
+// list the full height with the Host detail in a pane to its right; stacked
+// puts the Host detail under the Host list. In stacked the Host list keeps its
+// preferred rows (at least the Selection) and the Host detail gets what it
+// needs of the rest, and the Host list gets what the Host detail does not use.
+func (p *tviewPicker) arrange(w, h int) {
+	layout := p.m.Options.Layout
+	if layout == settings.LayoutSideBySide || (layout == settings.LayoutAuto && w >= sideBySideMinWidth) {
+		p.body.SetDirection(tview.FlexColumn)
+		p.body.ResizeItem(p.hosts, 0, 2).ResizeItem(p.detail, 0, 3)
+		return
+	}
+	p.body.SetDirection(tview.FlexRow)
+	need := 1 // the "no sources" line
+	if len(p.detail.tiles) > 0 {
+		heights := paneTileHeights(p.detail.tiles, w, 1<<20)
+		need = max(sumInts(heights), paneTileMinHeight)
+	}
+	listMin := min(len(p.m.Matches), listMinRows) + 2 // rows and border
+	detailH := max(min(need, h-listMin), 0)
+	p.body.ResizeItem(p.hosts, h-detailH, 0).ResizeItem(p.detail, detailH, 0)
 }
 
 // blinkCaret toggles the Caret every period until stop closes.
