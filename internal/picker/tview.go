@@ -24,6 +24,12 @@ var staleGrey = tcell.GetColor("#555555")
 // chooses a Host or cancels. A nil screen means the real terminal; tests pass a
 // tcell SimulationScreen. blink is the Caret's blink period.
 func runTview(m Model, screen tcell.Screen, blink time.Duration) (Action, error) {
+	return runTviewAnimated(m, screen, blink, shimmerEvery)
+}
+
+// runTviewAnimated is runTview with the period an Animated Highlight advances
+// at.
+func runTviewAnimated(m Model, screen tcell.Screen, blink, shimmer time.Duration) (Action, error) {
 	m.CaretOn = true
 	p := newTviewPicker(m)
 	if screen != nil {
