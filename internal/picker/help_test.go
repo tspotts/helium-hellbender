@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -107,7 +107,7 @@ func TestKeyHintsAdvertiseHelpOnlyWhereQuestionMarkWorks(t *testing.T) {
 }
 
 func TestF1IsTheHelpKey(t *testing.T) {
-	got := keysFromMsg(tea.KeyMsg{Type: tea.KeyF1})
+	got := keysFromMsg(tea.KeyPressMsg{Code: tea.KeyF1})
 	if len(got) != 1 || got[0].Kind != KeyHelp {
 		t.Fatalf("got %+v", got)
 	}

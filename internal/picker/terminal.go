@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // Run drives m on the terminal: it reads keys from in (a TTY), draws to out
@@ -15,7 +15,7 @@ import (
 func Run(m Model, in *os.File, out io.Writer) (Action, error) {
 	m.CaretOn = true
 	final, err := tea.NewProgram(&program{m: m, w: 80, h: 24},
-		tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
+		tea.WithInput(in), tea.WithOutput(out)).Run()
 	if err != nil {
 		return Action{Kind: ActionCancel}, err
 	}
@@ -24,58 +24,68 @@ func Run(m Model, in *os.File, out io.Writer) (Action, error) {
 
 // keyFromMsg maps a bubbletea key press to the picker's Key. Keys the picker
 // does not use report false.
-func keyFromMsg(k tea.KeyMsg) (Key, bool) {
-	switch k.Type {
-	case tea.KeyRunes, tea.KeySpace:
-		if k.Alt && len(k.Runes) == 1 {
-			switch k.Runes[0] {
-			case 'b':
-				return Key{Kind: KeyWordLeft}, true
-			case 'f':
-				return Key{Kind: KeyWordRight}, true
-			}
+func keyFromMsg(k tea.KeyPressMsg) (Key, bool) {
+	alt := k.Mod.Contains(tea.ModAlt)
+	if k.Mod.Contains(tea.ModCtrl) {
+		switch k.Code {
+		case 'b':
+			return Key{Kind: KeyLeft}, true
+		case 'f':
+			return Key{Kind: KeyRight}, true
+		case tea.KeyLeft:
+			return Key{Kind: KeyWordLeft}, true
+		case tea.KeyRight:
+			return Key{Kind: KeyWordRight}, true
+		case 'a':
+			return Key{Kind: KeyHome}, true
+		case 'e':
+			return Key{Kind: KeyEnd}, true
+		case 'd':
+			return Key{Kind: KeyDelete}, true
+		case 'w':
+			return Key{Kind: KeyDeleteWord}, true
+		case 'u':
+			return Key{Kind: KeyDeleteToStart}, true
+		case 'k':
+			return Key{Kind: KeyDeleteToEnd}, true
+		case 'p':
+			return Key{Kind: KeyUp}, true
+		case 'n':
+			return Key{Kind: KeyDown}, true
+		case 'c':
+			return Key{Kind: KeyCtrlC}, true
 		}
-		if k.Alt || len(k.Runes) == 0 {
-			return Key{}, false
-		}
-		return Key{Kind: KeyRune, Rune: k.Runes[0]}, true
+		return Key{}, false
+	}
+	switch k.Code {
 	case tea.KeyBackspace:
 		return Key{Kind: KeyBackspace}, true
-	case tea.KeyLeft, tea.KeyCtrlB:
-		if k.Alt {
+	case tea.KeyLeft:
+		if alt {
 			return Key{Kind: KeyWordLeft}, true
 		}
 		return Key{Kind: KeyLeft}, true
-	case tea.KeyRight, tea.KeyCtrlF:
-		if k.Alt {
+	case tea.KeyRight:
+		if alt {
 			return Key{Kind: KeyWordRight}, true
 		}
 		return Key{Kind: KeyRight}, true
-	case tea.KeyCtrlLeft:
-		return Key{Kind: KeyWordLeft}, true
-	case tea.KeyCtrlRight:
-		return Key{Kind: KeyWordRight}, true
-	case tea.KeyCtrlA, tea.KeyHome:
+	case tea.KeyHome:
 		return Key{Kind: KeyHome}, true
-	case tea.KeyCtrlE, tea.KeyEnd:
+	case tea.KeyEnd:
 		return Key{Kind: KeyEnd}, true
-	case tea.KeyDelete, tea.KeyCtrlD:
+	case tea.KeyDelete:
 		return Key{Kind: KeyDelete}, true
-	case tea.KeyCtrlW:
-		return Key{Kind: KeyDeleteWord}, true
-	case tea.KeyCtrlU:
-		return Key{Kind: KeyDeleteToStart}, true
-	case tea.KeyCtrlK:
-		return Key{Kind: KeyDeleteToEnd}, true
 	case tea.KeyTab:
+		if k.Mod.Contains(tea.ModShift) {
+			return Key{Kind: KeyShiftTab}, true
+		}
 		return Key{Kind: KeyTab}, true
-	case tea.KeyShiftTab:
-		return Key{Kind: KeyShiftTab}, true
 	case tea.KeyEnter:
 		return Key{Kind: KeyEnter}, true
-	case tea.KeyUp, tea.KeyCtrlP:
+	case tea.KeyUp:
 		return Key{Kind: KeyUp}, true
-	case tea.KeyDown, tea.KeyCtrlN:
+	case tea.KeyDown:
 		return Key{Kind: KeyDown}, true
 	case tea.KeyPgUp:
 		return Key{Kind: KeyPageUp}, true
@@ -83,25 +93,42 @@ func keyFromMsg(k tea.KeyMsg) (Key, bool) {
 		return Key{Kind: KeyPageDown}, true
 	case tea.KeyF1:
 		return Key{Kind: KeyHelp}, true
-	case tea.KeyEsc:
+	case tea.KeyEscape:
 		return Key{Kind: KeyEsc}, true
-	case tea.KeyCtrlC:
-		return Key{Kind: KeyCtrlC}, true
+	}
+	if alt {
+		switch k.Code {
+		case 'b':
+			return Key{Kind: KeyWordLeft}, true
+		case 'f':
+			return Key{Kind: KeyWordRight}, true
+		}
+		return Key{}, false
+	}
+	if rs := []rune(k.Text); len(rs) > 0 {
+		return Key{Kind: KeyRune, Rune: rs[0]}, true
 	}
 	return Key{}, false
 }
 
-// keysFromMsg maps a bubbletea key message to the Keys the picker applies, in
-// order. A paste arrives as one message of several runes and yields one Key
-// per rune; a key the picker does not use yields none.
-func keysFromMsg(msg tea.KeyMsg) []Key {
+// keysFromMsg maps a bubbletea key press to the Keys the picker applies, in
+// order. Text that arrives as one press of several runes yields one Key per
+// rune; a key the picker does not use yields none.
+func keysFromMsg(msg tea.KeyPressMsg) []Key {
+	if msg.Mod == 0 && msg.Text != "" {
+		return runeKeys(msg.Text)
+	}
+	if k, ok := keyFromMsg(msg); ok {
+		return []Key{k}
+	}
+	return []Key{}
+}
+
+// runeKeys is one Key per rune of s, for typed text or a paste.
+func runeKeys(s string) []Key {
 	keys := []Key{}
-	if msg.Type == tea.KeyRunes && !msg.Alt {
-		for _, r := range msg.Runes {
-			keys = append(keys, Key{Kind: KeyRune, Rune: r})
-		}
-	} else if k, ok := keyFromMsg(msg); ok {
-		keys = append(keys, k)
+	for _, r := range s {
+		keys = append(keys, Key{Kind: KeyRune, Rune: r})
 	}
 	return keys
 }
@@ -146,21 +173,33 @@ func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return p, shimmer()
 	case tea.WindowSizeMsg:
 		p.w, p.h = msg.Width, msg.Height
-	case tea.KeyMsg:
-		p.m.CaretOn = true // a key press shows the caret
-		for _, k := range keysFromMsg(msg) {
-			if k.Kind == KeyPageUp || k.Kind == KeyPageDown {
-				k.Page = p.m.HostListRows(p.w, p.h)
-			}
-			var act Action
-			p.m, act = p.m.Update(k)
-			if act.Kind != ActionNone {
-				p.act = act
-				return p, tea.Quit
-			}
+	case tea.KeyPressMsg:
+		return p.apply(keysFromMsg(msg))
+	case tea.PasteMsg:
+		return p.apply(runeKeys(msg.Content))
+	}
+	return p, nil
+}
+
+// apply feeds keys to the Model in order and quits on the first Action.
+func (p *program) apply(keys []Key) (tea.Model, tea.Cmd) {
+	p.m.CaretOn = true // a key press shows the caret
+	for _, k := range keys {
+		if k.Kind == KeyPageUp || k.Kind == KeyPageDown {
+			k.Page = p.m.HostListRows(p.w, p.h)
+		}
+		var act Action
+		p.m, act = p.m.Update(k)
+		if act.Kind != ActionNone {
+			p.act = act
+			return p, tea.Quit
 		}
 	}
 	return p, nil
 }
 
-func (p *program) View() string { return strings.TrimRight(p.m.View(p.w, p.h), "\n") }
+func (p *program) View() tea.View {
+	v := tea.NewView(strings.TrimRight(p.m.View(p.w, p.h), "\n"))
+	v.AltScreen = true
+	return v
+}
