@@ -72,6 +72,7 @@ run, before or after the command (see docs/configuration.md):
 // Run executes hh with args (excluding argv[0]) and returns the exit code.
 func Run(args []string, stdout, stderr io.Writer, version string) int {
 	a := &app{out: stdout, err: stderr, now: time.Now}
+	defer startCPUProfile(stderr)()
 
 	var configFlag string
 	var rest []string
