@@ -11,8 +11,8 @@
 │                                      │
 │                                      │
 │                                      │
-│                                      │
 └──────────────────────────────────────┘
+enter: connect  esc: cancel  F1: help
 == reverse, bold and underline runs ==
 row 0 cols 0-1: bold
 row 0 cols 16-16: reverse

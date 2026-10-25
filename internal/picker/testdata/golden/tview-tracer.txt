@@ -13,8 +13,8 @@
 │                                      │
 │                                      │
 │                                      │
-│                                      │
 └──────────────────────────────────────┘
+enter: connect  esc: cancel  ?: help
 == reverse and bold runs ==
 row 0 cols 0-1: bold
 row 0 cols 2-2: reverse

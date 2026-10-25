@@ -2,6 +2,7 @@ package picker
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -103,10 +104,13 @@ func TestTviewF1OpensTheHelpBoxWhateverTheQueryAndFitsASmallScreen(t *testing.T)
 	}
 }
 
+// hintAfterQuery is the hint beside the Query: the Caret's cell, then the gap.
+var hintAfterQuery = regexp.MustCompile(`^❯ zzzzzzzz:x {3}unknown key zzzzzzzz$`)
+
 func TestTviewUnknownKeyHintIsTheSameAsBefore(t *testing.T) {
 	m := tviewModel("zzzzzzzz:x")
 	m.SetHint(func(q string) string { return unknownKeyHintFor(tviewHosts(), q) })
-	if got := startTview(t, m, 80, 14).lines()[0]; !strings.Contains(got, "❯ zzzzzzzz:x  unknown key zzzzzzzz") {
+	if got := startTview(t, m, 80, 14).lines()[0]; !hintAfterQuery.MatchString(got) {
 		t.Errorf("wide: %q", got)
 	}
 	if got := startTview(t, m, 24, 14).lines()[0]; strings.Contains(got, "unknown") || !strings.Contains(got, "zzzzzzzz:x") {
