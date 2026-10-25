@@ -89,11 +89,13 @@ type Model struct {
 	hint   string // hintOf(Query), kept in step by refresh
 
 	complete completion
+
+	rowCache *rowCache // shared by copies of the Model; nil caches nothing
 }
 
 // New returns a picker over the results of search for query.
 func New(search SearchFunc, query string) Model {
-	m := Model{Query: query, Caret: utf8.RuneCountInString(query), search: search}
+	m := Model{Query: query, Caret: utf8.RuneCountInString(query), search: search, rowCache: &rowCache{}}
 	m.refresh()
 	return m
 }

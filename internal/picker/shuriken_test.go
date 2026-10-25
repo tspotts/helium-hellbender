@@ -125,7 +125,7 @@ var (
 
 func shurikenRow(t *testing.T, name string, marks []bool, width, phase int) []cell {
 	t.Helper()
-	return decode(t, highlightRow(name, marks, width, settings.HighlightShuriken, phase))
+	return decode(t, shapeRow(name, marks, width).draw(settings.HighlightShuriken, phase))
 }
 
 func plain(c cell) bool { return c == cell{r: c.r} }
@@ -242,9 +242,9 @@ func TestShurikenUnderlineSweepsLeftAcrossTheMatchedRunesOnly(t *testing.T) {
 
 func TestShurikenStartsAgainAfterThirtySixSteps(t *testing.T) {
 	for _, phase := range []int{0, 2, 4, 7} {
-		want := highlightRow(longName, longMarks, 30, settings.HighlightShuriken, phase)
+		want := shapeRow(longName, longMarks, 30).draw(settings.HighlightShuriken, phase)
 		for _, again := range []int{phase + 36, phase + 72} {
-			if got := highlightRow(longName, longMarks, 30, settings.HighlightShuriken, again); got != want {
+			if got := shapeRow(longName, longMarks, 30).draw(settings.HighlightShuriken, again); got != want {
 				t.Errorf("phase %d drew %q, phase %d drew %q", again, got, phase, want)
 			}
 		}
@@ -265,7 +265,7 @@ func TestShurikenDrawsOnlyInTheCellsTheNameLeavesFree(t *testing.T) {
 	n := len([]rune(shortName))
 	for phase := 0; phase < 36; phase++ {
 		draw := func(width int) string {
-			return ansi.Strip(highlightRow(shortName, shortMarks, width, settings.HighlightShuriken, phase))
+			return ansi.Strip(shapeRow(shortName, shortMarks, width).draw(settings.HighlightShuriken, phase))
 		}
 		if got := draw(n); got != shortName {
 			t.Errorf("phase %d, no free cell: drew %q, want the name alone", phase, got)
@@ -284,7 +284,7 @@ func TestShurikenDrawsOnlyInTheCellsTheNameLeavesFree(t *testing.T) {
 func TestShurikenNeverOverflowsItsWidthOrMovesTheName(t *testing.T) {
 	for width := 0; width <= 20; width++ {
 		for phase := 0; phase < 36; phase++ {
-			got := highlightRow(longName, longMarks, width, settings.HighlightShuriken, phase)
+			got := shapeRow(longName, longMarks, width).draw(settings.HighlightShuriken, phase)
 			if w := ansi.StringWidth(got); w > width {
 				t.Fatalf("width %d, phase %d: drew %d cells: %q", width, phase, w, ansi.Strip(got))
 			}
@@ -297,7 +297,7 @@ func TestShurikenNeverOverflowsItsWidthOrMovesTheName(t *testing.T) {
 
 func TestShurikenCutNameKeepsItsClipMarkerAndHasNoStar(t *testing.T) {
 	for phase := 0; phase < 36; phase++ {
-		got := highlightRow(longName, longMarks, 6, settings.HighlightShuriken, phase)
+		got := shapeRow(longName, longMarks, 6).draw(settings.HighlightShuriken, phase)
 		if plain := ansi.Strip(got); plain != "web-p~" {
 			t.Errorf("phase %d: drew %q, want %q", phase, plain, "web-p~")
 		}
