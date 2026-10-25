@@ -97,7 +97,7 @@ func (s *tviewSession) screen() string {
 	return strings.Join(lines, "\n")
 }
 
-// styled lists the runs of cells with a text attribute set (reverse, bold),
+// styled lists the runs of cells with a text attribute set (reverse, bold, underline),
 // so a golden shows the Selection without dumping every colour.
 func (s *tviewSession) styled() string {
 	cs, w, h := s.sim.snapshot()
@@ -105,7 +105,7 @@ func (s *tviewSession) styled() string {
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; {
 			_, _, attrs := cs[y*w+x].Style.Decompose()
-			if attrs&(tcell.AttrReverse|tcell.AttrBold) == 0 {
+			if attrs&(tcell.AttrReverse|tcell.AttrBold|tcell.AttrUnderline) == 0 {
 				x++
 				continue
 			}
@@ -121,7 +121,7 @@ func (s *tviewSession) styled() string {
 			for _, n := range []struct {
 				flag tcell.AttrMask
 				name string
-			}{{tcell.AttrReverse, "reverse"}, {tcell.AttrBold, "bold"}} {
+			}{{tcell.AttrReverse, "reverse"}, {tcell.AttrBold, "bold"}, {tcell.AttrUnderline, "underline"}} {
 				if attrs&n.flag != 0 {
 					out.WriteString(" " + n.name)
 				}
