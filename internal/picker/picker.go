@@ -90,12 +90,13 @@ type Model struct {
 
 	complete completion
 
-	layouts *layoutCache // Host detail lines already drawn; shared by the copies of the Model
+	layouts  *layoutCache // Host detail lines already drawn; shared by the copies of the Model
+	rowCache *rowCache    // shared by copies of the Model; nil caches nothing
 }
 
 // New returns a picker over the results of search for query.
 func New(search SearchFunc, query string) Model {
-	m := Model{Query: query, Caret: utf8.RuneCountInString(query), search: search, layouts: &layoutCache{}}
+	m := Model{Query: query, Caret: utf8.RuneCountInString(query), search: search, layouts: &layoutCache{}, rowCache: &rowCache{}}
 	m.refresh()
 	return m
 }

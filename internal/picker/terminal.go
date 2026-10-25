@@ -7,6 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // Run drives m on the terminal: it reads keys from in (a TTY), draws to out
@@ -15,11 +17,30 @@ import (
 func Run(m Model, in *os.File, out io.Writer) (Action, error) {
 	m.CaretOn = true
 	final, err := tea.NewProgram(&program{m: m, w: 80, h: 24},
-		tea.WithInput(in), tea.WithOutput(out)).Run()
+		tea.WithInput(in), tea.WithOutput(out),
+		tea.WithFPS(rendererFPS(m.Options.Highlight))).Run()
 	if err != nil {
 		return Action{Kind: ActionCancel}, err
 	}
 	return final.(*program).act, nil
+}
+
+// Renderer frame rates. bubbletea's renderer wakes on its own ticker at 60 Hz
+// even when nothing changes, which was almost all of the Picker's idle CPU. A
+// static style redraws only on a key press or a Caret blink, so it needs little
+// more than keys to feel immediate; an Animated one redraws every shimmerEvery
+// (12.5 Hz) and needs a rate comfortably above that so no Phase is dropped.
+const (
+	staticFPS   = 10
+	animatedFPS = 30
+)
+
+// rendererFPS is the renderer's maximum frame rate for a Highlight style.
+func rendererFPS(s settings.Highlight) int {
+	if Animated(s) {
+		return animatedFPS
+	}
+	return staticFPS
 }
 
 // keyFromMsg maps a bubbletea key press to the picker's Key. Keys the picker
