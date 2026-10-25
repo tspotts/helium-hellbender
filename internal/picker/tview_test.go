@@ -97,6 +97,17 @@ func (s *tviewSession) screen() string {
 	return strings.Join(lines, "\n")
 }
 
+// attrsOf is the text attributes of a cell's style. tcell keeps underline in
+// its own field, which is what a terminal is told to draw, so it counts as the
+// attribute even where tview has cleared the mask bit.
+func attrsOf(st tcell.Style) tcell.AttrMask {
+	_, _, attrs := st.Decompose()
+	if st.GetUnderlineStyle() != tcell.UnderlineStyleNone {
+		attrs |= tcell.AttrUnderline
+	}
+	return attrs
+}
+
 // styled lists the runs of cells with a text attribute set (reverse, bold, underline),
 // so a golden shows the Selection without dumping every colour.
 func (s *tviewSession) styled() string {
@@ -104,14 +115,14 @@ func (s *tviewSession) styled() string {
 	var out strings.Builder
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; {
-			_, _, attrs := cs[y*w+x].Style.Decompose()
+			attrs := attrsOf(cs[y*w+x].Style)
 			if attrs&(tcell.AttrReverse|tcell.AttrBold|tcell.AttrUnderline) == 0 {
 				x++
 				continue
 			}
 			end := x
 			for end < w {
-				_, _, a := cs[y*w+end].Style.Decompose()
+				a := attrsOf(cs[y*w+end].Style)
 				if a != attrs {
 					break
 				}

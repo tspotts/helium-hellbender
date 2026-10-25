@@ -6,6 +6,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
+
+	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
 // The tview Picker. It is built beside the bubbletea one in terminal.go and is
@@ -42,7 +44,7 @@ type tviewPicker struct {
 
 	query, count *tview.TextView
 	detail       *detailPane
-	hosts        *tview.Table
+	hosts        *hostList
 
 	listedFor string // the Query the Host list rows were built for
 	listed    bool
@@ -55,7 +57,7 @@ func newTviewPicker(m Model) *tviewPicker {
 		query:  tview.NewTextView().SetDynamicColors(true),
 		count:  tview.NewTextView().SetDynamicColors(true),
 		detail: newDetailPane(),
-		hosts:  tview.NewTable().SetSelectable(true, false),
+		hosts:  &hostList{tview.NewTable().SetSelectable(true, false)},
 	}
 	p.hosts.SetSelectedStyle(tcell.StyleDefault.Reverse(true)).SetBorder(true).SetTitle(" hosts ")
 	body := tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.detail, 0, 3, false)
@@ -70,6 +72,21 @@ func newTviewPicker(m Model) *tviewPicker {
 	})
 	p.redraw()
 	return p
+}
+
+// hostList is the Host list's table. tview restyles the whole Selection row,
+// which would drop the Highlight's marks from it, so Draw puts the row's text
+// back over the reverse video with its marks.
+type hostList struct{ *tview.Table }
+
+func (l *hostList) Draw(screen tcell.Screen) {
+	l.Table.Draw(screen)
+	row, _ := l.GetSelection()
+	offset, _ := l.GetOffset()
+	x, y, w, h := l.GetInnerRect()
+	if cell := l.GetCell(row, 0); cell != nil && row >= offset && row-offset < h {
+		tview.Print(screen, "[::r]"+cell.Text, x, y+row-offset, w, tview.AlignLeft, tcell.ColorDefault)
+	}
 }
 
 // blinkCaret toggles the Caret every period until stop closes.
@@ -114,6 +131,7 @@ func (p *tviewPicker) redraw() {
 	p.listHosts()
 	h, _ := p.m.Selected()
 	p.detail.tiles = sourceTiles(h)
+	p.detail.hl = highlighter(search.Parse(p.m.shownQuery()))
 }
 
 // queryLine is the prompt and the Query, with the Caret in reverse video over
@@ -137,12 +155,13 @@ func (p *tviewPicker) queryLine() string {
 // Host the Model points at. This is not the per-frame memoisation the spec
 // leaves out: without it every key press would reset the table's scroll.
 func (p *tviewPicker) listHosts() {
-	if !p.listed || p.listedFor != p.m.Query {
+	if shown := p.m.shownQuery(); !p.listed || p.listedFor != shown {
+		q := search.Parse(shown)
 		p.hosts.Clear()
 		for i, h := range p.m.Matches {
-			p.hosts.SetCell(i, 0, tview.NewTableCell(tview.Escape(h.Name)).SetExpansion(1))
+			p.hosts.SetCell(i, 0, tview.NewTableCell(hostName(q, h.Name)).SetExpansion(1))
 		}
-		p.listed, p.listedFor = true, p.m.Query
+		p.listed, p.listedFor = true, shown
 	}
 	p.hosts.Select(p.m.Cursor, 0)
 }

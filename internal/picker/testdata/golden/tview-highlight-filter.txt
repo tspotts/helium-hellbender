@@ -1,0 +1,20 @@
+# Golden frame of the tview Picker's Highlight, generated from our own screen, not a recording of an external tool.
+# Rune grid, then the runs of cells with reverse, bold or underline set. Regenerate: go test ./internal/picker -run Golden -update
+== query environment:pro ==
+❯ environment:pro
+  1/1
+┌──────────────── hosts ───────────────┐┌─────────────────────── chef · prod ──────────────────────┐
+│web-01.example.com                    ││ environment  production                                  │
+│                                      ││ note         improve                                     │
+│                                      ││ role         web-frontend                                │
+│                                      │└──────────────────────────────────────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+== reverse, bold and underline runs ==
+row 0 cols 0-1: bold
+row 0 cols 17-17: reverse
+row 3 cols 1-38: reverse
+row 3 cols 55-57: bold underline
