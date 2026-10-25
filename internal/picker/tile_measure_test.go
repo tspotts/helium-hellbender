@@ -1,0 +1,77 @@
+package picker
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
+)
+
+// fixtureTiles is every tile of the mixed fixture's Hosts: GCP with a Labels
+// box, Chef, inventory, and a stale Relbase with an Attribute group.
+func fixtureTiles() []tile {
+	var out []tile
+	for _, h := range mixedFixture().hosts {
+		out = append(out, sourceTiles(h)...)
+	}
+	return out
+}
+
+// Measuring a tile takes no Highlight, so an animation tick that changes only
+// the colour has nothing to re-measure; the height it reports is still the
+// height the tile is drawn at with no limit.
+func TestTileHeightIsTheHeightItIsDrawnAt(t *testing.T) {
+	m := goldenModel(mixedFixture(), settings.HighlightPlasma, settings.LayoutStacked, 0)
+	hl := m.hlIn(search.Parse(m.Query))
+	for _, tl := range fixtureTiles() {
+		for _, w := range []int{tileWidth(tl), 40, 30, 22, 14} {
+			if got, want := tileHeight(tl, w), len(tileBody(tl, w, math.MaxInt, hl))+2; got != want {
+				t.Errorf("%s tile, width %d: tileHeight = %d, drawn %d lines", tl.Source, w, got, want)
+			}
+		}
+	}
+}
+
+// A tile's rows that the budget cuts off are not drawn, so they are not coloured.
+func TestTileBodyOnlyDrawsTheRowsItShows(t *testing.T) {
+	var big tile
+	for _, tl := range fixtureTiles() {
+		if tl.Source == "gcp" {
+			big = tl
+			break
+		}
+	}
+	calls := 0
+	hl := func(search.Field, string, int) string { calls++; return "" }
+	body := tileBody(big, tileWidth(big), 9, hl)
+	if !strings.Contains(strings.Join(body, "\n"), "more fields") {
+		t.Fatalf("budget 9 should cut the tile's rows:\n%s", strings.Join(body, "\n"))
+	}
+	if all := len(big.Rows); calls >= all {
+		t.Errorf("hl ran %d times for a tile of %d rows with some cut off", calls, all)
+	}
+}
+
+// The tiles follow the Selection and the window: moving the Selection draws the
+// next Host's tiles, and no line passes a narrower window.
+func TestTilesFollowSelectionAndWindow(t *testing.T) {
+	m := goldenModel(mixedFixture(), settings.HighlightPlasma, settings.LayoutSideBySide, 0)
+	m.Cursor = 0
+	first := ansi.Strip(m.View(120, 40))
+	if !strings.Contains(first, "CHEF") || strings.Contains(first, "RELBASE") {
+		t.Errorf("Selection 0 should draw the GCP and Chef tiles:\n%s", first)
+	}
+	m.Cursor = 2
+	if third := ansi.Strip(m.View(120, 40)); !strings.Contains(third, "RELBASE") {
+		t.Errorf("Selection 2 should draw the Relbase tile:\n%s", third)
+	}
+	for _, l := range strings.Split(m.View(70, 40), "\n") {
+		if w := ansi.StringWidth(l); w > 70 {
+			t.Errorf("a %d-cell line in a 70-cell window: %q", w, ansi.Strip(l))
+		}
+	}
+}
