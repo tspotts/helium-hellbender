@@ -256,11 +256,31 @@ func TestTviewQueryLineEditsAsModelDefines(t *testing.T) {
 	s.typeText("x")
 	s.waitFor("an insert at the word start", func(screen string) bool { return strings.Contains(screen, "❯ xweb") })
 
+	// Alt-f and Ctrl-Right move a word forward.
+	s.key(tcell.KeyHome, 0)
+	s.sim.InjectKey(tcell.KeyRune, 'f', tcell.ModAlt)
+	s.typeText("1")
+	s.waitFor("Alt-f", func(screen string) bool { return strings.Contains(screen, "❯ xweb1") })
+	s.key(tcell.KeyHome, 0)
+	s.key(tcell.KeyRight, tcell.ModCtrl)
+	s.typeText("2")
+	s.waitFor("Ctrl-Right", func(screen string) bool { return strings.Contains(screen, "❯ xweb12") })
+
 	s.key(tcell.KeyHome, 0)
 	s.key(tcell.KeyDelete, 0)
 	s.waitFor("Delete at Home", func(screen string) bool {
-		return strings.Contains(screen, "❯ web") && !strings.Contains(screen, "xweb")
+		return strings.Contains(screen, "❯ web12") && !strings.Contains(screen, "xweb")
 	})
+}
+
+func TestTviewEnterChoosesTheHostASearchLeftSelected(t *testing.T) {
+	s := startTview(t, tviewModel("web"), 100, 14)
+	s.typeText("-02")
+	s.waitFor("the Search to narrow", func(screen string) bool { return strings.Contains(screen, "2/2") })
+	s.key(tcell.KeyEnter, 0)
+	if act, err := s.result(); err != nil || act.Kind != ActionChoose || act.Host.Name != "web-02.example.com" {
+		t.Errorf("got %+v, %v; want to choose web-02.example.com", act, err)
+	}
 }
 
 func TestTviewGoldenFrame(t *testing.T) {

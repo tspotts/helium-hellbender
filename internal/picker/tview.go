@@ -14,6 +14,9 @@ import (
 // not reachable from hh yet. Model stays the state and receives the keys; this
 // file only draws it and turns tcell events into Keys.
 
+// staleGrey is the border of a tile with no Source or a Stale Scope.
+var staleGrey = tcell.GetColor("#555555")
+
 // runTview drives m on screen: it reads keys from it and returns when the user
 // chooses a Host or cancels. A nil screen means the real terminal; tests pass a
 // tcell SimulationScreen. blink is the Caret's blink period.
@@ -123,15 +126,17 @@ func (p *tviewPicker) queryLine() string {
 	if caret < len(rs) {
 		under, after = string(rs[caret]), string(rs[caret+1:])
 	}
+	const prompt = "[#C792EA::b]❯ [-:-:-]"
 	if !p.m.CaretOn {
-		return "[#C792EA::b]❯ [-:-:-]" + tview.Escape(string(rs[:caret])+under+after)
+		return prompt + tview.Escape(string(rs[:caret])+under+after)
 	}
-	return "[#C792EA::b]❯ [-:-:-]" + tview.Escape(string(rs[:caret])) + "[::r]" + tview.Escape(under) + "[-:-:-]" + tview.Escape(after)
+	return prompt + tview.Escape(string(rs[:caret])) + "[::r]" + tview.Escape(under) + "[-:-:-]" + tview.Escape(after)
 }
 
 // listHosts rebuilds the Host list's rows when the Query changed, so the
 // table keeps its scroll position while the Selection moves, then selects the
-// Model's Cursor.
+// Host the Model points at. This is not the per-frame memoisation the spec
+// leaves out: without it every key press would reset the table's scroll.
 func (p *tviewPicker) listHosts() {
 	if !p.listed || p.listedFor != p.m.Query {
 		p.hosts.Clear()
@@ -150,7 +155,7 @@ func (p *tviewPicker) drawTile() {
 	h, _ := p.m.Selected()
 	tiles := sourceTiles(h)
 	if len(tiles) == 0 {
-		p.tile.SetBorderColor(tcell.GetColor("#555555")).SetTitle("")
+		p.tile.SetBorderColor(staleGrey).SetTitle("")
 		p.tile.SetText("[gray]no sources")
 		return
 	}
@@ -160,7 +165,7 @@ func (p *tviewPicker) drawTile() {
 	border := tint
 	if t.Stale {
 		title += "[#FF6B6B::b]STALE[-:-:-] "
-		border = tcell.GetColor("#555555")
+		border = staleGrey
 	}
 	p.tile.SetBorderColor(border).SetTitle(title).SetTitleColor(tint)
 
