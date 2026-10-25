@@ -30,6 +30,7 @@ type readySim struct {
 	tcell.SimulationScreen
 	ready   chan struct{}
 	drawing sync.Mutex
+	w, h    int // the size the screen is set to as it starts, so no frame is drawn at the default
 }
 
 func (r *readySim) Show() {
@@ -48,6 +49,7 @@ func (r *readySim) snapshot() ([]tcell.SimCell, int, int) {
 
 func (r *readySim) Init() error {
 	err := r.SimulationScreen.Init()
+	r.SimulationScreen.SetSize(r.w, r.h)
 	close(r.ready)
 	return err
 }
@@ -61,7 +63,7 @@ type tviewResult struct {
 // at that size. The Caret does not blink during a test, so frames are stable.
 func startTview(t *testing.T, m Model, w, h int) *tviewSession {
 	t.Helper()
-	sim := &readySim{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), ready: make(chan struct{})}
+	sim := &readySim{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), ready: make(chan struct{}), w: w, h: h}
 	s := &tviewSession{t: t, sim: sim, done: make(chan tviewResult, 1)}
 	go func() {
 		act, err := runTview(m, sim, time.Hour)
@@ -69,7 +71,6 @@ func startTview(t *testing.T, m Model, w, h int) *tviewSession {
 	}()
 	t.Cleanup(sim.Fini)
 	<-sim.ready
-	sim.SetSize(w, h)
 	s.waitFor(fmt.Sprintf("a %dx%d frame", w, h), func(screen string) bool {
 		_, cw, ch := sim.snapshot()
 		return cw == w && ch == h && strings.Contains(screen, "hosts")

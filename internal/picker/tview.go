@@ -2,9 +2,7 @@ package picker
 
 import (
 	"fmt"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -42,8 +40,9 @@ type tviewPicker struct {
 	act Action
 	app *tview.Application
 
-	query, count, tile *tview.TextView
-	hosts              *tview.Table
+	query, count *tview.TextView
+	detail       *detailPane
+	hosts        *tview.Table
 
 	listedFor string // the Query the Host list rows were built for
 	listed    bool
@@ -51,16 +50,15 @@ type tviewPicker struct {
 
 func newTviewPicker(m Model) *tviewPicker {
 	p := &tviewPicker{
-		m:     m,
-		app:   tview.NewApplication(),
-		query: tview.NewTextView().SetDynamicColors(true),
-		count: tview.NewTextView().SetDynamicColors(true),
-		tile:  tview.NewTextView().SetDynamicColors(true),
-		hosts: tview.NewTable().SetSelectable(true, false),
+		m:      m,
+		app:    tview.NewApplication(),
+		query:  tview.NewTextView().SetDynamicColors(true),
+		count:  tview.NewTextView().SetDynamicColors(true),
+		detail: newDetailPane(),
+		hosts:  tview.NewTable().SetSelectable(true, false),
 	}
 	p.hosts.SetSelectedStyle(tcell.StyleDefault.Reverse(true)).SetBorder(true).SetTitle(" hosts ")
-	p.tile.SetBorder(true)
-	body := tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.tile, 0, 3, false)
+	body := tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.detail, 0, 3, false)
 	root := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(p.query, 1, 0, false).
 		AddItem(p.count, 1, 0, false).
@@ -114,7 +112,8 @@ func (p *tviewPicker) redraw() {
 	p.query.SetText(p.queryLine())
 	p.count.SetText(fmt.Sprintf("[gray]  %d/%d", len(p.m.Matches), len(p.m.Matches)))
 	p.listHosts()
-	p.drawTile()
+	h, _ := p.m.Selected()
+	p.detail.tiles = sourceTiles(h)
 }
 
 // queryLine is the prompt and the Query, with the Caret in reverse video over
@@ -146,47 +145,6 @@ func (p *tviewPicker) listHosts() {
 		p.listed, p.listedFor = true, p.m.Query
 	}
 	p.hosts.Select(p.m.Cursor, 0)
-}
-
-// drawTile draws the Selection's first Source as a tile whose top border
-// carries the Tile title: Source and Scope, tinted by the Source's type, and a
-// STALE mark with a grey border when the Scope is Stale.
-func (p *tviewPicker) drawTile() {
-	h, _ := p.m.Selected()
-	tiles := sourceTiles(h)
-	if len(tiles) == 0 {
-		p.tile.SetBorderColor(staleGrey).SetTitle("")
-		p.tile.SetText("[gray]no sources")
-		return
-	}
-	t := tiles[0]
-	tint := tcell.GetColor(sourceColor(t.Type))
-	title := fmt.Sprintf(" %s · %s ", tview.Escape(t.Source), tview.Escape(t.Scope))
-	border := tint
-	if t.Stale {
-		title += "[#FF6B6B::b]STALE[-:-:-] "
-		border = staleGrey
-	}
-	p.tile.SetBorderColor(border).SetTitle(title).SetTitleColor(tint)
-
-	keyW := 0
-	for _, r := range t.Rows {
-		if !r.Boxed {
-			keyW = max(keyW, utf8.RuneCountInString(r.Field))
-		}
-	}
-	var b strings.Builder
-	for _, r := range t.Rows {
-		if r.Boxed {
-			fmt.Fprintf(&b, "[gray]%s[-]\n", tview.Escape(r.Field))
-			for _, kv := range r.Pairs {
-				fmt.Fprintf(&b, "  [gray]%s[-]  %s\n", tview.Escape(kv[0]), tview.Escape(kv[1]))
-			}
-			continue
-		}
-		fmt.Fprintf(&b, "[gray]%s[-]%s  %s\n", tview.Escape(r.Field), strings.Repeat(" ", keyW-utf8.RuneCountInString(r.Field)), tview.Escape(r.Value))
-	}
-	p.tile.SetText(b.String())
 }
 
 // keysFromEvent maps a tcell key press to the Keys the Picker applies. A key
