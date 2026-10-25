@@ -19,6 +19,7 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 - Build behaviour red-green, one slice at a time. Commit the failing test before the implementation so the order is visible in history.
 - Always run tests with `-count=1`. The e2e tests build the binary, and Go's test cache cannot see source changes, so a cached pass can be stale.
 - A test must be able to fail. If removing the behaviour would leave it green, it is a defect.
+- Golden files live in `testdata/golden/` beside the package, one text file per case, ESC written as `␛` so diffs are reviewable. Each starts with a header saying it is generated from our own code, not a recording of an external tool, so the `UNVERIFIED` rule does not apply. Regenerate with the test's `-update` flag (`go test ./internal/picker -run Golden -update`) and review the diff. A change that claims to leave output alone must not touch them. The Picker's goldens are in `internal/picker/golden_test.go`.
 
 ## Go style
 
