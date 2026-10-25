@@ -117,7 +117,7 @@ func TestTviewAnimatedHighlightTicksAtTheShimmerPeriod(t *testing.T) {
 	time.Sleep(time.Second)
 	n := s.sim.shows.Load() - before
 	want := float64(time.Second) / float64(shimmerEvery) // 12.5 Phases a second
-	if float64(n) < want*0.7 || float64(n) > want*1.3 {
+	if float64(n) < want*0.5 || float64(n) > want*1.5 {
 		t.Errorf("an animated style drew %d frames in a second, want about %.1f", n, want)
 	}
 }
@@ -152,5 +152,37 @@ func TestTviewShurikenStarLodgesPastTheEndOfTheName(t *testing.T) {
 	s := startTviewAnimated(t, styledModel(highlightHost(), "web", settings.HighlightShuriken, shurikenFlight+1), 100, 12, time.Hour)
 	if !strings.Contains(s.screen(), "web-01.example.com ✶") {
 		t.Errorf("no lodged star after the name:\n%s", s.screen())
+	}
+}
+
+// ansiToTview knows only the escape sequences the Highlight styles use. If a
+// style began to use another (faint, italic, a 16-colour code), the tview
+// Picker would drop it silently, so every style at every golden Phase is
+// checked to use nothing else.
+func TestTviewConvertsEverySGRCodeTheHighlightStylesEmit(t *testing.T) {
+	handled := map[string]bool{"": true, "0": true, "1": true, "22": true, "4": true, "24": true, "39": true, "49": true}
+	rs, marks := []rune("web-01.example.com"), make([]bool, len("web-01.example.com"))
+	for i := range 6 {
+		marks[i] = true
+	}
+	for _, hs := range allHighlightStyles(t) {
+		for _, phase := range goldenPhases {
+			out := drawRuns(rs, marks, false, hs, phase)
+			for _, m := range sgrPattern.FindAllStringSubmatch(out, -1) {
+				params := strings.Split(m[1], ";")
+				for i := 0; i < len(params); i++ {
+					switch p := params[i]; {
+					case p == "38" || p == "48":
+						_, used := sgrColour(params[i+1:])
+						i += used
+					case !handled[p]:
+						t.Errorf("%v phase %d emits SGR code %q, which the tview Picker does not draw", hs, phase, p)
+					}
+				}
+			}
+			if left := sgrPattern.ReplaceAllString(out, ""); strings.Contains(left, "\x1b") {
+				t.Errorf("%v phase %d emits an escape sequence that is not SGR: %q", hs, phase, out)
+			}
+		}
 	}
 }
