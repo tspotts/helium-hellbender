@@ -519,11 +519,13 @@ func tileWidth(t tile) int {
 // tileHeight is the lines tile t takes at width w with no height limit. It
 // counts lines without drawing any, so it takes no Highlight.
 func tileHeight(t tile, w int) int {
-	return tileHeadLines + sum(rowHeights(t, w-tileChrome)) + 2
+	return tileHeadLines + sum(rowHeights(t, w-tileChrome)) + borderLines
 }
 
-// tileHeadLines is the lines at the top of a tile's body: the Tile badge and a blank line.
-const tileHeadLines = 2
+const (
+	tileHeadLines = 2 // the Tile badge and a blank line at the top of a tile's body
+	borderLines   = 2 // top and bottom border of a tile or nested box
+)
 
 // rowHeights is the lines each row of tile t takes in a tile of inner width.
 func rowHeights(t tile, inner int) []int {
@@ -539,9 +541,9 @@ func rowHeight(r tileRow, inner int) int {
 	if r.Boxed {
 		n := 0
 		for _, kv := range r.Pairs {
-			n += rowHeight(tileRow{Field: kv[0], Value: kv[1]}, inner-4)
+			n += rowHeight(tileRow{Field: kv[0], Value: kv[1]}, inner-labelBoxChrome)
 		}
-		return 1 + max(n, 1) + 2 // the box's heading, its lines (one blank when empty) and its border
+		return 1 + max(n, 1) + borderLines // the box's heading, its lines (one blank when empty) and its border
 	}
 	if ansi.StringWidth(r.Field)+1+ansi.StringWidth(r.Value) <= inner {
 		return 1
@@ -559,11 +561,11 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 	if t.Stale {
 		badge += " " + staleStyle.Render("STALE")
 	}
-	lines := []string{badge, ""}
+	lines := []string{badge, ""} // tileHeadLines of them
 
 	heights := rowHeights(t, inner)
 	total := sum(heights)
-	body := budget - 2 - len(lines) // lines left for rows under the border, Tile badge and blank line
+	body := budget - borderLines - len(lines) // lines left for rows under the border, Tile badge and blank line
 	shown, used := len(heights), total
 	if total > body {
 		shown, used = 0, 0
@@ -699,13 +701,6 @@ func (m Model) highlight(s string, marks []bool, width int) string {
 	return highlight(s, marks, width, m.Options.Highlight, m.Phase)
 }
 
-// highlightRow is highlight for a Host list row's name. The one style that
-// draws past the end of its text, shuriken, uses the cells the name leaves
-// free; every other style is drawn as highlight draws it.
-func highlightRow(s string, marks []bool, width int, hs settings.Highlight, phase int) string {
-	return shapeRow(s, marks, width).draw(hs, phase)
-}
-
 // rowShape is a Host list row's name once clipped to its room, with the runes
 // the query marks: everything about the row that does not change with the
 // animation step.
@@ -723,7 +718,9 @@ func shapeRow(s string, marks []bool, width int) rowShape {
 	return rowShape{rs: rs, marks: marks, cut: cut, free: width - ansi.StringWidth(s), ok: ok}
 }
 
-// draw is the row in style hs at animation step phase.
+// draw is the row in style hs at animation step phase. The one style that
+// draws past the end of its text, shuriken, uses the cells the name leaves
+// free; every other style is drawn as drawRuns draws it.
 func (r rowShape) draw(hs settings.Highlight, phase int) string {
 	if !r.ok {
 		return ""
@@ -735,10 +732,6 @@ func (r rowShape) draw(hs settings.Highlight, phase int) string {
 		return renderShuriken(r.rs, r.marks, 0, phase) + "~"
 	}
 	return renderShuriken(r.rs, r.marks, r.free, phase)
-}
-
-func (m Model) highlightRow(s string, marks []bool, width int) string {
-	return highlightRow(s, marks, width, m.Options.Highlight, m.Phase)
 }
 
 // clip returns s in at most width cells, ending in "~" when cut.
