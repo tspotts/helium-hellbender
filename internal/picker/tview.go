@@ -2,6 +2,7 @@ package picker
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -10,7 +11,6 @@ import (
 	"github.com/rivo/tview"
 
 	"github.com/tspotts/helium-hellbender/internal/search"
-	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // The tview Picker. It is built beside the bubbletea one in terminal.go and is
@@ -68,11 +68,10 @@ func newTviewPicker(m Model) *tviewPicker {
 	}
 	p.hosts.SetSelectedStyle(tcell.StyleDefault.Reverse(true)).SetBorder(true).SetTitle(" hosts ")
 	p.body = tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.detail, 0, 3, false)
-	body := p.body
 	p.root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(p.query, 1, 0, false).
 		AddItem(p.count, 1, 0, false).
-		AddItem(body, 0, 1, false).
+		AddItem(p.body, 0, 1, false).
 		AddItem(p.footer, 0, 0, false).
 		AddItem(p.hints, 1, 0, false)
 	p.pages = tview.NewPages().AddPage("picker", p.root, true, true).AddPage("help", newHelpBox(), true, false)
@@ -118,8 +117,7 @@ func (l *hostList) Draw(screen tcell.Screen) {
 // preferred rows (at least the Selection) and the Host detail gets what it
 // needs of the rest, and the Host list gets what the Host detail does not use.
 func (p *tviewPicker) arrange(w, h int) {
-	layout := p.m.Options.Layout
-	if layout == settings.LayoutSideBySide || (layout == settings.LayoutAuto && w >= sideBySideMinWidth) {
+	if p.m.sideBySideAt(w) {
 		p.body.SetDirection(tview.FlexColumn)
 		p.body.ResizeItem(p.hosts, 0, 2).ResizeItem(p.detail, 0, 3)
 		return
@@ -127,7 +125,7 @@ func (p *tviewPicker) arrange(w, h int) {
 	p.body.SetDirection(tview.FlexRow)
 	need := 1 // the "no sources" line
 	if len(p.detail.tiles) > 0 {
-		heights := paneTileHeights(p.detail.tiles, w, 1<<20)
+		heights := paneTileHeights(p.detail.tiles, w, math.MaxInt/2) // no height limit
 		need = max(sumInts(heights), paneTileMinHeight)
 	}
 	listMin := min(len(p.m.Matches), listMinRows) + 2 // rows and border
