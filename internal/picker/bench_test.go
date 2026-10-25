@@ -22,6 +22,21 @@ func benchHosts(n int) []model.Host {
 	return hs
 }
 
+// BenchmarkViewFrameMixed is BenchmarkViewFrame on the golden mixed fixture:
+// several Sources and large tiles, whose layout dominates the frame.
+func BenchmarkViewFrameMixed(b *testing.B) {
+	for _, l := range goldenLayouts {
+		b.Run(l.name, func(b *testing.B) {
+			m := goldenModel(mixedFixture(), settings.HighlightPlasma, l.layout, 0)
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				m.Phase = i
+				m.View(l.width, l.height)
+			}
+		})
+	}
+}
+
 // BenchmarkViewFrame is the cost of one View of a screenful of Hosts: idle
 // (the default Highlight, nothing matching), and animated styles with every
 // visible Host matching, each frame at the next Phase as the driver ticks.
