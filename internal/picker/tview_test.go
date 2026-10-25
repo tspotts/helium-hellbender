@@ -30,6 +30,7 @@ type readySim struct {
 	tcell.SimulationScreen
 	ready   chan struct{}
 	drawing sync.Mutex
+	w, h    int // the size the screen is set to as it starts, so no frame is drawn at the default
 }
 
 func (r *readySim) Show() {
@@ -48,6 +49,7 @@ func (r *readySim) snapshot() ([]tcell.SimCell, int, int) {
 
 func (r *readySim) Init() error {
 	err := r.SimulationScreen.Init()
+	r.SimulationScreen.SetSize(r.w, r.h)
 	close(r.ready)
 	return err
 }
@@ -61,15 +63,20 @@ type tviewResult struct {
 // at that size. The Caret does not blink during a test, so frames are stable.
 func startTview(t *testing.T, m Model, w, h int) *tviewSession {
 	t.Helper()
-	sim := &readySim{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), ready: make(chan struct{})}
+	return startTviewBlinking(t, m, w, h, time.Hour)
+}
+
+// startTviewBlinking is startTview with the Caret blinking every blink.
+func startTviewBlinking(t *testing.T, m Model, w, h int, blink time.Duration) *tviewSession {
+	t.Helper()
+	sim := &readySim{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), ready: make(chan struct{}), w: w, h: h}
 	s := &tviewSession{t: t, sim: sim, done: make(chan tviewResult, 1)}
 	go func() {
-		act, err := runTview(m, sim, time.Hour)
+		act, err := runTview(m, sim, blink)
 		s.done <- tviewResult{act, err}
 	}()
 	t.Cleanup(sim.Fini)
 	<-sim.ready
-	sim.SetSize(w, h)
 	s.waitFor(fmt.Sprintf("a %dx%d frame", w, h), func(screen string) bool {
 		_, cw, ch := sim.snapshot()
 		return cw == w && ch == h && strings.Contains(screen, "hosts")
@@ -96,21 +103,32 @@ func (s *tviewSession) screen() string {
 	return strings.Join(lines, "\n")
 }
 
-// styled lists the runs of cells with a text attribute set (reverse, bold),
+// attrsOf is the text attributes of a cell's style. tcell keeps underline in
+// its own field, which is what a terminal is told to draw, so it counts as the
+// attribute even where tview has cleared the mask bit.
+func attrsOf(st tcell.Style) tcell.AttrMask {
+	_, _, attrs := st.Decompose()
+	if st.GetUnderlineStyle() != tcell.UnderlineStyleNone {
+		attrs |= tcell.AttrUnderline
+	}
+	return attrs
+}
+
+// styled lists the runs of cells with a text attribute set (reverse, bold, underline),
 // so a golden shows the Selection without dumping every colour.
 func (s *tviewSession) styled() string {
 	cs, w, h := s.sim.snapshot()
 	var out strings.Builder
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; {
-			_, _, attrs := cs[y*w+x].Style.Decompose()
-			if attrs&(tcell.AttrReverse|tcell.AttrBold) == 0 {
+			attrs := attrsOf(cs[y*w+x].Style)
+			if attrs&(tcell.AttrReverse|tcell.AttrBold|tcell.AttrUnderline) == 0 {
 				x++
 				continue
 			}
 			end := x
 			for end < w {
-				_, _, a := cs[y*w+end].Style.Decompose()
+				a := attrsOf(cs[y*w+end].Style)
 				if a != attrs {
 					break
 				}
@@ -120,7 +138,7 @@ func (s *tviewSession) styled() string {
 			for _, n := range []struct {
 				flag tcell.AttrMask
 				name string
-			}{{tcell.AttrReverse, "reverse"}, {tcell.AttrBold, "bold"}} {
+			}{{tcell.AttrReverse, "reverse"}, {tcell.AttrBold, "bold"}, {tcell.AttrUnderline, "underline"}} {
 				if attrs&n.flag != 0 {
 					out.WriteString(" " + n.name)
 				}
