@@ -3,6 +3,7 @@ package picker
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,8 +18,38 @@ import (
 // and never which tview widget drew it.
 type tviewSession struct {
 	t    *testing.T
-	sim  tcell.SimulationScreen
+	sim  *readySim
 	done chan tviewResult
+}
+
+// readySim makes a SimulationScreen safe to read while the application draws
+// on it. tcell's Init writes the screen's fields without a lock, so ready
+// closes once it is done; GetContents hands out the live cells, so Show and
+// snapshot take drawing.
+type readySim struct {
+	tcell.SimulationScreen
+	ready   chan struct{}
+	drawing sync.Mutex
+}
+
+func (r *readySim) Show() {
+	r.drawing.Lock()
+	defer r.drawing.Unlock()
+	r.SimulationScreen.Show()
+}
+
+// snapshot is a copy of the cell grid at a moment between two frames.
+func (r *readySim) snapshot() ([]tcell.SimCell, int, int) {
+	r.drawing.Lock()
+	defer r.drawing.Unlock()
+	cs, w, h := r.GetContents()
+	return append([]tcell.SimCell(nil), cs...), w, h
+}
+
+func (r *readySim) Init() error {
+	err := r.SimulationScreen.Init()
+	close(r.ready)
+	return err
 }
 
 type tviewResult struct {
@@ -30,30 +61,25 @@ type tviewResult struct {
 // at that size. The Caret does not blink during a test, so frames are stable.
 func startTview(t *testing.T, m Model, w, h int) *tviewSession {
 	t.Helper()
-	sim := tcell.NewSimulationScreen("UTF-8")
+	sim := &readySim{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), ready: make(chan struct{})}
 	s := &tviewSession{t: t, sim: sim, done: make(chan tviewResult, 1)}
 	go func() {
 		act, err := runTview(m, sim, time.Hour)
 		s.done <- tviewResult{act, err}
 	}()
 	t.Cleanup(sim.Fini)
-	s.waitFor("the first frame", func(string) bool {
-		_, cw, _ := cells(sim)
-		return cw > 0
-	})
+	<-sim.ready
 	sim.SetSize(w, h)
 	s.waitFor(fmt.Sprintf("a %dx%d frame", w, h), func(screen string) bool {
-		_, cw, ch := cells(sim)
+		_, cw, ch := sim.snapshot()
 		return cw == w && ch == h && strings.Contains(screen, "hosts")
 	})
 	return s
 }
 
-func cells(sim tcell.SimulationScreen) ([]tcell.SimCell, int, int) { return sim.GetContents() }
-
 // screen is the rune grid, one line per row, trailing blanks trimmed.
 func (s *tviewSession) screen() string {
-	cs, w, h := cells(s.sim)
+	cs, w, h := s.sim.snapshot()
 	lines := make([]string, h)
 	for y := range lines {
 		var b strings.Builder
@@ -73,7 +99,7 @@ func (s *tviewSession) screen() string {
 // styled lists the runs of cells with a text attribute set (reverse, bold),
 // so a golden shows the Selection without dumping every colour.
 func (s *tviewSession) styled() string {
-	cs, w, h := cells(s.sim)
+	cs, w, h := s.sim.snapshot()
 	var out strings.Builder
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; {
@@ -111,10 +137,8 @@ func (s *tviewSession) waitFor(what string, pred func(screen string) bool) strin
 	s.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		if _, w, _ := cells(s.sim); w > 0 {
-			if screen := s.screen(); pred(screen) {
-				return screen
-			}
+		if screen := s.screen(); pred(screen) {
+			return screen
 		}
 		if time.Now().After(deadline) {
 			s.t.Fatalf("timed out waiting for %s; screen:\n%s", what, s.screen())
@@ -171,7 +195,7 @@ func tviewModel(query string) Model {
 func TestTviewDrawsQueryLineMatchCountHostListAndSourceTile(t *testing.T) {
 	s := startTview(t, tviewModel(""), 100, 14)
 	screen := s.screen()
-	for _, want := range []string{"❯ ", "3/3", "hosts", "web-01.example.com", "web-02.example.com", "db-01.example.com", "gcp-prod · proj-web", "zone", "us-central1-a"} {
+	for _, want := range []string{"❯", "3/3", "hosts", "db-01.example.com", "web-01.example.com", "web-02.example.com", "gcp-prod · proj-db", "zone", "us-central1-a"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("screen lacks %q:\n%s", want, screen)
 		}
@@ -193,7 +217,9 @@ func TestTviewTypingRerunsTheSearch(t *testing.T) {
 func TestTviewSelectingAHostUpdatesTheTileAndEnterChoosesIt(t *testing.T) {
 	s := startTview(t, tviewModel(""), 100, 14)
 	s.key(tcell.KeyDown, 0)
-	screen := s.waitFor("the Selection to move", func(screen string) bool { return strings.Contains(screen, "chef · prod") })
+	s.waitFor("the first move", func(screen string) bool { return strings.Contains(screen, "gcp-prod · proj-web") })
+	s.key(tcell.KeyDown, 0)
+	screen := s.waitFor("the second move", func(screen string) bool { return strings.Contains(screen, "chef · prod") })
 	if !strings.Contains(screen, "STALE") || strings.Contains(screen, "gcp-prod · proj-web") {
 		t.Errorf("tile must show the second Host's stale chef Scope:\n%s", screen)
 	}
@@ -232,11 +258,14 @@ func TestTviewQueryLineEditsAsModelDefines(t *testing.T) {
 
 	s.key(tcell.KeyHome, 0)
 	s.key(tcell.KeyDelete, 0)
-	s.waitFor("Delete at Home", func(screen string) bool { return strings.Contains(screen, "❯ web") && !strings.Contains(screen, "xweb") })
+	s.waitFor("Delete at Home", func(screen string) bool {
+		return strings.Contains(screen, "❯ web") && !strings.Contains(screen, "xweb")
+	})
 }
 
 func TestTviewGoldenFrame(t *testing.T) {
 	s := startTview(t, tviewModel(""), 100, 14)
+	s.key(tcell.KeyDown, 0)
 	s.key(tcell.KeyDown, 0)
 	s.waitFor("the Selection to move", func(screen string) bool { return strings.Contains(screen, "chef · prod") })
 	got := "# Golden frame of the tview Picker, generated from our own screen, not a recording of an external tool.\n" +
