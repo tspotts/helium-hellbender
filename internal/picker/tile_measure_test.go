@@ -36,6 +36,23 @@ func TestTileHeightIsTheHeightItIsDrawnAt(t *testing.T) {
 	}
 }
 
+// The counted height holds for boxed rows at every width, down to ones too
+// narrow for the box's own text, and for a box with nothing in it.
+func TestTileHeightOfBoxedRowsAtSmallWidths(t *testing.T) {
+	m := goldenModel(mixedFixture(), settings.HighlightPlasma, settings.LayoutStacked, 0)
+	hl := m.hlIn(search.Parse(m.Query))
+	tl := tile{Source: "gcp", Type: "gcp", Scope: "proj", Rows: []tileRow{
+		{Field: "name", Value: "a-fairly-long-attribute-value"},
+		{Field: labelsField, Boxed: true, Pairs: [][2]string{{"team", "storage"}, {"a-long-label-key", "a-long-label-value"}}},
+		{Field: "empty", Boxed: true},
+	}}
+	for w := 1; w <= 50; w++ {
+		if got, want := tileHeight(tl, w), len(tileBody(tl, w, math.MaxInt, hl))+2; got != want {
+			t.Errorf("width %d: tileHeight = %d, drawn %d lines", w, got, want)
+		}
+	}
+}
+
 // A tile's rows that the budget cuts off are not drawn, so they are not coloured.
 func TestTileBodyOnlyDrawsTheRowsItShows(t *testing.T) {
 	var big tile
