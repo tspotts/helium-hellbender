@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
@@ -214,33 +215,110 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 	return hlStyle.Render(run)
 }
 
+// gradientColours memoises gradientColor: a gradient has gradientPeriod
+// colours, so each is blended once, keyed by the address of the gradient's
+// first stop (the stops are package-level and never move).
+var gradientColours sync.Map // *string -> *[gradientPeriod]string
+
 // gradientColor is the colour at cell pos along a cyclic gradient, linearly
 // interpolated between stops in RGB.
 func gradientColor(stops []string, pos int) string {
 	pos = (pos%gradientPeriod + gradientPeriod) % gradientPeriod
-	f := float64(pos) / gradientPeriod * float64(len(stops)-1)
-	i := min(int(f), len(stops)-2)
-	t := f - float64(i)
-	return blend(stops[i], stops[i+1], t)
+	tbl, ok := gradientColours.Load(&stops[0])
+	if !ok {
+		var built [gradientPeriod]string
+		for p := range built {
+			f := float64(p) / gradientPeriod * float64(len(stops)-1)
+			i := min(int(f), len(stops)-2)
+			built[p] = blend(stops[i], stops[i+1], f-float64(i))
+		}
+		tbl, _ = gradientColours.LoadOrStore(&stops[0], &built)
+	}
+	return tbl.(*[gradientPeriod]string)[pos]
 }
 
+// hexDigit is the value of the hex digit c, upper or lower case.
+func hexDigit(c byte) int {
+	switch {
+	case c >= 'a':
+		return int(c-'a') + 10
+	case c >= 'A':
+		return int(c-'A') + 10
+	}
+	return int(c - '0')
+}
+
+// parseHex reads a colour written #RRGGBB.
 func parseHex(s string) [3]int {
 	var c [3]int
-	fmt.Sscanf(s, "#%02x%02x%02x", &c[0], &c[1], &c[2])
+	for k := range c {
+		c[k] = hexDigit(s[1+2*k])<<4 | hexDigit(s[2+2*k])
+	}
 	return c
 }
 
+// boldFgCacheMax bounds boldFgStyles: styles cycle through a few colours per
+// Highlight, but a smooth blend can visit many, so the cache starts over
+// rather than grow for as long as the Picker is open.
+const boldFgCacheMax = 4096
+
+var boldFgStyles = struct {
+	sync.Mutex
+	byHex map[string]lipgloss.Style
+}{byHex: map[string]lipgloss.Style{}}
+
+// boldFg is bold text in colour hex. The style is built once per colour.
 func boldFg(hex string) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(lipgloss.Color(hex)).Bold(true)
+	boldFgStyles.Lock()
+	defer boldFgStyles.Unlock()
+	if s, ok := boldFgStyles.byHex[hex]; ok {
+		return s
+	}
+	if len(boldFgStyles.byHex) >= boldFgCacheMax {
+		clear(boldFgStyles.byHex)
+	}
+	s := lipgloss.NewStyle().Foreground(lipgloss.Color(hex)).Bold(true)
+	boldFgStyles.byHex[hex] = s
+	return s
+}
+
+type boldCell struct {
+	hex string
+	r   rune
+}
+
+var boldCells = struct {
+	sync.Mutex
+	rendered map[boldCell]string
+}{rendered: map[boldCell]string{}}
+
+// renderBoldCell is r drawn bold in colour hex. Each distinct cell is
+// rendered once, and bounded like boldFgStyles.
+func renderBoldCell(hex string, r rune) string {
+	key := boldCell{hex, r}
+	boldCells.Lock()
+	s, ok := boldCells.rendered[key]
+	boldCells.Unlock()
+	if ok {
+		return s
+	}
+	s = boldFg(hex).Render(string(r))
+	boldCells.Lock()
+	if len(boldCells.rendered) >= boldFgCacheMax {
+		clear(boldCells.rendered)
+	}
+	boldCells.rendered[key] = s
+	boldCells.Unlock()
+	return s
 }
 
 // perRune renders each rune of run bold in the colour colour(i) gives it.
 func perRune(run string, colour func(i int) string) string {
-	out := ""
+	var out strings.Builder
 	for i, r := range []rune(run) {
-		out += boldFg(colour(i)).Render(string(r))
+		out.WriteString(renderBoldCell(colour(i), r))
 	}
-	return out
+	return out.String()
 }
 
 // blend mixes hex colours a and b in RGB; t=0 is a, t=1 is b.
@@ -249,8 +327,16 @@ func blend(a, b string, t float64) string {
 	var c [3]int
 	for k := range c {
 		c[k] = ca[k] + int(float64(cb[k]-ca[k])*t+0.5)
+		if c[k] < 0 || c[k] > 255 {
+			// Not a colour; keep what %02X has always printed for it.
+			return fmt.Sprintf("#%02X%02X%02X", c[0], c[1], c[2])
+		}
 	}
-	return fmt.Sprintf("#%02X%02X%02X", c[0], c[1], c[2])
+	const digits = "0123456789ABCDEF"
+	return string([]byte{'#',
+		digits[c[0]>>4], digits[c[0]&15],
+		digits[c[1]>>4], digits[c[1]&15],
+		digits[c[2]>>4], digits[c[2]&15]})
 }
 
 // pingPong folds step into 0..n and back, so a spotlight bounces.
