@@ -63,10 +63,16 @@ type tviewResult struct {
 // at that size. The Caret does not blink during a test, so frames are stable.
 func startTview(t *testing.T, m Model, w, h int) *tviewSession {
 	t.Helper()
+	return startTviewBlinking(t, m, w, h, time.Hour)
+}
+
+// startTviewBlinking is startTview with the Caret blinking every blink.
+func startTviewBlinking(t *testing.T, m Model, w, h int, blink time.Duration) *tviewSession {
+	t.Helper()
 	sim := &readySim{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), ready: make(chan struct{}), w: w, h: h}
 	s := &tviewSession{t: t, sim: sim, done: make(chan tviewResult, 1)}
 	go func() {
-		act, err := runTview(m, sim, time.Hour)
+		act, err := runTview(m, sim, blink)
 		s.done <- tviewResult{act, err}
 	}()
 	t.Cleanup(sim.Fini)
