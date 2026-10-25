@@ -34,7 +34,7 @@ type readySim struct {
 	ready   chan struct{}
 	drawing sync.Mutex
 	shows   atomic.Int64 // frames drawn, for tests of what redraws on a timer
-	w, h    int // the size the screen is set to as it starts, so no frame is drawn at the default
+	w, h    int          // the size the screen is set to as it starts, so no frame is drawn at the default
 }
 
 func (r *readySim) Show() {
