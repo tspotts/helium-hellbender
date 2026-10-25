@@ -2,8 +2,10 @@ package picker
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
@@ -42,9 +44,11 @@ type tviewPicker struct {
 	act Action
 	app *tview.Application
 
-	query, count *tview.TextView
-	detail       *detailPane
-	hosts        *hostList
+	query, count, footer, hints *tview.TextView
+	detail                      *detailPane
+	hosts                       *hostList
+	root                        *tview.Flex
+	pages                       *tview.Pages
 
 	listedFor string // the Query the Host list rows were built for
 	listed    bool
@@ -56,16 +60,27 @@ func newTviewPicker(m Model) *tviewPicker {
 		app:    tview.NewApplication(),
 		query:  tview.NewTextView().SetDynamicColors(true),
 		count:  tview.NewTextView().SetDynamicColors(true),
+		footer: tview.NewTextView().SetDynamicColors(true),
+		hints:  tview.NewTextView().SetDynamicColors(true),
 		detail: newDetailPane(),
 		hosts:  &hostList{tview.NewTable().SetSelectable(true, false)},
 	}
 	p.hosts.SetSelectedStyle(tcell.StyleDefault.Reverse(true)).SetBorder(true).SetTitle(" hosts ")
 	body := tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.detail, 0, 3, false)
-	root := tview.NewFlex().SetDirection(tview.FlexRow).
+	p.root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(p.query, 1, 0, false).
 		AddItem(p.count, 1, 0, false).
-		AddItem(body, 0, 1, false)
-	p.app.SetRoot(root, true).SetFocus(p.query)
+		AddItem(body, 0, 1, false).
+		AddItem(p.footer, 0, 0, false).
+		AddItem(p.hints, 1, 0, false)
+	p.pages = tview.NewPages().AddPage("picker", p.root, true, true).AddPage("help", newHelpBox(), true, false)
+	// The Query line is laid out for the width it is drawn at, which is only
+	// known then: the hint beside the Query is left out when it does not fit.
+	p.query.SetDrawFunc(func(_ tcell.Screen, x, y, w, h int) (int, int, int, int) {
+		p.query.SetText(p.queryLine(w))
+		return x, y, w, h
+	})
+	p.app.SetRoot(p.pages, true).SetFocus(p.query)
 	p.app.SetInputCapture(func(ev *tcell.EventKey) *tcell.EventKey {
 		p.apply(keysFromEvent(ev))
 		return nil
@@ -126,17 +141,29 @@ func (p *tviewPicker) apply(keys []Key) {
 }
 
 func (p *tviewPicker) redraw() {
-	p.query.SetText(p.queryLine())
 	p.count.SetText(fmt.Sprintf("[gray]  %d/%d", len(p.m.Matches), len(p.m.Matches)))
 	p.listHosts()
+	p.hints.SetText("[gray]" + tview.Escape(p.m.keyHints()))
+	p.footer.SetText(tview.Escape(p.m.Footer))
+	footerRows := 0
+	if p.m.Footer != "" {
+		footerRows = 1
+	}
+	p.root.ResizeItem(p.footer, footerRows, 0)
+	if p.m.HelpOpen {
+		p.pages.ShowPage("help")
+	} else {
+		p.pages.HidePage("help")
+	}
 	h, _ := p.m.Selected()
 	p.detail.tiles = sourceTiles(h)
 	p.detail.hl = highlighter(search.Parse(p.m.shownQuery()))
 }
 
 // queryLine is the prompt and the Query, with the Caret in reverse video over
-// the character it is on, or over a blank at the end.
-func (p *tviewPicker) queryLine() string {
+// the character it is on, or over a blank at the end, then the hint when it
+// fits beside a Query of at least queryMinRoom cells in width cells.
+func (p *tviewPicker) queryLine(width int) string {
 	rs := []rune(p.m.Query)
 	caret := min(max(p.m.Caret, 0), len(rs))
 	under, after := " ", ""
@@ -144,10 +171,14 @@ func (p *tviewPicker) queryLine() string {
 		under, after = string(rs[caret]), string(rs[caret+1:])
 	}
 	const prompt = "[#C792EA::b]❯ [-:-:-]"
-	if !p.m.CaretOn {
-		return prompt + tview.Escape(string(rs[:caret])+under+after)
+	line := prompt + tview.Escape(string(rs[:caret])+under+after)
+	if p.m.CaretOn {
+		line = prompt + tview.Escape(string(rs[:caret])) + "[::r]" + tview.Escape(under) + "[-:-:-]" + tview.Escape(after)
 	}
-	return prompt + tview.Escape(string(rs[:caret])) + "[::r]" + tview.Escape(under) + "[-:-:-]" + tview.Escape(after)
+	if hw := ansi.StringWidth(p.m.hint); hw > 0 && width-2-hintGap-hw >= queryMinRoom {
+		line += strings.Repeat(" ", hintGap) + "[gray]" + tview.Escape(p.m.hint)
+	}
+	return line
 }
 
 // listHosts rebuilds the Host list's rows when the Query changed, so the
