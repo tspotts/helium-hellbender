@@ -61,7 +61,7 @@ func newTviewPicker(m Model) *tviewPicker {
 		app:    tview.NewApplication(),
 		query:  tview.NewTextView().SetDynamicColors(true),
 		box:    tview.NewTextView().SetDynamicColors(true).SetWrap(false),
-		count:  tview.NewTextView().SetDynamicColors(true),
+		count:  tview.NewTextView().SetDynamicColors(true).SetWrap(false), // a long previewed Term is cut, not wrapped out of sight
 		footer: tview.NewTextView().SetDynamicColors(true),
 		hints:  tview.NewTextView().SetDynamicColors(true),
 		detail: newDetailPane(),
