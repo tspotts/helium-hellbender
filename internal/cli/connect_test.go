@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 	"github.com/tspotts/helium-hellbender/internal/picker"
 )
 
@@ -254,9 +252,6 @@ func TestPickerChoicesCountHostsTheRestOfTheQueryKeepsAndHonourPickerEmptyChoice
 		{"keep", []string{"region:east", "region:west", "region:north"}},
 	} {
 		t.Run("setting="+c.setting, func(t *testing.T) {
-			old := lipgloss.ColorProfile()
-			lipgloss.SetColorProfile(termenv.TrueColor) // so the faint style shows as an escape
-			t.Cleanup(func() { lipgloss.SetColorProfile(old) })
 			var got picker.Model
 			pickerEnvInv(t, inv, func(m picker.Model) (picker.Action, error) {
 				got = m

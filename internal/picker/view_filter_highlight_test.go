@@ -23,7 +23,6 @@ func row(m Model, label, value string, marks []bool) string {
 }
 
 func TestFilterTermMarksTheMatchedValueInAHostListRow(t *testing.T) {
-	withColor(t)
 	m := New(fixedHosts(named("web-01.example.com")), "name:web")
 	want := m.highlight("web-01.example.com", marks(3, len("-01.example.com")), 100)
 	if want == "web-01.example.com" {
@@ -38,7 +37,6 @@ func TestFilterTermMarksTheMatchedValueInAHostListRow(t *testing.T) {
 }
 
 func TestFilterTermMarksOnlyTheFieldItsKeyMatchesInASourceTile(t *testing.T) {
-	withColor(t)
 	h := tiledHost()
 	h.Sources[0].Attributes["note"] = model.Values{"improve"} // contains "pro", but its key is not "environment"
 	m := New(fixedHosts(h), "environment:pro")
@@ -55,7 +53,6 @@ func TestFilterTermMarksOnlyTheFieldItsKeyMatchesInASourceTile(t *testing.T) {
 }
 
 func TestFilterTermMarksAnAddressAndALabelInATile(t *testing.T) {
-	withColor(t)
 	for _, c := range []struct{ name, query, want string }{
 		{"address", "addr:0.0.9", row(New(fixedHosts(), ""), "internal", "10.0.0.9", append(marks(0, 3), marks(5, 0)...))},
 		{"label value", "team:stor", row(New(fixedHosts(), ""), "team", "storage", marks(4, 3))},
@@ -67,7 +64,6 @@ func TestFilterTermMarksAnAddressAndALabelInATile(t *testing.T) {
 }
 
 func TestFreeTermsStillMarkOnlyTheirOwnMatchesWhenAFilterIsPresent(t *testing.T) {
-	withColor(t)
 	m := New(fixedHosts(named("web-01.example.com")), "web team:zzz")
 	if want := m.highlight("web-01.example.com", marks(3, len("-01.example.com")), 100); !strings.Contains(m.View(120, 40), want) {
 		t.Errorf("free term not marked:\n%s", m.View(120, 40))
@@ -75,7 +71,6 @@ func TestFreeTermsStillMarkOnlyTheirOwnMatchesWhenAFilterIsPresent(t *testing.T)
 }
 
 func TestFilterTermMarksTheMatchedValueInARelbaseTilesNestedBox(t *testing.T) {
-	withColor(t)
 	m := New(fixedHosts(relbaseHost()), "db:orders")
 	v := m.View(100, 40)
 	if want := row(m, "db", "orders", marks(6, 0)); !strings.Contains(v, want) {
@@ -88,7 +83,6 @@ func TestFilterTermMarksTheMatchedValueInARelbaseTilesNestedBox(t *testing.T) {
 
 // A grouped Attribute is styled as any other: the dim key, a space, the value.
 func TestAGroupedAttributeIsStyledLikeAnOrdinaryOne(t *testing.T) {
-	withColor(t)
 	m := New(fixedHosts(relbaseHost()), "")
 	v := m.View(100, 40)
 	for _, c := range [][2]string{{"side", "A"}, {"db", "orders"}, {"db", "users"}, {"keyrange", "-55"}, {"tablet_type", "master"}} {
@@ -100,7 +94,6 @@ func TestAGroupedAttributeIsStyledLikeAnOrdinaryOne(t *testing.T) {
 
 // A GCP Label is styled as any other row too, and it is a key and a value.
 func TestALabelIsStyledLikeAnOrdinaryAttribute(t *testing.T) {
-	withColor(t)
 	m := New(fixedHosts(tiledHost()), "")
 	v := m.View(100, 40)
 	for _, c := range [][2]string{{"os", "debian-12"}, {"team", "storage"}, {"cluster", "db"}} {
