@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -102,6 +103,42 @@ func TestCachedFramesMatchUncached(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// layoutKey must cover every field of tile and tileRow: a field it leaves out
+// would serve a stale layout when only that field changes. Adding a field fails
+// the count check; extend layoutKey and this test together.
+func TestLayoutKeyCoversEveryTileField(t *testing.T) {
+	if n := reflect.TypeOf(tile{}).NumField(); n != 5 {
+		t.Fatalf("tile has %d fields, layoutKey covers 5: extend layoutKey and this test", n)
+	}
+	if n := reflect.TypeOf(tileRow{}).NumField(); n != 5 {
+		t.Fatalf("tileRow has %d fields, layoutKey covers 5: extend layoutKey and this test", n)
+	}
+	base := func() tile {
+		return tile{Source: "s", Type: "t", Scope: "c", Rows: []tileRow{{Field: "f", Value: "v", Pairs: [][2]string{{"k", "x"}}}}}
+	}
+	key := func(tl tile) string {
+		return layoutKey([]tile{tl}, 80, 20, settings.TileFlowStrips, "q", settings.DefaultHighlight)
+	}
+	want := key(base())
+	for name, change := range map[string]func(*tile){
+		"Source":  func(tl *tile) { tl.Source = "S" },
+		"Type":    func(tl *tile) { tl.Type = "T" },
+		"Scope":   func(tl *tile) { tl.Scope = "C" },
+		"Stale":   func(tl *tile) { tl.Stale = true },
+		"Field":   func(tl *tile) { tl.Rows[0].Field = "F" },
+		"Value":   func(tl *tile) { tl.Rows[0].Value = "V" },
+		"Address": func(tl *tile) { tl.Rows[0].Address = true },
+		"Boxed":   func(tl *tile) { tl.Rows[0].Boxed = true },
+		"Pairs":   func(tl *tile) { tl.Rows[0].Pairs[0][1] = "y" },
+	} {
+		tl := base()
+		change(&tl)
+		if key(tl) == want {
+			t.Errorf("layoutKey ignores %s", name)
 		}
 	}
 }

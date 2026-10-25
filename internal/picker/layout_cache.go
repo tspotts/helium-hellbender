@@ -114,7 +114,8 @@ func fill(lines []string, slots []runSlot, draw runDraw) ([]string, bool) {
 
 // detailLines returns the lines laid out by build, from the cache when the same
 // layout was built before. build draws through the recorder it is given; draw
-// draws a matched run at the current Phase.
+// draws a matched run at the current Phase. The result may be the cache's own
+// slice: callers must not modify it.
 func (c *layoutCache) detailLines(key string, phase int, build func(*runRecorder) []string, draw runDraw) []string {
 	if c == nil {
 		return build(&runRecorder{plain: true})

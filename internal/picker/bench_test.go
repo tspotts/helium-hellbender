@@ -61,8 +61,8 @@ func BenchmarkViewFrameMixed(b *testing.B) {
 		layout        settings.Layout
 		width, height int
 	}{
-		{"side-by-side", mixedFixture().query, settings.LayoutSideBySide, 120, 30},
-		{"stacked", mixedFixture().query, settings.LayoutStacked, 80, 24},
+		{"side-by-side", "name:db source:gcp", settings.LayoutSideBySide, 120, 30},
+		{"stacked", "name:db source:gcp", settings.LayoutStacked, 80, 24},
 		{"side-by-side-matched", "second", settings.LayoutSideBySide, 120, 30},
 		{"stacked-matched", "second", settings.LayoutStacked, 80, 24},
 	} {
