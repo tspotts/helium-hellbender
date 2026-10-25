@@ -10,6 +10,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.9
 	github.com/gdamore/tcell/v2 v2.13.10
 	github.com/mattn/go-isatty v0.0.24
+	github.com/rivo/tview v0.42.0
 	modernc.org/sqlite v1.60.1
 )
 
