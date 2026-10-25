@@ -121,3 +121,22 @@ func TestProgressBarShowsElapsedTimeAndTicksWithoutEvents(t *testing.T) {
 		t.Errorf("a tick must redraw the bar with the elapsed time, got %q", buf.String())
 	}
 }
+
+// sgr matches a colour or text-attribute escape; the bar's own cursor
+// escapes (\r, ESC[K) are not styling.
+var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// A writer that is not a colour terminal gets plain text, whatever the
+// environment asks for.
+func TestProgressDrawsNoStylingOnAWriterThatIsNotAColourTerminal(t *testing.T) {
+	t.Setenv("COLORTERM", "truecolor")
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("CLICOLOR_FORCE", "")
+	var buf bytes.Buffer
+	p := newSyncProgress(&buf, func() time.Time { return time.Unix(1_700_000_000, 0) })
+	p.update(model.Progress{Source: "chef", Planned: 1})
+	p.update(model.Progress{Source: "chef", Scope: model.ScopeResult{Scope: "prod", Status: model.StatusFailed, Err: "boom"}})
+	if got := sgr.FindAllString(buf.String(), -1); len(got) != 0 {
+		t.Errorf("styling escapes %q in %q", got, buf.String())
+	}
+}
