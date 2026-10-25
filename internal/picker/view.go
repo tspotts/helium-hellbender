@@ -2,7 +2,6 @@ package picker
 
 import (
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 
@@ -392,7 +391,7 @@ func renderStrips(tiles []tile, width, budget int, hl hlFunc) string {
 		widths[i] = min(tileWidth(t), tileCap(width))
 	}
 	strips := packStrips(widths, width)
-	heights := stripHeights(tiles, widths, strips, budget, hl)
+	heights := stripHeights(tiles, widths, strips, budget)
 	if len(heights) == 0 {
 		return ""
 	}
@@ -449,7 +448,7 @@ func packStrips(widths []int, width int) [][]int {
 // later one. While tiles would be left out, one line is kept back for the
 // "+N more sources" Overflow line, unless even the first strip cannot spare it
 // at tileMinHeight.
-func stripHeights(tiles []tile, widths []int, strips [][]int, budget int, hl hlFunc) []int {
+func stripHeights(tiles []tile, widths []int, strips [][]int, budget int) []int {
 	var heights []int
 	remaining := budget
 	for si, strip := range strips {
@@ -465,7 +464,7 @@ func stripHeights(tiles []tile, widths []int, strips [][]int, budget int, hl hlF
 		}
 		need := 0
 		for _, i := range strip {
-			need = max(need, tileHeight(tiles[i], widths[i], hl))
+			need = max(need, tileHeight(tiles[i], widths[i]))
 		}
 		h := min(need, avail)
 		heights = append(heights, h)
@@ -517,9 +516,37 @@ func tileWidth(t tile) int {
 	return inner + tileChrome
 }
 
-// tileHeight is the lines tile t takes at width w with no height limit.
-func tileHeight(t tile, w int, hl hlFunc) int {
-	return len(tileBody(t, w, math.MaxInt, hl)) + 2
+// tileHeight is the lines tile t takes at width w with no height limit. It
+// counts lines without drawing any, so it takes no Highlight.
+func tileHeight(t tile, w int) int {
+	return tileHeadLines + sum(rowHeights(t, w-tileChrome)) + 2
+}
+
+// tileHeadLines is the lines at the top of a tile's body: the Tile badge and a blank line.
+const tileHeadLines = 2
+
+// rowHeights is the lines each row of tile t takes in a tile of inner width.
+func rowHeights(t tile, inner int) []int {
+	hs := make([]int, len(t.Rows))
+	for i, r := range t.Rows {
+		hs[i] = rowHeight(r, inner)
+	}
+	return hs
+}
+
+// rowHeight is len(rowLines(t, r, inner, hl)) for every hl, without drawing.
+func rowHeight(r tileRow, inner int) int {
+	if r.Boxed {
+		n := 0
+		for _, kv := range r.Pairs {
+			n += rowHeight(tileRow{Field: kv[0], Value: kv[1]}, inner-4)
+		}
+		return 1 + max(n, 1) + 2 // the box's heading, its lines (one blank when empty) and its border
+	}
+	if ansi.StringWidth(r.Field)+1+ansi.StringWidth(r.Value) <= inner {
+		return 1
+	}
+	return 2
 }
 
 // tileBody is the lines inside tile t's border at width w: the badge, a blank
@@ -534,25 +561,21 @@ func tileBody(t tile, w, budget int, hl hlFunc) []string {
 	}
 	lines := []string{badge, ""}
 
-	groups := make([][]string, len(t.Rows))
-	total := 0
-	for i, r := range t.Rows {
-		groups[i] = rowLines(t, r, inner, hl)
-		total += len(groups[i])
-	}
+	heights := rowHeights(t, inner)
+	total := sum(heights)
 	body := budget - 2 - len(lines) // lines left for rows under the border, Tile badge and blank line
-	shown, used := len(groups), total
+	shown, used := len(heights), total
 	if total > body {
 		shown, used = 0, 0
-		for shown < len(groups) && used+len(groups[shown]) <= body-1 {
-			used += len(groups[shown])
+		for shown < len(heights) && used+heights[shown] <= body-1 {
+			used += heights[shown]
 			shown++
 		}
 	}
-	for _, g := range groups[:shown] {
-		lines = append(lines, g...)
+	for _, r := range t.Rows[:shown] {
+		lines = append(lines, rowLines(t, r, inner, hl)...)
 	}
-	if extra := len(groups) - shown; extra > 0 {
+	if extra := len(heights) - shown; extra > 0 {
 		lines = append(lines, dimStyle.Render(fmt.Sprintf("+%d more fields", extra)))
 	}
 	return lines
