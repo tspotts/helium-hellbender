@@ -21,12 +21,20 @@ func fixtureTiles() []tile {
 	return out
 }
 
+// hlOf is the hlFunc that marks m's Query matches in a tile value.
+func hlOf(m Model) hlFunc {
+	q := search.Parse(m.Query)
+	return func(f search.Field, value string, room int) string {
+		return m.highlight(value, q.Highlight(value, f), room)
+	}
+}
+
 // Measuring a tile takes no Highlight, so an animation tick that changes only
 // the colour has nothing to re-measure; the height it reports is still the
 // height the tile is drawn at with no limit.
 func TestTileHeightIsTheHeightItIsDrawnAt(t *testing.T) {
 	m := goldenModel(mixedFixture(), settings.HighlightPlasma, settings.LayoutStacked, 0)
-	hl := m.hlIn(search.Parse(m.Query))
+	hl := hlOf(m)
 	for _, tl := range fixtureTiles() {
 		for _, w := range []int{tileWidth(tl), 40, 30, 22, 14} {
 			if got, want := tileHeight(tl, w), len(tileBody(tl, w, math.MaxInt, hl))+2; got != want {
@@ -40,7 +48,7 @@ func TestTileHeightIsTheHeightItIsDrawnAt(t *testing.T) {
 // narrow for the box's own text, and for a box with nothing in it.
 func TestTileHeightOfBoxedRowsAtSmallWidths(t *testing.T) {
 	m := goldenModel(mixedFixture(), settings.HighlightPlasma, settings.LayoutStacked, 0)
-	hl := m.hlIn(search.Parse(m.Query))
+	hl := hlOf(m)
 	tl := tile{Source: "gcp", Type: "gcp", Scope: "proj", Rows: []tileRow{
 		{Field: "name", Value: "a-fairly-long-attribute-value"},
 		{Field: labelsField, Boxed: true, Pairs: [][2]string{{"team", "storage"}, {"a-long-label-key", "a-long-label-value"}}},
