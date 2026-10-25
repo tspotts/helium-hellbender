@@ -1,8 +1,10 @@
 package picker
 
 import (
+	"slices"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -65,21 +67,41 @@ func TestLayoutRebuiltWhenItsInputsChange(t *testing.T) {
 	}
 }
 
-// A Query that matches inside a tile colours it by Phase, so the layout is
-// rebuilt on every tick rather than served stale.
-func TestLayoutRebuiltOnPhaseWhenTileHasMatches(t *testing.T) {
+// A Query that matches inside a tile colours it by Phase, but only the matched
+// runs change: the layout is built once and the runs are drawn again per tick.
+func TestLayoutReusedWhenTilesHaveMatches(t *testing.T) {
 	f := mixedFixture()
-	f.query = "name:db source:gcp"
+	f.query = "second" // a value in the GCP tile's Attributes
 	m := goldenModel(f, settings.HighlightPlasma, settings.LayoutSideBySide, 0)
-	a := m.View(120, 30)
+	h, _ := m.Selected()
+	q := search.Parse(m.Query)
+	a := m.detail(h, 70, 28, q)
+	built := m.layouts.builds
 	m.Phase = 7
-	b := m.View(120, 30)
-	if a == b {
-		t.Fatal("fixture has no match inside a tile, so Phase changes nothing here")
+	if b := m.detail(h, 70, 28, q); slices.Equal(a, b) {
+		t.Fatal("fixture has no match inside a tile, so Phase changes nothing in the detail")
 	}
-	fresh := m
-	fresh.layouts = nil
-	if b != fresh.View(120, 30) {
-		t.Error("frame at Phase 7 differs from an uncached render")
+	if m.layouts.builds != built {
+		t.Error("layout rebuilt on a Phase-only tick with a match inside a tile")
+	}
+}
+
+// Whatever the cache serves is what an uncached View draws: every Highlight
+// style, both Layouts, both fixtures, one Model ticking through the Phases.
+func TestCachedFramesMatchUncached(t *testing.T) {
+	for _, f := range []goldenFixture{reporterFixture(), mixedFixture()} {
+		for hs := settings.HighlightUnderline; hs.String() != ""; hs++ {
+			for _, l := range goldenLayouts {
+				m := goldenModel(f, hs, l.layout, 0)
+				for phase := 0; phase < 12; phase++ {
+					m.Phase = phase
+					fresh := m
+					fresh.layouts = nil
+					if got, want := m.View(l.width, l.height), fresh.View(l.width, l.height); got != want {
+						t.Fatalf("%s %s %s phase %d: cached frame differs from uncached", f.name, hs, l.name, phase)
+					}
+				}
+			}
+		}
 	}
 }
