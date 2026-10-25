@@ -1,0 +1,27 @@
+# Golden frame of the tview Picker's Source tile, generated from our own screen, not a recording of an external tool.
+# Rune grid, then the runs of cells with reverse or bold set. Regenerate: go test ./internal/picker -run Golden -update
+== rune grid 100x20 ==
+❯
+  1/1
+┌──────────────── hosts ───────────────┐┌───────────────── chef · chef.example.com ────────────────┐
+│app-01.example.com                    ││ environment   prod                                       │
+│                                      ││ last_run      4m ago                                     │
+│                                      ││ policy_group  stable                                     │
+│                                      │└──────────────────────────────────────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+== reverse and bold runs ==
+row 0 cols 0-1: bold
+row 0 cols 2-2: reverse
+row 3 cols 1-38: reverse
