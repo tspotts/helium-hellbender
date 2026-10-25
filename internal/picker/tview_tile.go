@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -33,7 +34,11 @@ type detailPane struct {
 	*tview.Box
 	tiles []tile
 	flow  settings.TileFlow
-	hl    tviewHL
+	// budget is the lines the flow is laid out in, or 0 for the pane's height.
+	// The stacked Layout sets it so the pane is drawn from the layout it was
+	// sized for.
+	budget int
+	hl     tviewHL
 }
 
 // tviewHL returns value, a value of the Host field f, clipped to room cells and
@@ -55,7 +60,7 @@ func (d *detailPane) Draw(screen tcell.Screen) {
 		tview.Print(screen, "[gray] no sources", x, y, w, tview.AlignLeft, tcell.ColorDefault)
 		return
 	}
-	l := flowTiles(d.tiles, w, h, d.flow)
+	l := flowTiles(d.tiles, w, cmp.Or(d.budget, h), d.flow)
 	for _, p := range l.placed {
 		d.drawTile(screen, d.tiles[p.i], x+p.x, y+p.y, p.w, p.h)
 	}
@@ -93,10 +98,10 @@ func paneTileHeight(t tile, inner int) int {
 // mark with a grey border when the Scope is Stale.
 func (d *detailPane) drawTile(screen tcell.Screen, t tile, x, y, w, h int) {
 	tint := tcell.GetColor(sourceColor(t.Type))
-	title := fmt.Sprintf(" %s · %s ", tview.Escape(t.Source), tview.Escape(t.Scope))
+	title := tview.Escape(tileTitle(t))
 	border := tint
 	if t.Stale {
-		title += "[#FF6B6B::b]STALE[-:-:-] "
+		title = tview.Escape(strings.TrimSuffix(tileTitle(t), "STALE ")) + "[#FF6B6B::b]STALE[-:-:-] "
 		border = staleGrey
 	}
 	box := tview.NewBox().SetBorder(true).SetBorderPadding(0, 0, 1, 1).

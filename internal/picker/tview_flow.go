@@ -46,11 +46,11 @@ func flowTiles(tiles []tile, w, budget int, flow settings.TileFlow) tileFlowLayo
 	l := tileFlowLayout{placed: placed, hidden: hidden}
 	if hidden > 0 && budget-1 >= paneTileMinHeight {
 		l.placed, l.hidden = placeInColumns(widths, needs, w, budget-1, packed)
-		l.overflow = l.hidden > 0
 	}
 	for _, p := range l.placed {
 		l.rows = max(l.rows, p.y+p.h)
 	}
+	l.overflow = l.hidden > 0 && l.rows < budget // a spare line is left for it
 	if l.overflow {
 		l.rows++
 	}
