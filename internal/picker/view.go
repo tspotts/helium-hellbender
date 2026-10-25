@@ -159,14 +159,7 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 		m.queryLine(width),
 		dimStyle.Render(clip(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))+m.previewNote(), width)),
 	}
-	hints := "enter: connect  esc: cancel"
-	if m.complete.f != nil {
-		hints = m.completionHints()
-	}
-	if !m.complete.open {
-		hints += "  " + m.helpHint()
-	}
-	tail = []string{dimStyle.Render(clip(hints, width))}
+	tail = []string{dimStyle.Render(clip(m.keyHints(), width))}
 	if m.Footer != "" && height >= 4 {
 		tail = append([]string{clip(m.Footer, width)}, tail...)
 	}
@@ -180,6 +173,19 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 		head = append(append(head[:1:1], box...), head[1:]...)
 	}
 	return width, head, tail, height - len(head) - len(tail)
+}
+
+// keyHints is the Key hints line: the keys to choose and cancel, the Completion
+// keys while it is installed, and how to open the Help box.
+func (m Model) keyHints() string {
+	hints := "enter: connect  esc: cancel"
+	if m.complete.f != nil {
+		hints = m.completionHints()
+	}
+	if !m.complete.open {
+		hints += "  " + m.helpHint()
+	}
+	return hints
 }
 
 // queryLine is the prompt and the query, then the hint when it fits beside a
