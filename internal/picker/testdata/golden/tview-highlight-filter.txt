@@ -3,11 +3,11 @@
 == query environment:pro ==
 ❯ environment:pro
   1/1
-┌──────────────── hosts ───────────────┐┌─────────────────────── chef · prod ──────────────────────┐
-│web-01.example.com                    ││ environment  production                                  │
-│                                      ││ note         improve                                     │
-│                                      ││ role         web-frontend                                │
-│                                      │└──────────────────────────────────────────────────────────┘
+┌──────────────── hosts ───────────────┐┌─────── chef · prod ───────┐
+│web-01.example.com                    ││ environment  production   │
+│                                      ││ note         improve      │
+│                                      ││ role         web-frontend │
+│                                      │└───────────────────────────┘
 │                                      │
 │                                      │
 │                                      │
