@@ -45,11 +45,11 @@ type tviewPicker struct {
 	act Action
 	app *tview.Application
 
-	query, count, footer, hints *tview.TextView
-	detail                      *detailPane
-	hosts                       *hostList
-	root, body                  *tview.Flex
-	pages                       *tview.Pages
+	query, box, count, footer, hints *tview.TextView
+	detail                           *detailPane
+	hosts                            *hostList
+	root, body                       *tview.Flex
+	pages                            *tview.Pages
 
 	listedFor string // the Query the Host list rows were built for
 	listed    bool
@@ -60,6 +60,7 @@ func newTviewPicker(m Model) *tviewPicker {
 		m:      m,
 		app:    tview.NewApplication(),
 		query:  tview.NewTextView().SetDynamicColors(true),
+		box:    tview.NewTextView().SetDynamicColors(true).SetWrap(false),
 		count:  tview.NewTextView().SetDynamicColors(true),
 		footer: tview.NewTextView().SetDynamicColors(true),
 		hints:  tview.NewTextView().SetDynamicColors(true),
@@ -70,6 +71,7 @@ func newTviewPicker(m Model) *tviewPicker {
 	p.body = tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.detail, 0, 3, false)
 	p.root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(p.query, 1, 0, false).
+		AddItem(p.box, 0, 0, false).
 		AddItem(p.count, 1, 0, false).
 		AddItem(p.body, 0, 1, false).
 		AddItem(p.footer, 0, 0, false).
@@ -85,6 +87,14 @@ func newTviewPicker(m Model) *tviewPicker {
 	// the window as it resizes.
 	p.body.SetDrawFunc(func(_ tcell.Screen, x, y, w, h int) (int, int, int, int) {
 		p.arrange(w, h)
+		return x, y, w, h
+	})
+	// The Completion box is sized for the screen it is drawn on: it is one line
+	// or left out when the screen is short.
+	p.root.SetDrawFunc(func(_ tcell.Screen, x, y, w, h int) (int, int, int, int) {
+		lines := p.m.completionText(w, h)
+		p.box.SetText(strings.Join(lines, "\n"))
+		p.root.ResizeItem(p.box, len(lines), 0)
 		return x, y, w, h
 	})
 	p.app.SetRoot(p.pages, true).SetFocus(p.query)
@@ -170,7 +180,7 @@ func (p *tviewPicker) apply(keys []Key) {
 }
 
 func (p *tviewPicker) redraw() {
-	p.count.SetText(fmt.Sprintf("[gray]  %d/%d", len(p.m.Matches), len(p.m.Matches)))
+	p.count.SetText("[gray]" + tview.Escape(fmt.Sprintf("  %d/%d", len(p.m.Matches), len(p.m.Matches))+p.m.previewNote()))
 	p.listHosts()
 	p.hints.SetText("[gray]" + tview.Escape(p.m.keyHints()))
 	p.footer.SetText(tview.Escape(p.m.Footer))

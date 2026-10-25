@@ -167,7 +167,7 @@ func TestTviewCompletionBoxClosesOnEscCaretMoveAndNoMatchesAndEscDoesNotCancel(t
 	}
 
 	s = open()
-	s.key(tcell.KeyLeft, 0)
+	s.key(tcell.KeyHome, 0) // Left and Right move between columns while the box is open
 	closed(s, "a Caret move to close the box")
 
 	s = open()
