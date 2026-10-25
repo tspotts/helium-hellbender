@@ -85,6 +85,19 @@ hh example-config          # print a sample config.toml with every setting
 hh --version
 ```
 
+## Profiling the picker
+
+For contributors measuring the picker's CPU use:
+
+```sh
+go test ./internal/picker -run '^$' -bench ViewFrame -benchmem   # cost of one frame
+go build -tags hhprofile -o hh-profile ./cmd/hh                   # a profiling build
+HH_CPUPROFILE=cpu.pprof ./hh-profile                              # needs a TTY; quit the picker to write the file
+go tool pprof -top hh-profile cpu.pprof
+```
+
+`HH_CPUPROFILE` exists only in binaries built with `-tags hhprofile`. The shipped binary ignores it, so the environment can never make it write a file.
+
 ## More documentation
 
 - [Usage](docs/usage.md): queries, JSON output, connecting, picker keys, exit codes and shell completion.
