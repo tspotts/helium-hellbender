@@ -5,11 +5,13 @@ build:
 
 vet:
 	go vet ./...
+	go vet -tags hhprofile ./internal/cli
 
 # -count=1: the e2e tests build the binary, and Go's test cache cannot see
 # source changes, so a cached pass can be stale.
 test:
 	go test -count=1 ./...
+	go test -count=1 -tags hhprofile ./internal/cli
 
 lint:
 	shellcheck scripts/*.sh scripts/hooks/* scripts/demo/*.sh scripts/demo/bin/*

@@ -12,7 +12,7 @@ House rules, from [CODING_STANDARDS.md](CODING_STANDARDS.md):
 - Test external behaviour at the outermost edge: a fake HTTP server for GCP, for Relbase and for Chef (`internal/chef/fakechef`), and fake `ssh` and `gcloud` on `PATH`.
 - Tests of commands we run must assert the argv we build.
 - Fixtures of external tools are recordings, or marked `UNVERIFIED`.
-- Test-only hooks live behind the `hhtest` build tag, never in the shipped binary.
+- Test-only hooks live behind the `hhtest` build tag, never in the shipped binary. The `HH_CPUPROFILE` profiling hook likewise lives behind `hhprofile`; `make check` vets and tests both tags.
 
 `make smoke HH=/path/to/hh` runs `scripts/smoke-live.sh` against real GCP, Chef and inventory. It needs your credentials and is opt-in; CI normally runs the same script only against fakes.
 
