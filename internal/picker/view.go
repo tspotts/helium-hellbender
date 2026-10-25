@@ -202,7 +202,11 @@ func (m Model) sideBySideAt(width int) bool {
 // value with the query's matches in value marked, clipped to w as a whole.
 func (m Model) fieldIn(q search.Query, w int) func(prefix, value string) string {
 	return func(prefix, value string) string {
-		return prefix + m.highlightRow(value, q.Highlight(value, search.NameField), max(w-lipgloss.Width(prefix), 0))
+		room := max(w-lipgloss.Width(prefix), 0)
+		shape := m.rowCache.shape(m.shownQuery(), room, value, func() rowShape {
+			return shapeRow(value, q.Highlight(value, search.NameField), room)
+		})
+		return prefix + shape.draw(m.Options.Highlight, m.Phase)
 	}
 }
 
@@ -618,6 +622,12 @@ func highlight(s string, marks []bool, width int, hs settings.Highlight, phase i
 	if !ok {
 		return ""
 	}
+	return drawRuns(rs, marks, cut, hs, phase)
+}
+
+// drawRuns draws rs, already clipped, with the runes marked in marks in style
+// hs at animation step phase, then the "~" that says the text was cut.
+func drawRuns(rs []rune, marks []bool, cut bool, hs settings.Highlight, phase int) string {
 	if hs == settings.HighlightCursor || hs == settings.HighlightSpinline {
 		render := renderCursor
 		if hs == settings.HighlightSpinline {
@@ -670,17 +680,38 @@ func (m Model) highlight(s string, marks []bool, width int) string {
 // draws past the end of its text, shuriken, uses the cells the name leaves
 // free; every other style is drawn as highlight draws it.
 func highlightRow(s string, marks []bool, width int, hs settings.Highlight, phase int) string {
-	if hs != settings.HighlightShuriken {
-		return highlight(s, marks, width, hs, phase)
-	}
+	return shapeRow(s, marks, width).draw(hs, phase)
+}
+
+// rowShape is a Host list row's name once clipped to its room, with the runes
+// the query marks: everything about the row that does not change with the
+// animation step.
+type rowShape struct {
+	rs    []rune
+	marks []bool
+	cut   bool
+	free  int // cells the name leaves free in its room, where shuriken draws past the text
+	ok    bool
+}
+
+// shapeRow clips s to width cells and carries its marks along.
+func shapeRow(s string, marks []bool, width int) rowShape {
 	rs, marks, cut, ok := clipRunes(s, marks, width)
-	if !ok {
+	return rowShape{rs: rs, marks: marks, cut: cut, free: width - ansi.StringWidth(s), ok: ok}
+}
+
+// draw is the row in style hs at animation step phase.
+func (r rowShape) draw(hs settings.Highlight, phase int) string {
+	if !r.ok {
 		return ""
 	}
-	if cut {
-		return renderShuriken(rs, marks, 0, phase) + "~"
+	if hs != settings.HighlightShuriken {
+		return drawRuns(r.rs, r.marks, r.cut, hs, phase)
 	}
-	return renderShuriken(rs, marks, width-ansi.StringWidth(s), phase)
+	if r.cut {
+		return renderShuriken(r.rs, r.marks, 0, phase) + "~"
+	}
+	return renderShuriken(r.rs, r.marks, r.free, phase)
 }
 
 func (m Model) highlightRow(s string, marks []bool, width int) string {
