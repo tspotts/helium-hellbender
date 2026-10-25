@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -138,5 +139,27 @@ func TestProgressDrawsNoStylingOnAWriterThatIsNotAColourTerminal(t *testing.T) {
 	p.update(model.Progress{Source: "chef", Scope: model.ScopeResult{Scope: "prod", Status: model.StatusFailed, Err: "boom"}})
 	if got := sgr.FindAllString(buf.String(), -1); len(got) != 0 {
 		t.Errorf("styling escapes %q in %q", got, buf.String())
+	}
+}
+
+// Render emits full colour; the progress downsamples it to its writer's profile.
+func TestProgressStylesForTheProfileOfItsWriter(t *testing.T) {
+	for _, c := range []struct {
+		profile colorprofile.Profile
+		styled  bool
+	}{
+		{colorprofile.TrueColor, true},
+		{colorprofile.ANSI, true},
+		{colorprofile.NoTTY, false},
+	} {
+		t.Run(c.profile.String(), func(t *testing.T) {
+			var buf bytes.Buffer
+			p := newSyncProgress(&buf, func() time.Time { return time.Unix(1_700_000_000, 0) })
+			p.profile = c.profile
+			p.update(model.Progress{Source: "chef", Scope: model.ScopeResult{Scope: "prod", Status: model.StatusOK}})
+			if got := sgr.MatchString(buf.String()); got != c.styled {
+				t.Errorf("styled = %v, want %v in %q", got, c.styled, buf.String())
+			}
+		})
 	}
 }

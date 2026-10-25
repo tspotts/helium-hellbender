@@ -79,7 +79,6 @@ func hex2(t *testing.T, dec string) string {
 }
 
 func TestShurikenInATileIsBoldBlueAndUnderlinedAtEveryPhase(t *testing.T) {
-	withColor(t)
 	marks := []bool{false, true, true, false, true, true}
 	want := highlight("web-01", marks, 6, settings.HighlightShuriken, 0)
 	for phase := 1; phase < 72; phase++ {
@@ -132,7 +131,6 @@ func shurikenRow(t *testing.T, name string, marks []bool, width, phase int) []ce
 func plain(c cell) bool { return c == cell{r: c.r} }
 
 func TestShurikenFliesInFromTheRightAndDecelerates(t *testing.T) {
-	withColor(t)
 	// The star is airborne for steps 0 to 3. It lodges one blank cell past the
 	// name; its distance from there is 4, 2, 1, 0 cells.
 	for _, c := range []struct {
@@ -166,7 +164,6 @@ func TestShurikenFliesInFromTheRightAndDecelerates(t *testing.T) {
 }
 
 func TestShurikenLodgesAndFlashesBloodRedOnImpact(t *testing.T) {
-	withColor(t)
 	cells := shurikenRow(t, shortName, shortMarks, 20, 4)
 	n := len([]rune(shortName))
 	if len(cells) != n+2 {
@@ -196,7 +193,6 @@ func TestShurikenLodgesAndFlashesBloodRedOnImpact(t *testing.T) {
 }
 
 func TestShurikenFlashCoolsThroughMaroonBackToBlue(t *testing.T) {
-	withColor(t)
 	for _, c := range []struct {
 		phase          int
 		fg, bg, starFg string // bg "" means no background
@@ -219,7 +215,6 @@ func TestShurikenFlashCoolsThroughMaroonBackToBlue(t *testing.T) {
 }
 
 func TestShurikenUnderlineSweepsLeftAcrossTheMatchedRunesOnly(t *testing.T) {
-	withColor(t)
 	// "web-prod-01" is 11 runes; the front starts at 10 and moves 3 cells a step.
 	for _, c := range []struct {
 		phase int
@@ -246,7 +241,6 @@ func TestShurikenUnderlineSweepsLeftAcrossTheMatchedRunesOnly(t *testing.T) {
 }
 
 func TestShurikenStartsAgainAfterThirtySixSteps(t *testing.T) {
-	withColor(t)
 	for _, phase := range []int{0, 2, 4, 7} {
 		want := highlightRow(longName, longMarks, 30, settings.HighlightShuriken, phase)
 		for _, again := range []int{phase + 36, phase + 72} {
@@ -258,7 +252,6 @@ func TestShurikenStartsAgainAfterThirtySixSteps(t *testing.T) {
 }
 
 func TestShurikenNeverStylesAnUnmatchedRune(t *testing.T) {
-	withColor(t)
 	for phase := 0; phase < 36; phase++ {
 		for i, cl := range shurikenRow(t, longName, longMarks, 30, phase)[:len(longMarks)] {
 			if !longMarks[i] && !plain(cl) {
@@ -269,7 +262,6 @@ func TestShurikenNeverStylesAnUnmatchedRune(t *testing.T) {
 }
 
 func TestShurikenDrawsOnlyInTheCellsTheNameLeavesFree(t *testing.T) {
-	withColor(t)
 	n := len([]rune(shortName))
 	for phase := 0; phase < 36; phase++ {
 		draw := func(width int) string {
@@ -290,7 +282,6 @@ func TestShurikenDrawsOnlyInTheCellsTheNameLeavesFree(t *testing.T) {
 }
 
 func TestShurikenNeverOverflowsItsWidthOrMovesTheName(t *testing.T) {
-	withColor(t)
 	for width := 0; width <= 20; width++ {
 		for phase := 0; phase < 36; phase++ {
 			got := highlightRow(longName, longMarks, width, settings.HighlightShuriken, phase)
@@ -305,7 +296,6 @@ func TestShurikenNeverOverflowsItsWidthOrMovesTheName(t *testing.T) {
 }
 
 func TestShurikenCutNameKeepsItsClipMarkerAndHasNoStar(t *testing.T) {
-	withColor(t)
 	for phase := 0; phase < 36; phase++ {
 		got := highlightRow(longName, longMarks, 6, settings.HighlightShuriken, phase)
 		if plain := ansi.Strip(got); plain != "web-p~" {
@@ -315,7 +305,6 @@ func TestShurikenCutNameKeepsItsClipMarkerAndHasNoStar(t *testing.T) {
 }
 
 func TestShurikenStarIsOnTheHostListAndNotInTheHostDetail(t *testing.T) {
-	withColor(t)
 	m := New(fixedHosts(named("web-01"), named("web-02.example.com")), "name:web")
 	m.Options.Highlight = settings.HighlightShuriken
 	m.Phase = 4

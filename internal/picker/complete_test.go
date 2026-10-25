@@ -421,7 +421,6 @@ func TestEveryBoxLineFitsTheWidth(t *testing.T) {
 }
 
 func TestPreviewDrawsTheHighlightFromThePreviewedQuery(t *testing.T) {
-	withColor(t)
 	m := press(completing(regionHosts(3), "region:"), KeyTab, KeyDown)
 	// the typed Query marks nothing; the previewed one marks the region value
 	if want := row(m, "region", "r02", marks(3, 0)); !strings.Contains(m.View(100, 40), want) {

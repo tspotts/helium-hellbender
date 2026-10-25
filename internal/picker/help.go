@@ -3,7 +3,7 @@ package picker
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -136,7 +136,7 @@ func helpOverlay(base string, width, height int) string {
 	inner := lipgloss.NewStyle().Bold(true).Render(helpTitle) + "\n\n" + strings.Join(body, "\n")
 	boxW := min(width, lipgloss.Width(inner)+helpBoxFrame)
 	box := strings.Split(lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1).
-		Width(boxW-2).MaxWidth(boxW).Render(inner), "\n")
+		Width(boxW).MaxWidth(boxW).Render(inner), "\n")
 	if len(box) > height {
 		box = box[:max(height, 0)]
 	}

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -25,11 +25,11 @@ var (
 )
 
 // sourceColors tints a Source's tile by its type; other types are grey.
-var sourceColors = map[string]lipgloss.Color{
+var sourceColors = map[string]string{
 	"gcp": "#4285F4", "chef": "#F18B21", "inventory": "#3FB950", "relbase": "#26C6DA",
 }
 
-func sourceColor(typ string) lipgloss.Color {
+func sourceColor(typ string) string {
 	if c, ok := sourceColors[typ]; ok {
 		return c
 	}
@@ -523,7 +523,7 @@ func tileHeight(t tile, w int, hl hlFunc) int {
 // Overflow line when rows are left out.
 func tileBody(t tile, w, budget int, hl hlFunc) []string {
 	inner := w - tileChrome
-	badge := lipgloss.NewStyle().Foreground(lipgloss.Color("#1a1a1a")).Background(sourceColor(t.Type)).
+	badge := lipgloss.NewStyle().Foreground(lipgloss.Color("#1a1a1a")).Background(lipgloss.Color(sourceColor(t.Type))).
 		Bold(true).Padding(0, 1).Render(strings.ToUpper(clip(typeName(t), inner-badgeChrome)))
 	if t.Stale {
 		badge += " " + staleStyle.Render("STALE")
@@ -561,8 +561,8 @@ func tileBox(t tile, w int, lines []string, height int) string {
 	if t.Stale {
 		border = "#6b6b6b"
 	}
-	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(border).
-		Padding(0, 1).Width(w - 2).Height(height - 2).Render(strings.Join(lines, "\n"))
+	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color(border)).
+		Padding(0, 1).Width(w).Height(height).Render(strings.Join(lines, "\n"))
 }
 
 // rowLines is the lines one row of tile t takes, in a tile of inner width.
@@ -574,7 +574,7 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 			lines = append(lines, rowLines(t, tileRow{Field: kv[0], Value: kv[1]}, inner-4, hl)...)
 		}
 		box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#555555")).
-			Padding(0, 1).Width(inner - 2).
+			Padding(0, 1).Width(inner).
 			Render(strings.Join(lines, "\n"))
 		return append([]string{dimStyle.Render(r.Field)}, strings.Split(box, "\n")...)
 	}
