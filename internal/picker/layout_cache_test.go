@@ -75,7 +75,7 @@ func TestLayoutRebuiltOnPhaseWhenTileHasMatches(t *testing.T) {
 	m.Phase = 7
 	b := m.View(120, 30)
 	if a == b {
-		t.Skip("fixture has no match inside a tile")
+		t.Fatal("fixture has no match inside a tile, so Phase changes nothing here")
 	}
 	fresh := m
 	fresh.layouts = nil
