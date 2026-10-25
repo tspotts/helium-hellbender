@@ -35,8 +35,8 @@ type layoutEntry struct {
 }
 
 // detailLines returns the lines draw makes for tiles, from the cache when the
-// same layout was drawn before. draw is given an hlFunc that reports through
-// its second result whether it marked a match.
+// same layout was drawn before. draw sets *marked when a line it draws carries
+// a matched run.
 func (c *layoutCache) detailLines(key string, phase int, draw func(*bool) []string) []string {
 	if c == nil {
 		var marked bool
