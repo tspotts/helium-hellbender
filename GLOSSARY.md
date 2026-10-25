@@ -118,11 +118,11 @@ The "shown/total" figure under the Query line: how many Hosts match the Query.
 _Avoid_: Result count, hit count
 
 **Host list**:
-The scrolling list of Hosts that match the Query, one FQDN per line.
+The scrolling list of Hosts that match the Query, one FQDN per line, inside a bordered box titled "hosts".
 _Avoid_: Host selector, results, matches
 
 **Selection**:
-The Host-list entry that is highlighted, drawn with a marker at its left. Moving it is _selecting_ a Host, one Host at a time or a page at a time (_paging_: the Selection jumps by the number of Host list rows on screen and stops at the first or last Host). Pressing Enter on it is _choosing_ that Host, which starts Connect. Selecting never connects.
+The Host-list entry that is highlighted, drawn in reverse video. Moving it is _selecting_ a Host, one Host at a time or a page at a time (_paging_: the Selection jumps by the number of Host list rows on screen and stops at the first or last Host). Pressing Enter on it is _choosing_ that Host, which starts Connect. Selecting never connects.
 _Avoid_: Selected host (as a noun for the entry), current item
 
 **Layout**:
@@ -157,9 +157,9 @@ _Avoid_: Tile row (that is a field inside a tile), tile line
 One vertical stack of Source tiles with no gap rows between them, in the columns and packed-columns Tile flows. A column is as wide as its widest tile and narrower tiles are left-aligned in it. Columns sit side by side from the left.
 _Avoid_: Tile strip (that is horizontal)
 
-**Tile badge**:
-The first line of a Source tile: the Source's type in capitals, tinted by type. A STALE mark follows it when the tile's Scope is Stale, and the tile's border turns grey.
-_Avoid_: Tag, label, type chip
+**Tile title**:
+The text set into a Source tile's top border: the Source's name and the Scope, as `source · scope`, tinted by the Source's type. A STALE mark follows it when the tile's Scope is Stale, and the tile's border turns grey.
+_Avoid_: Tile badge, tag, label, type chip
 
 **Tile row**:
 One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A `name` address that only repeats the Observation's own name gets no Tile row: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
