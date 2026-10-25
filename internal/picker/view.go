@@ -349,16 +349,17 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 func (m Model) detail(h model.Host, width, budget int, q search.Query) []string {
 	tiles := sourceTiles(h)
 	key := layoutKey(tiles, width, budget, m.Options.TileFlow, m.Query, m.Options.Highlight)
-	return m.layouts.detailLines(key, m.Phase, func(marked *bool) []string {
-		hl := noting(q, func(_ search.Field, value string, room int, marks []bool) string {
-			return m.highlight(value, marks, room)
-		}, marked)
+	draw := func(value string, marks []bool, room int) string { return m.highlight(value, marks, room) }
+	return m.layouts.detailLines(key, m.Phase, func(rec *runRecorder) []string {
+		hl := func(f search.Field, value string, room int) string {
+			return rec.run(value, q.Highlight(value, f), room, draw)
+		}
 		t := renderTiles(tiles, width, budget, m.Options.TileFlow, hl)
 		if t == "" {
 			return nil
 		}
 		return strings.Split(t, "\n")
-	})
+	}, draw)
 }
 
 // renderTiles lays the tiles out in at most budget lines using the given Tile
