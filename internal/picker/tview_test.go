@@ -7,10 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
+	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // tviewSession is runTview on a SimulationScreen: keys go in through the
@@ -69,6 +71,19 @@ func startTview(t *testing.T, m Model, w, h int) *tviewSession {
 // startTviewBlinking is startTview with the Caret blinking every blink.
 func startTviewBlinking(t *testing.T, m Model, w, h int, blink time.Duration) *tviewSession {
 	t.Helper()
+	return startTviewSized(t, m, w, h, blink, "hosts")
+}
+
+// startTviewAnySize is startTview for sizes too small to show the Host list's
+// title: it waits for the first frame at that size and nothing more.
+func startTviewAnySize(t *testing.T, m Model, w, h int) *tviewSession {
+	t.Helper()
+	return startTviewSized(t, m, w, h, time.Hour, "")
+}
+
+// startTviewSized waits for a first frame at w x h that contains marker.
+func startTviewSized(t *testing.T, m Model, w, h int, blink time.Duration, marker string) *tviewSession {
+	t.Helper()
 	sim := &readySim{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), ready: make(chan struct{}), w: w, h: h}
 	s := &tviewSession{t: t, sim: sim, done: make(chan tviewResult, 1)}
 	go func() {
@@ -79,7 +94,7 @@ func startTviewBlinking(t *testing.T, m Model, w, h int, blink time.Duration) *t
 	<-sim.ready
 	s.waitFor(fmt.Sprintf("a %dx%d frame", w, h), func(screen string) bool {
 		_, cw, ch := sim.snapshot()
-		return cw == w && ch == h && strings.Contains(screen, "hosts")
+		return cw == w && ch == h && strings.Contains(screen, marker)
 	})
 	return s
 }
@@ -97,6 +112,12 @@ func (s *tviewSession) screen() string {
 				continue
 			}
 			b.WriteRune(c.Runes[0])
+			if ansi.StringWidth(string(c.Runes)) == 2 {
+				// The simulation keeps what an earlier frame drew in the cell a
+				// wide character covers; a terminal shows nothing there.
+				b.WriteRune(' ')
+				x++
+			}
 		}
 		lines[y] = strings.TrimRight(b.String(), " ")
 	}
@@ -207,7 +228,9 @@ func tviewHosts() []model.Host {
 
 func tviewModel(query string) Model {
 	hosts := tviewHosts()
-	return New(func(q string) []model.Host { return search.Run(hosts, search.Parse(q)) }, query)
+	m := New(func(q string) []model.Host { return search.Run(hosts, search.Parse(q)) }, query)
+	m.Options.Layout = settings.LayoutSideBySide // the Layout these tests were written against
+	return m
 }
 
 func TestTviewDrawsQueryLineMatchCountHostListAndSourceTile(t *testing.T) {
