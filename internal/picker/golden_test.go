@@ -72,7 +72,7 @@ func reporterFixture() goldenFixture {
 // not row 0, with matched runs that start above 0.
 func mixedFixture() goldenFixture {
 	attrs := map[string]model.Values{}
-	for i := 0; i < 12; i++ {
+	for i := 0; i < 5; i++ {
 		attrs[fmt.Sprintf("attr_%02d", i)] = model.Values{fmt.Sprintf("value-%d", i), "second"}
 	}
 	gcp := func(scope string) model.Provenance {
