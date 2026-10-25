@@ -209,20 +209,13 @@ func (m Model) fieldIn(q search.Query, w int) func(prefix, value string) string 
 	}
 }
 
-// hlIn returns the hlFunc that marks q's matches in a value that is not a Host name.
-func (m Model) hlIn(q search.Query) hlFunc {
-	return func(f search.Field, value string, room int) string {
-		return m.highlight(value, q.Highlight(value, f), room)
-	}
-}
-
 // stackedBody is the Host detail and the Host list lines in the stacked Layout
 // in room body lines. The list keeps its preferred rows (at least the
 // Selection) and the detail gets what is left.
 func (m Model) stackedBody(q search.Query, width, room int) (detail []string, listRows int) {
 	listPref := min(len(m.Matches), listMinRows)
 	if h, ok := m.Selected(); ok && room-1-listPref >= 1 {
-		detail = m.detail(h, width, room-1-listPref, m.hlIn(q))
+		detail = m.detail(h, width, room-1-listPref, q)
 	}
 	listRows = room
 	if len(detail) > 0 {
@@ -328,7 +321,7 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 	list := m.hostRows(m.fieldIn(q, listW), m.visibleRows(room))
 	var detail []string
 	if h, ok := m.Selected(); ok {
-		detail = m.detail(h, paneW, room, m.hlIn(q))
+		detail = m.detail(h, paneW, room, q)
 	}
 	rows := min(max(len(list), len(detail)), room)
 	divider := " " + dimStyle.Render("│") + " "
@@ -356,12 +349,20 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 // detail is the Host detail for h, as at most budget lines: its Source tiles
 // with their Overflow line, the "no sources" line, or nothing when not even one
 // tile fits. It has no caption of its own; the Selection row names the Host.
-func (m Model) detail(h model.Host, width, budget int, hl hlFunc) []string {
-	t := renderTiles(sourceTiles(h), width, budget, m.Options.TileFlow, hl)
-	if t == "" {
-		return nil
-	}
-	return strings.Split(t, "\n")
+func (m Model) detail(h model.Host, width, budget int, q search.Query) []string {
+	tiles := sourceTiles(h)
+	key := layoutKey(tiles, width, budget, m.Options.TileFlow, m.Query, m.Options.Highlight)
+	draw := m.highlight
+	return m.layouts.detailLines(key, m.Phase, func(rec *runRecorder) []string {
+		hl := func(f search.Field, value string, room int) string {
+			return rec.run(value, q.Highlight(value, f), room, draw)
+		}
+		t := renderTiles(tiles, width, budget, m.Options.TileFlow, hl)
+		if t == "" {
+			return nil
+		}
+		return strings.Split(t, "\n")
+	}, draw)
 }
 
 // renderTiles lays the tiles out in at most budget lines using the given Tile
