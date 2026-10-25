@@ -216,3 +216,16 @@ func TestTviewGoldenTileFlows(t *testing.T) {
 		}
 	}
 }
+
+func TestFlowTilesSaysHowManyAreLeftOutWhenALineIsSpareButNoTileFitsInIt(t *testing.T) {
+	// Two 20x3 tiles in a pane 24 wide and 4 high: only the first fits across,
+	// and the one spare line cannot hold another tile (paneTileMinHeight is 4),
+	// so it carries the Overflow line.
+	tiles := sourceTiles(model.Host{Sources: []model.Provenance{flowTile("a", 1, 12), flowTile("b", 1, 12)}})
+	for _, flow := range []settings.TileFlow{settings.TileFlowStrips, settings.TileFlowColumns, settings.TileFlowPackedColumns} {
+		l := flowTiles(tiles, 24, 4, flow)
+		if len(l.placed) != 1 || l.hidden != 1 || !l.overflow || l.rows != 4 {
+			t.Errorf("%v: placed %d, hidden %d, overflow %v, rows %d; want 1, 1, true, 4", flow, len(l.placed), l.hidden, l.overflow, l.rows)
+		}
+	}
+}
