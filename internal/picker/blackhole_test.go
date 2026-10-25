@@ -49,7 +49,6 @@ func channel(t *testing.T, hex string, k int) int {
 }
 
 func TestBlackholeAtRestIsBoldBlueAndUnmatchedTextIsUntouched(t *testing.T) {
-	withColor(t)
 	marks := []bool{false, false, false, false, true, true, true, true, false, false, false}
 	got := blackhole(t, "web-prod-01", marks, 0)
 	if runes(got) != "web-prod-01" {
@@ -66,7 +65,6 @@ func TestBlackholeAtRestIsBoldBlueAndUnmatchedTextIsUntouched(t *testing.T) {
 }
 
 func TestBlackholeStretchesTheMatchTowardItsMiddleAndLeavesOneStar(t *testing.T) {
-	withColor(t)
 	// Phase 12 is story step 48, and so on at four steps a phase.
 	for phase, want := range map[int]string{
 		9: "prod", 12: "╾ro╼", 14: "╌╾╼╌", 16: " ╴╶ ", 18: "    ", 20: "  ✦ ", 23: "    ",
@@ -78,7 +76,6 @@ func TestBlackholeStretchesTheMatchTowardItsMiddleAndLeavesOneStar(t *testing.T)
 }
 
 func TestBlackholeStarFadesAndStretchedCellsDim(t *testing.T) {
-	withColor(t)
 	star := func(phase int) cell { return blackhole(t, "prod", allMarked("prod"), phase)[2] }
 	if a, b := channel(t, star(19).fg, 0), channel(t, star(22).fg, 0); a <= b {
 		t.Errorf("the star did not fade: red channel %d at phase 19, %d at phase 22", a, b)
@@ -89,7 +86,6 @@ func TestBlackholeStarFadesAndStretchedCellsDim(t *testing.T) {
 }
 
 func TestBlackholeStartsAgainAfterTwentyFourPhases(t *testing.T) {
-	withColor(t)
 	for phase := 0; phase < blackholeLoop; phase++ {
 		a := highlight("web-prod-01", longMarks, 11, settings.HighlightBlackhole, phase)
 		b := highlight("web-prod-01", longMarks, 11, settings.HighlightBlackhole, phase+blackholeLoop)
@@ -100,7 +96,6 @@ func TestBlackholeStartsAgainAfterTwentyFourPhases(t *testing.T) {
 }
 
 func TestBlackholeNeverChangesTheWidthOfARun(t *testing.T) {
-	withColor(t)
 	for _, name := range []string{"p", "pr", "prod", "cluster-eu", "日本語", "ab日本"} {
 		for phase := 0; phase < blackholeLoop; phase++ {
 			got := highlight(name, allMarked(name), 40, settings.HighlightBlackhole, phase)
@@ -112,7 +107,6 @@ func TestBlackholeNeverChangesTheWidthOfARun(t *testing.T) {
 }
 
 func TestBlackholeFallsIntoEachMatchedRunOnItsOwn(t *testing.T) {
-	withColor(t)
 	marks := []bool{true, true, false, true, true}
 	if got := ansi.Strip(highlight("abcde", marks, 5, settings.HighlightBlackhole, 20)); got != " ✦c ✦" {
 		t.Errorf("two runs of two at phase 20 = %q, want a star in each and the unmatched c left alone", got)
