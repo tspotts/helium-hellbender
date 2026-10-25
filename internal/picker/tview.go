@@ -2,7 +2,6 @@ package picker
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -120,16 +119,17 @@ func (p *tviewPicker) arrange(w, h int) {
 	if p.m.sideBySideAt(w) {
 		p.body.SetDirection(tview.FlexColumn)
 		p.body.ResizeItem(p.hosts, 0, 2).ResizeItem(p.detail, 0, 3)
+		p.detail.budget = 0
 		return
 	}
 	p.body.SetDirection(tview.FlexRow)
-	need := 1 // the "no sources" line
-	if len(p.detail.tiles) > 0 {
-		heights := paneTileHeights(p.detail.tiles, w, math.MaxInt/2) // no height limit
-		need = max(sumInts(heights), paneTileMinHeight)
-	}
+	need := 1                                         // the "no sources" line
 	listMin := min(len(p.m.Matches), listMinRows) + 2 // rows and border
+	if len(p.detail.tiles) > 0 {
+		need = flowTiles(p.detail.tiles, w, h-listMin, p.m.Options.TileFlow).rows
+	}
 	detailH := max(min(need, h-listMin), 0)
+	p.detail.budget = max(h-listMin, 0)
 	p.body.ResizeItem(p.hosts, h-detailH, 0).ResizeItem(p.detail, detailH, 0)
 }
 
@@ -186,6 +186,7 @@ func (p *tviewPicker) redraw() {
 	}
 	h, _ := p.m.Selected()
 	p.detail.tiles = sourceTiles(h)
+	p.detail.flow = p.m.Options.TileFlow
 	p.detail.hl = highlighter(search.Parse(p.m.shownQuery()))
 }
 
