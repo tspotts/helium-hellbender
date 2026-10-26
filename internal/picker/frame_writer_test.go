@@ -64,7 +64,7 @@ func TestFrameWriterMatchesFullRepaint(t *testing.T) {
 		testFrame{"hyperlink changes", []string{"\x1b]8;;http://example.org\x07link\x1b]8;;\x07 after", "second"}, 30, 2},
 		testFrame{"full-width hyperlink row", []string{"\x1b]8;;http://example.org/a/long/url/that/is/not/cells\x07abcdefghijklmnopqrstuvwxyz1234\x1b]8;;\x07", "second"}, 30, 2},
 		testFrame{"shorter hyperlink row", []string{"\x1b]8;;http://example.org/a/long/url/that/is/not/cells\x07abcdef\x1b]8;;\x07", "second"}, 30, 2},
-		testFrame{"unchanged",[]string{"\x1b]8;;http://example.org\x07link\x1b]8;;\x07 after", "second"}, 30, 2},
+		testFrame{"unchanged", []string{"\x1b]8;;http://example.org\x07link\x1b]8;;\x07 after", "second"}, 30, 2},
 	)
 
 	fw := newFrameWriter()
