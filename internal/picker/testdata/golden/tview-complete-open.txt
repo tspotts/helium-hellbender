@@ -7,10 +7,10 @@
   cobalt 0
   region:alpha · 2 hosts · 1/3 · type to narrow
   2/2  · previewing region:alpha
-┌──────────────── hosts ───────────────┐┌───────────────────────── inv · s ────────────────────────┐
-│h1.example.com                        ││ env     prod                                             │
-│h2.example.com                        ││ region  alpha                                            │
-│                                      │└──────────────────────────────────────────────────────────┘
+┌──────────────── hosts ───────────────┐┌─── inv · s ───┐
+│h1.example.com                        ││ env     prod  │
+│h2.example.com                        ││ region  alpha │
+│                                      │└───────────────┘
 │                                      │
 │                                      │
 │                                      │
