@@ -29,10 +29,11 @@ func Run(m Model, in *os.File, out io.Writer) (Action, error) {
 // even when nothing changes, which was almost all of the Picker's idle CPU. A
 // static style redraws only on a key press or a Caret blink, so it needs little
 // more than keys to feel immediate; an Animated one redraws every shimmerEvery
-// (12.5 Hz) and needs a rate comfortably above that so no Phase is dropped.
+// (12.5 Hz) and needs a rate above that, and one whose frame period divides it,
+// so no Phase is dropped and each lands on whole frames: 25 is two per Phase.
 const (
 	staticFPS   = 10
-	animatedFPS = 30
+	animatedFPS = 25
 )
 
 // rendererFPS is the renderer's maximum frame rate for a Highlight style.
