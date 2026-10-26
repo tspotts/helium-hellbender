@@ -58,8 +58,9 @@ mkdir -p "$scratch"
 touch "$scratch/$marker"
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$scratch"' EXIT
 
-# The normal build, not the hhtest one: the demo shows what ships.
-CGO_ENABLED=0 go build -o "$scratch/hh" ./cmd/hh
+# The shipped build plus the hhtest tag, whose only effect is to honour
+# HH_GCP_ENDPOINT so the GCP Source can reach the demo GCP server.
+CGO_ENABLED=0 go build -tags hhtest -o "$scratch/hh" ./cmd/hh
 eval "$(scripts/demo/env.sh "$scratch/env" "$scratch/hh")"
 
 gallery=0
@@ -134,7 +135,7 @@ shared_hash() {
   {
     echo "$max $style_max $outdir"
     cat scripts/demo/settings.tape scripts/demo/prelude.tape scripts/demo/env.sh \
-      scripts/demo/fleet.sh scripts/demo/fleet.tsv scripts/demo/bin/* scripts/demo/chef/*.go \
+      scripts/demo/fleet.sh scripts/demo/fleet.tsv scripts/demo/bin/* scripts/demo/chef/*.go scripts/demo/gcp/*.go scripts/demo/relbase/*.go \
       internal/chef/fakechef/*.go "$scratch/hh"
   } | shasum -a 256 | cut -d' ' -f1
 }
