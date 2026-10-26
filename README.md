@@ -85,6 +85,17 @@ hh example-config          # print a sample config.toml with every setting
 hh --version
 ```
 
+## Performance Baseline
+
+`perf/baseline.json` records what the Picker frame, Search, the merge and a Cache load cost on 600 Hosts, and the heap a loaded Cache holds.
+
+```sh
+make perf          # holds those to the Baseline; run before goreleaser release
+make perf-update   # re-records the Baseline from this machine
+```
+
+Allocations and bytes may pass 10% over the Baseline; time may pass 100% over it, as a tripwire for gross regressions only. The time figures were recorded on the machine named in the file, so re-record on yours before trusting a time failure. A Picker frame's allocations are also checked by `make check`. A change that moves the Baseline on purpose commits the `make perf-update` diff and says why in the PR.
+
 ## Profiling the picker
 
 For contributors measuring the picker's CPU use:
