@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
-
-	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
 // The tview Picker. It is built beside the bubbletea one in terminal.go and is
@@ -44,11 +42,8 @@ type tviewPicker struct {
 	act Action
 	app *tview.Application
 
-	query, count, footer, hints *tview.TextView
-	detail                      *detailPane
-	hosts                       *hostList
-	root                        *tview.Flex
-	pages                       *tview.Pages
+	query, count, tile *tview.TextView
+	hosts              *tview.Table
 
 	listedFor string // the Query the Host list rows were built for
 	listed    bool
@@ -56,52 +51,27 @@ type tviewPicker struct {
 
 func newTviewPicker(m Model) *tviewPicker {
 	p := &tviewPicker{
-		m:      m,
-		app:    tview.NewApplication(),
-		query:  tview.NewTextView().SetDynamicColors(true),
-		count:  tview.NewTextView().SetDynamicColors(true),
-		footer: tview.NewTextView().SetDynamicColors(true),
-		hints:  tview.NewTextView().SetDynamicColors(true),
-		detail: newDetailPane(),
-		hosts:  &hostList{tview.NewTable().SetSelectable(true, false)},
+		m:     m,
+		app:   tview.NewApplication(),
+		query: tview.NewTextView().SetDynamicColors(true),
+		count: tview.NewTextView().SetDynamicColors(true),
+		tile:  tview.NewTextView().SetDynamicColors(true),
+		hosts: tview.NewTable().SetSelectable(true, false),
 	}
 	p.hosts.SetSelectedStyle(tcell.StyleDefault.Reverse(true)).SetBorder(true).SetTitle(" hosts ")
-	body := tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.detail, 0, 3, false)
-	p.root = tview.NewFlex().SetDirection(tview.FlexRow).
+	p.tile.SetBorder(true)
+	body := tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.tile, 0, 3, false)
+	root := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(p.query, 1, 0, false).
 		AddItem(p.count, 1, 0, false).
-		AddItem(body, 0, 1, false).
-		AddItem(p.footer, 0, 0, false).
-		AddItem(p.hints, 1, 0, false)
-	p.pages = tview.NewPages().AddPage("picker", p.root, true, true).AddPage("help", newHelpBox(), true, false)
-	// The Query line is laid out for the width it is drawn at, which is only
-	// known then: the hint beside the Query is left out when it does not fit.
-	p.query.SetDrawFunc(func(_ tcell.Screen, x, y, w, h int) (int, int, int, int) {
-		p.query.SetText(p.queryLine(w))
-		return x, y, w, h
-	})
-	p.app.SetRoot(p.pages, true).SetFocus(p.query)
+		AddItem(body, 0, 1, false)
+	p.app.SetRoot(root, true).SetFocus(p.query)
 	p.app.SetInputCapture(func(ev *tcell.EventKey) *tcell.EventKey {
 		p.apply(keysFromEvent(ev))
 		return nil
 	})
 	p.redraw()
 	return p
-}
-
-// hostList is the Host list's table. tview restyles the whole Selection row,
-// which would drop the Highlight's marks from it, so Draw puts the row's text
-// back over the reverse video with its marks.
-type hostList struct{ *tview.Table }
-
-func (l *hostList) Draw(screen tcell.Screen) {
-	l.Table.Draw(screen)
-	row, _ := l.GetSelection()
-	offset, _ := l.GetOffset()
-	x, y, w, h := l.GetInnerRect()
-	if cell := l.GetCell(row, 0); cell != nil && row >= offset && row-offset < h {
-		tview.Print(screen, "[::r]"+cell.Text, x, y+row-offset, w, tview.AlignLeft, tcell.ColorDefault)
-	}
 }
 
 // blinkCaret toggles the Caret every period until stop closes.
@@ -141,29 +111,15 @@ func (p *tviewPicker) apply(keys []Key) {
 }
 
 func (p *tviewPicker) redraw() {
+	p.query.SetText(p.queryLine())
 	p.count.SetText(fmt.Sprintf("[gray]  %d/%d", len(p.m.Matches), len(p.m.Matches)))
 	p.listHosts()
-	p.hints.SetText("[gray]" + tview.Escape(p.m.keyHints()))
-	p.footer.SetText(tview.Escape(p.m.Footer))
-	footerRows := 0
-	if p.m.Footer != "" {
-		footerRows = 1
-	}
-	p.root.ResizeItem(p.footer, footerRows, 0)
-	if p.m.HelpOpen {
-		p.pages.ShowPage("help")
-	} else {
-		p.pages.HidePage("help")
-	}
-	h, _ := p.m.Selected()
-	p.detail.tiles = sourceTiles(h)
-	p.detail.hl = highlighter(search.Parse(p.m.shownQuery()))
+	p.drawTile()
 }
 
 // queryLine is the prompt and the Query, with the Caret in reverse video over
-// the character it is on, or over a blank at the end, then the hint when it
-// fits beside a Query of at least queryMinRoom cells in width cells.
-func (p *tviewPicker) queryLine(width int) string {
+// the character it is on, or over a blank at the end.
+func (p *tviewPicker) queryLine() string {
 	rs := []rune(p.m.Query)
 	caret := min(max(p.m.Caret, 0), len(rs))
 	under, after := " ", ""
@@ -171,14 +127,10 @@ func (p *tviewPicker) queryLine(width int) string {
 		under, after = string(rs[caret]), string(rs[caret+1:])
 	}
 	const prompt = "[#C792EA::b]❯ [-:-:-]"
-	line := prompt + tview.Escape(string(rs[:caret])+under+after)
-	if p.m.CaretOn {
-		line = prompt + tview.Escape(string(rs[:caret])) + "[::r]" + tview.Escape(under) + "[-:-:-]" + tview.Escape(after)
+	if !p.m.CaretOn {
+		return prompt + tview.Escape(string(rs[:caret])+under+after)
 	}
-	if hw := ansi.StringWidth(p.m.hint); hw > 0 && width-2-hintGap-hw >= queryMinRoom {
-		line += strings.Repeat(" ", hintGap) + "[gray]" + tview.Escape(p.m.hint)
-	}
-	return line
+	return prompt + tview.Escape(string(rs[:caret])) + "[::r]" + tview.Escape(under) + "[-:-:-]" + tview.Escape(after)
 }
 
 // listHosts rebuilds the Host list's rows when the Query changed, so the
@@ -186,15 +138,55 @@ func (p *tviewPicker) queryLine(width int) string {
 // Host the Model points at. This is not the per-frame memoisation the spec
 // leaves out: without it every key press would reset the table's scroll.
 func (p *tviewPicker) listHosts() {
-	if shown := p.m.shownQuery(); !p.listed || p.listedFor != shown {
-		q := search.Parse(shown)
+	if !p.listed || p.listedFor != p.m.Query {
 		p.hosts.Clear()
 		for i, h := range p.m.Matches {
-			p.hosts.SetCell(i, 0, tview.NewTableCell(hostName(q, h.Name)).SetExpansion(1))
+			p.hosts.SetCell(i, 0, tview.NewTableCell(tview.Escape(h.Name)).SetExpansion(1))
 		}
-		p.listed, p.listedFor = true, shown
+		p.listed, p.listedFor = true, p.m.Query
 	}
 	p.hosts.Select(p.m.Cursor, 0)
+}
+
+// drawTile draws the Selection's first Source as a tile whose top border
+// carries the Tile title: Source and Scope, tinted by the Source's type, and a
+// STALE mark with a grey border when the Scope is Stale.
+func (p *tviewPicker) drawTile() {
+	h, _ := p.m.Selected()
+	tiles := sourceTiles(h)
+	if len(tiles) == 0 {
+		p.tile.SetBorderColor(staleGrey).SetTitle("")
+		p.tile.SetText("[gray]no sources")
+		return
+	}
+	t := tiles[0]
+	tint := tcell.GetColor(sourceColor(t.Type))
+	title := fmt.Sprintf(" %s · %s ", tview.Escape(t.Source), tview.Escape(t.Scope))
+	border := tint
+	if t.Stale {
+		title += "[#FF6B6B::b]STALE[-:-:-] "
+		border = staleGrey
+	}
+	p.tile.SetBorderColor(border).SetTitle(title).SetTitleColor(tint)
+
+	keyW := 0
+	for _, r := range t.Rows {
+		if !r.Boxed {
+			keyW = max(keyW, utf8.RuneCountInString(r.Field))
+		}
+	}
+	var b strings.Builder
+	for _, r := range t.Rows {
+		if r.Boxed {
+			fmt.Fprintf(&b, "[gray]%s[-]\n", tview.Escape(r.Field))
+			for _, kv := range r.Pairs {
+				fmt.Fprintf(&b, "  [gray]%s[-]  %s\n", tview.Escape(kv[0]), tview.Escape(kv[1]))
+			}
+			continue
+		}
+		fmt.Fprintf(&b, "[gray]%s[-]%s  %s\n", tview.Escape(r.Field), strings.Repeat(" ", keyW-utf8.RuneCountInString(r.Field)), tview.Escape(r.Value))
+	}
+	p.tile.SetText(b.String())
 }
 
 // keysFromEvent maps a tcell key press to the Keys the Picker applies. A key
