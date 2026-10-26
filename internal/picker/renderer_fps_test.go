@@ -46,8 +46,8 @@ func TestRendererFPSKeepsUpWithAnimation(t *testing.T) {
 }
 
 // A Phase should land on whole frames: the frame period has to divide the
-// shimmer period exactly, or frames fall unevenly against Phases.
-func TestRendererFPSDividesShimmerPeriod(t *testing.T) {
+// Phase period exactly, or frames fall unevenly against Phases.
+func TestRendererFPSDividesPhasePeriod(t *testing.T) {
 	for _, name := range settings.HighlightNames() {
 		s, err := settings.ParseHighlight(name)
 		if err != nil {
@@ -62,7 +62,7 @@ func TestRendererFPSDividesShimmerPeriod(t *testing.T) {
 			continue
 		}
 		if period := time.Second / time.Duration(fps); shimmerEvery%period != 0 {
-			t.Errorf("%v: frame period %v does not divide the %v shimmer period", s, period, shimmerEvery)
+			t.Errorf("%v: frame period %v does not divide the %v Phase period", s, period, shimmerEvery)
 		}
 	}
 }
