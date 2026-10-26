@@ -50,6 +50,58 @@ func BenchmarkViewFrame(b *testing.B) {
 	}
 }
 
+// denseHosts is n Hosts shaped like a real Cache (#283): long FQDNs, three
+// Sources and about 16 labels and attributes each, with "dbpaymentsshard" in
+// the name and in several values. The first match of them are the ones the
+// Query matches; the rest are other fleets.
+func denseHosts(n, match int) []model.Host {
+	var hs []model.Host
+	for i := 0; i < n; i++ {
+		fleet := "webfrontend"
+		if i < match {
+			fleet = "dbpaymentsshard"
+		}
+		name := fmt.Sprintf("%s%03da.us-central1-a.c.etsy-vitess-prod.internal", fleet, i)
+		hs = append(hs, model.Host{
+			Name:    name,
+			Aliases: []string{fmt.Sprintf("%s%03da", fleet, i)},
+			Sources: []model.Provenance{
+				{Source: "chef", SourceType: "chef", Scope: "chef",
+					Addresses: []model.Address{{Kind: model.KindInternal, Value: fmt.Sprintf("10.248.%d.%d", i/250, i%250)}},
+					Attributes: map[string]model.Values{"platform_version": {"22.04"}, "policy_group": {"stable"},
+						"policy_name": {fleet}}},
+				{Source: "gcp", SourceType: "gcp", Scope: "etsy-vitess-prod",
+					Labels: []string{"cluster=" + fleet, "cost_center=syseng", "dataset=" + fleet,
+						"goog-terraform-provisioned=true", "keyspace=etsy_payments_shard", "lifecycle=production", "team=storage"},
+					Attributes: map[string]model.Values{"instance_id": {fmt.Sprint(324123446719117280 + i)},
+						"machine_type": {"n2-highmem-16"}, "project": {"etsy-vitess-prod"}, "zone": {"us-central1-a"}}},
+				{Source: "relbase", SourceType: "relbase", Scope: "relbase",
+					Attributes: map[string]model.Values{"dataset": {"etsy_payments_shard_-06"},
+						"db": {"vitess_native__etsy_payments_shard__-06_A"}, "db_class": {"etsy_payments_shard"},
+						"enabled": {"true"}, "is_vitess_native": {"true"}, "keyrange": {"-06"}, "side": {"A"},
+						"tablet_type": {"master"}, "zone": {"us-central1-a"}}},
+			},
+		})
+	}
+	return hs
+}
+
+// BenchmarkViewFrameDense is the cost of one animated View of the #283
+// scenario: 600 Hosts, 120 matching, 160x40, side-by-side, plasma. The 30-Host
+// BenchmarkViewFrame under-reports it: a full screen costs much more.
+// Run: go test ./internal/picker -run '^$' -bench ViewFrameDense -benchmem
+func BenchmarkViewFrameDense(b *testing.B) {
+	hs := denseHosts(600, 120)
+	m := New(func(q string) []model.Host { return search.Run(hs, search.Parse(q)) }, "dbpaymentsshard")
+	m.Options.Highlight = settings.HighlightPlasma
+	m.Options.Layout = settings.LayoutSideBySide
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		m.Phase = i
+		m.View(160, 40)
+	}
+}
+
 // BenchmarkViewFrameMixed is BenchmarkViewFrame on the mixed golden fixture:
 // several Sources and large tiles, in both Layouts, so the tile layout is
 // measured every frame.

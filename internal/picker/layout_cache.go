@@ -75,7 +75,7 @@ func (r *runRecorder) run(value string, marks []bool, room int, draw runDraw) st
 	if !slices.Contains(marks, true) {
 		return out // plain text: the same at every Phase
 	}
-	w := ansi.StringWidth(out)
+	w := cells(out)
 	token := strings.Repeat(string(rune(slotRuneBase+len(r.slots))), w)
 	if r.plain || w == 0 || len(r.slots) >= 0xFFFD || ansi.StringWidth(token) != w {
 		r.opaque = true
@@ -94,7 +94,7 @@ func fill(lines []string, slots []runSlot, draw runDraw) ([]string, bool) {
 	out := slices.Clone(lines)
 	for _, s := range slots {
 		fresh := draw(s.value, s.marks, s.room)
-		if ansi.StringWidth(fresh) != s.width {
+		if cells(fresh) != s.width {
 			return nil, false
 		}
 		found := false
