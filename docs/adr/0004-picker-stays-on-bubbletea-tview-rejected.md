@@ -1,5 +1,7 @@
 # The Picker stays on bubbletea: a tview rewrite was tried and abandoned
 
+_Partly superseded by [ADR 0005](0005-picker-draws-its-own-frames.md): the Picker later drew its own frames instead of using bubbletea's renderer. The tview rejection stands._
+
 After the Picker's own render work (#248–#251, #255–#257), #252 still measured 7% CPU animated against a 3% target. The profile put the cost in bubbletea's renderer, not in `Model.View`. On 2026-10-25 the Picker was rewritten on tview (on tcell) in the hope of a lower figure: Tile flows, Highlight styles, the Completion box, the Help box and the Layouts were ported, and `hh` was switched over. The rewrite was then abandoned and reverted. The Picker is drawn by bubbletea v2 and lipgloss, as at #257.
 
 What was measured (pty, 600 Hosts, 160x40, plasma Highlight, side-by-side Layout, Query `dbpaymentsshard`, `hh` built with `-tags hhprofile`):
