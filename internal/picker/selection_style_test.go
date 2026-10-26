@@ -129,6 +129,18 @@ func TestSelectionStyleArrowsPointBothWaysAndTheFooterNamesTheHost(t *testing.T)
 	}
 }
 
+func TestSelectionStyleArrowsNameTheHostWhileCompletionIsOffered(t *testing.T) {
+	m := completing(regionHosts(8), "region:")
+	m.Options.SelectionStyle = settings.SelectionStyleArrows
+	h, ok := m.Selected()
+	if !ok {
+		t.Fatal("no Selection")
+	}
+	if v := strip(m.View(100, 24)); !strings.Contains(v, "enter: connect to "+h.Name+"  esc: cancel  tab: complete") {
+		t.Errorf("footer does not name the Host:\n%s", v)
+	}
+}
+
 func TestOtherSelectionStylesLeaveTheFooterAlone(t *testing.T) {
 	for _, s := range []settings.SelectionStyle{settings.SelectionStyleMarker, settings.SelectionStyleBar, settings.SelectionStyleFocus, settings.SelectionStyleTint} {
 		if v := strip(selectionModel(s, settings.LayoutStacked).View(60, 20)); !strings.Contains(v, "enter: connect  esc: cancel") {
