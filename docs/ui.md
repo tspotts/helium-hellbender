@@ -31,6 +31,20 @@ With `"auto"` the width is checked on every frame, so resizing the window switch
 
 The rest of this page describes the Stacked layout; the side-by-side Layout shows the same parts.
 
+## Selection styles
+
+The `picker_selection` setting picks how the Host list draws the Selection, the Host that Enter connects to. Try one for a run with `hh --picker-selection NAME`.
+
+| `picker_selection` | Look |
+| --- | --- |
+| `"marker"` (default) | A `▌` at the left of the row. |
+| `"bar"` | The whole row filled with the accent colour, with a `▶` at its left. |
+| `"focus"` | A `❯` at the left, the row bold, and every other row faint. |
+| `"tint"` | The whole row tinted, with a `▶` at its left and `⏎ connect` at its right. The hint is left out when the row has no room for it. |
+| `"arrows"` | The whole row tinted between a `▶` and a `◀`, and the Key hints name the Host: `enter: connect to web-01.prod.example.com`. |
+
+Every style works at any terminal width and in both Layouts. Only the Selection's row changes, except under `"focus"`, which dims the others.
+
 ## Highlight styles
 
 The `picker_highlight` setting picks how the Highlight is drawn. Every style is bold or otherwise emphasised; only `"underline"` is meant for terminals and themes without colour. See every style in action in the [Highlight style gallery](highlight-gallery.md).
