@@ -142,7 +142,7 @@ var settingFlags = []string{
 	"--probe-ssh-config", "--no-probe-ssh-config",
 	"--picker-layout", "--tile-flow", "--picker-highlight",
 	"--picker-autocomplete", "--no-picker-autocomplete",
-	"--picker-empty-choices",
+	"--picker-empty-choices", "--picker-selection",
 }
 
 func TestUsageTextNamesEverySettingFlag(t *testing.T) {
