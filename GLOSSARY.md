@@ -212,3 +212,7 @@ _Avoid_: Live filter
 **Key hints**:
 The last line of the Picker, listing the keys to choose a Host (Connect) and to cancel.
 _Avoid_: Status bar, help line, shortcuts
+
+**Performance Baseline**:
+The committed record of what the Picker's frame, Search and Cache load cost, in allocations, bytes and time, and the memory a loaded Cache holds, as of the latest release. A change that exceeds it by more than its margin is a performance regression, and the Baseline moves only when a change says so on purpose.
+_Avoid_: Benchmark (a benchmark is one measurement; the Baseline is the agreed limits)
