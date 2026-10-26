@@ -1,5 +1,5 @@
 # Generated demo fleet: one row per Observation. Edit this table to add hosts.
-# Columns (tab-separated): source, fqdn, ip, groups, vars. A source is `chef`
+# Columns (tab-separated): source, fqdn, ip, groups, vars. A source is `chef`,
 # `inv:<file>` (one inventory file, so one Scope), `gcp` or `relbase`. Groups
 # apply to inv, gcp and relbase rows only; vars are space-separated key=value,
 # or - for none.
@@ -91,8 +91,8 @@ gcp	app-01.prod.example.com	10.10.0.16	env=prod,team=platform,service=checkout,c
 gcp	batch-01.prod.example.com	10.70.0.41	env=prod,team=data,job=nightly-etl,cost_center=cc-4410	project=demo-prod zone=us-east1-b machine_type=c2-standard-16 instance_id=5518820034917
 gcp	ml-01.stage.example.com	10.70.0.42	env=stage,team=research,gpu=a100	project=demo-stage zone=us-central1-f machine_type=a2-highgpu-1g instance_id=9045532716650
 # Relbase database hosts: not in Chef or inventory. Several serve more than one db.
-relbase	mysql-orders-01.db.example.com	-	orders,orders_archive,orders_audit	keyrange=- tablet_type=primary
+relbase	mysql-orders-01.db.example.com	-	orders,orders_archive,orders_audit	keyrange=- tablet_type=master
 relbase	mysql-orders-02.db.example.com	-	orders,orders_archive,orders_audit	keyrange=- tablet_type=replica
-relbase	mysql-users-01.db.example.com	-	users	keyrange=-80 tablet_type=primary
-relbase	mysql-users-02.db.example.com	-	users	keyrange=80- tablet_type=primary
+relbase	mysql-users-01.db.example.com	-	users	keyrange=-80 tablet_type=master
+relbase	mysql-users-02.db.example.com	-	users	keyrange=80- tablet_type=master
 relbase	mysql-catalog-01.db.example.com	-	catalog,search_index	keyrange=-55 tablet_type=replica
