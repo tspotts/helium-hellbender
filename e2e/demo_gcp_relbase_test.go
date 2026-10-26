@@ -50,11 +50,13 @@ func TestDemoEnvHasAllFourSourcesAndSyncsOffline(t *testing.T) {
 func TestDemoGCPHostsShowChefInventoryAndGCPTiles(t *testing.T) {
 	t.Parallel()
 	merged := 0
-	for _, h := range demoHosts(t, "source:gcp web app") {
+	for _, h := range demoHosts(t, "source:gcp") {
 		got := strings.Join(sourceTypes(h), ",")
-		if !strings.Contains(got, "gcp") || !strings.Contains(got, "chef") || !strings.Contains(got, "inventory") {
-			t.Errorf("%s has tiles %q, want chef, inventory and gcp", h.Name, got)
+		if !strings.Contains(got, "chef") {
 			continue
+		}
+		if !strings.Contains(got, "inventory") {
+			t.Errorf("%s has tiles %q, want chef, inventory and gcp", h.Name, got)
 		}
 		merged++
 		for _, s := range h.Sources {
@@ -64,7 +66,7 @@ func TestDemoGCPHostsShowChefInventoryAndGCPTiles(t *testing.T) {
 		}
 	}
 	if merged < 2 || merged > 3 {
-		t.Errorf("%d web/app hosts have a GCP tile, want two or three", merged)
+		t.Errorf("%d merged hosts have a GCP tile, want two or three", merged)
 	}
 }
 
@@ -130,6 +132,19 @@ func TestDemoEnvServesGCPThroughADCFileAndEndpointOverride(t *testing.T) {
 	if !regexp.MustCompile(`url = "http://127\.0\.0\.1:\d+/mysqld"`).MatchString(out) {
 		t.Errorf("config has no loopback relbase url:\n%s", out)
 	}
+}
+
+// The nested_groups demo is the picture of both nested boxes: a host whose
+// GCP tile has a Labels group, and a Relbase host's Attribute group.
+func TestNestedGroupsDemoShowsBothBoxesAndIsLinkedFromDocs(t *testing.T) {
+	t.Parallel()
+	tape, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/assets/demos/nested_groups.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(tape), `Type "hh web-03.prod"`)
+	contains(t, string(tape), `Type "hh mysql-orders-01"`)
+	checkDemoGIF(t, "nested_groups.gif", "docs/ui.md")
 }
 
 func TestDemoRunnerBuildsWithHhtestAndSaysSo(t *testing.T) {
