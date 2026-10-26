@@ -146,21 +146,21 @@ var sgrSeq = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 func TestFilledSelectionRowsKeepTheirBackgroundUnderEveryHighlight(t *testing.T) {
 	for _, s := range []settings.SelectionStyle{settings.SelectionStyleBar, settings.SelectionStyleTint, settings.SelectionStyleArrows} {
-		on := "\x1b[" + tintSGR + "m"
+		bg := "\x1b[" + tintSGR + "m"
 		if s == settings.SelectionStyleBar {
-			on = "\x1b[" + barSGR + "m"
+			bg = "\x1b[" + barSGR + "m"
 		}
-		for hs := settings.HighlightUnderline; hs <= settings.HighlightSpinline; hs++ {
+		for highlight := settings.HighlightUnderline; highlight <= settings.HighlightSpinline; highlight++ {
 			for _, phase := range []int{0, 1, 7, 23} {
 				m := selectionModel(s, settings.LayoutStacked)
-				m.Query, m.Options.Highlight, m.Phase = "host", hs, phase
+				m.Query, m.Options.Highlight, m.Phase = "host", highlight, phase
 				m.refresh()
 				_, raw := rowLine(t, m.View(60, 20), "▶ ")
 				seqs := sgrSeq.FindAllString(raw, -1)
-				for i, q := range seqs {
-					reset := q == "\x1b[m" || q == "\x1b[0m" || q == "\x1b[49m"
-					if reset && i+1 < len(seqs) && seqs[i+1] != on {
-						t.Errorf("%v under highlight %v phase %d: %q is not followed by the row's background in %q", s, hs, phase, q, raw)
+				for i, seq := range seqs {
+					reset := seq == "\x1b[m" || seq == "\x1b[0m" || seq == "\x1b[49m"
+					if reset && i+1 < len(seqs) && seqs[i+1] != bg {
+						t.Errorf("%v under highlight %v phase %d: %q is not followed by the row's background in %q", s, highlight, phase, seq, raw)
 						break
 					}
 				}
