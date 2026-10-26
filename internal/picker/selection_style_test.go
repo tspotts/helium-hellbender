@@ -107,9 +107,10 @@ func TestSelectionStyleTintTintsTheRowAndSpellsOutEnter(t *testing.T) {
 }
 
 func TestSelectionStyleTintKeepsTheRowWhenTheHintDoesNotFit(t *testing.T) {
-	m := selectionModel(settings.SelectionStyleTint, settings.LayoutStacked)
-	p, _ := rowLine(t, m.View(12, 20), "host-2")
-	if strings.Contains(p, "connect") || ansi.StringWidth(p) > 12 {
+	m := New(fixedHosts(named("a-rather-long-host-name.example.com")), "")
+	m.Options.SelectionStyle = settings.SelectionStyleTint
+	p, _ := rowLine(t, m.View(30, 20), "a-rather")
+	if strings.Contains(p, "connect") || ansi.StringWidth(p) > 30 {
 		t.Errorf("selected row = %q", p)
 	}
 }

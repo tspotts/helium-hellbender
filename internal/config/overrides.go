@@ -56,6 +56,8 @@ var overrideFlags = []overrideFlag{
 	boolFlag("picker-autocomplete", func(s *Settings, v bool) { s.PickerAutocomplete = v }),
 	enumFlag("picker-empty-choices", discard(settings.ParseEmptyChoices),
 		func(s *Settings, v string) { s.PickerEmptyChoices = v }),
+	enumFlag("picker-selection", discard(settings.ParseSelectionStyle),
+		func(s *Settings, v string) { s.PickerSelection = v }),
 }
 
 func boolFlag(name string, set func(*Settings, bool)) overrideFlag {

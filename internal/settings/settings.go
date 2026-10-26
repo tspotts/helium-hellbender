@@ -16,6 +16,8 @@ type PickerOptions struct {
 	TileFlow     TileFlow
 	Highlight    Highlight
 	EmptyChoices EmptyChoices
+
+	SelectionStyle SelectionStyle
 }
 
 // wantList joins names as "a, b or c" for an error message.
