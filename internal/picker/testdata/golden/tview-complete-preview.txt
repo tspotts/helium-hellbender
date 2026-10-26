@@ -1,0 +1,30 @@
+# Golden frame of the tview Picker's Choice preview, generated from our own screen, not a recording of an external tool.
+# Rune grid, then the runs of cells with reverse, bold or underline set. Regenerate: go test ./internal/picker -run Golden -update
+== rune grid 100x20 ==
+❯ env:prod region:
+  alpha  2
+▌ bravo  1
+  cobalt 0
+  region:bravo · 1 host · 2/3 · type to narrow
+  1/1  · previewing region:bravo
+┌──────────────── hosts ───────────────┐┌─── inv · s ───┐
+│h3.example.com                        ││ env     prod  │
+│                                      ││ region  bravo │
+│                                      │└───────────────┘
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+tab: next  enter: accept  esc: close
+== reverse, bold and underline runs ==
+row 0 cols 0-1: bold
+row 0 cols 18-18: reverse
+row 2 cols 0-1: bold
+row 7 cols 1-38: reverse
+row 7 cols 50-53: bold underline
+row 8 cols 50-54: bold underline

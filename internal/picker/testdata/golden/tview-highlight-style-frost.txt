@@ -1,0 +1,327 @@
+# Golden frames of the tview Picker's Highlight style, generated from our own screen, not a recording of an external tool.
+# Rune grid, then the runs of cells with a colour or attribute set. Regenerate: go test ./internal/picker -run Golden -update
+== phase 0 ==
+❯ web role:front
+  1/1
+┌──────────────── hosts ───────────────┐┌─────── chef · prod ───────┐
+│web-01.example.com                    ││ environment  production   │
+│                                      ││ note         improve      │
+│                                      ││ role         web-frontend │
+│                                      │└───────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+enter: connect  esc: cancel  F1: help
+-- colours --
+row 0 cols 0-1: fg #c792ea bold
+row 0 cols 16-16: fg #ffffff reverse
+row 1 cols 0-4: fg #808080
+row 2 cols 40-68: fg #f18b21
+row 3 cols 1-1: fg #ffffff bold reverse
+row 3 cols 2-2: fg #9ad8ff bold reverse
+row 3 cols 3-3: fg #a5dcff bold reverse
+row 3 cols 4-38: reverse
+row 3 cols 40-40: fg #f18b21
+row 3 cols 42-52: fg #808080
+row 3 cols 68-68: fg #f18b21
+row 4 cols 40-40: fg #f18b21
+row 4 cols 42-45: fg #808080
+row 4 cols 68-68: fg #f18b21
+row 5 cols 40-40: fg #f18b21
+row 5 cols 42-45: fg #808080
+row 5 cols 55-55: fg #ffffff bold
+row 5 cols 56-56: fg #9ad8ff bold
+row 5 cols 57-57: fg #a5dcff bold
+row 5 cols 59-59: fg #bce6ff bold
+row 5 cols 60-60: fg #c7eaff bold
+row 5 cols 61-61: fg #d2efff bold
+row 5 cols 62-62: fg #ffffff bold
+row 5 cols 63-63: fg #e8f8ff bold
+row 5 cols 68-68: fg #f18b21
+row 6 cols 40-68: fg #f18b21
+row 11 cols 0-36: fg #808080
+== phase 1 ==
+❯ web role:front
+  1/1
+┌──────────────── hosts ───────────────┐┌─────── chef · prod ───────┐
+│web-01.example.com                    ││ environment  production   │
+│                                      ││ note         improve      │
+│                                      ││ role         web-frontend │
+│                                      │└───────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+enter: connect  esc: cancel  F1: help
+-- colours --
+row 0 cols 0-1: fg #c792ea bold
+row 0 cols 16-16: fg #ffffff reverse
+row 1 cols 0-4: fg #808080
+row 2 cols 40-68: fg #f18b21
+row 3 cols 1-1: fg #ffffff bold reverse
+row 3 cols 2-2: fg #a5dcff bold reverse
+row 3 cols 3-3: fg #b0e1ff bold reverse
+row 3 cols 4-38: reverse
+row 3 cols 40-40: fg #f18b21
+row 3 cols 42-52: fg #808080
+row 3 cols 68-68: fg #f18b21
+row 4 cols 40-40: fg #f18b21
+row 4 cols 42-45: fg #808080
+row 4 cols 68-68: fg #f18b21
+row 5 cols 40-40: fg #f18b21
+row 5 cols 42-45: fg #808080
+row 5 cols 55-55: fg #ffffff bold
+row 5 cols 56-56: fg #a5dcff bold
+row 5 cols 57-57: fg #b0e1ff bold
+row 5 cols 59-59: fg #c7eaff bold
+row 5 cols 60-60: fg #d2efff bold
+row 5 cols 61-61: fg #ddf3ff bold
+row 5 cols 62-62: fg #ffffff bold
+row 5 cols 63-63: fg #def4ff bold
+row 5 cols 68-68: fg #f18b21
+row 6 cols 40-68: fg #f18b21
+row 11 cols 0-36: fg #808080
+== phase 2 ==
+❯ web role:front
+  1/1
+┌──────────────── hosts ───────────────┐┌─────── chef · prod ───────┐
+│web-01.example.com                    ││ environment  production   │
+│                                      ││ note         improve      │
+│                                      ││ role         web-frontend │
+│                                      │└───────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+enter: connect  esc: cancel  F1: help
+-- colours --
+row 0 cols 0-1: fg #c792ea bold
+row 0 cols 16-16: fg #ffffff reverse
+row 1 cols 0-4: fg #808080
+row 2 cols 40-68: fg #f18b21
+row 3 cols 1-1: fg #a5dcff bold reverse
+row 3 cols 2-2: fg #b0e1ff bold reverse
+row 3 cols 3-3: fg #bce6ff bold reverse
+row 3 cols 4-38: reverse
+row 3 cols 40-40: fg #f18b21
+row 3 cols 42-52: fg #808080
+row 3 cols 68-68: fg #f18b21
+row 4 cols 40-40: fg #f18b21
+row 4 cols 42-45: fg #808080
+row 4 cols 68-68: fg #f18b21
+row 5 cols 40-40: fg #f18b21
+row 5 cols 42-45: fg #808080
+row 5 cols 55-55: fg #a5dcff bold
+row 5 cols 56-56: fg #b0e1ff bold
+row 5 cols 57-57: fg #bce6ff bold
+row 5 cols 59-59: fg #d2efff bold
+row 5 cols 60-60: fg #ddf3ff bold
+row 5 cols 61-61: fg #e8f8ff bold
+row 5 cols 62-62: fg #def4ff bold
+row 5 cols 63-63: fg #d3f0ff bold
+row 5 cols 68-68: fg #f18b21
+row 6 cols 40-68: fg #f18b21
+row 11 cols 0-36: fg #808080
+== phase 3 ==
+❯ web role:front
+  1/1
+┌──────────────── hosts ───────────────┐┌─────── chef · prod ───────┐
+│web-01.example.com                    ││ environment  production   │
+│                                      ││ note         improve      │
+│                                      ││ role         web-frontend │
+│                                      │└───────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+enter: connect  esc: cancel  F1: help
+-- colours --
+row 0 cols 0-1: fg #c792ea bold
+row 0 cols 16-16: fg #ffffff reverse
+row 1 cols 0-4: fg #808080
+row 2 cols 40-68: fg #f18b21
+row 3 cols 1-1: fg #b0e1ff bold reverse
+row 3 cols 2-2: fg #bce6ff bold reverse
+row 3 cols 3-3: fg #c7eaff bold reverse
+row 3 cols 4-38: reverse
+row 3 cols 40-40: fg #f18b21
+row 3 cols 42-52: fg #808080
+row 3 cols 68-68: fg #f18b21
+row 4 cols 40-40: fg #f18b21
+row 4 cols 42-45: fg #808080
+row 4 cols 68-68: fg #f18b21
+row 5 cols 40-40: fg #f18b21
+row 5 cols 42-45: fg #808080
+row 5 cols 55-55: fg #b0e1ff bold
+row 5 cols 56-56: fg #bce6ff bold
+row 5 cols 57-57: fg #c7eaff bold
+row 5 cols 59-59: fg #ddf3ff bold
+row 5 cols 60-60: fg #e8f8ff bold
+row 5 cols 61-61: fg #def4ff bold
+row 5 cols 62-62: fg #d3f0ff bold
+row 5 cols 63-63: fg #c8ebff bold
+row 5 cols 68-68: fg #f18b21
+row 6 cols 40-68: fg #f18b21
+row 11 cols 0-36: fg #808080
+== phase 5 ==
+❯ web role:front
+  1/1
+┌──────────────── hosts ───────────────┐┌─────── chef · prod ───────┐
+│web-01.example.com                    ││ environment  production   │
+│                                      ││ note         improve      │
+│                                      ││ role         web-frontend │
+│                                      │└───────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+enter: connect  esc: cancel  F1: help
+-- colours --
+row 0 cols 0-1: fg #c792ea bold
+row 0 cols 16-16: fg #ffffff reverse
+row 1 cols 0-4: fg #808080
+row 2 cols 40-68: fg #f18b21
+row 3 cols 1-1: fg #c7eaff bold reverse
+row 3 cols 2-2: fg #d2efff bold reverse
+row 3 cols 3-3: fg #ddf3ff bold reverse
+row 3 cols 4-38: reverse
+row 3 cols 40-40: fg #f18b21
+row 3 cols 42-52: fg #808080
+row 3 cols 68-68: fg #f18b21
+row 4 cols 40-40: fg #f18b21
+row 4 cols 42-45: fg #808080
+row 4 cols 68-68: fg #f18b21
+row 5 cols 40-40: fg #f18b21
+row 5 cols 42-45: fg #808080
+row 5 cols 55-55: fg #c7eaff bold
+row 5 cols 56-56: fg #d2efff bold
+row 5 cols 57-57: fg #ddf3ff bold
+row 5 cols 59-59: fg #def4ff bold
+row 5 cols 60-60: fg #d3f0ff bold
+row 5 cols 61-61: fg #c8ebff bold
+row 5 cols 62-63: fg #ffffff bold
+row 5 cols 68-68: fg #f18b21
+row 6 cols 40-68: fg #f18b21
+row 11 cols 0-36: fg #808080
+== phase 16 ==
+❯ web role:front
+  1/1
+┌──────────────── hosts ───────────────┐┌─────── chef · prod ───────┐
+│web-01.example.com                    ││ environment  production   │
+│                                      ││ note         improve      │
+│                                      ││ role         web-frontend │
+│                                      │└───────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+enter: connect  esc: cancel  F1: help
+-- colours --
+row 0 cols 0-1: fg #c792ea bold
+row 0 cols 16-16: fg #ffffff reverse
+row 1 cols 0-4: fg #808080
+row 2 cols 40-68: fg #f18b21
+row 3 cols 1-1: fg #8fd3ff bold reverse
+row 3 cols 2-2: fg #9ad8ff bold reverse
+row 3 cols 3-3: fg #a5dcff bold reverse
+row 3 cols 4-38: reverse
+row 3 cols 40-40: fg #f18b21
+row 3 cols 42-52: fg #808080
+row 3 cols 68-68: fg #f18b21
+row 4 cols 40-40: fg #f18b21
+row 4 cols 42-45: fg #808080
+row 4 cols 68-68: fg #f18b21
+row 5 cols 40-40: fg #f18b21
+row 5 cols 42-45: fg #808080
+row 5 cols 55-55: fg #8fd3ff bold
+row 5 cols 56-56: fg #9ad8ff bold
+row 5 cols 57-57: fg #a5dcff bold
+row 5 cols 59-60: fg #ffffff bold
+row 5 cols 61-61: fg #d2efff bold
+row 5 cols 62-62: fg #ffffff bold
+row 5 cols 63-63: fg #e8f8ff bold
+row 5 cols 68-68: fg #f18b21
+row 6 cols 40-68: fg #f18b21
+row 11 cols 0-36: fg #808080
+== phase 17 ==
+❯ web role:front
+  1/1
+┌──────────────── hosts ───────────────┐┌─────── chef · prod ───────┐
+│web-01.example.com                    ││ environment  production   │
+│                                      ││ note         improve      │
+│                                      ││ role         web-frontend │
+│                                      │└───────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+enter: connect  esc: cancel  F1: help
+-- colours --
+row 0 cols 0-1: fg #c792ea bold
+row 0 cols 16-16: fg #ffffff reverse
+row 1 cols 0-4: fg #808080
+row 2 cols 40-68: fg #f18b21
+row 3 cols 1-1: fg #9ad8ff bold reverse
+row 3 cols 2-2: fg #a5dcff bold reverse
+row 3 cols 3-3: fg #b0e1ff bold reverse
+row 3 cols 4-38: reverse
+row 3 cols 40-40: fg #f18b21
+row 3 cols 42-52: fg #808080
+row 3 cols 68-68: fg #f18b21
+row 4 cols 40-40: fg #f18b21
+row 4 cols 42-45: fg #808080
+row 4 cols 68-68: fg #f18b21
+row 5 cols 40-40: fg #f18b21
+row 5 cols 42-45: fg #808080
+row 5 cols 55-55: fg #9ad8ff bold
+row 5 cols 56-56: fg #a5dcff bold
+row 5 cols 57-57: fg #b0e1ff bold
+row 5 cols 59-60: fg #ffffff bold
+row 5 cols 61-61: fg #ddf3ff bold
+row 5 cols 62-62: fg #ffffff bold
+row 5 cols 63-63: fg #def4ff bold
+row 5 cols 68-68: fg #f18b21
+row 6 cols 40-68: fg #f18b21
+row 11 cols 0-36: fg #808080
+== phase 100 ==
+❯ web role:front
+  1/1
+┌──────────────── hosts ───────────────┐┌─────── chef · prod ───────┐
+│web-01.example.com                    ││ environment  production   │
+│                                      ││ note         improve      │
+│                                      ││ role         web-frontend │
+│                                      │└───────────────────────────┘
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+enter: connect  esc: cancel  F1: help
+-- colours --
+row 0 cols 0-1: fg #c792ea bold
+row 0 cols 16-16: fg #ffffff reverse
+row 1 cols 0-4: fg #808080
+row 2 cols 40-68: fg #f18b21
+row 3 cols 1-1: fg #bce6ff bold reverse
+row 3 cols 2-2: fg #c7eaff bold reverse
+row 3 cols 3-3: fg #d2efff bold reverse
+row 3 cols 4-38: reverse
+row 3 cols 40-40: fg #f18b21
+row 3 cols 42-52: fg #808080
+row 3 cols 68-68: fg #f18b21
+row 4 cols 40-40: fg #f18b21
+row 4 cols 42-45: fg #808080
+row 4 cols 68-68: fg #f18b21
+row 5 cols 40-40: fg #f18b21
+row 5 cols 42-45: fg #808080
+row 5 cols 55-55: fg #bce6ff bold
+row 5 cols 56-56: fg #c7eaff bold
+row 5 cols 57-57: fg #d2efff bold
+row 5 cols 59-59: fg #e8f8ff bold
+row 5 cols 60-60: fg #def4ff bold
+row 5 cols 61-61: fg #d3f0ff bold
+row 5 cols 62-62: fg #c8ebff bold
+row 5 cols 63-63: fg #bce6ff bold
+row 5 cols 68-68: fg #f18b21
+row 6 cols 40-68: fg #f18b21
+row 11 cols 0-36: fg #808080

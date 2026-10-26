@@ -1,0 +1,42 @@
+# Golden frame of the tview Picker's strips Tile flow in the stacked Layout, generated from our own screen, not a recording of an external tool.
+# Rune grid, then the runs of cells with reverse, bold or underline set. Regenerate: go test ./internal/picker -run Golden -update
+== rune grid 80x34 ==
+❯
+  1/1
+┌──────────────────────────────────── hosts ───────────────────────────────────┐
+│web-01.example.com                                                            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌──────── inv · dc1 ───────┐ ┌ chef · chef.example.com ┐
+│ internal       10.2.0.1  │ │ environment   prod      │
+│ ansible_group  web, edge │ │ last_run      4m ago    │
+│ ansible_user   deploy    │ │ policy_group  stable    │
+│ rack           r12       │ │                         │
+└──────────────────────────┘ └─────────────────────────┘
+┌── gcp-prod · proj-web ──┐ ┌ relbase · relbase STALE ┐
+│ internal  10.0.0.9      │ │ side  A                 │
+│ os        debian-12     │ │ database                │
+│ zone      us-central1-a │ │ ╭─────────────────────╮ │
+│ labels                  │ │ │ db           orders │ │
+│ ╭─────────────────────╮ │ │ │ db           users  │ │
+│ │ team     storage    │ │ │ │ keyrange     -55    │ │
+│ │ cluster  db         │ │ │ │ tablet_type  master │ │
+│ ╰─────────────────────╯ │ │ ╰─────────────────────╯ │
+└─────────────────────────┘ └─────────────────────────┘
+enter: connect  esc: cancel  ?: help
+== reverse, bold and underline runs ==
+row 0 cols 0-1: bold
+row 0 cols 2-2: reverse
+row 3 cols 1-78: reverse
+row 23 cols 48-52: bold

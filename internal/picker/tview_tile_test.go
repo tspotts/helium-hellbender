@@ -195,12 +195,12 @@ func TestTviewOverflowLinesSayWhatWasCut(t *testing.T) {
 
 	// Tiles that do not fit give "+N more sources".
 	var sources []model.Provenance
-	for i := range 4 {
+	for i := range 12 { // strips: three tiles across, so four strips of five lines
 		sources = append(sources, model.Provenance{Source: "chef", SourceType: "chef", Scope: fmt.Sprintf("s%d", i),
 			Attributes: manyAttributes(3)})
 	}
 	screen = startTview(t, hostModel(model.Host{Name: "multi.example.com", Sources: sources}, ""), 100, 16).screen()
-	if !strings.Contains(screen, "more sources") || strings.Contains(screen, "chef · s3") {
+	if !strings.Contains(screen, "more sources") || strings.Contains(screen, "chef · s11") {
 		t.Errorf("tiles were not cut with an Overflow line:\n%s", screen)
 	}
 
