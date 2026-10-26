@@ -51,6 +51,8 @@ func runRunShIn(t *testing.T, work string, args []string, jobs string, extraEnv 
 		// Not built per run: a go build in every parallel run.sh shifts the
 		// timing the in-flight gallery test depends on.
 		"DEMO_CHEF_BIN="+demoChefBin(t),
+		"DEMO_GCP_BIN="+demoFakeBin(t, "gcp"),
+		"DEMO_RELBASE_BIN="+demoFakeBin(t, "relbase"),
 	)
 	cmd.Env = append(cmd.Env, extraEnv...)
 	b, err := cmd.CombinedOutput()
