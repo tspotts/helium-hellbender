@@ -118,6 +118,8 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
 
 Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row); then every Attribute that is not in a group in alphabetical key order ignoring case (a multi-valued one as a single row with its values joined by `, `), and last its nested boxes: the Labels group (a GCP tile only: one key and value per Label, styled like any other Attribute row) or the Attribute group (a Relbase tile only: `db`, `keyrange` and `tablet_type`, one key and value per line, styled like any other Attribute row, under the heading `database`).
 
+![The Host detail of web-03, whose GCP tile has a Labels group beside its Chef and inventory tiles, then of a Relbase host, whose tile has the database Attribute group.](assets/demos/nested_groups.gif)
+
 ## Tile flows
 
 The `tile_flow` setting picks how the Source tiles are arranged. It applies in both Layouts, using the width and height the Host detail has in that Layout. Besides the `--tile-flow` flag there is no toggle key.
