@@ -8,6 +8,7 @@ import (
 	stdsync "sync"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
@@ -26,30 +27,26 @@ type syncProgress struct {
 	start   time.Time
 	planned int
 	done    int
-	// paint writes full colour; it is downsampled to w's profile, so the
+	// Render emits full colour; paint downsamples it to w's profile, so the
 	// styles honour NO_COLOR and drop to plain text when w is not a colour
 	// terminal.
-	profile colorprofile.Profile
+	profile                        colorprofile.Profile
+	ok, partial, failed, dim, fill lipgloss.Style
 }
-
-// The SGR parameters of the styles the progress uses.
-const (
-	sgrOK      = "32"
-	sgrPartial = "33"
-	sgrFailed  = "31"
-	sgrFill    = "36"
-	sgrDim     = "2"
-)
 
 func newSyncProgress(w io.Writer, now func() time.Time) *syncProgress {
-	return &syncProgress{w: w, now: now, start: now(), profile: colorprofile.Detect(w, os.Environ())}
+	fg := func(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
+	return &syncProgress{
+		w: w, now: now, start: now(), profile: colorprofile.Detect(w, os.Environ()),
+		ok: fg("2"), partial: fg("3"), failed: fg("1"), fill: fg("6"),
+		dim: lipgloss.NewStyle().Faint(true),
+	}
 }
 
-// paint renders text in the SGR style sgr, downsampled to the writer's colour
-// profile. An empty text still carries the escapes.
-func (p *syncProgress) paint(sgr, text string) string {
+// paint renders text in style st, downsampled to the writer's colour profile.
+func (p *syncProgress) paint(st lipgloss.Style, text string) string {
 	var b strings.Builder
-	(&colorprofile.Writer{Forward: &b, Profile: p.profile}).WriteString("\x1b[" + sgr + "m" + text + "\x1b[m")
+	(&colorprofile.Writer{Forward: &b, Profile: p.profile}).WriteString(st.Render(text))
 	return b.String()
 }
 
@@ -60,14 +57,14 @@ func (p *syncProgress) update(ev model.Progress) {
 	if ev.Scope.Scope != "" {
 		p.done++
 		p.clearBar()
-		mark, note := p.paint(sgrOK, "✓"), fmt.Sprintf("%d hosts", len(ev.Scope.Observations))
+		mark, note := p.paint(p.ok, "✓"), fmt.Sprintf("%d hosts", len(ev.Scope.Observations))
 		switch ev.Scope.Status {
 		case model.StatusFailed:
-			mark, note = p.paint(sgrFailed, "✗"), ev.Scope.Err
+			mark, note = p.paint(p.failed, "✗"), ev.Scope.Err
 		case model.StatusPartial:
-			mark, note = p.paint(sgrPartial, "!"), ev.Scope.Err
+			mark, note = p.paint(p.partial, "!"), ev.Scope.Err
 		}
-		fmt.Fprintf(p.w, "%s %-10s %-20s %s\n", mark, ev.Source, ev.Scope.Scope, p.paint(sgrDim, note))
+		fmt.Fprintf(p.w, "%s %-10s %-20s %s\n", mark, ev.Source, ev.Scope.Scope, p.paint(p.dim, note))
 	}
 	p.drawBar()
 }
@@ -92,6 +89,6 @@ func (p *syncProgress) drawBar() {
 	total := max(p.planned, p.done, 1)
 	n := progressBarWidth * p.done / total
 	fmt.Fprintf(p.w, "\r\x1b[K%s%s %3d%%  %d/%d  %s",
-		p.paint(sgrFill, strings.Repeat("█", n)), p.paint(sgrDim, strings.Repeat("░", progressBarWidth-n)),
+		p.paint(p.fill, strings.Repeat("█", n)), p.paint(p.dim, strings.Repeat("░", progressBarWidth-n)),
 		100*p.done/total, p.done, total, syncer.FormatDuration(p.now().Sub(p.start)))
 }
