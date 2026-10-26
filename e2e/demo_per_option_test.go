@@ -18,6 +18,7 @@ var perOptionDemos = []struct {
 	{"picker_layout", "--picker-layout", []string{"stacked", "side-by-side", "auto"}},
 	{"tile_flow", "--tile-flow", []string{"strips", "columns", "packed-columns"}},
 	{"picker_empty_choices", "--picker-empty-choices", []string{"dim", "hide", "keep"}},
+	{"picker_selection", "--picker-selection", []string{"marker", "bar", "focus", "tint", "arrows"}},
 }
 
 func TestPerOptionDemosHaveOneTapeAndGIFPerValue(t *testing.T) {
