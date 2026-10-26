@@ -201,7 +201,7 @@ func (m Model) sideBySideAt(width int) bool {
 // value with the query's matches in value marked, clipped to w as a whole.
 func (m Model) fieldIn(q search.Query, w int) func(prefix, value string) string {
 	return func(prefix, value string) string {
-		room := max(w-lipgloss.Width(prefix), 0)
+		room := max(w-cells(prefix), 0)
 		shape := m.rowCache.shape(m.shownQuery(), room, value, func() rowShape {
 			return shapeRow(value, q.Highlight(value, search.NameField), room)
 		})
@@ -314,7 +314,7 @@ func (m Model) hostRows(field func(prefix, value string) string, rows int) []str
 func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) string {
 	longest := 0
 	for _, h := range m.Matches {
-		longest = max(longest, ansi.StringWidth(h.Name))
+		longest = max(longest, cells(h.Name))
 	}
 	listW := min(max(longest+2, listPaneMinWidth), width*2/5)
 	paneW := width - listW - listPaneGap
@@ -326,7 +326,16 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 	rows := min(max(len(list), len(detail)), room)
 	divider := " " + dimStyle.Render("│") + " "
 
+	// An animated frame is tens of KB of colour sequences; sizing the builder
+	// once saves the repeated growth and the garbage it leaves every frame.
+	size := rows * (len(divider) + listW + 1)
+	for _, ls := range [][]string{head, tail, list[:min(len(list), rows)], detail[:min(len(detail), rows)]} {
+		for _, l := range ls {
+			size += len(l) + 1
+		}
+	}
 	var b strings.Builder
+	b.Grow(size)
 	for _, l := range head {
 		b.WriteString(l + "\n")
 	}
@@ -336,9 +345,12 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 			left = list[i]
 		}
 		if i < len(detail) {
-			right = ansi.Truncate(detail[i], paneW, "") // a narrow pane can be narrower than a line
+			right = detail[i]
+			if cells(right) > paneW {
+				right = ansi.Truncate(right, paneW, "") // a narrow pane can be narrower than a line
+			}
 		}
-		b.WriteString(left + strings.Repeat(" ", max(listW-lipgloss.Width(left), 0)) + divider + right + "\n")
+		b.WriteString(left + strings.Repeat(" ", max(listW-cells(left), 0)) + divider + right + "\n")
 	}
 	for _, l := range tail {
 		b.WriteString(l + "\n")
@@ -625,7 +637,12 @@ type hlFunc func(f search.Field, value string, room int) string
 
 // runeCells is the terminal cells r takes: 2 for CJK and emoji, 0 for
 // combining marks, otherwise 1.
-func runeCells(r rune) int { return ansi.StringWidth(string(r)) }
+func runeCells(r rune) int {
+	if fastRune(r) {
+		return 1
+	}
+	return ansi.StringWidth(string(r))
+}
 
 // fitRunes is how many leading runes of rs fit in room cells. A double-width
 // rune that does not fit in the remaining room is left out whole.
@@ -688,7 +705,7 @@ func drawRuns(rs []rune, marks []bool, cut bool, hs settings.Highlight, phase in
 // trailing "~" when cut, and their marks. ok is false when width has no room.
 func clipRunes(s string, marks []bool, width int) (rs []rune, ms []bool, cut, ok bool) {
 	rs = []rune(s)
-	if ansi.StringWidth(s) <= width {
+	if cells(s) <= width {
 		return rs, marks, false, true
 	}
 	if width <= 0 {
@@ -716,7 +733,7 @@ type rowShape struct {
 // shapeRow clips s to width cells and carries its marks along.
 func shapeRow(s string, marks []bool, width int) rowShape {
 	rs, marks, cut, ok := clipRunes(s, marks, width)
-	return rowShape{rs: rs, marks: marks, cut: cut, free: width - ansi.StringWidth(s), ok: ok}
+	return rowShape{rs: rs, marks: marks, cut: cut, free: width - cells(s), ok: ok}
 }
 
 // draw is the row in style hs at animation step phase. The one style that
@@ -740,7 +757,7 @@ func clip(s string, width int) string {
 	if width < 1 {
 		return ""
 	}
-	if ansi.StringWidth(s) <= width {
+	if cells(s) <= width {
 		return s
 	}
 	r := []rune(s)
