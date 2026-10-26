@@ -14,8 +14,8 @@ import (
 )
 
 // Run drives m on the terminal: it reads keys from in (a TTY), draws to out
-// (a TTY) and returns when the user chooses a Host or cancels. It is a thin
-// bubbletea shell around Model; it is not covered by tests (no pty tests).
+// (a TTY) and returns when the user chooses a Host or cancels. The Model and
+// the frame writer are tested; this shell around them is not (no pty tests).
 //
 // bubbletea reads the keys and runs the timers, but the Picker draws its own
 // frames (#297): bubbletea's renderer parsed every frame into cells to diff
@@ -29,7 +29,7 @@ func Run(m Model, in *os.File, out io.Writer) (Action, error) {
 		defer term.Restore(in.Fd(), old)
 	}
 	io.WriteString(out, "\x1b[?1049h\x1b[?25l\x1b[?2004h")
-	defer io.WriteString(out, "\x1b[?2004l\x1b[?25h\x1b[?1049l")
+	defer io.WriteString(out, "\x1b[m\x1b[?2026l\x1b[?2004l\x1b[?25h\x1b[?1049l")
 	prog := tea.NewProgram(p, tea.WithInput(in), tea.WithOutput(out), tea.WithoutRenderer())
 	// Without a renderer bubbletea does not know the terminal's size either (it
 	// reports 0x0 and sends no resize), so Run reads it and watches SIGWINCH.

@@ -12,11 +12,11 @@ What this takes on, because `WithoutRenderer` skips it: raw mode and its restore
 
 ## Verified by
 
-`TestFrameWriterMatchesFullRepaint` replays the writer's output into an `x/vt` emulator, frame after frame (Phases, a changed Query, a resize, shrinking rows, wide runes, a hyperlink), and requires the same screen, styles included, as a full repaint of each frame. `TestFrameWriterSendsOnlyChangedRuns` pins that an unchanged frame writes nothing and one changed run writes about that run. The golden frames test `View`, which did not change.
+`x/vt` is a reference emulator, not a recording of a real terminal, and nothing but a manual run in Ghostty has exercised the synchronized update. `TestFrameWriterMatchesFullRepaint` replays the writer's output into an `x/vt` emulator, frame after frame (Phases, a changed Query, a resize, shrinking rows, wide runes, a hyperlink), and requires the same screen, styles included, as a full repaint of each frame. `TestFrameWriterSendsOnlyChangedRuns` pins that an unchanged frame writes nothing and one changed run writes about that run. The golden frames test `View`, which did not change.
 
 ## Consequences
 
 - ADR 0004's "No second renderer" no longer holds; its tview rejection does. The decision there to keep bubbletea for input stays.
 - Keyboard enhancement (kitty keyboard protocol) is no longer negotiated, since that was the renderer's job. The Picker's keys all arrive in legacy encoding; a key that needs the protocol would need it turned on in `Run`.
-- A terminal feature the cursed renderer handled silently (synchronized updates, for one) is not used. Add it in `frameWriter` if tearing shows up.
+- Each frame is wrapped in a synchronized update (mode 2026) by `program.draw`. Without it the terminal redrew between the writes of one frame: in Ghostty the terminal's CPU rose from 8.6% to 10.2% when it was missing and fell to 6.6% with it. A terminal that does not know the mode ignores it, and `Run` resets it on exit.
 - The measured figures are in #297; the look of the Highlight styles is unchanged.
