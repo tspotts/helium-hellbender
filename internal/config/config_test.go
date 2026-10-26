@@ -226,6 +226,42 @@ func TestPickerEmptyChoicesRejectsUnknownValue(t *testing.T) {
 	}
 }
 
+func TestPickerSelectionDefaultsToMarkerAndAcceptsItsFiveValues(t *testing.T) {
+	cfg, err := load(t, "")
+	if err != nil || cfg.Settings.PickerSelection != "marker" {
+		t.Fatalf("default = %q, %v", cfg.Settings.PickerSelection, err)
+	}
+	for _, v := range []string{"marker", "bar", "focus", "tint", "arrows"} {
+		cfg, err := load(t, "[settings]\npicker_selection=\""+v+"\"\n")
+		if err != nil || cfg.Settings.PickerSelection != v {
+			t.Errorf("%s: got %q, %v", v, cfg.Settings.PickerSelection, err)
+		}
+	}
+}
+
+func TestPickerSelectionRejectsUnknownValue(t *testing.T) {
+	_, err := load(t, "[settings]\npicker_selection=\"glow\"\n")
+	want := `picker_selection: unknown style "glow" (want marker, bar, focus, tint or arrows)`
+	if err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("err = %v, want suffix %s", err, want)
+	}
+}
+
+func TestPickerOptionsCarryPickerSelection(t *testing.T) {
+	for name, want := range map[string]settings.SelectionStyle{
+		"marker": settings.SelectionStyleMarker, "bar": settings.SelectionStyleBar, "focus": settings.SelectionStyleFocus,
+		"tint": settings.SelectionStyleTint, "arrows": settings.SelectionStyleArrows,
+	} {
+		cfg, err := load(t, "[settings]\npicker_selection=\""+name+"\"\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Settings.PickerOptions().SelectionStyle; got != want {
+			t.Errorf("%s: got %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestPickerOptionsCarryPickerEmptyChoices(t *testing.T) {
 	for name, want := range map[string]settings.EmptyChoices{"dim": settings.EmptyChoicesDim, "hide": settings.EmptyChoicesHide, "keep": settings.EmptyChoicesKeep} {
 		cfg, err := load(t, "[settings]\npicker_empty_choices=\""+name+"\"\n")
