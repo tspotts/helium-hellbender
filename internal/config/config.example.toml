@@ -50,6 +50,10 @@
 # without colour; docs/ui.md lists the colours, gradients and animated styles.
 #picker_highlight = "underline"
 
+# How the host list draws the selected host: "marker", "bar", "focus", "tint"
+# or "arrows". docs/ui.md shows what each looks like.
+#picker_selection = "marker"
+
 # Tab in the Picker completes the filter term at the cursor.
 #picker_autocomplete = true
 

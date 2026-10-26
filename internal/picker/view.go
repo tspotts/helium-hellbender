@@ -159,7 +159,7 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 		m.queryLine(width),
 		dimStyle.Render(clip(fmt.Sprintf("  %d/%d", len(m.Matches), len(m.Matches))+m.previewNote(), width)),
 	}
-	hints := "enter: connect  esc: cancel"
+	hints := m.connectHint() + "  esc: cancel"
 	if m.complete.f != nil {
 		hints = m.completionHints()
 	}
@@ -265,7 +265,7 @@ func (m Model) screen(width, height int) string {
 	field := m.fieldIn(q, width)
 	detail, listRows := m.stackedBody(q, width, room)
 
-	body := m.hostRows(field, listRows)
+	body := m.hostRows(field, width, listRows)
 	if len(detail) > 0 || len(body) < room {
 		body = append(body, "")
 	}
@@ -290,19 +290,16 @@ func (m Model) screen(width, height int) string {
 
 // hostRows is the Host list rows that fit in rows lines, scrolled so the
 // Selection is the last row once it would fall below them. field draws one
-// row's text.
-func (m Model) hostRows(field func(prefix, value string) string, rows int) []string {
+// row's text in width cells, and the Selection's row is drawn in the
+// Model's Options.SelectionStyle.
+func (m Model) hostRows(field func(prefix, value string) string, width, rows int) []string {
 	var out []string
 	start := 0
 	if m.Cursor >= rows {
 		start = m.Cursor - rows + 1
 	}
 	for i := start; i < len(m.Matches) && i < start+rows; i++ {
-		marker := "  "
-		if i == m.Cursor {
-			marker = accent.Render("▌ ")
-		}
-		out = append(out, field(marker, m.Matches[i].Name))
+		out = append(out, m.hostRow(field, width, i))
 	}
 	return out
 }
@@ -318,7 +315,7 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 	}
 	listW := min(max(longest+2, listPaneMinWidth), width*2/5)
 	paneW := width - listW - listPaneGap
-	list := m.hostRows(m.fieldIn(q, listW), m.visibleRows(room))
+	list := m.hostRows(m.fieldIn(q, listW), listW, m.visibleRows(room))
 	var detail []string
 	if h, ok := m.Selected(); ok {
 		detail = m.detail(h, paneW, room, q)
