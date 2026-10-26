@@ -261,7 +261,9 @@ func (p *program) draw() {
 	}
 	lines := strings.Split(strings.TrimRight(p.m.View(p.w, p.h), "\n"), "\n")
 	if out := p.sink.fw.Write(lines, p.w, p.h); out != "" {
-		io.WriteString(p.sink.out, out)
+		// Mode 2026: the terminal holds its redraw until the frame is complete.
+		// One that does not know it ignores it.
+		io.WriteString(p.sink.out, "\x1b[?2026h"+out+"\x1b[?2026l")
 	}
 }
 
