@@ -1,0 +1,36 @@
+{
+  "recorded_on": "darwin/arm64",
+  "scenarios": {
+    "cache/load": {
+      "allocs_per_op": 28640,
+      "bytes_per_op": 2720103,
+      "ns_per_op": 3774069
+    },
+    "merge/hosts": {
+      "allocs_per_op": 44053,
+      "bytes_per_op": 3689902,
+      "ns_per_op": 3216302
+    },
+    "picker/frame/idle": {
+      "allocs_per_op": 192,
+      "bytes_per_op": 32282,
+      "ns_per_op": 187446
+    },
+    "picker/frame/plasma": {
+      "allocs_per_op": 398,
+      "bytes_per_op": 73499,
+      "ns_per_op": 213064
+    },
+    "picker/frame/rainbow": {
+      "allocs_per_op": 399,
+      "bytes_per_op": 74042,
+      "ns_per_op": 210398
+    },
+    "search/run": {
+      "allocs_per_op": 8014,
+      "bytes_per_op": 1030771,
+      "ns_per_op": 1067766
+    }
+  },
+  "heap_bytes": 869368
+}
