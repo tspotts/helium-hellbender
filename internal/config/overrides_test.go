@@ -43,6 +43,7 @@ func TestOverridesReplaceSettings(t *testing.T) {
 		{"tile flow", []string{"--tile-flow", "packed-columns"}, func(s *Settings) { s.TileFlow = "packed-columns" }},
 		{"highlight", []string{"--picker-highlight=sunset"}, func(s *Settings) { s.PickerHighlight = "sunset" }},
 		{"empty choices", []string{"--picker-empty-choices", "hide"}, func(s *Settings) { s.PickerEmptyChoices = "hide" }},
+		{"selection", []string{"--picker-selection", "tint"}, func(s *Settings) { s.PickerSelection = "tint" }},
 		{"later flag wins", []string{"--auto-sync", "--no-auto-sync"}, func(s *Settings) { s.AutoSync = false }},
 		{"no flags", nil, func(*Settings) {}},
 	}
@@ -138,6 +139,7 @@ func TestOverridesRejectBadValuesLikeTheConfigFile(t *testing.T) {
 		{"enum", []string{"--picker-layout=sideways"}, `picker_layout: unknown layout "sideways" (want stacked, side-by-side or auto)`},
 		{"highlight", []string{"--picker-highlight", "plaid"}, `picker_highlight: unknown`},
 		{"empty choices", []string{"--picker-empty-choices=some"}, `picker_empty_choices: unknown`},
+		{"selection", []string{"--picker-selection=glow"}, `picker_selection: unknown style "glow"`},
 		{"tile flow", []string{"--tile-flow=rows"}, `tile_flow: unknown`},
 		{"address kind", []string{"--address-preference=internal,bogus"}, `address_preference: unknown address kind "bogus" (want ansible_host, internal, external or name)`},
 		{"duration", []string{"--stale-after=soon"}, `--stale-after`},

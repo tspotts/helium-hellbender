@@ -6,8 +6,8 @@ _hh_complete() {
 	local sub="" skip=0 i w flags=""
 	local subcommands=$'sync\nsearch\nsources\nconnect\nclear-cache\ncompletion\nexample-config'
 	# Setting flags; the ones in valueflags take a value in the next word.
-	local settingflags="--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices"
-	local valueflags=" --stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices "
+	local settingflags="--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices --picker-selection"
+	local valueflags=" --stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices --picker-selection "
 	COMPREPLY=()
 	((COMP_CWORD > 0)) && prev=${COMP_WORDS[COMP_CWORD - 1]}
 

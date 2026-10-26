@@ -56,6 +56,10 @@ type Settings struct {
 	// PickerEmptyChoices is "dim", "hide" or "keep": how the Completion box
 	// shows an Empty Choice; see Empty Choice in GLOSSARY.md.
 	PickerEmptyChoices string `toml:"picker_empty_choices"`
+
+	// PickerSelection is "marker", "bar", "focus", "tint" or "arrows": how the
+	// Host list draws the Selection; see settings.SelectionStyleNames.
+	PickerSelection string `toml:"picker_selection"`
 }
 
 // PickerOptions resolves the enum settings the Picker takes. Load has already
@@ -66,7 +70,8 @@ func (s Settings) PickerOptions() settings.PickerOptions {
 	flow, _ := settings.ParseTileFlow(s.TileFlow)
 	highlight, _ := settings.ParseHighlight(s.PickerHighlight)
 	empty, _ := settings.ParseEmptyChoices(s.PickerEmptyChoices)
-	return settings.PickerOptions{Layout: layout, TileFlow: flow, Highlight: highlight, EmptyChoices: empty}
+	selection, _ := settings.ParseSelectionStyle(s.PickerSelection)
+	return settings.PickerOptions{Layout: layout, TileFlow: flow, Highlight: highlight, EmptyChoices: empty, SelectionStyle: selection}
 }
 
 // Source is one configured [[source]] entry. Fields are the union across
@@ -164,6 +169,7 @@ func Load(path string) (*Config, error) {
 
 		PickerAutocomplete: true,
 		PickerEmptyChoices: settings.DefaultEmptyChoices.String(),
+		PickerSelection:    settings.DefaultSelectionStyle.String(),
 	}}
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
@@ -189,6 +195,9 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if _, err := settings.ParseEmptyChoices(cfg.Settings.PickerEmptyChoices); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if _, err := settings.ParseSelectionStyle(cfg.Settings.PickerSelection); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	seen := map[string]bool{}

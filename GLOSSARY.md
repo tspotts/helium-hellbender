@@ -122,7 +122,7 @@ The scrolling list of Hosts that match the Query, one FQDN per line.
 _Avoid_: Host selector, results, matches
 
 **Selection**:
-The Host-list entry that is highlighted, drawn with a marker at its left. Moving it is _selecting_ a Host, one Host at a time or a page at a time (_paging_: the Selection jumps by the number of Host list rows on screen and stops at the first or last Host). Pressing Enter on it is _choosing_ that Host, which starts Connect. Selecting never connects.
+The Host-list entry that is highlighted, drawn with a marker at its left by default; the `picker_selection` setting picks another look (`marker`, `bar`, `focus`, `tint` or `arrows`). Moving it is _selecting_ a Host, one Host at a time or a page at a time (_paging_: the Selection jumps by the number of Host list rows on screen and stops at the first or last Host). Pressing Enter on it is _choosing_ that Host, which starts Connect. Selecting never connects.
 _Avoid_: Selected host (as a noun for the entry), current item
 
 **Layout**:

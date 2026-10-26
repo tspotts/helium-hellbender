@@ -7,8 +7,8 @@ _hh() {
 	local -a flags
 	local -a subcommands=(sync search sources connect clear-cache completion example-config)
 	# Setting flags; the ones in valueflags take a value in the next word.
-	local -a settingflags=(--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices)
-	local -a valueflags=(--stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices)
+	local -a settingflags=(--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices --picker-selection)
+	local -a valueflags=(--stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices --picker-selection)
 
 	if [[ $prev == --config ]]; then
 		_files
