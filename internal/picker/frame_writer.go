@@ -143,8 +143,14 @@ func (f *frameWriter) drawRow(i int, row, prev *frameRow, w int) {
 		}
 		f.moveTo(i+1, run.col+1)
 		if run.style != f.cur {
-			f.out.WriteString("\x1b[m")
-			f.out.WriteString(run.style)
+			// The terminal is in the state of the sequences sent since the last
+			// reset, so a style that extends them needs only its new sequences.
+			if strings.HasPrefix(run.style, f.cur) {
+				f.out.WriteString(run.style[len(f.cur):])
+			} else {
+				f.out.WriteString("\x1b[m")
+				f.out.WriteString(run.style)
+			}
 			f.cur = run.style
 		}
 		f.out.WriteString(run.text)
