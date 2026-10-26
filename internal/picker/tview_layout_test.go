@@ -112,7 +112,7 @@ func TestTviewWideAndMultibyteCharactersKeepBordersAligned(t *testing.T) {
 	for _, layout := range []settings.Layout{settings.LayoutStacked, settings.LayoutSideBySide} {
 		m := New(func(q string) []model.Host { return search.Run(hosts, search.Parse(q)) }, "")
 		m.Options.Layout = layout
-		s := startTview(t, m, 100, 24) // wide enough that the tile cap leaves room for the whole Tile title
+		s := startTview(t, m, 80, 24)
 		s.key(tcell.KeyDown, 0)
 		s.waitFor("the Selection to move", func(screen string) bool { return strings.Contains(screen, "プ ロ ジ ェ ク ト") })
 		// A miscounted wide character shows as a Host list box whose right edge
@@ -137,6 +137,6 @@ func TestTviewWideAndMultibyteCharactersKeepBordersAligned(t *testing.T) {
 		if !strings.Contains(s.screen(), "日 本 語 -01.example.com") {
 			t.Errorf("layout %d: multibyte text missing:\n%s", layout, s.screen())
 		}
-		checkGolden(t, fmt.Sprintf("tview-layout-multibyte-%d.txt", layout), goldenChrome(s, "multibyte frame", 100, 24))
+		checkGolden(t, fmt.Sprintf("tview-layout-multibyte-%d.txt", layout), goldenChrome(s, "multibyte frame", 80, 24))
 	}
 }
