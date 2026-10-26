@@ -19,32 +19,34 @@ import (
 // the Query "web prod" in the generated demo fleet.
 const teaserHost = "web-01.prod.example.com"
 
-// demoChefBin builds the demo Chef server once for the whole run; env.sh
-// would build it itself, but under the tests' fake HOME it has no Go cache.
+// demoFakeBin builds a demo fake server (scripts/demo/NAME: chef, gcp or
+// relbase) once for the whole run; env.sh would build it itself, but under the
+// tests' fake HOME it has no Go cache.
 var (
-	demoChefOnce sync.Once
-	demoChefPath string
-	demoChefErr  error
+	demoFakeMu    sync.Mutex
+	demoFakePaths = map[string]string{}
 )
 
-func demoChefBin(t *testing.T) string {
+func demoFakeBin(t *testing.T, name string) string {
 	t.Helper()
-	demoChefOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "hh-demochef")
-		if err != nil {
-			demoChefErr = err
-			return
-		}
-		demoChefPath = filepath.Join(dir, "demochef")
-		if out, err := exec.Command("go", "build", "-o", demoChefPath, "../scripts/demo/chef").CombinedOutput(); err != nil {
-			demoChefErr = fmt.Errorf("%v\n%s", err, out)
-		}
-	})
-	if demoChefErr != nil {
-		t.Fatal(demoChefErr)
+	demoFakeMu.Lock()
+	defer demoFakeMu.Unlock()
+	if p, ok := demoFakePaths[name]; ok {
+		return p
 	}
-	return demoChefPath
+	dir, err := os.MkdirTemp("", "hh-demo"+name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "demo"+name)
+	if out, err := exec.Command("go", "build", "-o", p, "../scripts/demo/"+name).CombinedOutput(); err != nil {
+		t.Fatal(fmt.Errorf("%v\n%s", err, out))
+	}
+	demoFakePaths[name] = p
+	return p
 }
+
+func demoChefBin(t *testing.T) string { return demoFakeBin(t, "chef") }
 
 // demoShell runs script in sh with the demo environment of scripts/demo/env.sh
 // loaded (the same `eval` the demo runner uses), and returns its output.
@@ -62,6 +64,8 @@ func demoShellIn(t *testing.T, dir, script string, extraEnv ...string) (string, 
 		"ROOT=" + root, "DIR=" + dir, "HH=" + binPath,
 		"PATH=" + os.Getenv("PATH"), "HOME=/nonexistent-real-home",
 		"DEMO_CHEF_BIN=" + demoChefBin(t),
+		"DEMO_GCP_BIN=" + demoFakeBin(t, "gcp"),
+		"DEMO_RELBASE_BIN=" + demoFakeBin(t, "relbase"),
 	}, extraEnv...)
 	out, err := cmd.CombinedOutput()
 	code := 0
@@ -85,7 +89,7 @@ func TestDemoEnvSyncsGeneratedFleetOffline(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &hosts); err != nil {
 		t.Fatalf("search --json: %v\n%s", err, out)
 	}
-	if len(hosts) < 28 || len(hosts) > 40 {
+	if len(hosts) < 28 || len(hosts) > 48 {
 		t.Errorf("fleet has %d hosts, want about 30", len(hosts))
 	}
 	// Both Sources contributed, so Source tiles have something to show.
