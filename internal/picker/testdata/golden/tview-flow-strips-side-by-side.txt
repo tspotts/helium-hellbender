@@ -1,0 +1,34 @@
+# Golden frame of the tview Picker's strips Tile flow in the side-by-side Layout, generated from our own screen, not a recording of an external tool.
+# Rune grid, then the runs of cells with reverse, bold or underline set. Regenerate: go test ./internal/picker -run Golden -update
+== rune grid 120x26 ==
+❯
+  1/1
+┌──────────────────── hosts ───────────────────┐┌──────── inv · dc1 ───────┐ ┌ chef · chef.example.com ┐
+│web-01.example.com                            ││ internal       10.2.0.1  │ │ environment   prod      │
+│                                              ││ ansible_group  web, edge │ │ last_run      4m ago    │
+│                                              ││ ansible_user   deploy    │ │ policy_group  stable    │
+│                                              ││ rack           r12       │ │                         │
+│                                              │└──────────────────────────┘ └─────────────────────────┘
+│                                              │┌── gcp-prod · proj-web ──┐ ┌ relbase · relbase STALE ┐
+│                                              ││ internal  10.0.0.9      │ │ side  A                 │
+│                                              ││ os        debian-12     │ │ database                │
+│                                              ││ zone      us-central1-a │ │ ╭─────────────────────╮ │
+│                                              ││ labels                  │ │ │ db           orders │ │
+│                                              ││ ╭─────────────────────╮ │ │ │ db           users  │ │
+│                                              ││ │ team     storage    │ │ │ │ keyrange     -55    │ │
+│                                              ││ │ cluster  db         │ │ │ │ tablet_type  master │ │
+│                                              ││ ╰─────────────────────╯ │ │ ╰─────────────────────╯ │
+│                                              │└─────────────────────────┘ └─────────────────────────┘
+│                                              │
+│                                              │
+│                                              │
+│                                              │
+│                                              │
+│                                              │
+└──────────────────────────────────────────────┘
+enter: connect  esc: cancel  ?: help
+== reverse, bold and underline runs ==
+row 0 cols 0-1: bold
+row 0 cols 2-2: reverse
+row 3 cols 1-46: reverse
+row 8 cols 96-100: bold

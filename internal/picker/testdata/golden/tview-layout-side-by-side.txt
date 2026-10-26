@@ -3,10 +3,10 @@
 == rune grid 120x30 ==
 ❯
   3/3
-┌──────────────────── hosts ───────────────────┐┌───────────────────────── gcp-prod · proj-db ─────────────────────────┐
-│db-01.example.com                             ││ internal  10.0.0.1                                                   │
-│web-01.example.com                            ││ zone      us-central1-a                                              │
-│web-02.example.com                            │└──────────────────────────────────────────────────────────────────────┘
+┌──────────────────── hosts ───────────────────┐┌── gcp-prod · proj-db ───┐
+│db-01.example.com                             ││ internal  10.0.0.1      │
+│web-01.example.com                            ││ zone      us-central1-a │
+│web-02.example.com                            │└─────────────────────────┘
 │                                              │
 │                                              │
 │                                              │

@@ -24,6 +24,12 @@ var staleGrey = tcell.GetColor("#555555")
 // chooses a Host or cancels. A nil screen means the real terminal; tests pass a
 // tcell SimulationScreen. blink is the Caret's blink period.
 func runTview(m Model, screen tcell.Screen, blink time.Duration) (Action, error) {
+	return runTviewAnimated(m, screen, blink, shimmerEvery)
+}
+
+// runTviewAnimated is runTview with the period an Animated Highlight advances
+// at.
+func runTviewAnimated(m Model, screen tcell.Screen, blink, shimmer time.Duration) (Action, error) {
 	m.CaretOn = true
 	p := newTviewPicker(m)
 	if screen != nil {
@@ -32,6 +38,9 @@ func runTview(m Model, screen tcell.Screen, blink time.Duration) (Action, error)
 	stop := make(chan struct{})
 	defer close(stop)
 	go p.blinkCaret(blink, stop)
+	if Animated(m.Options.Highlight) {
+		go p.shimmer(shimmer, stop)
+	}
 	if err := p.app.Run(); err != nil {
 		return Action{Kind: ActionCancel}, err
 	}
@@ -45,14 +54,13 @@ type tviewPicker struct {
 	act Action
 	app *tview.Application
 
-	query, count, footer, hints *tview.TextView
-	detail                      *detailPane
-	hosts                       *hostList
-	root, body                  *tview.Flex
-	pages                       *tview.Pages
+	query, box, count, footer, hints *tview.TextView
+	detail                           *detailPane
+	hosts                            *hostList
+	root, body                       *tview.Flex
+	pages                            *tview.Pages
 
-	listedFor string // the Query the Host list rows were built for
-	listed    bool
+	rows *hostRows
 }
 
 func newTviewPicker(m Model) *tviewPicker {
@@ -60,16 +68,21 @@ func newTviewPicker(m Model) *tviewPicker {
 		m:      m,
 		app:    tview.NewApplication(),
 		query:  tview.NewTextView().SetDynamicColors(true),
-		count:  tview.NewTextView().SetDynamicColors(true),
+		box:    tview.NewTextView().SetDynamicColors(true).SetWrap(false),
+		count:  tview.NewTextView().SetDynamicColors(true).SetWrap(false), // a long previewed Term is cut, not wrapped out of sight
 		footer: tview.NewTextView().SetDynamicColors(true),
 		hints:  tview.NewTextView().SetDynamicColors(true),
 		detail: newDetailPane(),
-		hosts:  &hostList{tview.NewTable().SetSelectable(true, false)},
+		hosts:  &hostList{Table: tview.NewTable().SetSelectable(true, false)},
+		rows:   &hostRows{room: math.MaxInt32},
 	}
+	p.hosts.rows = p.rows
+	p.hosts.SetContent(p.rows)
 	p.hosts.SetSelectedStyle(tcell.StyleDefault.Reverse(true)).SetBorder(true).SetTitle(" hosts ")
 	p.body = tview.NewFlex().AddItem(p.hosts, 0, 2, false).AddItem(p.detail, 0, 3, false)
 	p.root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(p.query, 1, 0, false).
+		AddItem(p.box, 0, 0, false).
 		AddItem(p.count, 1, 0, false).
 		AddItem(p.body, 0, 1, false).
 		AddItem(p.footer, 0, 0, false).
@@ -87,6 +100,14 @@ func newTviewPicker(m Model) *tviewPicker {
 		p.arrange(w, h)
 		return x, y, w, h
 	})
+	// The Completion box is sized for the screen it is drawn on: it is one line
+	// or left out when the screen is short.
+	p.root.SetDrawFunc(func(_ tcell.Screen, x, y, w, h int) (int, int, int, int) {
+		lines := p.m.completionText(w, h)
+		p.box.SetText(strings.Join(lines, "\n"))
+		p.root.ResizeItem(p.box, len(lines), 0)
+		return x, y, w, h
+	})
 	p.app.SetRoot(p.pages, true).SetFocus(p.query)
 	p.app.SetInputCapture(func(ev *tcell.EventKey) *tcell.EventKey {
 		p.apply(keysFromEvent(ev))
@@ -99,13 +120,17 @@ func newTviewPicker(m Model) *tviewPicker {
 // hostList is the Host list's table. tview restyles the whole Selection row,
 // which would drop the Highlight's marks from it, so Draw puts the row's text
 // back over the reverse video with its marks.
-type hostList struct{ *tview.Table }
+type hostList struct {
+	*tview.Table
+	rows *hostRows
+}
 
 func (l *hostList) Draw(screen tcell.Screen) {
+	x, y, w, h := l.GetInnerRect()
+	l.rows.room = w
 	l.Table.Draw(screen)
 	row, _ := l.GetSelection()
 	offset, _ := l.GetOffset()
-	x, y, w, h := l.GetInnerRect()
 	if cell := l.GetCell(row, 0); cell != nil && row >= offset && row-offset < h {
 		tview.Print(screen, "[::r]"+cell.Text, x, y+row-offset, w, tview.AlignLeft, tcell.ColorDefault)
 	}
@@ -120,16 +145,17 @@ func (p *tviewPicker) arrange(w, h int) {
 	if p.m.sideBySideAt(w) {
 		p.body.SetDirection(tview.FlexColumn)
 		p.body.ResizeItem(p.hosts, 0, 2).ResizeItem(p.detail, 0, 3)
+		p.detail.budget = 0
 		return
 	}
 	p.body.SetDirection(tview.FlexRow)
-	need := 1 // the "no sources" line
-	if len(p.detail.tiles) > 0 {
-		heights := paneTileHeights(p.detail.tiles, w, math.MaxInt/2) // no height limit
-		need = max(sumInts(heights), paneTileMinHeight)
-	}
+	need := 1                                         // the "no sources" line
 	listMin := min(len(p.m.Matches), listMinRows) + 2 // rows and border
+	if len(p.detail.tiles) > 0 {
+		need = flowTiles(p.detail.tiles, w, h-listMin, p.m.Options.TileFlow).rows
+	}
 	detailH := max(min(need, h-listMin), 0)
+	p.detail.budget = max(h-listMin, 0)
 	p.body.ResizeItem(p.hosts, h-detailH, 0).ResizeItem(p.detail, detailH, 0)
 }
 
@@ -145,6 +171,24 @@ func (p *tviewPicker) blinkCaret(period time.Duration, stop <-chan struct{}) {
 			p.app.QueueUpdateDraw(func() {
 				p.m.CaretOn = !p.m.CaretOn
 				p.redraw()
+			})
+		}
+	}
+}
+
+// shimmer advances an Animated Highlight one Phase every period until stop
+// closes. A static style has no such timer.
+func (p *tviewPicker) shimmer(period time.Duration, stop <-chan struct{}) {
+	t := time.NewTicker(period)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+			p.app.QueueUpdateDraw(func() {
+				p.m.Phase++
+				p.setHighlight()
 			})
 		}
 	}
@@ -170,7 +214,7 @@ func (p *tviewPicker) apply(keys []Key) {
 }
 
 func (p *tviewPicker) redraw() {
-	p.count.SetText(fmt.Sprintf("[gray]  %d/%d", len(p.m.Matches), len(p.m.Matches)))
+	p.count.SetText("[gray]" + tview.Escape(fmt.Sprintf("  %d/%d", len(p.m.Matches), len(p.m.Matches))+p.m.previewNote()))
 	p.listHosts()
 	p.hints.SetText("[gray]" + tview.Escape(p.m.keyHints()))
 	p.footer.SetText(tview.Escape(p.m.Footer))
@@ -186,7 +230,16 @@ func (p *tviewPicker) redraw() {
 	}
 	h, _ := p.m.Selected()
 	p.detail.tiles = sourceTiles(h)
-	p.detail.hl = highlighter(search.Parse(p.m.shownQuery()))
+	p.detail.flow = p.m.Options.TileFlow
+	p.setHighlight()
+}
+
+// setHighlight points the Host list and the Host detail at the Query, style and
+// Phase they mark matches with.
+func (p *tviewPicker) setHighlight() {
+	q := search.Parse(p.m.shownQuery())
+	p.rows.q, p.rows.hs, p.rows.phase = q, p.m.Options.Highlight, p.m.Phase
+	p.detail.hl = highlighter(q, p.m.Options.Highlight, p.m.Phase)
 }
 
 // queryLine is the prompt and the Query, with the Caret in reverse video over
@@ -210,19 +263,11 @@ func (p *tviewPicker) queryLine(width int) string {
 	return line
 }
 
-// listHosts rebuilds the Host list's rows when the Query changed, so the
-// table keeps its scroll position while the Selection moves, then selects the
-// Host the Model points at. This is not the per-frame memoisation the spec
-// leaves out: without it every key press would reset the table's scroll.
+// listHosts points the Host list at the Hosts the Model matched, then selects
+// the Host the Model points at. The table keeps its scroll position while the
+// Selection moves.
 func (p *tviewPicker) listHosts() {
-	if shown := p.m.shownQuery(); !p.listed || p.listedFor != shown {
-		q := search.Parse(shown)
-		p.hosts.Clear()
-		for i, h := range p.m.Matches {
-			p.hosts.SetCell(i, 0, tview.NewTableCell(hostName(q, h.Name)).SetExpansion(1))
-		}
-		p.listed, p.listedFor = true, shown
-	}
+	p.rows.hosts = p.m.Matches
 	p.hosts.Select(p.m.Cursor, 0)
 }
 
