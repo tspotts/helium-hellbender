@@ -6,7 +6,7 @@ Source scripts/demo/settings.tape
 
 # Before the prelude: vhs only reads Set as a setting up to the first command
 # that types.
-Set Height 620
+Set Height 520
 Source scripts/demo/prelude.tape
 
 # On: Tab on an empty Query offers every key; Down previews a choice.
@@ -15,9 +15,7 @@ Sleep 1100ms
 Enter
 Sleep 3400ms
 Tab
-Sleep 4500ms
-Down
-Sleep 1800ms
+Sleep 3400ms
 Down
 Sleep 3400ms
 Escape
@@ -27,9 +25,9 @@ Sleep 700ms
 Type "region:"
 Sleep 1100ms
 Tab
-Sleep 4500ms
+Sleep 3400ms
 Down
-Sleep 4500ms
+Sleep 3400ms
 Escape
 Sleep 700ms
 Ctrl+U
@@ -39,9 +37,9 @@ Sleep 1100ms
 Type "policy_group:prod region:"
 Sleep 1100ms
 Tab
-Sleep 6750ms
-Down
 Sleep 4500ms
+Down
+Sleep 3400ms
 Escape
 Sleep 700ms
 Escape
@@ -55,5 +53,5 @@ Sleep 3400ms
 Type "policy_group:prod region:"
 Sleep 1100ms
 Tab
-Sleep 5600ms
+Sleep 3400ms
 Escape

@@ -1,8 +1,16 @@
 # Generated demo fleet: one row per Observation. Edit this table to add hosts.
 # Columns (tab-separated): source, fqdn, ip, groups, vars. A source is `chef`
-# or `inv:<file>` (one inventory file, so one Scope). Groups apply to inv rows
-# only and become the `group` Attribute; vars are space-separated key=value, or - for none.
+# `inv:<file>` (one inventory file, so one Scope), `gcp` or `relbase`. Groups
+# apply to inv, gcp and relbase rows only; vars are space-separated key=value,
+# or - for none.
+#   inv:     groups become the `group` Attribute.
+#   gcp:     groups are comma-separated key=value Labels; vars are the other
+#            fields (project, zone, machine_type, instance_id). A row that
+#            shares an ip with a chef row is the same Host.
+#   relbase: groups are the `db` names; vars are keyrange and tablet_type
+#            (every db of the row gets them); the ip is not used (-).
 # UNVERIFIED: guessed shape. Invented hosts, not a recording of any real fleet.
+# The relbase fields follow the recorded /mysqld response in e2e/relbase_test.go.
 chef	web-01.prod.example.com	10.10.0.11	-	policy_name=web policy_group=prod platform_version=22.04
 inv:ansible-prod	web-01.prod.example.com	10.10.0.11	web,prod	region=us-east1 ansible_user=deploy
 inv:ansible-web	web-01.prod.example.com	10.10.0.11	frontend	canary=true
@@ -75,3 +83,16 @@ inv:mesh-d-obs	mesh-01.prod.example.com	10.60.0.40	obs	scrape=15s retention=30d
 inv:mesh-e-sec	mesh-01.prod.example.com	10.60.0.40	sec	scan=weekly
 inv:mesh-f-data	mesh-01.prod.example.com	10.60.0.40	data	shard=4 replica=2 backup=nightly engine=pg15 owner=dba role=primary
 inv:mesh-g-ci	mesh-01.prod.example.com	10.60.0.40	ci	runner=small
+# GCP instances: three hosts above are also GCP instances (Chef, inventory and
+# GCP tiles together in the Host detail), two more exist only in GCP.
+gcp	web-03.prod.example.com	10.10.0.13	env=prod,team=web,service=storefront,cost_center=cc-1204	project=demo-prod zone=us-east1-b machine_type=n2-standard-4 instance_id=4821093357120
+gcp	web-04.stage.example.com	10.20.0.14	env=stage,team=web,service=storefront	project=demo-stage zone=us-central1-a machine_type=e2-standard-2 instance_id=7730941182264
+gcp	app-01.prod.example.com	10.10.0.16	env=prod,team=platform,service=checkout,cost_center=cc-3318	project=demo-prod zone=us-east1-c machine_type=n2-highmem-8 instance_id=2290417753081
+gcp	batch-01.prod.example.com	10.70.0.41	env=prod,team=data,job=nightly-etl,cost_center=cc-4410	project=demo-prod zone=us-east1-b machine_type=c2-standard-16 instance_id=5518820034917
+gcp	ml-01.stage.example.com	10.70.0.42	env=stage,team=research,gpu=a100	project=demo-stage zone=us-central1-f machine_type=a2-highgpu-1g instance_id=9045532716650
+# Relbase database hosts: not in Chef or inventory. Several serve more than one db.
+relbase	mysql-orders-01.db.example.com	-	orders,orders_archive,orders_audit	keyrange=- tablet_type=primary
+relbase	mysql-orders-02.db.example.com	-	orders,orders_archive,orders_audit	keyrange=- tablet_type=replica
+relbase	mysql-users-01.db.example.com	-	users	keyrange=-80 tablet_type=primary
+relbase	mysql-users-02.db.example.com	-	users	keyrange=80- tablet_type=primary
+relbase	mysql-catalog-01.db.example.com	-	catalog,search_index	keyrange=-55 tablet_type=replica
