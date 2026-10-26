@@ -3,45 +3,70 @@ package picker
 import (
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/tspotts/helium-hellbender/internal/settings"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/term"
 )
 
 // Run drives m on the terminal: it reads keys from in (a TTY), draws to out
 // (a TTY) and returns when the user chooses a Host or cancels. It is a thin
 // bubbletea shell around Model; it is not covered by tests (no pty tests).
+//
+// bubbletea reads the keys and runs the timers, but the Picker draws its own
+// frames (#297): bubbletea's renderer parsed every frame into cells to diff
+// them, which was over half of an Animated Highlight's CPU. WithoutRenderer
+// also skips the raw mode, so Run sets and restores it, and the alt screen,
+// cursor and bracketed paste, itself.
 func Run(m Model, in *os.File, out io.Writer) (Action, error) {
 	m.CaretOn = true
-	final, err := tea.NewProgram(&program{m: m, w: 80, h: 24},
-		tea.WithInput(in), tea.WithOutput(out),
-		tea.WithFPS(rendererFPS(m.Options.Highlight))).Run()
+	p := &program{m: m, w: 80, h: 24, sink: &frameSink{fw: newFrameWriter(), out: colorprofile.NewWriter(out, os.Environ())}}
+	if old, err := term.MakeRaw(in.Fd()); err == nil {
+		defer term.Restore(in.Fd(), old)
+	}
+	io.WriteString(out, "\x1b[?1049h\x1b[?25l\x1b[?2004h")
+	defer io.WriteString(out, "\x1b[?2004l\x1b[?25h\x1b[?1049l")
+	prog := tea.NewProgram(p, tea.WithInput(in), tea.WithOutput(out), tea.WithoutRenderer())
+	// Without a renderer bubbletea does not know the terminal's size either (it
+	// reports 0x0 and sends no resize), so Run reads it and watches SIGWINCH.
+	if f, ok := out.(*os.File); ok {
+		if w, h, err := term.GetSize(f.Fd()); err == nil && w > 0 && h > 0 {
+			p.w, p.h = w, h
+		}
+		winch := make(chan os.Signal, 1)
+		signal.Notify(winch, syscall.SIGWINCH)
+		winch <- syscall.SIGWINCH // the size may have changed since it was read above
+		done := make(chan struct{})
+		defer close(done)
+		defer signal.Stop(winch)
+		go func() {
+			for {
+				select {
+				case <-winch:
+					if w, h, err := term.GetSize(f.Fd()); err == nil && w > 0 && h > 0 {
+						prog.Send(tea.WindowSizeMsg{Width: w, Height: h})
+					}
+				case <-done:
+					return
+				}
+			}
+		}()
+	}
+	final, err := prog.Run()
 	if err != nil {
 		return Action{Kind: ActionCancel}, err
 	}
 	return final.(*program).act, nil
 }
 
-// Renderer frame rates. bubbletea's renderer wakes on its own ticker at 60 Hz
-// even when nothing changes, which was almost all of the Picker's idle CPU. A
-// static style redraws only on a key press or a Caret blink, so it needs little
-// more than keys to feel immediate; an Animated one redraws every shimmerEvery
-// (12.5 Hz) and needs a rate above that, and one whose frame period divides it,
-// so no Phase is dropped and each lands on whole frames: 25 is two per Phase.
-const (
-	staticFPS   = 10
-	animatedFPS = 25
-)
-
-// rendererFPS is the renderer's maximum frame rate for a Highlight style.
-func rendererFPS(s settings.Highlight) int {
-	if Animated(s) {
-		return animatedFPS
-	}
-	return staticFPS
+// frameSink is what a program draws its frames to.
+type frameSink struct {
+	fw  *frameWriter
+	out io.Writer
 }
 
 // keyFromMsg maps a bubbletea key press to the picker's Key. Keys the picker
@@ -160,6 +185,7 @@ type program struct {
 	m    Model
 	w, h int
 	act  Action
+	sink *frameSink // nil in tests, which read the Model instead
 }
 
 // blinkMsg toggles the query's caret.
@@ -186,6 +212,12 @@ func (p *program) Init() tea.Cmd {
 }
 
 func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	model, cmd := p.update(msg)
+	p.draw()
+	return model, cmd
+}
+
+func (p *program) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case blinkMsg:
 		p.m.CaretOn = !p.m.CaretOn
@@ -194,7 +226,9 @@ func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		p.m.Phase++
 		return p, shimmer()
 	case tea.WindowSizeMsg:
-		p.w, p.h = msg.Width, msg.Height
+		if msg.Width > 0 && msg.Height > 0 { // bubbletea starts us with 0x0, see Run
+			p.w, p.h = msg.Width, msg.Height
+		}
 	case tea.KeyPressMsg:
 		return p.apply(keysFromMsg(msg))
 	case tea.PasteMsg:
@@ -220,8 +254,16 @@ func (p *program) apply(keys []Key) (tea.Model, tea.Cmd) {
 	return p, nil
 }
 
-func (p *program) View() tea.View {
-	v := tea.NewView(strings.TrimRight(p.m.View(p.w, p.h), "\n"))
-	v.AltScreen = true
-	return v
+// draw writes the Model's frame over the last one.
+func (p *program) draw() {
+	if p.sink == nil {
+		return
+	}
+	lines := strings.Split(strings.TrimRight(p.m.View(p.w, p.h), "\n"), "\n")
+	if out := p.sink.fw.Write(lines, p.w, p.h); out != "" {
+		io.WriteString(p.sink.out, out)
+	}
 }
+
+// View is empty: the program draws its own frames, see draw.
+func (p *program) View() tea.View { return tea.NewView("") }
