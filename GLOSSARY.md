@@ -177,6 +177,14 @@ _Avoid_: Labels group (that is GCP's), sub-tile
 Emphasis on the characters that matched the Query, in the Host list and the Source tiles. A Free term marks its match anywhere it is drawn; a Filter term marks the matched part of the value, only in a field its key applies to (never the key text, and nothing in a field the Picker does not draw, such as an alias). Bold and underlined unless the `picker_highlight` setting picks a colour, gradient or animated style.
 _Avoid_: Match marking, bolding
 
+**Animated Highlight**:
+A Highlight style whose colours change over time, chosen by the `picker_highlight` setting. The Picker redraws it on its own, with no key press, so it costs more to show than a static style.
+_Avoid_: Moving highlight, shimmer (the code's name for its timer)
+
+**Phase**:
+One step of an Animated Highlight: the Picker shows the Highlight for the current Phase, and moving to the next Phase is what makes it look like motion. A Phase that is skipped or shown twice is a visible stutter.
+_Avoid_: Frame (a frame is what the terminal draws, and one Phase can span several), tick
+
 **Overflow line**:
 A dim line that says some content did not fit: "+N more sources" under the tiles when there is no room for every Source tile, and "+N more fields" at the bottom of a tile whose rows are cut.
 _Avoid_: Truncation notice, "more" line
