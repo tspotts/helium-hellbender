@@ -90,7 +90,7 @@ func TestDemoEnvSyncsGeneratedFleetOffline(t *testing.T) {
 		t.Fatalf("search --json: %v\n%s", err, out)
 	}
 	if len(hosts) < 28 || len(hosts) > 48 {
-		t.Errorf("fleet has %d hosts, want about 30", len(hosts))
+		t.Errorf("fleet has %d hosts, want 28 to 48", len(hosts))
 	}
 	// Both Sources contributed, so Source tiles have something to show.
 	srcs, code := demoShell(t, `hh sources`)
