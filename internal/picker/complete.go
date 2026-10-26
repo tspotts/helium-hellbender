@@ -306,7 +306,7 @@ func (m Model) completionHints() string {
 	if m.complete.open {
 		return "tab: next  enter: accept  esc: close"
 	}
-	return "enter: connect  esc: cancel  tab: complete"
+	return m.connectHint() + "  esc: cancel  tab: complete"
 }
 
 // completionBox is the lines of the open box for a terminal of the given size.

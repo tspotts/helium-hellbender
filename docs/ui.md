@@ -43,6 +43,12 @@ The `picker_selection` setting picks how the Host list draws the Selection, the 
 | `"tint"` | The whole row tinted, with a `▶` at its left and `⏎ connect` at its right. The hint is left out when the row has no room for it. |
 | `"arrows"` | The whole row tinted between a `▶` and a `◀`, and the Key hints name the Host: `enter: connect to web-01.prod.example.com`. |
 
+The five styles side by side, each run on the demo fleet with the Selection moved down three rows (click one for full size):
+
+| `--picker-selection marker` | `--picker-selection bar` | `--picker-selection focus` | `--picker-selection tint` | `--picker-selection arrows` |
+| --- | --- | --- | --- | --- |
+| [![marker: a ▌ at the left of the Selection's row](assets/demos/picker_selection_marker.gif)](assets/demos/picker_selection_marker.gif) | [![bar: the Selection's row filled with the accent colour](assets/demos/picker_selection_bar.gif)](assets/demos/picker_selection_bar.gif) | [![focus: the Selection bold with a ❯, every other row faint](assets/demos/picker_selection_focus.gif)](assets/demos/picker_selection_focus.gif) | [![tint: the Selection's row tinted, with ▶ and ⏎ connect](assets/demos/picker_selection_tint.gif)](assets/demos/picker_selection_tint.gif) | [![arrows: the Selection's row tinted between ▶ and ◀, the Key hints naming the Host](assets/demos/picker_selection_arrows.gif)](assets/demos/picker_selection_arrows.gif) |
+
 Every style works at any terminal width and in both Layouts. Only the Selection's row changes, except under `"focus"`, which dims the others.
 
 ## Highlight styles
