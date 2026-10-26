@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,14 +32,12 @@ type readySim struct {
 	tcell.SimulationScreen
 	ready   chan struct{}
 	drawing sync.Mutex
-	shows   atomic.Int64 // frames drawn, for tests of what redraws on a timer
-	w, h    int          // the size the screen is set to as it starts, so no frame is drawn at the default
+	w, h    int // the size the screen is set to as it starts, so no frame is drawn at the default
 }
 
 func (r *readySim) Show() {
 	r.drawing.Lock()
 	defer r.drawing.Unlock()
-	r.shows.Add(1)
 	r.SimulationScreen.Show()
 }
 
@@ -87,22 +84,10 @@ func startTviewAnySize(t *testing.T, m Model, w, h int) *tviewSession {
 // startTviewSized waits for a first frame at w x h that contains marker.
 func startTviewSized(t *testing.T, m Model, w, h int, blink time.Duration, marker string) *tviewSession {
 	t.Helper()
-	return startTviewWith(t, m, w, h, blink, shimmerEvery, marker)
-}
-
-// startTviewAnimated is startTview with an Animated Highlight advancing every
-// shimmer; a test that wants a fixed Phase passes a period it never reaches.
-func startTviewAnimated(t *testing.T, m Model, w, h int, shimmer time.Duration) *tviewSession {
-	t.Helper()
-	return startTviewWith(t, m, w, h, time.Hour, shimmer, "hosts")
-}
-
-func startTviewWith(t *testing.T, m Model, w, h int, blink, shimmer time.Duration, marker string) *tviewSession {
-	t.Helper()
 	sim := &readySim{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), ready: make(chan struct{}), w: w, h: h}
 	s := &tviewSession{t: t, sim: sim, done: make(chan tviewResult, 1)}
 	go func() {
-		act, err := runTviewAnimated(m, sim, blink, shimmer)
+		act, err := runTview(m, sim, blink)
 		s.done <- tviewResult{act, err}
 	}()
 	t.Cleanup(sim.Fini)
