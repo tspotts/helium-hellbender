@@ -1,4 +1,4 @@
-.PHONY: build vet test lint check cross hooks smoke demos demos-all
+.PHONY: build vet test lint check cross hooks smoke demos demos-all perf perf-update
 
 build:
 	CGO_ENABLED=0 go build -o hh ./cmd/hh
@@ -6,6 +6,7 @@ build:
 vet:
 	go vet ./...
 	go vet -tags hhprofile ./internal/cli
+	go vet -tags hhperf ./perf
 
 # -count=1: the e2e tests build the binary, and Go's test cache cannot see
 # source changes, so a cached pass can be stale.
@@ -26,6 +27,17 @@ cross:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /dev/null ./cmd/hh
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/hh
 	goreleaser check
+
+# Outside check and the pre-push hook: benchmarks are slow and their time is
+# noisy. Run before goreleaser release. Holds the Picker frame, Search, merge
+# and Cache load to perf/baseline.json, and the loaded Cache's heap.
+perf:
+	go test -count=1 -tags hhperf ./perf
+
+# Records the Performance Baseline from this machine's run. Commit the diff
+# with the change that moved it, and say why in the PR.
+perf-update:
+	go test -count=1 -tags hhperf ./perf -update
 
 # Opt-in: run make check and make cross before every push.
 hooks:
