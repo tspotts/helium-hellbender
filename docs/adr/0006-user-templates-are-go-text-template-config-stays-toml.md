@@ -35,3 +35,11 @@ A prototype of the four default configurations (branch `prototype/config-default
 - **A `fields` key on the Chef and GCP Sources** says what to ask the API for (see Request fields in `GLOSSARY.md`). Chef builds its partial-search body from it; GCP wraps it in the paging it needs.
 - **The function set** is `host_name` (the rendered name), `qualified`, `basename`, `project_of`, `lower`, `pluck`, `sort` and `uniq`. Every function accepts a missing value and returns empty, so one path left out of `fields` blanks one tile row and does not fail the render.
 - **Validation at load:** `host_name` is required and not blank; `keys` is required but may be empty (`keys = []`).
+
+## Amended 2026-10-27 (#312)
+
+There are no built-in default Templates. The user writes every Template, and `hh example-config` only suggests a configuration (the Example config in `GLOSSARY.md`). This replaces the "ships default Templates" and "a user's Template replaces the default" wording above.
+
+- **A missing required Template is a config error at load.** The error names the entry and the key and says to run `hh example-config`. `host_name` is required and not blank; `keys` and `rows` are required but may be empty (`keys = []`, `rows = []`); `fields` is required for Chef. A config written before this change must gain Templates before it loads.
+- **`hh` never reconciles a config with a newer Example config.** A release that changes the suggested entries says so in its notes. A Template that calls an unknown function is a load error naming the entry and the function.
+- **The Example config must pass `hh config check`** against the recorded fixtures, so the suggestion reproduces today's linking and tiles.
