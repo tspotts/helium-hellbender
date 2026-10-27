@@ -49,11 +49,11 @@ One Source's record of a Host, tagged with its Source and Scope. Observations ar
 _Avoid_: Record, entry, row
 
 **Attribute**:
-A name and one or more values a Source collected about a Host, such as an environment, an OS, an ansible user, an ansible group or the databases on a Relbase host. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and any one of its values.
+A name and one or more values a Source collected about a Host, such as an environment, an OS, an ansible user, an ansible group or the databases on a Relbase host. It is the stored form of a rendered row: the row's label is its name. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and any one of its values.
 _Avoid_: Field, property, metadata
 
 **Label**:
-A `key=value` marker on a GCP instance, as GCP's own API returns it. Only the GCP Source has Labels: every other Source records the same kind of fact, even a set of them, as an Attribute with several values. A Filter term matches a Label by its key and value.
+A `key=value` marker on a GCP instance, as GCP's own API returns it. Only GCP has Labels: every other Source records the same kind of fact, even a set of them, as an Attribute with several values. The Picker treats a Label like any other Attribute, so a Filter term matches it by its key and value.
 _Avoid_: Tag
 
 **Exclusion**:
@@ -102,11 +102,11 @@ One whitespace-delimited piece of a Query. Every Term is either a Filter term or
 _Avoid_: Token, word, keyword
 
 **Filter term**:
-A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value, and the first one in the Term splits them. A Term with a field but no value yet (`env:`) constrains nothing. Its key is a Built-in key, or else an Attribute's or a Label's key.
+A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value, and the first one in the Term splits them. A Term with a field but no value yet (`env:`) constrains nothing. Its key is a Built-in key, or else a row's key: the row's label with case folded and each whitespace character, `:` and `=` turned into `_`, so a row labelled `Machine type` answers to `machine_type`. `-`, `_` and `.` count as the same separator, and a key matches a label that ends with it as whole dot-separated segments.
 _Avoid_: Filter (alone; it collides with Exclusion), facet
 
 **Built-in key**:
-A Filter term key that addresses a part of every Host rather than an Attribute or Label: `name`, `source` or `addr` (`address` and `ip` are aliases of `addr`). It wins over an Attribute or Label of the same name. Each is defined once, in one table, with how its values are read from a Host, whether it is enumerated (matches whole values) and which part of the screen it Highlights.
+A Filter term key that addresses a part of every Host rather than an Attribute: `name`, `source` or `addr` (`address` and `ip` are aliases of `addr`). It wins over an Attribute of the same name, which a Filter term then cannot reach, though it still draws and a Free term still finds it. Each is defined once, in one table, with how its values are read from a Host, whether it is enumerated (matches whole values) and which part of the screen it Highlights.
 _Avoid_: Field
 
 **Free term**:
