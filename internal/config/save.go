@@ -13,7 +13,15 @@ import (
 // WriteExample creates the config at path from Example, and its directory if
 // needed. It never replaces a file that is there.
 func WriteExample(path string) error {
-	return errors.New("not implemented")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.WriteString(Example)
+	return errors.Join(werr, f.Close())
 }
 
 var settingsHeader = regexp.MustCompile(`^\s*\[settings\]\s*(#.*)?$`)

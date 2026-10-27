@@ -14,7 +14,7 @@ Back to the [README](../README.md).
 
 ## Config file
 
-The config lives at `~/.config/hh/config.toml`. `hh example-config` prints a sample with every setting and Source key, commented out, to start from (the file is [`internal/config/config.example.toml`](../internal/config/config.example.toml)). Override the location with `--config FILE` or `HH_CONFIG`; the flag wins. `XDG_CONFIG_HOME` is honoured. Unknown keys are an error. Durations are Go strings such as `"12h"`.
+The config lives at `~/.config/hh/config.toml`. `hh example-config` prints a sample with every setting and Source key, commented out, to start from (the file is [`internal/config/config.example.toml`](../internal/config/config.example.toml)). The first time `hh` runs with no file at the default location, it writes that sample there (and the directory, if needed), says so on stderr, and carries on with it; its one Source reads `~/inventory/*.ini`, so edit it to point at your Sources. A file that is already there is never replaced. Override the location with `--config FILE` or `HH_CONFIG`; the flag wins. A path named that way is never created: if the file is missing, `hh` says so and exits 1. `XDG_CONFIG_HOME` is honoured. Unknown keys are an error. Durations are Go strings such as `"12h"`.
 
 ```toml
 [settings]
