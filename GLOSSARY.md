@@ -9,8 +9,12 @@ A server the admin can ssh to: the merge of every Observation that refers to the
 _Avoid_: Server, node, machine, system
 
 **FQDN**:
-A Host's fully qualified domain name, used as its display name when any Source knows one. A name from Chef, an inventory or Relbase outranks one a Source derives itself, such as GCP's internal DNS name. Connect prefers it over the Host's IP addresses.
+A Host's fully qualified domain name, used as its display name when any Source knows one. A dotted name beats a short one; among dotted names the one from the earliest Source in Source order wins, whatever the Source type and however many dots the names have. A name that renders empty takes no part. The other names stay as aliases. Connect prefers it over the Host's IP addresses.
 _Avoid_: Hostname, display name
+
+**Source order**:
+The order of the `[[source]]` entries in the config file, earlier first. It is the only precedence between Sources: an earlier entry's name and Addresses outrank a later one's. It is not the tile order, which is fixed by Source type and only arranges the Host detail.
+_Avoid_: Priority, rank, tile order (that arranges the screen)
 
 **Source**:
 An external place that knows about hosts (GCP, Ansible inventory, Chef, Relbase). GCP is queried through Google's APIs directly, using credentials the user already has, with no `gcloud` run. Chef is queried through the Chef Server API directly, with no Chef tooling installed. Relbase is Etsy's registry of MySQL/Vitess database hosts.
@@ -61,7 +65,7 @@ A name and one or more values a Source collected about a Host, such as an enviro
 _Avoid_: Field, property, metadata
 
 **Address**:
-A place Connect can ssh to and the `addr` Built-in key matches: a Merge key that is an IP address or a dotted name. There is no separate source for Addresses, so any other Merge key links Observations but is never an Address. Each Address has a kind that follows from its value: `internal` (a private, loopback or link-local IP), `external` (any other IP) or `name` (a dotted name). A Source cannot declare a kind, so there is no `ansible_host` kind. When Connect has several Addresses of one kind it takes the one from the earliest Source in tile order. A Host with no Address is unaddressed.
+A place Connect can ssh to and the `addr` Built-in key matches: a Merge key that is an IP address or a dotted name. There is no separate source for Addresses, so any other Merge key links Observations but is never an Address. Each Address has a kind that follows from its value: `internal` (a private, loopback or link-local IP), `external` (any other IP) or `name` (a dotted name). A Source cannot declare a kind, so there is no `ansible_host` kind. When Connect has several Addresses of one kind it takes the one from the earliest Source in Source order. A Host with no Address is unaddressed.
 _Avoid_: IP (an Address can be a name), endpoint, ssh target
 
 **Label**:
