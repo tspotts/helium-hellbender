@@ -32,7 +32,7 @@ func TestBuiltinKeyAddedToTheTableMatches(t *testing.T) {
 		{"initial:c", []string{"counter1.example.com"}},
 	} {
 		got := sorted(names(Run(filterHosts(), Parse(tt.query))))
-		if !reflect.DeepEqual(got, tt.want) && !(len(got) == 0 && len(tt.want) == 0) {
+		if !reflect.DeepEqual(got, tt.want) && (len(got) != 0 || len(tt.want) != 0) {
 			t.Errorf("Run(%q) = %v, want %v", tt.query, got, tt.want)
 		}
 	}

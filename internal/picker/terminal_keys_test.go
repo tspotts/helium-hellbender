@@ -24,6 +24,8 @@ func TestKeysFromMsg(t *testing.T) {
 		{"space", tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, []Key{r(' ')}},
 		{"backspace", tea.KeyPressMsg{Code: tea.KeyBackspace}, []Key{{Kind: KeyBackspace}}},
 		{"enter", tea.KeyPressMsg{Code: tea.KeyEnter}, []Key{{Kind: KeyEnter}}},
+		{"ctrl-t opens the Theme modal", tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, []Key{{Kind: KeyTheme}}},
+		{"F2 opens the Theme modal", tea.KeyPressMsg{Code: tea.KeyF2}, []Key{{Kind: KeyTheme}}},
 		{"ctrl-w", tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl}, []Key{{Kind: KeyDeleteWord}}},
 		{"ctrl-u", tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, []Key{{Kind: KeyDeleteToStart}}},
 		{"ctrl-k", tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl}, []Key{{Kind: KeyDeleteToEnd}}},

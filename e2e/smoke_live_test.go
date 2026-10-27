@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
@@ -87,7 +88,8 @@ projects = ["proj-a"]
 	cmd.Env = append(append(cmd.Env, chefEnv...), e.extraEnv...)
 	out, err := cmd.CombinedOutput()
 	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
 		code = ee.ExitCode()
 	} else if err != nil {
 		t.Fatal(err)
@@ -137,17 +139,17 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 	contains(t, out, `"id_token_present": false`)
 	notContains(t, out, "test-refresh-token")
 	notContains(t, out, "test-client-secret")
-	var real, bad int
+	var good, bad int
 	for _, tr := range f.tokens {
 		switch tr.form.Get("refresh_token") {
 		case "test-refresh-token":
-			real++
+			good++
 		case "never-issued":
 			bad++
 		}
 	}
-	if bad != 1 || real < 2 { // the probe, and hh's own exchange (and its sync)
-		t.Errorf("token requests: %d with the real refresh token, %d with a never-issued one: %+v", real, bad, f.tokens)
+	if bad != 1 || good < 2 { // the probe, and hh's own exchange (and its sync)
+		t.Errorf("token requests: %d with the real refresh token, %d with a never-issued one: %+v", good, bad, f.tokens)
 	}
 	contains(t, out, "total = 4 rows = 4")
 	contains(t, out, "HTTP 400")

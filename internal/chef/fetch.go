@@ -268,13 +268,13 @@ func (f fetcher) transportError(err error) error {
 	}
 	var cve *tls.CertificateVerificationError
 	if errors.As(err, &cve) {
-		return fmt.Errorf("TLS verification failed: %v; set ssl_ca_file to trust the server's CA", cve.Err)
+		return fmt.Errorf("TLS verification failed: %w; set ssl_ca_file to trust the server's CA", cve.Err)
 	}
 	var ue *url.Error
 	if errors.As(err, &ue) {
 		err = ue.Err
 	}
-	return fmt.Errorf("cannot reach Chef server %s: %v", f.host, err)
+	return fmt.Errorf("cannot reach Chef server %s: %w", f.host, err)
 }
 
 // statusError turns a non-200 answer into the error line.

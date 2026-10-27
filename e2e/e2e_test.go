@@ -2,12 +2,15 @@ package e2e
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/config"
 )
 
 var binPath string
@@ -95,7 +98,8 @@ func (e *env) run(args ...string) result {
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err := cmd.Run()
 	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
 		code = ee.ExitCode()
 	} else if err != nil {
 		e.t.Fatal(err)
@@ -131,18 +135,53 @@ func TestVersion(t *testing.T) {
 	}
 }
 
-func TestNoConfigPointsToExampleConfigAndExits1WithoutWritingFiles(t *testing.T) {
+// With no config at the default path, hh writes the example config there, says
+// so, and carries on with it.
+func TestNoConfigAtTheDefaultPathWritesTheExampleConfig(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	r := e.run("search", "x")
-	if r.code != 1 {
-		t.Fatalf("exit = %d", r.code)
+	r := e.run("sources")
+	path := filepath.Join(e.root, "xdg-config", "hh", "config.toml")
+	contains(t, r.stderr, "wrote a default config to "+path)
+	notContains(t, r.stderr, "no config file found")
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("no config written: %v", err)
 	}
-	contains(t, r.stderr, "no config file found at")
-	contains(t, r.stderr, "hh example-config > ")
-	notContains(t, r.stderr, "[[source]]")
-	if _, err := os.Stat(filepath.Join(e.root, "xdg-config")); err == nil {
-		t.Error("config dir was created")
+	if string(got) != config.Example {
+		t.Error("the config written is not the example config")
+	}
+	if again := e.run("sources"); strings.Contains(again.stderr, "wrote a default config") {
+		t.Errorf("a second run wrote the config again: %q", again.stderr)
+	}
+}
+
+// A path the user named is never created: a typo should not leave a file.
+func TestNoConfigAtAChosenPathPointsToExampleConfigAndExits1WithoutWritingFiles(t *testing.T) {
+	t.Parallel()
+	for name, run := range map[string]func(e *env, path string) result{
+		"flag": func(e *env, path string) result { return e.run("--config", path, "search", "x") },
+		"HH_CONFIG": func(e *env, path string) result {
+			e.extraEnv = append(e.extraEnv, "HH_CONFIG="+path)
+			return e.run("search", "x")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			path := filepath.Join(e.root, "chosen", "config.toml")
+			r := run(e, path)
+			if r.code != 1 {
+				t.Fatalf("exit = %d", r.code)
+			}
+			contains(t, r.stderr, "no config file found at "+path)
+			contains(t, r.stderr, "hh example-config > ")
+			notContains(t, r.stderr, "[[source]]")
+			for _, dir := range []string{"chosen", "xdg-config"} {
+				if _, err := os.Stat(filepath.Join(e.root, dir)); err == nil {
+					t.Errorf("%s was created", dir)
+				}
+			}
+		})
 	}
 }
 

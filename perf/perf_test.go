@@ -48,8 +48,8 @@ func TestPerformanceBaseline(t *testing.T) {
 			continue
 		}
 		check := func(what string, got, rec int64, pct int) {
-			if max := perfbase.Ceiling(rec, pct); got > max {
-				t.Errorf("%s: %s %d, over the Baseline's %d + %d%% = %d", name, what, got, rec, pct, max)
+			if limit := perfbase.Ceiling(rec, pct); got > limit {
+				t.Errorf("%s: %s %d, over the Baseline's %d + %d%% = %d", name, what, got, rec, pct, limit)
 			}
 		}
 		check("allocs/op", g.AllocsPerOp, rec.AllocsPerOp, perfbase.AllocsMarginPct)
@@ -61,7 +61,7 @@ func TestPerformanceBaseline(t *testing.T) {
 			t.Errorf("%s is measured but not in the Baseline (make perf-update)", name)
 		}
 	}
-	if max := perfbase.Ceiling(base.HeapBytes, perfbase.HeapMarginPct); heap > max {
-		t.Errorf("loaded Cache heap %d bytes, over the Baseline's %d + %d%% = %d", heap, base.HeapBytes, perfbase.HeapMarginPct, max)
+	if limit := perfbase.Ceiling(base.HeapBytes, perfbase.HeapMarginPct); heap > limit {
+		t.Errorf("loaded Cache heap %d bytes, over the Baseline's %d + %d%% = %d", heap, base.HeapBytes, perfbase.HeapMarginPct, limit)
 	}
 }

@@ -82,7 +82,9 @@ const (
 	tierNameTypo               // within one edit of part of the name or an alias
 )
 
-// minTypoLen is the shortest Free term that tolerates a typo.
+// minTypoLen is the shortest Free term that tolerates a typo. A Host that
+// matches only through a typo (tierNameTypo) is kept only when no Host matches
+// the Query without one; see matches.
 const minTypoLen = 4
 
 // rank orders matching Hosts: tier first (a Host takes its worst Term's tier),
@@ -98,26 +100,16 @@ func (a rank) less(b rank) bool {
 
 // Run returns the matching Hosts, best matches first (ties by name).
 func Run(hosts []model.Host, q Query) []model.Host {
-	type scored struct {
-		h model.Host
-		r rank
-	}
-	var res []scored
-	for _, h := range hosts {
-		r, ok := match(h, q)
-		if ok {
-			res = append(res, scored{h, r})
-		}
-	}
+	res := matches(hosts, q)
 	sort.SliceStable(res, func(i, j int) bool {
 		if res[i].r != res[j].r {
 			return res[i].r.less(res[j].r)
 		}
-		return res[i].h.Name < res[j].h.Name
+		return hosts[res[i].i].Name < hosts[res[j].i].Name
 	})
 	out := make([]model.Host, len(res))
 	for i, r := range res {
-		out[i] = r.h
+		out[i] = hosts[r.i]
 	}
 	return out
 }
@@ -125,12 +117,40 @@ func Run(hosts []model.Host, q Query) []model.Host {
 // Kept is the index in hosts of each Host q keeps, ascending.
 func Kept(hosts []model.Host, q Query) []int {
 	out := []int{}
-	for i, h := range hosts {
-		if _, ok := match(h, q); ok {
-			out = append(out, i)
-		}
+	for _, m := range matches(hosts, q) {
+		out = append(out, m.i)
 	}
 	return out
+}
+
+// scored is a Host q keeps: its index in hosts and its rank.
+type scored struct {
+	i int
+	r rank
+}
+
+// matches is every Host q keeps, in hosts order. A typo is a fallback: when
+// any Host matches without one, the typo-only Hosts are dropped, so a name
+// that exists is not buried under its one-digit neighbours.
+func matches(hosts []model.Host, q Query) []scored {
+	var res []scored
+	exact := false
+	for i, h := range hosts {
+		if r, ok := match(h, q); ok {
+			res = append(res, scored{i, r})
+			exact = exact || r.tier < tierNameTypo
+		}
+	}
+	if !exact {
+		return res
+	}
+	kept := res[:0]
+	for _, m := range res {
+		if m.r.tier < tierNameTypo {
+			kept = append(kept, m)
+		}
+	}
+	return kept
 }
 
 func match(h model.Host, q Query) (rank, bool) {
