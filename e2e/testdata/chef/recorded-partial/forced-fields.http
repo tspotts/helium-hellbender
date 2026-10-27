@@ -1,0 +1,12 @@
+HTTP 200
+Cache-Control: no-cache, no-store, must-revalidate
+Connection: keep-alive
+Content-Type: application/json
+Strict-Transport-Security: max-age=63072000; includeSubDomains
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Ops-Server-Api-Version: {"min_version":"0","max_version":"2","request_version":"1","response_version":"1"}
+X-Xss-Protection: 1; mode=block
+Date: Tue, 27 Oct 2026 14:00:00 GMT
+
+{"total":10000,"start":0,"rows":[{"url":"example-1","data":{"role":[],"roles":null,"recipe":["example-141","example-142"],"run_list":["example-147","example-148"],"env":"example-11","chef_type":"example-145"}},{"url":"example-2","data":{"role":[],"roles":null,"recipe":["example-141","example-149"],"run_list":["example-147","example-150"],"env":"example-11","chef_type":"example-145"}}]}
