@@ -108,10 +108,17 @@ func (a *app) cmdConnect(args []string) int {
 		m.Options = a.cfg.Settings.PickerOptions()
 		m.Footer = staleFooter(a, loaded)
 		m.SetHint(unknownKeyHinter(loaded.hosts))
-		if a.cfg.Settings.PickerAutocomplete {
-			v := search.NewVocabulary(loaded.hosts)
-			m.SetComplete(v.CompleteIn)
-		}
+		m.SaveTheme = a.saveTheme
+		// The Vocabulary is built on the first Tab, so a Picker that never
+		// completes (or has it off until the Theme modal turns it on) pays nothing.
+		var vocab *search.Vocabulary
+		m.SetComplete(func(term, rest string) []search.Completion {
+			if vocab == nil {
+				vocab = search.NewVocabulary(loaded.hosts)
+			}
+			return vocab.CompleteIn(term, rest)
+		})
+		m.SetAutocomplete(a.cfg.Settings.PickerAutocomplete)
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
 			fmt.Fprintln(a.err, "hh: no host chosen")

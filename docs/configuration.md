@@ -46,6 +46,8 @@ query = "db_class=etsy_certs"
 
 ## `[settings]`
 
+The six Picker keys `picker_layout`, `picker_highlight`, `picker_selection`, `tile_flow`, `picker_empty_choices` and `picker_autocomplete` can also be tried and saved from inside the Picker, with no file editing: Ctrl-T or F2 opens the [Theme modal](ui.md#theme-modal).
+
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `auto_sync` | `false` | When true, `hh` starts a detached background Sync whenever a Scope is due. |

@@ -93,7 +93,9 @@ type Model struct {
 	hintOf HintFunc
 	hint   string // hintOf(Query), kept in step by refresh
 
-	complete completion
+	complete   completion
+	completeFn CompleteFunc // what SetComplete installed, kept for SetAutocomplete to turn on again
+	theme      *themeModal  // the Theme modal; nil when closed
 
 	layouts  *layoutCache // Host detail lines already drawn; shared by the copies of the Model
 	rowCache *rowCache    // shared by copies of the Model; nil caches nothing
@@ -185,8 +187,14 @@ func (m Model) termStart() int {
 // Update applies a key press and returns the new model and any action.
 func (m Model) Update(k Key) (Model, Action) {
 	m.clampCaret()
+	if m.theme != nil {
+		return m.themeKey(k), Action{}
+	}
 	if m.HelpOpen {
 		return m.helpKey(k), Action{}
+	}
+	if k.Kind == KeyTheme {
+		return m.openTheme(), Action{}
 	}
 	if k.Kind == KeyHelp || (k.Kind == KeyRune && k.Rune == '?' && m.Query == "") {
 		m.HelpOpen = true
