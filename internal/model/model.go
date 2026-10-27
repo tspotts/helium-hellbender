@@ -19,6 +19,7 @@ const (
 // when there is one value and a JSON array when there are several.
 type Values []string
 
+// MarshalJSON writes one value as a string and any other count as an array.
 func (v Values) MarshalJSON() ([]byte, error) {
 	if len(v) == 1 {
 		return json.Marshal(v[0])
@@ -29,6 +30,7 @@ func (v Values) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]string(v))
 }
 
+// UnmarshalJSON reads either a string or an array of strings.
 func (v *Values) UnmarshalJSON(b []byte) error {
 	if string(b) == "null" {
 		return nil
@@ -49,6 +51,7 @@ func (v *Values) UnmarshalJSON(b []byte) error {
 // String is the values joined by ", ": a single value as it is.
 func (v Values) String() string { return strings.Join(v, ", ") }
 
+// Address is one way to reach a Host: a kind (the Kind constants) and a value.
 type Address struct {
 	Kind  string `json:"kind"`
 	Value string `json:"value"`

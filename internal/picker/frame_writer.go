@@ -100,7 +100,9 @@ func (f *frameWriter) parse(line string) frameRow {
 		if j >= len(line) || line[j] != '[' {
 			return frameRow{line: line, width: cells(line)}
 		}
-		for j++; j < len(line) && line[j] >= 0x30 && line[j] <= 0x3f; j++ {
+		j++
+		for j < len(line) && line[j] >= 0x30 && line[j] <= 0x3f {
+			j++
 		}
 		if j >= len(line) || line[j] != 'm' {
 			return frameRow{line: line, width: cells(line)}

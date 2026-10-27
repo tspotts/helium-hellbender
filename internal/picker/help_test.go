@@ -15,7 +15,7 @@ func TestQuestionMarkOnAnEmptyQueryOpensTheHelpBox(t *testing.T) {
 	if !m.HelpOpen || m.Query != "" {
 		t.Fatalf("HelpOpen=%v Query=%q", m.HelpOpen, m.Query)
 	}
-	got := screen(m, 100, 30)
+	got := screen(m, 100, 32)
 	for _, want := range []string{"Keyboard shortcuts", "ctrl-w", "delete the Filter term", "shift-tab", "esc: close"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("help box lacks %q:\n%s", want, got)

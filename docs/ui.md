@@ -215,7 +215,23 @@ Each tile is as wide as its content needs (badge, rows, Labels group, plus borde
 | PgUp / PgDn | move the Selection by one page of Host list rows; stops at the first or last Host |
 | Tab | complete the Filter term at the Caret; see [Completion](#completion-box) |
 | Enter | choose the Selection and Connect |
+| Ctrl-T, F2 | open the [Theme modal](#theme-modal) |
 | Esc, Ctrl-C | cancel: "no host chosen", exit code 1 |
+
+## Theme modal
+
+Ctrl-T or F2 opens the Theme modal over the Picker, so the Layout, Highlight style, Selection style, Tile flow, Empty Choice mode and Tab completion can be tried without editing the config file. It has a row for each of `picker_layout`, `picker_highlight`, `picker_selection`, `tile_flow`, `picker_empty_choices` and `picker_autocomplete`, and a `●` marks every row that differs from when it opened.
+
+| Key | Effect |
+| --- | --- |
+| Up / Down, Shift-Tab / Tab | focus the previous or next row |
+| Left / Right | the previous or next value of the focused row, wrapping at either end; the Picker behind the modal changes at once, an Animated Highlight included |
+| PgUp / PgDn | eight values back or on, for the long `picker_highlight` list |
+| R | put every row back to its value when the modal opened, and stay open |
+| Esc, Ctrl-C, Ctrl-T, F2 | put every row back and close the modal; the Picker is not cancelled |
+| Enter | save and close |
+
+Enter writes into the config file, editing its text so comments and other keys stay as they were: an active `key = value` line gets the new value, else the first commented-out `#key = value` line becomes the Setting, else the line is added to `[settings]` (which is added to a config that has none). Only rows that differ from when the modal opened are written, so a Setting a `--picker-*` flag set for this run is saved only if it was changed in the modal. The file is checked with the same validation as at startup before it replaces the old one; if that fails, or the file cannot be written, the modal stays open and says why. A config that is a symlink is written through the link. With no change, Enter just closes the modal.
 
 ## Filter terms
 

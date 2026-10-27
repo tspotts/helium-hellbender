@@ -50,7 +50,7 @@ func run(args []string) error {
 	}
 	var byProject map[string][]map[string]any
 	if err := json.Unmarshal(raw, &byProject); err != nil {
-		return fmt.Errorf("%s: %v", *instances, err)
+		return fmt.Errorf("%s: %w", *instances, err)
 	}
 
 	mux := http.NewServeMux()

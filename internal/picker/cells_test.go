@@ -58,7 +58,7 @@ func TestCellsFastRunesAreOneCell(t *testing.T) {
 
 func TestCellsRandomStrings(t *testing.T) {
 	alphabet := []string{"a", "Z", "0", " ", "~", "m", "[", ";", "\x1b", "\x1b[", "\x1b[1m", "\x1b[38;2;1;2;3m", "\x1b[m",
-		"│", "▌", "·", "界", "e", "́", "👩", "‍", "\t", "\x07", "\xff", "é"}
+		"│", "▌", "·", "界", "e", "́", "👩", "\u200d", "\t", "\x07", "\xff", "é"}
 	rng := rand.New(rand.NewSource(283))
 	for i := 0; i < 20000; i++ {
 		var b strings.Builder
