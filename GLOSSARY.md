@@ -48,6 +48,14 @@ _Avoid_: Pending, expired
 One Source's record of a Host, tagged with its Source and Scope. Observations are the Cache's source of truth; Hosts are derived from them.
 _Avoid_: Record, entry, row
 
+**Template**:
+A small expression the user writes in config to derive a value from one Source's response for one Host: its name, its Merge keys, or the value of a Tile row. Each Source type ships default Templates, and a user's Template for the same purpose replaces the default entirely.
+_Avoid_: Mapping, formula, rule
+
+**Merge key**:
+A value a Source's Template derives for an Observation to say which Host it describes. Two Observations belong to one Host when they share any Merge key; an Observation may have several. A Merge key is never drawn as a Tile row, because the Host already carries the name and addresses it stands for. Today's linking by IP address and qualified name is each Source type's default Merge keys.
+_Avoid_: Link, identity, join key
+
 **Attribute**:
 A name and one or more values a Source collected about a Host, such as an environment, an OS, an ansible user, an ansible group or the databases on a Relbase host. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and any one of its values.
 _Avoid_: Field, property, metadata
