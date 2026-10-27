@@ -80,6 +80,10 @@ _Avoid_: Namespace, shard, partition, zone (GCP's name for a slice of a project)
 A Source's list of the parts of each API response it asks for, written as the `fields` key in config: a list of instance fields for GCP, a map of Template name to node path for Chef. A Template can only read what the Request fields list asks for; a path left out renders empty, with no error. Relbase and inventory have none, because their transports return a fixed shape. Not an Attribute: it says what to fetch, not what to show.
 _Avoid_: Select, projection, partial-search body
 
+**Sample**:
+The raw, unsanitized response that `hh sample` saved for a few Hosts of one Source entry, kept in the user's cache directory and used by `hh config check` to render Templates. It is not part of the Cache: clearing the Cache leaves Samples alone. It holds real names, addresses and labels, so it is never committed.
+_Avoid_: Fixture, recording (both are sanitized and live in the repo), dump, snapshot
+
 **Sync duration**:
 How long a Scope's most recent fetch took, whether it succeeded or failed. It covers the Source fetch only, not writing to the Cache. A Scope that a Sync did not fetch keeps its previous Sync duration.
 _Avoid_: Latency, elapsed time
