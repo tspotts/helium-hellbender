@@ -70,7 +70,7 @@ A query is split on whitespace into terms, and a Host must satisfy every term.
 
 **Free terms** match names, addresses, Labels, Source names and Attribute values. A term of 4 or more characters also tolerates one typo (a missing, extra or wrong character, or two swapped neighbours) in a host name or alias, never in a Label or an Attribute.
 
-Results are ranked best first in fixed tiers: a name or alias that contains the term, a name or alias that contains its characters in order (`wb1` finds `web1`), a Label, address or Attribute that contains it, then a name or alias within one typo. A Host takes the tier of its worst term, and ties go to the Host name.
+Results are ranked best first in fixed tiers: a name or alias that contains the term, a name or alias that contains its characters in order (`wb1` finds `web1`), a Label, address or Attribute that contains it, then a name or alias within one typo. A Host takes the tier of its worst term, and ties go to the Host name. Typos are a fallback: when any Host matches without one, Hosts that match only through a typo are left out, so `dbshard2155` finds that host and not every other `dbshard21xx`.
 
 Sources never override one another. Observations from different Sources are one Host when they share an IP address or the same FQDN (a short name such as `web1` never links by name): a Relbase row and the GCP instance of that name are one Host with a tile each. Each Source reports what it collected as Attributes, and the Host detail shows them in that Source's tile as collected. `environment`, `os`, `ssh_user` and `ssh_port` are not special: the inventory's `ansible_user` and `ansible_port` are Attributes, as are Chef's `policy_group` and `policy_name` and Relbase's `enabled` and `db_class`.
 
