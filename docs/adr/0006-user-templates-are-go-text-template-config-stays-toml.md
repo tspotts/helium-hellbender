@@ -21,7 +21,17 @@ A spike (Go 1.27) of `text/template` over GCP and Chef sample responses showed: 
 
 ## Consequences
 
-- Users lose Jinja2's syntax: a piped value goes last, so `{{ .zone | split "/" | last }}` and not `{{ index (split "/" .zone) 3 }}`, and there are no filters beyond the functions we supply.
+- Users lose Jinja2's syntax: a piped value goes last, so `{{ .zone | basename }}` and not `{{ index (split "/" .zone) 3 }}`, and there are no filters beyond the functions we supply.
 - A missing key or a null prints `<no value>` by default; the executor must turn it into an empty string.
 - `range` over a number is allowed by the standard library, so a Template can loop a fixed count, though never beyond a literal or the data. No timeout wrapper is needed.
 - The function set is part of the user-facing surface: adding one is cheap, removing one breaks configs.
+
+## Amended 2026-10-27 (#235)
+
+A prototype of the four default configurations (branch `prototype/config-defaults-235`) changed these points:
+
+- **No `partition` Template.** A GCP response that names unreachable zones or carries a warning fails the whole Scope, and the Cache keeps the Scope's old Observations. There is no Partition term.
+- **No `scope` or `source` functions.** Nothing hidden is injected into the data. A GCP instance has no project field, so a Template reads the project from its `.zone` URL with `project_of`.
+- **A `fields` key on the Chef and GCP Sources** says what to ask the API for (see Request fields in `GLOSSARY.md`). Chef builds its partial-search body from it; GCP wraps it in the paging it needs.
+- **The function set** is `host_name` (the rendered name), `qualified`, `basename`, `project_of`, `lower`, `pluck`, `sort` and `uniq`. Every function accepts a missing value and returns empty, so one path left out of `fields` blanks one tile row and does not fail the render.
+- **Validation at load:** `host_name` is required and not blank; `keys` is required but may be empty (`keys = []`).
