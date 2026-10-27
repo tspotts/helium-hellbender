@@ -22,6 +22,7 @@ type HintFunc func(query string) string
 // KeyKind identifies a decoded key press.
 type KeyKind int
 
+// The KeyKinds. KeyRune is a printable character, carried in Key.Rune.
 const (
 	KeyRune KeyKind = iota
 	KeyBackspace
@@ -58,6 +59,7 @@ type Key struct {
 // ActionKind is what the driver must do after an Update.
 type ActionKind int
 
+// The ActionKinds: nothing to do, choose the Selection, or cancel.
 const (
 	ActionNone ActionKind = iota
 	ActionChoose

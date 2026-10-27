@@ -5,6 +5,7 @@ package settings
 // styles; the Picker owns how each is drawn.
 type Highlight int
 
+// The Highlight styles, each commented below.
 const (
 	// HighlightUnderline is bold and underlined, which survives terminals and
 	// themes where colour does not.

@@ -73,6 +73,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck scripts/*.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          out=$(gofmt -l cmd internal e2e perf scripts)
+          [ -z "$out" ] || { echo "gofmt needed:" >&2; echo "$out" >&2; exit 1; }
+      # Keep the version in step with the minimum in CONTRIBUTING.md. The rules
+      # are in .golangci.yml; the second run covers the test-only build tags.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          args: --build-tags hhtest,hhprofile,hhperf
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
