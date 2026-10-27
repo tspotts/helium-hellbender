@@ -106,7 +106,7 @@ A Filter term key that addresses a part of every Host rather than an Attribute o
 _Avoid_: Field
 
 **Free term**:
-A Term that names no field. It is matched against a Host's names, addresses and metadata, and a near-miss still counts as a match.
+A Term that names no field. It is matched against a Host's names, addresses and metadata, and a near-miss counts as a match only when no Host matches the Query without one.
 _Avoid_: Fuzzy term, keyword
 
 **Caret**:
