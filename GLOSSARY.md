@@ -37,7 +37,7 @@ The shell offering subcommands and flags when the user presses TAB. It offers no
 _Avoid_: Autocomplete, suggestions
 
 **Stale**:
-A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's request, Exclusion, query (Chef and Relbase), chef_server_url (Chef), url (Relbase) or any Template has changed since it was synced. A Template edit never applies to cached data, because the Cache holds what the Templates rendered and no raw response. The old Observations stay and show as Stale until a successful Sync replaces them.
+A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed (a partial result counts as failed), or whose Source's request, Request fields, Exclusion, query (Chef and Relbase), chef_server_url (Chef), url (Relbase) or any Template has changed since it was synced. A Template edit never applies to cached data, because the Cache holds what the Templates rendered and no raw response. The old Observations stay and show as Stale until a successful Sync replaces them.
 _Avoid_: Expired, outdated
 
 **Due**:
@@ -73,15 +73,15 @@ A Source's list of name patterns. An Observation whose name matches one is dropp
 _Avoid_: Filter, blacklist, ignore list
 
 **Scope**:
-The unit a Sync replaces or retains: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status. Only a partial result treats part of a Scope differently: the Partitions it could not reach.
-_Avoid_: Namespace, shard
+The unit a Sync replaces or retains: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status. A Scope is all or nothing: if a fetch fails or returns only part of the Scope (a GCP response that names zones it could not reach, or a warning), the whole fetch counts as failed and the Cache keeps every Observation the Scope had before.
+_Avoid_: Namespace, shard, partition, zone (GCP's name for a slice of a project)
 
-**Partition**:
-One slice of a Scope that a fetch can fail to reach while the rest of the Scope answers, such as a GCP zone. Only the GCP Source has Partitions. A partial result names the Partitions it could not reach, and the Cache keeps their old Observations while replacing the rest. For a Source with no Partitions, a partial result keeps the whole Scope as it was, as a failed one does.
-_Avoid_: Zone (GCP's name for its Partition), region, shard
+**Request fields**:
+A Source's list of the parts of each API response it asks for, written as the `fields` key in config: a list of instance fields for GCP, a map of Template name to node path for Chef. A Template can only read what the Request fields list asks for; a path left out renders empty, with no error. Relbase and inventory have none, because their transports return a fixed shape. Not an Attribute: it says what to fetch, not what to show.
+_Avoid_: Select, projection, partial-search body
 
 **Sync duration**:
-How long a Scope's most recent fetch took, whether it succeeded, partly succeeded or failed. It covers the Source fetch only, not writing to the Cache. A Scope that a Sync did not fetch keeps its previous Sync duration.
+How long a Scope's most recent fetch took, whether it succeeded or failed. It covers the Source fetch only, not writing to the Cache. A Scope that a Sync did not fetch keeps its previous Sync duration.
 _Avoid_: Latency, elapsed time
 
 **Setting**:
