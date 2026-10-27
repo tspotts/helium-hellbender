@@ -45,6 +45,7 @@ const (
 	KeyTab      // complete the Filter term at the Caret, or the next Completion
 	KeyShiftTab // the previous Completion
 	KeyHelp     // open or close the Help box (F1)
+	KeyTheme    // open the Theme modal (ctrl-t, F2)
 )
 
 // Key is one key press.
@@ -81,6 +82,10 @@ type Model struct {
 
 	// Options are the resolved enum settings; the zero value is the defaults.
 	Options settings.PickerOptions
+
+	// SaveTheme is what Enter in the Theme modal calls; nil means the Picker
+	// has no config file to save to.
+	SaveTheme SaveThemeFunc
 
 	Phase int // animation step of an Animated Highlight; the driver advances it
 
