@@ -61,8 +61,12 @@ A Source's list of name patterns. An Observation whose name matches one is dropp
 _Avoid_: Filter, blacklist, ignore list
 
 **Scope**:
-The unit a Sync replaces or retains as a whole: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status.
-_Avoid_: Partition, namespace, shard
+The unit a Sync replaces or retains: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status. Only a partial result treats part of a Scope differently: the Partitions it could not reach.
+_Avoid_: Namespace, shard
+
+**Partition**:
+One slice of a Scope that a fetch can fail to reach while the rest of the Scope answers, such as a GCP zone. Only the GCP Source has Partitions. A partial result names the Partitions it could not reach, and the Cache keeps their old Observations while replacing the rest. For a Source with no Partitions, a partial result keeps the whole Scope as it was, as a failed one does.
+_Avoid_: Zone (GCP's name for its Partition), region, shard
 
 **Sync duration**:
 How long a Scope's most recent fetch took, whether it succeeded, partly succeeded or failed. It covers the Source fetch only, not writing to the Cache. A Scope that a Sync did not fetch keeps its previous Sync duration.
