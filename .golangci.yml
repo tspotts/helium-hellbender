@@ -1,5 +1,10 @@
 version: "2"
 
+issues:
+  # Report everything; the defaults truncate repeats and hide the rest.
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
 linters:
   default: none
   enable:
@@ -8,6 +13,12 @@ linters:
     - revive
     - staticcheck
   settings:
+    staticcheck:
+      checks:
+        - all
+        # ST1005: our error strings start with proper nouns (Chef, Compute
+        # Engine) and acronyms (HTTP), which the Google guide allows.
+        - -ST1005
     revive:
       rules:
         # unused-parameter is noise on interface and callback signatures.

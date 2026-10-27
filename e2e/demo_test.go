@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -40,7 +41,7 @@ func demoFakeBin(t *testing.T, name string) string {
 	}
 	p := filepath.Join(dir, "demo"+name)
 	if out, err := exec.Command("go", "build", "-o", p, "../scripts/demo/"+name).CombinedOutput(); err != nil {
-		t.Fatal(fmt.Errorf("%v\n%s", err, out))
+		t.Fatal(fmt.Errorf("%w\n%s", err, out))
 	}
 	demoFakePaths[name] = p
 	return p
@@ -69,7 +70,8 @@ func demoShellIn(t *testing.T, dir, script string, extraEnv ...string) (string, 
 	}, extraEnv...)
 	out, err := cmd.CombinedOutput()
 	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
 		code = ee.ExitCode()
 	} else if err != nil {
 		t.Fatal(err)

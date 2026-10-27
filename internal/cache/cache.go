@@ -9,12 +9,13 @@ import (
 	"path/filepath"
 	"time"
 
-	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite" // registers the "sqlite" driver for sql.Open
 
 	"github.com/tspotts/helium-hellbender/internal/materialize"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
+// Cache is the SQLite database of Observations and per-Scope status.
 type Cache struct {
 	db    *sql.DB
 	hosts *materialize.Materializer
@@ -92,7 +93,7 @@ func dropOldLayout(db *sql.DB) error {
 	if err == nil && have == layout {
 		return nil
 	}
-	if err != nil && err != sql.ErrNoRows {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	tx, err := db.Begin()
@@ -111,6 +112,7 @@ func dropOldLayout(db *sql.DB) error {
 	return tx.Commit()
 }
 
+// Close closes the database.
 func (c *Cache) Close() error { return c.db.Close() }
 
 // Hosts returns the materialized merged Hosts. Provenance Stale flags are not

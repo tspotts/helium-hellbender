@@ -225,7 +225,7 @@ func countRows(send func(probe) (*http.Response, error), q string, byReceived bo
 			} `json:"rows"`
 		}
 		if err := json.Unmarshal(raw, &page); err != nil {
-			return walk{}, fmt.Errorf("start=%d: %v", start, err)
+			return walk{}, fmt.Errorf("start=%d: %w", start, err)
 		}
 		w.total = page.Total
 		w.rows += len(page.Rows)

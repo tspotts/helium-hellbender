@@ -29,6 +29,7 @@ var ErrNotFound = errors.New("no config file")
 //go:embed config.example.toml
 var Example string
 
+// Settings are the [settings] table of the config file.
 type Settings struct {
 	AutoSync   bool     `toml:"auto_sync"`
 	StaleAfter Duration `toml:"stale_after"`
@@ -113,6 +114,7 @@ type Source struct {
 	URL string `toml:"url"` // the complete /mysqld endpoint
 }
 
+// Config is the parsed config file: the settings and the Sources.
 type Config struct {
 	Settings Settings `toml:"settings"`
 	Sources  []Source `toml:"source"`
@@ -124,6 +126,7 @@ type Duration struct {
 	Set bool
 }
 
+// UnmarshalText parses a Go duration string and marks the Duration as set.
 func (d *Duration) UnmarshalText(b []byte) error {
 	v, err := time.ParseDuration(string(b))
 	if err != nil {
