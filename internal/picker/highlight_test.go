@@ -69,7 +69,8 @@ func TestEveryAnimatedStyleChangesWithPhase(t *testing.T) {
 func TestEveryAnimatedStyleIsAFunctionOfPhaseAlone(t *testing.T) {
 	marks := []bool{true, true, true, true}
 	for hs := settings.HighlightShimmer; hs <= settings.HighlightCursor; hs++ {
-		if highlight("abcd", marks, 4, hs, 9) != highlight("abcd", marks, 4, hs, 9) {
+		first, second := highlight("abcd", marks, 4, hs, 9), highlight("abcd", marks, 4, hs, 9)
+		if first != second {
 			t.Errorf("style %d: same phase drew different frames", hs)
 		}
 	}

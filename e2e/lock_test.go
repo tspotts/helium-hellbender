@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -160,8 +161,8 @@ func TestCtrlCWhileWaitingForLockExitsCleanly(t *testing.T) {
 	cmd.Process.Signal(syscall.SIGINT)
 	select {
 	case err := <-done:
-		ee, ok := err.(*exec.ExitError)
-		if !ok || ee.ExitCode() != 130 {
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 130 {
 			t.Fatalf("exit = %v, want 130", err)
 		}
 	case <-time.After(5 * time.Second):

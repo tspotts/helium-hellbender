@@ -26,7 +26,7 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 <!-- Adapted from https://bitfieldconsulting.com/posts/crisp-code -->
 <!-- Google Go Style Guide: https://google.github.io/styleguide/go/ (CC BY 3.0), linked, not copied -->
 
-- Follow the [Google Go Style Guide](https://google.github.io/styleguide/go/): the Style Guide and Style Decisions bind, Best Practices is advisory and a review must not flag it. Where it conflicts with a rule in this file, this file wins. It applies to new and changed code; do not rewrite existing code to match it. Mechanical checks are tracked in #320.
+- Follow the [Google Go Style Guide](https://google.github.io/styleguide/go/): the Style Guide and Style Decisions bind, Best Practices is advisory and a review must not flag it. Where it conflicts with a rule in this file, this file wins. It applies to new and changed code; do not rewrite existing code to match it. `make lint` checks `gofmt` and the linters in `.golangci.yml` (`revive`, `staticcheck`, `errorlint`, `nakedret`); a finding is a defect to fix, not to suppress without a reason in a comment.
 - Overrides and exceptions:
   - Extract a helper at the third caller, not earlier (see below).
   - `internal/model` keeps its name, though the guide lists `model` as a package name to avoid.
