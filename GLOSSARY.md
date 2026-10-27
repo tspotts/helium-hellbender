@@ -37,7 +37,7 @@ The shell offering subcommands and flags when the user presses TAB. It offers no
 _Avoid_: Autocomplete, suggestions
 
 **Stale**:
-A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion, query (Chef and Relbase), chef_server_url (Chef) or url (Relbase) has changed since it was synced.
+A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's request, Exclusion, query (Chef and Relbase), chef_server_url (Chef), url (Relbase) or any Template has changed since it was synced. A Template edit never applies to cached data, because the Cache holds what the Templates rendered and no raw response. The old Observations stay and show as Stale until a successful Sync replaces them.
 _Avoid_: Expired, outdated
 
 **Due**:
@@ -53,7 +53,7 @@ A small expression the user writes in config to derive a value from one Source's
 _Avoid_: Mapping, formula, rule
 
 **Merge key**:
-A value a Source's Template derives for an Observation to say which Host it describes. Two Observations belong to one Host when they share any Merge key; an Observation may have several. A Merge key is never drawn as a Tile row, because the Host already carries the name and addresses it stands for. Today's linking by IP address and qualified name is each Source type's default Merge keys.
+A value a Source's Template derives for an Observation to say which Host it describes. Two Observations belong to one Host when they share any Merge key; an Observation may have several. A Merge key is not drawn as a Tile row, because the Host already carries the name and addresses it stands for, except that a tile draws a row for each Address (a Merge key that is an IP or a dotted name). Today's linking by IP address and qualified name is each Source type's default Merge keys.
 _Avoid_: Link, identity, join key
 
 **Attribute**:
