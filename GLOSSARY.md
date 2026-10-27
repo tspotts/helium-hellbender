@@ -193,6 +193,10 @@ _Avoid_: Tag, label, type chip
 One field and its value inside a Source tile, such as `os` and its value. Each comes from one of the Source's row definitions, and the tile draws them in the order the config lists them. A row with several values is one Tile row with the values joined by ", ", and a row with no value is left out. A definition with no label of its own can expand into several Tile rows, one for each `key=value` line it yields. Besides the configured rows, a tile draws one Tile row for each Address its Observation contributed, labelled with the Address's kind and drawn first. This is the one place a Merge key is drawn. A `name` Address that only repeats the Observation's own name gets no row. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
 _Avoid_: Line, entry, property
 
+**Optional row**:
+A row definition the user marks `optional` to say its value is expected to be empty for every Host of a Scope, because the field is legitimately absent there. Sync and `hh config check` do not warn about it. Only a row can be optional: a Merge key or name that is empty for every Host is never expected.
+_Avoid_: Nullable row, silenced row
+
 **Row group**:
 Tile rows a Source tile draws together as a nested bordered block under a heading, in place of ordinary rows. The block sits where its first row would, holds one line per value rather than joining them, and each line is drawn as an ordinary Tile row (the key, then the value, in the same colours). A block with no lines is left out, and it counts as one row for the Overflow line. By default GCP's Labels are a Row group headed `labels` and Relbase's `db`, `keyrange` and `tablet_type` are one headed `database`.
 _Avoid_: Labels group, Attribute group, sub-tile
