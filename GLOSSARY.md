@@ -146,7 +146,7 @@ Everything, below or beside the Host list, that describes the Selection: the Sou
 _Avoid_: Details pane, metadata, preview
 
 **Source tile**:
-One bordered card for each Source that observed the Selection, showing every Attribute that Source's Observation carries. Sources never override one another: each tile shows its own values as collected, and the Host takes from them only its names, aliases and addresses. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
+One bordered card for each Source that observed the Selection, showing the rows the Source is configured to show, which by default are what it shows today. Sources never override one another: each tile shows its own values as collected, and the Host takes from them only its names, aliases and addresses. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
 _Avoid_: Metadata tile, provenance tile, card, panel
 
 **Tile flow**:
@@ -166,16 +166,12 @@ The first line of a Source tile: the Source's type in capitals, tinted by type. 
 _Avoid_: Tag, label, type chip
 
 **Tile row**:
-One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A `name` address that only repeats the Observation's own name gets no Tile row: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
+One field and its value inside a Source tile, such as `os` and its value. Each comes from one of the Source's row definitions, and the tile draws them in the order the config lists them. A row with several values is one Tile row with the values joined by ", ", and a row with no value is left out. A definition with no label of its own can expand into several Tile rows, one for each `key=value` line it yields. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
 _Avoid_: Line, entry, property
 
-**Labels group**:
-A GCP tile's Labels, drawn as their own bordered block nested inside the tile below every Attribute, one line per Label, each drawn as an ordinary Tile row (the key, then the value, in the same colours). With the Attribute group, it is one of the two Tile rows that is not a single field and value.
-_Avoid_: Sub-tile, tag list, labels row
-
-**Attribute group**:
-Attributes a Source type draws together as a nested bordered block under a heading, one line per value, each drawn as an ordinary Tile row (the key, then the value, in the same colours), instead of one Tile row for the key. Only a Relbase tile has one: `db`, `keyrange` and `tablet_type`, under the heading `database`. It looks like the Labels group but holds Attributes, not Labels, and a Filter term still matches each by its Attribute key.
-_Avoid_: Labels group (that is GCP's), sub-tile
+**Row group**:
+Tile rows a Source tile draws together as a nested bordered block under a heading, in place of ordinary rows. The block sits where its first row would, holds one line per value rather than joining them, and each line is drawn as an ordinary Tile row (the key, then the value, in the same colours). A block with no lines is left out, and it counts as one row for the Overflow line. By default GCP's Labels are a Row group headed `labels` and Relbase's `db`, `keyrange` and `tablet_type` are one headed `database`.
+_Avoid_: Labels group, Attribute group, sub-tile
 
 **Highlight**:
 Emphasis on the characters that matched the Query, in the Host list and the Source tiles. A Free term marks its match anywhere it is drawn; a Filter term marks the matched part of the value, only in a field its key applies to (never the key text, and nothing in a field the Picker does not draw, such as an alias). Bold and underlined unless the `picker_highlight` setting picks a colour, gradient or animated style.
