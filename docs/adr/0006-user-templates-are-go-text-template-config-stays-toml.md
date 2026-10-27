@@ -36,7 +36,7 @@ A prototype of the four default configurations (branch `prototype/config-default
 - **The function set** is `host_name` (the rendered name), `qualified`, `basename`, `project_of`, `lower`, `pluck`, `sort` and `uniq`. Every function accepts a missing value and returns empty, so one path left out of `fields` blanks one tile row and does not fail the render.
 - **Validation at load:** `host_name` is required and not blank; `keys` is required but may be empty (`keys = []`).
 
-## Amended 2026-10-28 (#312)
+## Amended 2026-10-27 (#312)
 
 There are no built-in default Templates. The user writes every Template, and `hh example-config` only suggests a configuration (the Example config in `GLOSSARY.md`). This replaces the "ships default Templates" and "a user's Template replaces the default" wording above.
 
