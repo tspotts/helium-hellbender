@@ -313,19 +313,46 @@ func TestTypoToleranceOnNamesAndAliases(t *testing.T) {
 }
 
 // Tiers, best first: name or alias substring, name or alias subsequence,
-// metadata substring, name or alias typo. Name breaks ties within a tier.
+// metadata substring. Name breaks ties within a tier. A typo is the last tier
+// but only shows when nothing ranks higher (TestTypoOnlyWhenNothingElseMatches).
 func TestRankingTiers(t *testing.T) {
 	hosts := []model.Host{
-		{Name: "a-typo", Aliases: []string{"pyam9"}},
 		{Name: "b-label", Labels: []string{"team=paym"}},
 		{Name: "p-a-y-m2"},
 		{Name: "z-alias", Aliases: []string{"paym-x"}},
 		{Name: "xpaymx"},
 		{Name: "unrelated"},
 	}
-	want := []string{"xpaymx", "z-alias", "p-a-y-m2", "b-label", "a-typo"}
+	want := []string{"xpaymx", "z-alias", "p-a-y-m2", "b-label"}
 	if got := names(Run(hosts, Parse("paym"))); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// A one-edit near-miss is a fallback: it shows only when no Host matches the
+// Query without a typo, so one real dbshard2155a is not buried under every
+// other numbered shard.
+func TestTypoOnlyWhenNothingElseMatches(t *testing.T) {
+	shard := func(n string) model.Host {
+		return model.Host{Name: "dbshard" + n + "a.internal",
+			Sources: []model.Provenance{{Source: "relbase", Attributes: map[string]model.Values{"tablet_type": {"master"}}}}}
+	}
+	hosts := []model.Host{shard("2055"), shard("2155"), shard("2175")}
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"dbshard2155", []string{"dbshard2155a.internal"}},
+		{"dbshard2155 master", []string{"dbshard2155a.internal"}},
+		{"dbshard2255", []string{"dbshard2055a.internal", "dbshard2155a.internal"}}, // no exact host: the one-edit near-misses stay
+	} {
+		q := Parse(tt.query)
+		if got := names(Run(hosts, q)); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("Run(%q) = %v, want %v", tt.query, got, tt.want)
+		}
+		if got := len(Kept(hosts, q)); got != len(tt.want) {
+			t.Errorf("Kept(%q) keeps %d Hosts, want %d (the Match count and Choice counts must agree with Run)", tt.query, got, len(tt.want))
+		}
 	}
 }
 
