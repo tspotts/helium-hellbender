@@ -229,7 +229,7 @@ func readKey(path string) (*rsa.PrivateKey, error) {
 	}
 	k, err := ParsePrivateKey(b)
 	if err != nil {
-		return nil, fmt.Errorf("chef source: client key %s: %v", path, err)
+		return nil, fmt.Errorf("chef source: client key %s: %w", path, err)
 	}
 	return k, nil
 }

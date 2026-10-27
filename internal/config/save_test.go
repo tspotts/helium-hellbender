@@ -150,15 +150,15 @@ func TestSetSettingsRefusesAValueTheConfigWouldNotLoad(t *testing.T) {
 
 func TestSetSettingsWritesThroughASymlink(t *testing.T) {
 	dir := t.TempDir()
-	real := filepath.Join(dir, "dotfiles", "hh.toml")
-	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
+	target := filepath.Join(dir, "dotfiles", "hh.toml")
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(real, []byte(Example), 0o600); err != nil {
+	if err := os.WriteFile(target, []byte(Example), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "config.toml")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetSettings(link, []settings.Change{{Key: "tile_flow", Value: `"columns"`}}); err != nil {
@@ -167,7 +167,7 @@ func TestSetSettingsWritesThroughASymlink(t *testing.T) {
 	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("the symlink was replaced: %v %v", fi, err)
 	}
-	if !strings.Contains(readConfig(t, real), `tile_flow = "columns"`) {
+	if !strings.Contains(readConfig(t, target), `tile_flow = "columns"`) {
 		t.Fatal("the file behind the symlink was not changed")
 	}
 }

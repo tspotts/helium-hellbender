@@ -232,7 +232,7 @@ func TestFilterTerms(t *testing.T) {
 		{"olicy_name:countercache", []string{}}, // a suffix is whole dot-separated segments
 	} {
 		got := sorted(names(Run(filterHosts(), Parse(tt.query))))
-		if !reflect.DeepEqual(got, tt.want) && !(len(got) == 0 && len(tt.want) == 0) {
+		if !reflect.DeepEqual(got, tt.want) && (len(got) != 0 || len(tt.want) != 0) {
 			t.Errorf("Run(%q) = %v, want %v", tt.query, got, tt.want)
 		}
 	}
@@ -306,7 +306,7 @@ func TestTypoToleranceOnNamesAndAliases(t *testing.T) {
 		{"wbe1 db1", []string{}},
 	} {
 		got := names(Run(typoHosts(), Parse(tt.query)))
-		if !reflect.DeepEqual(got, tt.want) && !(len(got) == 0 && len(tt.want) == 0) {
+		if !reflect.DeepEqual(got, tt.want) && (len(got) != 0 || len(tt.want) != 0) {
 			t.Errorf("Run(%q) = %v, want %v", tt.query, got, tt.want)
 		}
 	}

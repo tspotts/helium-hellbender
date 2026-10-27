@@ -54,8 +54,7 @@ func TestTabTakesTheOnlyKeyAndOffersItsValues(t *testing.T) {
 }
 
 func TestTabOnSeveralKeysOpensTheBoxAndLeavesTheQuery(t *testing.T) {
-	var m Model
-	m = press(completing(regionHosts(3), ""), KeyTab)
+	m := press(completing(regionHosts(3), ""), KeyTab)
 	if !m.complete.open || len(m.complete.cands) < 4 || m.Query != "" {
 		t.Fatalf("empty term: open=%v choices=%v Query=%q", m.complete.open, choices(m), m.Query)
 	}

@@ -11,6 +11,7 @@ package materialize
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -284,7 +285,7 @@ func (m *Materializer) Commit(q DB, ch Change, added []Stored) error {
 func (m *Materializer) Hosts(db *sql.DB) ([]model.Host, error) {
 	var have string
 	err := db.QueryRow(`SELECT value FROM meta WHERE key='hosts_layout'`).Scan(&have)
-	if err != nil && err != sql.ErrNoRows || have != layoutVersion {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) || have != layoutVersion {
 		tx, err := db.Begin()
 		if err != nil {
 			return nil, err
