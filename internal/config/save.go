@@ -10,6 +10,12 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
+// WriteExample creates the config at path from Example, and its directory if
+// needed. It never replaces a file that is there.
+func WriteExample(path string) error {
+	return errors.New("not implemented")
+}
+
 var settingsHeader = regexp.MustCompile(`^\s*\[settings\]\s*(#.*)?$`)
 
 // SetSettings writes changes into the [settings] table of the config at path.

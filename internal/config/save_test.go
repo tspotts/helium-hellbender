@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -167,6 +169,33 @@ func TestSetSettingsWritesThroughASymlink(t *testing.T) {
 	}
 	if !strings.Contains(readConfig(t, real), `tile_flow = "columns"`) {
 		t.Fatal("the file behind the symlink was not changed")
+	}
+}
+
+func TestWriteExampleCreatesTheDirectoryAndAConfigThatLoads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "xdg", "hh", "config.toml")
+	if err := WriteExample(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := readConfig(t, path); got != Example {
+		t.Fatal("the file is not the example config")
+	}
+	if _, err := Load(path); err != nil {
+		t.Fatalf("the example config does not load: %v", err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode = %v, %v", fi.Mode(), err)
+	}
+}
+
+func TestWriteExampleNeverReplacesAFile(t *testing.T) {
+	path := writeConfig(t, savedSource)
+	err := WriteExample(path)
+	if !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("err = %v, want one that is fs.ErrExist", err)
+	}
+	if got := readConfig(t, path); got != savedSource {
+		t.Fatal("the existing file was changed")
 	}
 }
 
