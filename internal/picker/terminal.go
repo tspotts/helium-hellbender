@@ -101,6 +101,8 @@ func keyFromMsg(k tea.KeyPressMsg) (Key, bool) {
 			return Key{Kind: KeyDown}, true
 		case 'c':
 			return Key{Kind: KeyCtrlC}, true
+		case 't':
+			return Key{Kind: KeyTheme}, true
 		}
 		return Key{}, false
 	}
@@ -140,6 +142,8 @@ func keyFromMsg(k tea.KeyPressMsg) (Key, bool) {
 		return Key{Kind: KeyPageDown}, true
 	case tea.KeyF1:
 		return Key{Kind: KeyHelp}, true
+	case tea.KeyF2:
+		return Key{Kind: KeyTheme}, true
 	case tea.KeyEscape:
 		return Key{Kind: KeyEsc}, true
 	}
@@ -186,6 +190,11 @@ type program struct {
 	w, h int
 	act  Action
 	sink *frameSink // nil in tests, which read the Model instead
+
+	// shimmering is whether a shimmerMsg is pending. The Theme modal can
+	// preview a Highlight onto or off an animated one, so the timer follows the
+	// Highlight in force rather than the one the Picker started with.
+	shimmering bool
 }
 
 // blinkMsg toggles the query's caret.
@@ -206,6 +215,7 @@ func shimmer() tea.Cmd {
 
 func (p *program) Init() tea.Cmd {
 	if Animated(p.m.Options.Highlight) {
+		p.shimmering = true
 		return tea.Batch(blink(), shimmer())
 	}
 	return blink()
@@ -224,6 +234,10 @@ func (p *program) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return p, blink()
 	case shimmerMsg:
 		p.m.Phase++
+		if !Animated(p.m.Options.Highlight) {
+			p.shimmering = false
+			return p, nil
+		}
 		return p, shimmer()
 	case tea.WindowSizeMsg:
 		if msg.Width > 0 && msg.Height > 0 { // bubbletea starts us with 0x0, see Run
@@ -250,6 +264,10 @@ func (p *program) apply(keys []Key) (tea.Model, tea.Cmd) {
 			p.act = act
 			return p, tea.Quit
 		}
+	}
+	if !p.shimmering && Animated(p.m.Options.Highlight) {
+		p.shimmering = true
+		return p, shimmer()
 	}
 	return p, nil
 }

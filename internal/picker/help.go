@@ -21,6 +21,7 @@ var helpGroups = []helpGroup{
 		{"enter", "connect to the selected Host"},
 		{"esc, ctrl-c", "cancel"},
 		{"?, F1", "this help (? if Query empty)"},
+		{"ctrl-t, F2", "change the theme"},
 	}},
 	{"Move", []helpBinding{
 		{"up, ctrl-p", "previous Host"},

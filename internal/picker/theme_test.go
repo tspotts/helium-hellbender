@@ -53,7 +53,7 @@ func TestCtrlTOpensTheThemeModalOverThePicker(t *testing.T) {
 			t.Fatalf("modal lacks %q:\n%s", want, got)
 		}
 	}
-	if !strings.Contains(got, "web-01") {
+	if !strings.Contains(got, "web1.example.com") {
 		t.Fatalf("the Picker is not drawn behind the modal:\n%s", got)
 	}
 }
