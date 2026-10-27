@@ -25,7 +25,9 @@ func cells(s string) int {
 			if j >= len(s) || s[j] != '[' {
 				return ansi.StringWidth(s)
 			}
-			for j++; j < len(s) && s[j] >= 0x30 && s[j] <= 0x3f; j++ {
+			j++
+			for j < len(s) && s[j] >= 0x30 && s[j] <= 0x3f {
+				j++
 			}
 			if j >= len(s) || s[j] != 'm' {
 				return ansi.StringWidth(s)

@@ -22,6 +22,7 @@ type HintFunc func(query string) string
 // KeyKind identifies a decoded key press.
 type KeyKind int
 
+// The KeyKinds. KeyRune is a printable character, carried in Key.Rune.
 const (
 	KeyRune KeyKind = iota
 	KeyBackspace
@@ -45,6 +46,7 @@ const (
 	KeyTab      // complete the Filter term at the Caret, or the next Completion
 	KeyShiftTab // the previous Completion
 	KeyHelp     // open or close the Help box (F1)
+	KeyTheme    // open the Theme modal (ctrl-t, F2)
 )
 
 // Key is one key press.
@@ -57,6 +59,7 @@ type Key struct {
 // ActionKind is what the driver must do after an Update.
 type ActionKind int
 
+// The ActionKinds: nothing to do, choose the Selection, or cancel.
 const (
 	ActionNone ActionKind = iota
 	ActionChoose
@@ -82,13 +85,19 @@ type Model struct {
 	// Options are the resolved enum settings; the zero value is the defaults.
 	Options settings.PickerOptions
 
+	// SaveTheme is what Enter in the Theme modal calls; nil means the Picker
+	// has no config file to save to.
+	SaveTheme SaveThemeFunc
+
 	Phase int // animation step of an Animated Highlight; the driver advances it
 
 	search SearchFunc
 	hintOf HintFunc
 	hint   string // hintOf(Query), kept in step by refresh
 
-	complete completion
+	complete   completion
+	completeFn CompleteFunc // what SetComplete installed, kept for SetAutocomplete to turn on again
+	theme      *themeModal  // the Theme modal; nil when closed
 
 	layouts  *layoutCache // Host detail lines already drawn; shared by the copies of the Model
 	rowCache *rowCache    // shared by copies of the Model; nil caches nothing
@@ -180,8 +189,14 @@ func (m Model) termStart() int {
 // Update applies a key press and returns the new model and any action.
 func (m Model) Update(k Key) (Model, Action) {
 	m.clampCaret()
+	if m.theme != nil {
+		return m.themeKey(k), Action{}
+	}
 	if m.HelpOpen {
 		return m.helpKey(k), Action{}
+	}
+	if k.Kind == KeyTheme {
+		return m.openTheme(), Action{}
 	}
 	if k.Kind == KeyHelp || (k.Kind == KeyRune && k.Rune == '?' && m.Query == "") {
 		m.HelpOpen = true

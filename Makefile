@@ -15,6 +15,10 @@ test:
 	go test -count=1 -tags hhprofile ./internal/cli
 
 lint:
+	@command -v golangci-lint >/dev/null || { echo "golangci-lint not found: install v2.15+ built with the Go in go.mod (brew install golangci-lint, or go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)" >&2; exit 1; }
+	@out=$$(gofmt -l cmd internal e2e perf scripts); [ -z "$$out" ] || { echo "gofmt needed:" >&2; echo "$$out" >&2; exit 1; }
+	golangci-lint run ./...
+	golangci-lint run --build-tags hhtest,hhprofile,hhperf ./...
 	shellcheck scripts/*.sh scripts/hooks/* scripts/demo/*.sh scripts/demo/bin/*
 	shellcheck -s bash internal/cli/completion/hh.bash
 

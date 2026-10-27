@@ -1,3 +1,4 @@
+// Command hh finds Hosts across Sources and connects to them.
 package main
 
 import (

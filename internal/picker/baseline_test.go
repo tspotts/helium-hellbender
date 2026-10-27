@@ -22,8 +22,8 @@ func TestFrameAllocationsStayWithinThePerformanceBaseline(t *testing.T) {
 			}
 			i := 0
 			got := testing.AllocsPerRun(50, func() { f.Draw(i); i++ })
-			if max := float64(perfbase.Ceiling(rec.AllocsPerOp, perfbase.AllocsMarginPct)); got > max {
-				t.Errorf("%.0f allocs per frame, over the Baseline's %d + %d%% = %.0f", got, rec.AllocsPerOp, perfbase.AllocsMarginPct, max)
+			if limit := float64(perfbase.Ceiling(rec.AllocsPerOp, perfbase.AllocsMarginPct)); got > limit {
+				t.Errorf("%.0f allocs per frame, over the Baseline's %d + %d%% = %.0f", got, rec.AllocsPerOp, perfbase.AllocsMarginPct, limit)
 			}
 		})
 	}

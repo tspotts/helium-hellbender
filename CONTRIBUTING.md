@@ -3,13 +3,14 @@
 1. Open or pick an issue. Triage labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`.
 2. Branch from `main` with a topic name such as `docs/...` or `ci/...`, and use conventional commit prefixes (`feat:`, `fix:`, `docs:`, `ci:`).
 3. Write the failing test first, then the fix.
-4. Run `make check`. It runs `go vet`, `go test -count=1 ./...` and `shellcheck`. Always use `-count=1`: the e2e tests build the binary, and Go's test cache cannot see source changes.
+4. Run `make check`. It runs `go vet`, `go test -count=1 ./...`, `gofmt -l`, `golangci-lint` and `shellcheck`. `golangci-lint` must be v2.15 or newer and built with at least the Go in `go.mod`, or it refuses to load the module; its rules are in `.golangci.yml`. Always use `-count=1`: the e2e tests build the binary, and Go's test cache cannot see source changes.
 5. Open a PR. CI is currently disabled (see `CLAUDE.md`), so run `make check` and `make cross` locally and say "verified locally via `make check`" in the PR body.
 
 House rules, from [CODING_STANDARDS.md](CODING_STANDARDS.md):
 
 - Use the terms in [GLOSSARY.md](GLOSSARY.md) (Host, Source, Scope, Sync, Cache, Stale) and avoid the words it says to avoid.
 - Test external behaviour at the outermost edge: a fake HTTP server for GCP, for Relbase and for Chef (`internal/chef/fakechef`), and fake `ssh` and `gcloud` on `PATH`.
+- Go code follows the [Google Go Style Guide](https://google.github.io/styleguide/go/) plus the overrides in `CODING_STANDARDS.md`.
 - Tests of commands we run must assert the argv we build.
 - Fixtures of external tools are recordings, or marked `UNVERIFIED`.
 - Test-only hooks live behind the `hhtest` build tag, never in the shipped binary. The `HH_CPUPROFILE` profiling hook likewise lives behind `hhprofile`; `make check` vets and tests both tags.
