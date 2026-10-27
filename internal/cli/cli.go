@@ -123,6 +123,16 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 	}
 
 	cfg, err := config.Load(path)
+	// Only the default location is filled in: a path the user named that does
+	// not exist is more likely a typo than a request for a new file.
+	if errors.Is(err, config.ErrNotFound) && configFlag == "" && os.Getenv("HH_CONFIG") == "" {
+		if err = config.WriteExample(path); err != nil {
+			fmt.Fprintf(stderr, "hh: no config file found at %s, and writing one failed: %v\n", path, err)
+			return ExitError
+		}
+		fmt.Fprintf(stderr, "hh: wrote a default config to %s; add your Sources to it\n", path)
+		cfg, err = config.Load(path)
+	}
 	if errors.Is(err, config.ErrNotFound) {
 		fmt.Fprintf(stderr, "hh: no config file found at %s\nCreate one with: hh example-config > %s\n", path, path)
 		return ExitError

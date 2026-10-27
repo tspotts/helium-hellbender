@@ -20,6 +20,12 @@ type PickerOptions struct {
 	SelectionStyle SelectionStyle
 }
 
+// Change is one Setting to write to the config file: Key is the config key and
+// Value its TOML literal (`"stacked"`, `true`).
+type Change struct {
+	Key, Value string
+}
+
 // wantList joins names as "a, b or c" for an error message.
 func wantList(names []string) string {
 	if len(names) < 2 {
