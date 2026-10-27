@@ -49,11 +49,11 @@ One Source's record of a Host, tagged with its Source and Scope. Observations ar
 _Avoid_: Record, entry, row
 
 **Template**:
-A small expression the user writes in config to derive a value from one Source's response for one Host: its name, its Merge keys, or the value of a Tile row. Each Source type ships default Templates, and a user's Template for the same purpose replaces the default entirely.
+A small expression the user writes in config to derive a value from one Source's response for one Host: its name, its Merge keys, or the value of a Tile row. `hh` has no built-in Templates: the user writes every one, and an entry missing a required Template is a config error. The Example config suggests a set.
 _Avoid_: Mapping, formula, rule
 
 **Merge key**:
-A value a Source's Template derives for an Observation to say which Host it describes. Two Observations belong to one Host when they share any Merge key; an Observation may have several. A Merge key is not drawn as a Tile row, because the Host already carries the name and addresses it stands for, except that a tile draws a row for each Address (a Merge key that is an IP or a dotted name). Today's linking by IP address and qualified name is each Source type's default Merge keys.
+A value a Source's Template derives for an Observation to say which Host it describes. Two Observations belong to one Host when they share any Merge key; an Observation may have several. A Merge key is not drawn as a Tile row, because the Host already carries the name and addresses it stands for, except that a tile draws a row for each Address (a Merge key that is an IP or a dotted name). Today's linking by IP address and qualified name is what the Merge keys in the Example config express.
 _Avoid_: Link, identity, join key
 
 **Attribute**:
@@ -75,6 +75,10 @@ _Avoid_: Filter, blacklist, ignore list
 **Scope**:
 The unit a Sync replaces or retains: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status. A Scope is all or nothing: if a fetch fails or returns only part of the Scope (a GCP response that names zones it could not reach, or a warning), the whole fetch counts as failed and the Cache keeps every Observation the Scope had before.
 _Avoid_: Namespace, shard, partition, zone (GCP's name for a slice of a project)
+
+**Example config**:
+The configuration `hh example-config` prints: every Source type written out in full, with placeholder values, for the user to copy and edit. `hh` never applies it. It is a suggestion, not a default, so a config that leaves out a required Template does not inherit one from it.
+_Avoid_: Default config, starter config, template config (a Template is one expression in it)
 
 **Request fields**:
 A Source's list of the parts of each API response it asks for, written as the `fields` key in config: a list of instance fields for GCP, a map of Template name to node path for Chef. A Template can only read what the Request fields list asks for; a path left out renders empty, with no error. Relbase and inventory have none, because their transports return a fixed shape. Not an Attribute: it says what to fetch, not what to show.
