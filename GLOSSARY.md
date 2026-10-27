@@ -5,7 +5,7 @@ A single-user CLI (the `hh` binary) that aggregates host and server metadata fro
 ## Language
 
 **Host**:
-A server the admin can ssh to: the merge of every Observation that refers to the same machine, with a display name, aliases, addresses and metadata.
+A server the admin can ssh to: the merge of every Observation that refers to the same machine, with a display name, aliases, Addresses and metadata. A Host with no Address is unaddressed.
 _Avoid_: Server, node, machine, system
 
 **FQDN**:
@@ -59,6 +59,10 @@ _Avoid_: Link, identity, join key
 **Attribute**:
 A name and one or more values a Source collected about a Host, such as an environment, an OS, an ansible user, an ansible group or the databases on a Relbase host. It is the stored form of a rendered row: the row's label is its name. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and any one of its values.
 _Avoid_: Field, property, metadata
+
+**Address**:
+A place Connect can ssh to and the `addr` Built-in key matches: a Merge key that is an IP address or a dotted name. There is no separate source for Addresses, so any other Merge key links Observations but is never an Address. Each Address has a kind that follows from its value: `internal` (a private, loopback or link-local IP), `external` (any other IP) or `name` (a dotted name). A Source cannot declare a kind, so there is no `ansible_host` kind. When Connect has several Addresses of one kind it takes the one from the earliest Source in tile order. A Host with no Address is unaddressed.
+_Avoid_: IP (an Address can be a name), endpoint, ssh target
 
 **Label**:
 A `key=value` marker on a GCP instance, as GCP's own API returns it. Only GCP has Labels: every other Source records the same kind of fact, even a set of them, as an Attribute with several values. The Picker treats a Label like any other Attribute, so a Filter term matches it by its key and value.
@@ -174,7 +178,7 @@ The first line of a Source tile: the Source's type in capitals, tinted by type. 
 _Avoid_: Tag, label, type chip
 
 **Tile row**:
-One field and its value inside a Source tile, such as `os` and its value. Each comes from one of the Source's row definitions, and the tile draws them in the order the config lists them. A row with several values is one Tile row with the values joined by ", ", and a row with no value is left out. A definition with no label of its own can expand into several Tile rows, one for each `key=value` line it yields. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
+One field and its value inside a Source tile, such as `os` and its value. Each comes from one of the Source's row definitions, and the tile draws them in the order the config lists them. A row with several values is one Tile row with the values joined by ", ", and a row with no value is left out. A definition with no label of its own can expand into several Tile rows, one for each `key=value` line it yields. Besides the configured rows, a tile draws one Tile row for each Address its Observation contributed, labelled with the Address's kind and drawn first. This is the one place a Merge key is drawn. A `name` Address that only repeats the Observation's own name gets no row. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
 _Avoid_: Line, entry, property
 
 **Row group**:
