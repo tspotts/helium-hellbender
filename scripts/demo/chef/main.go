@@ -68,7 +68,7 @@ func run(args []string) error {
 	}
 	var list []map[string]any
 	if err := json.Unmarshal(raw, &list); err != nil {
-		return fmt.Errorf("%s: %v", *nodes, err)
+		return fmt.Errorf("%s: %w", *nodes, err)
 	}
 
 	key, err := rsa.GenerateKey(rand.Reader, 2048)

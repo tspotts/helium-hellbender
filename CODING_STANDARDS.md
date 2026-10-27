@@ -24,7 +24,13 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 ## Go style
 
 <!-- Adapted from https://bitfieldconsulting.com/posts/crisp-code -->
+<!-- Google Go Style Guide: https://google.github.io/styleguide/go/ (CC BY 3.0), linked, not copied -->
 
+- Follow the [Google Go Style Guide](https://google.github.io/styleguide/go/): the Style Guide and Style Decisions bind, Best Practices is advisory and a review must not flag it. Where it conflicts with a rule in this file, this file wins. It applies to new and changed code; do not rewrite existing code to match it. `make lint` checks `gofmt` and the linters in `.golangci.yml` (`revive`, `staticcheck`, `errorlint`, `nakedret`); a finding is a defect to fix, not to suppress without a reason in a comment.
+- Overrides and exceptions:
+  - Extract a helper at the third caller, not earlier (see below).
+  - `internal/model` keeps its name, though the guide lists `model` as a package name to avoid.
+- Tests report a mismatch with `t.Error`, so one run shows every failure. Use `t.Fatal` for an unexpected condition after which the rest of the test would be meaningless, and in table-driven subtests instead of `t.Error` plus `continue`.
 - Use the names Go readers expect: `err` for every error variable (never `e` or `er`), `ctx` for a context, short receiver names. Do not shadow `err` to carry a different meaning.
 - Do not carry patterns over from other languages (getters/setters, class-style hierarchies, exceptions via `panic`). Work with Go's structures: small interfaces, plain structs, returned errors.
 - Code does what it looks like it does. No hidden side effects in a function whose name or signature does not suggest them.

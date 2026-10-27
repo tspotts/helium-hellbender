@@ -249,6 +249,9 @@ func (m Model) visibleRows(room int) int {
 // then the Key hints.
 func (m Model) View(width, height int) string {
 	screen := m.screen(width, height)
+	if m.theme != nil {
+		return m.themeOverlay(screen, width, height)
+	}
 	if m.HelpOpen {
 		return helpOverlay(screen, width, height)
 	}

@@ -50,6 +50,7 @@ func (c completion) selected() search.Completion { return c.cands[c.sel] }
 
 // SetComplete installs the func that supplies Choices for Tab.
 func (m *Model) SetComplete(f CompleteFunc) {
+	m.completeFn = f
 	m.complete = completion{f: f}
 }
 

@@ -122,7 +122,7 @@ A Filter term key that addresses a part of every Host rather than an Attribute: 
 _Avoid_: Field
 
 **Free term**:
-A Term that names no field. It is matched against a Host's names, addresses and metadata, and a near-miss still counts as a match.
+A Term that names no field. It is matched against a Host's names, addresses and metadata, and a near-miss counts as a match only when no Host matches the Query without one.
 _Avoid_: Fuzzy term, keyword
 
 **Caret**:
@@ -220,6 +220,10 @@ _Avoid_: Dropdown, popup
 **Choice preview**:
 The Host list, Highlight, Host detail and Match count drawn for the Query with the Completion box's selected Choice in place of the Term, while the box is open. Not the Host detail, which describes the Selection.
 _Avoid_: Live filter
+
+**Theme modal**:
+The box drawn over the Picker by Ctrl-T or F2, with a row for each of `picker_layout`, `picker_highlight`, `picker_selection`, `tile_flow`, `picker_empty_choices` and `picker_autocomplete`. Moving a row's value changes the Picker behind it at once (the _preview_); Esc puts every value back, and Enter saves into the config file the Settings that differ from when the modal opened, and only those, so a Setting a flag set for this run is not saved unless the user changed it in the modal.
+_Avoid_: Settings screen, preferences, theme picker
 
 **Key hints**:
 The last line of the Picker, listing the keys to choose a Host (Connect) and to cancel.
