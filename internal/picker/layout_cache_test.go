@@ -114,8 +114,8 @@ func TestLayoutKeyCoversEveryTileField(t *testing.T) {
 	if n := reflect.TypeOf(tile{}).NumField(); n != 5 {
 		t.Fatalf("tile has %d fields, layoutKey covers 5: extend layoutKey and this test", n)
 	}
-	if n := reflect.TypeOf(tileRow{}).NumField(); n != 5 {
-		t.Fatalf("tileRow has %d fields, layoutKey covers 5: extend layoutKey and this test", n)
+	if n := reflect.TypeOf(tileRow{}).NumField(); n != 6 {
+		t.Fatalf("tileRow has %d fields, layoutKey covers 6: extend layoutKey and this test", n)
 	}
 	base := func() tile {
 		return tile{Source: "s", Type: "t", Scope: "c", Rows: []tileRow{{Field: "f", Value: "v", Pairs: [][2]string{{"k", "x"}}}}}
@@ -131,6 +131,7 @@ func TestLayoutKeyCoversEveryTileField(t *testing.T) {
 		"Stale":   func(tl *tile) { tl.Stale = true },
 		"Field":   func(tl *tile) { tl.Rows[0].Field = "F" },
 		"Value":   func(tl *tile) { tl.Rows[0].Value = "V" },
+		"Values":  func(tl *tile) { tl.Rows[0].Values = []string{"a", "b"} },
 		"Address": func(tl *tile) { tl.Rows[0].Address = true },
 		"Boxed":   func(tl *tile) { tl.Rows[0].Boxed = true },
 		"Pairs":   func(tl *tile) { tl.Rows[0].Pairs[0][1] = "y" },

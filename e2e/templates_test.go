@@ -90,3 +90,34 @@ func TestAHostThatNoTemplateNamesIsDropped(t *testing.T) {
 		t.Errorf("web2 is unnamed and must be dropped:\n%s", r.stdout)
 	}
 }
+
+// A literal label that normalises to a Built-in key loses to it: loading warns
+// and the config still works.
+func TestALiteralRowLabelShadowedByABuiltInKeyWarnsAtLoad(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a := e.writeFile("a.ini", "web1.example.com\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\nhost_name = '{{ .name }}'\nkeys = []\n" +
+		"[[source.row]]\nlabel = \"Name\"\nvalue = 'x'\n")
+	r := e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	contains(t, r.stderr, `row label "Name"`)
+	contains(t, r.stderr, "Built-in key")
+}
+
+// A row's label is a Filter key with whitespace turned into "_".
+func TestAFilterTermNamesARowByItsLabelWithUnderscores(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a := e.writeFile("a.ini", "web1.example.com asset=a-17\ndb1.example.com asset=a-18\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\nhost_name = '{{ .name }}'\nkeys = []\n" +
+		"[[source.row]]\nlabel = \"Asset tag\"\nvalue = '{{ .vars.asset }}'\n")
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	if got := searchMerged(t, e, "asset_tag:a-18"); len(got) != 1 || got[0].Name != "db1.example.com" {
+		t.Errorf("asset_tag:a-18 -> %+v", got)
+	}
+}
