@@ -184,7 +184,6 @@ value = '''{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
 #keys = [
 #'{{ qualified .ipaddress }}',
 #'{{ qualified host_name }}',
-#'{{ qualified .name }}',
 #]
 #[source.fields]
 #name = "name"
@@ -228,7 +227,6 @@ value = '''{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
 #keys = [
 #'{{ qualified .ipaddress }}',
 #'{{ qualified host_name }}',
-#'{{ qualified .name }}',
 #]
 #[source.fields]
 #name = "name"

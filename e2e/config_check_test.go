@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -268,5 +269,44 @@ func TestHelpAndCompletionCoverConfigCheckAndExampleConfigTypes(t *testing.T) {
 		if got := complete("hh", "example-config", ""); got != "inventory gcp chef relbase" {
 			t.Errorf("%s example-config = %q", shell, got)
 		}
+	}
+}
+
+// An inventory with no groups (and no variables but ansible_host) still passes with the Example's
+// Templates: its rows are optional, because they can be empty everywhere.
+func TestExampleConfigPassesTheCheckForABareInventory(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	p := e.writeFile("bare.ini", "web1.corp.example.com ansible_host=10.0.0.1\nweb2.corp.example.com ansible_host=10.0.0.2\n")
+	e.writeConfig(exampleSource("bare", "inventory", fmt.Sprintf("paths = [%q]\n", p)))
+	if r := e.sampleThenCheck("bare"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// A GCP instance with no zone still gets a host_name from the Example.
+func TestExampleGCPHostNameWorksForAnInstanceWithoutAZone(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := newFakeGCP(t)
+	e.gcpEnv(f)
+	e.writeConfig(exampleSource("gcp", "gcp", "projects = [\"p1\"]\n"))
+	f.set("p1", 200, gcpItems("", map[string][]string{"z1": {
+		`{"id":"1","name":"nozone","status":"RUNNING","machineType":"https://x/machineTypes/n2","labels":{"a":"b"},"networkInterfaces":[{"networkIP":"10.0.0.7"}]}`,
+		gcpRichInstance("p1", "zoned", "z1", "10.0.0.8"),
+	}}))
+	if r := e.sampleThenCheck("gcp"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	var names []string
+	for _, h := range e.searchJSON("source:gcp") {
+		names = append(names, h.Name)
+	}
+	slices.Sort(names)
+	if got := strings.Join(names, " "); got != "nozone zoned.z1.c.p1.internal" {
+		t.Errorf("host names = %q", got)
 	}
 }
