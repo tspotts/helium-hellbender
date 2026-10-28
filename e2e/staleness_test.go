@@ -123,7 +123,7 @@ func TestRemovedSourceDisappearsFromSearchAndSources(t *testing.T) {
 		var s strings.Builder
 		for _, n := range names {
 			p := map[string]string{"a": a, "b": b}[n]
-			s.WriteString("[[source]]\nname = \"" + n + "\"\ntype = \"inventory\"\npaths = [\"" + p + "\"]\n")
+			s.WriteString("[[source]]\nname = \"" + n + "\"\ntype = \"inventory\"\npaths = [\"" + p + "\"]\n" + invT())
 		}
 		return s.String()
 	}

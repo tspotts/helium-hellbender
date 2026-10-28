@@ -23,7 +23,9 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
+	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/connect"
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/gcp"
 	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/merge"
@@ -233,10 +235,25 @@ func TestRelbaseRecordedGolden(t *testing.T) {
 
 // ---- inventory
 
+// exampleEngine is the Template engine for the Example config's entry of the
+// given Source type: the config the goldens must be reproduced by.
+func exampleEngine(t *testing.T, typ string) *engine.Engine {
+	t.Helper()
+	src, ok := config.ExampleSource(typ)
+	if !ok {
+		t.Fatalf("the Example config has no %s entry", typ)
+	}
+	e, err := engine.New(src.TemplateSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
 // The input is e2e/testdata/ansible_docs.ini, the example inventory from the
 // Ansible documentation.
 func TestInventoryAnsibleDocsGolden(t *testing.T) {
-	f := inventory.Fetch(sourceInv, []string{inventoryIN}, nil)
+	f := inventory.Fetch(sourceInv, []string{inventoryIN}, nil, exampleEngine(t, "inventory"))
 	if len(f.Results) != 1 || f.Results[0].Status != model.StatusOK {
 		t.Fatalf("results = %+v", f.Results)
 	}
@@ -270,46 +287,58 @@ func TestDifference1ChefUnaddressedIsAnObservationAttribute(t *testing.T) {
 	}
 }
 
-// Difference 2: Connect's display name and address come from dot-count
-// ordering across Sources (a GCP internal name only when no other Source has a
-// qualified one), and Addresses sort by kind (internal before name), not by
-// Source order.
-func TestDifference2ConnectFollowsDotCountAndKindOrder(t *testing.T) {
+// Difference 2 (ADR 0007, ADR 0008): the display name is a dotted name from the
+// earliest [[source]] entry, whatever the Source type and however many dots the
+// names have; and Addresses of one kind follow Source order, not their value.
+func TestDifference2ConnectFollowsSourceOrder(t *testing.T) {
 	const ip = "10.0.0.5"
-	gcpObs := model.Observation{Source: "gcp", SourceType: "gcp", Scope: "p", Project: "p",
-		Name:      "web1.us-central1-a.c.p.internal",
+	// The Example config lists inventory, chef, relbase, gcp.
+	invObs := model.Observation{Source: "inventory", SourceType: "inventory", SourceOrder: 0, Scope: "s",
+		Name: "web1.example.com", Templated: true, Keys: []string{ip},
 		Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
-	chefObs := model.Observation{Source: "chef", SourceType: "chef", Scope: "chef",
-		Name:      "web1.corp.example.com",
+	chefObs := model.Observation{Source: "chef", SourceType: "chef", SourceOrder: 1, Scope: "chef",
+		Name:      "web1.a.b.corp.example.com",
 		Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
-	hosts := merge.Hosts([]model.Observation{gcpObs, chefObs})
+	hosts := merge.Hosts([]model.Observation{chefObs, invObs})
 	if len(hosts) != 1 {
 		t.Fatalf("hosts = %+v", hosts)
 	}
-	if hosts[0].Name != "web1.corp.example.com" {
-		t.Errorf("display name = %q, want the Chef name though GCP's has more dots", hosts[0].Name)
+	if hosts[0].Name != "web1.example.com" {
+		t.Errorf("display name = %q, want the inventory name: its entry is first, though Chef's has more dots", hosts[0].Name)
 	}
 	cmd, err := connect.Resolve(hosts[0], connect.Options{})
-	if err != nil || cmd.Target != "web1.corp.example.com" {
+	if err != nil || cmd.Target != "web1.example.com" {
 		t.Errorf("Connect target = %q (%v), want the display name", cmd.Target, err)
 	}
 
+	// GCP's internal name wins when the user lists gcp first.
+	g := model.Observation{Source: "gcp", SourceType: "gcp", SourceOrder: 0, Scope: "p", Project: "p",
+		Name: "web1.us-central1-a.c.p.internal", Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
+	if h := merge.Hosts([]model.Observation{chefObs, g}); len(h) != 1 || h[0].Name != g.Name {
+		t.Errorf("hosts = %+v, want GCP's name from the earliest entry", h)
+	}
+
+	// Two internal Addresses: relbase precedes gcp in the Example, so its
+	// address comes first although its value sorts later.
 	const fq = "db1.us-central1-c.c.p.internal"
-	g := model.Observation{Source: "gcp", SourceType: "gcp", Scope: "p", Project: "p", Name: fq,
+	g2 := model.Observation{Source: "gcp", SourceType: "gcp", SourceOrder: 3, Scope: "p", Project: "p", Name: fq,
 		Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.1.1.1"}}}
-	r := model.Observation{Source: "relbase", SourceType: "relbase", Scope: "relbase", Name: fq,
-		Addresses: []model.Address{{Kind: model.KindName, Value: fq}}}
-	h := merge.Hosts([]model.Observation{g, r})
-	if len(h) != 1 || len(h[0].Addresses) != 2 ||
-		h[0].Addresses[0].Value != "10.1.1.1" || h[0].Addresses[1].Value != fq {
-		t.Errorf("addresses = %+v, want GCP's internal address before Relbase's name", h)
+	r := model.Observation{Source: "relbase", SourceType: "relbase", SourceOrder: 2, Scope: "relbase", Name: fq,
+		Addresses: []model.Address{{Kind: model.KindName, Value: fq}, {Kind: model.KindInternal, Value: "10.1.1.2"}}}
+	// Linked by the shared qualified name.
+	h := merge.Hosts([]model.Observation{g2, r})
+	if len(h) != 1 || len(h[0].Addresses) != 3 {
+		t.Fatalf("hosts = %+v", h)
+	}
+	if h[0].Addresses[0].Value != "10.1.1.2" || h[0].Addresses[1].Value != "10.1.1.1" {
+		t.Errorf("addresses = %+v, want relbase's internal address before GCP's", h[0].Addresses)
 	}
 }
 
-// Difference 3: inventory host variables are Attributes named by the variable,
-// next to the built-in ones; the tile sorts every Attribute by key.
-func TestDifference3InventoryVarsAreAttributes(t *testing.T) {
-	f := inventory.Fetch(sourceInv, []string{inventoryIN}, nil)
+// Difference 3: inventory free-form host variables follow the named rows (the
+// group row first), where today the tile sorts every Attribute by key.
+func TestDifference3InventoryVarsFollowTheNamedRows(t *testing.T) {
+	f := inventory.Fetch(sourceInv, []string{inventoryIN}, nil, exampleEngine(t, "inventory"))
 	var o model.Observation
 	for _, c := range f.Results[0].Observations {
 		if c.Name == "other1.example.com" {
@@ -319,8 +348,13 @@ func TestDifference3InventoryVarsAreAttributes(t *testing.T) {
 	if o.Name == "" {
 		t.Fatal("other1.example.com not found")
 	}
-	if o.Attributes["ansible_connection"].String() != "ssh" || o.Attributes["ansible_user"].String() != "myuser" {
-		t.Errorf("attributes = %+v, want the host vars as Attributes", o.Attributes)
+	want := []model.Row{
+		{Label: "group", Values: model.Values{"targets"}},
+		{Label: "ansible_connection", Values: model.Values{"ssh"}},
+		{Label: "ansible_user", Values: model.Values{"myuser"}},
+	}
+	if !reflect.DeepEqual(o.Rows, want) {
+		t.Errorf("rows = %+v, want %+v", o.Rows, want)
 	}
 }
 

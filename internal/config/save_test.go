@@ -11,7 +11,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
-const savedSource = "[[source]]\nname = \"a\"\ntype = \"inventory\"\npaths = [\"x\"]\n"
+var savedSource = "[[source]]\nname = \"a\"\ntype = \"inventory\"\npaths = [\"x\"]\n" + ExampleTemplates("inventory")
 
 func writeConfig(t *testing.T, body string) string {
 	t.Helper()

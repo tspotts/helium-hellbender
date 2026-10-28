@@ -137,6 +137,10 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		want[n] = true
 	}
 	var selected []config.Source
+	order := map[string]int{}
+	for i, src := range cfg.Sources {
+		order[src.Name] = i
+	}
 	for _, src := range cfg.Sources {
 		if len(want) == 0 || want[src.Name] {
 			selected = append(selected, src)
@@ -209,9 +213,11 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 			var dropped int
 			res.Observations, dropped = exclusion.apply(res.Observations)
 			rep.Excluded += dropped
-			// The Source type ranks Observations when merging Hosts.
+			// The Source type orders the tiles; the entry's position in the
+			// config is Source order, which decides names and Addresses.
 			for i := range res.Observations {
 				res.Observations[i].SourceType = src.Type
+				res.Observations[i].SourceOrder = order[src.Name]
 			}
 			if err := c.ApplyScope(src.Name, res, now); err != nil {
 				return nil, err
