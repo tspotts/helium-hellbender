@@ -132,6 +132,9 @@ type Row struct {
 	Optional bool    `toml:"optional"`
 }
 
+// GCPFields is a gcp Source's Request fields, the optional `fields` list.
+func (s Source) GCPFields() []string { return nil }
+
 // TemplateSpec is the Source's Templates in the form the engine compiles.
 func (s Source) TemplateSpec() engine.Spec {
 	spec := engine.Spec{HostName: s.HostName}

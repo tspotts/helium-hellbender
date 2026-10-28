@@ -31,7 +31,7 @@ func (e *env) gcpCertsB() string {
 	f.set("acme-mysql-dev", 200, gcpItems("", map[string][]string{
 		"us-central1-c": {gcpInstance("devdbcarts001b", "us-central1-c", certsBIP, "dev")},
 	}))
-	return "[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [\"acme-mysql-dev\"]\n"
+	return "[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [\"acme-mysql-dev\"]\n" + gcpT()
 }
 
 func relbaseSource(url string) string {

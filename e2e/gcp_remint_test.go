@@ -13,7 +13,7 @@ name = "gcp"
 type = "gcp"
 projects = ["proj-a", "proj-b"]
 workers = 2
-`)
+` + gcpT())
 	f.set("proj-b", 200, gcpItems("", map[string][]string{
 		"us-c1-a": {gcpInstance("db-1", "us-c1-a", "10.1.0.1", "dev")},
 	}))
