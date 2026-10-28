@@ -149,6 +149,13 @@ func TestGCPNatIPGolden(t *testing.T) {
 // returns the one Scope result.
 func fetchChef(t *testing.T, body string) model.ScopeResult {
 	t.Helper()
+	sc, _ := fetchChefSent(t, body)
+	return sc
+}
+
+// fetchChefSent is fetchChef that also returns the first request body sent.
+func fetchChefSent(t *testing.T, body string) (model.ScopeResult, string) {
+	t.Helper()
 	pubPEM, err := os.ReadFile(filepath.Join(chefKeys, "test_client.pub.pem"))
 	if err != nil {
 		t.Fatal(err)
@@ -177,11 +184,15 @@ func fetchChef(t *testing.T, body string) model.ScopeResult {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := chef.Fetch(sourceChef, chef.Options{Creds: creds})
+	src, ok := config.ExampleSource("chef")
+	if !ok || src.Fields == nil {
+		t.Fatal("the Example config has no chef entry with fields")
+	}
+	f := chef.Fetch(sourceChef, chef.Options{Creds: creds, Fields: src.ChefFields(), Engine: exampleEngine(t, "chef")})
 	if len(f.Results) != 1 {
 		t.Fatalf("results = %+v", f.Results)
 	}
-	return f.Results[0]
+	return f.Results[0], string(srv.Requests()[0].Body)
 }
 
 // recordedBody is the body of a recording in e2e/testdata/chef/recorded: a
@@ -196,10 +207,15 @@ func recordedBody(t *testing.T, name string) string {
 }
 
 // The input is the recorded first page (five rows: every null case, fqdn null
-// on every row), a response to the eight-attribute partial search Chef sends
-// today.
+// on every row). It answers the eight-attribute partial search that the Example
+// config's `fields` build, so it stays the input; recorded-partial answers
+// requests with other result names. The test asserts that request.
 func TestChefRecordedFirstPageGolden(t *testing.T) {
-	sc := fetchChef(t, recordedBody(t, "first-page"))
+	sc, sent := fetchChefSent(t, recordedBody(t, "first-page"))
+	const recordedRequest = `{"fqdn":["fqdn"],"ipaddress":["ipaddress"],"name":["name"],"platform_version":["platform_version"],"policy_group":["policy_group"],"policy_name":["policy_name"],"roles":["roles"],"tags":["tags"]}`
+	if sent != recordedRequest {
+		t.Errorf("request body = %s, want the eight attributes first-page.http answers: %s", sent, recordedRequest)
+	}
 	if sc.Status != model.StatusOK {
 		t.Fatalf("status = %s: %s", sc.Status, sc.Err)
 	}
@@ -277,19 +293,29 @@ func TestInventoryAnsibleDocsGolden(t *testing.T) {
 
 // Difference 1: Chef's `unaddressed` is an Attribute on the Observation of a
 // node with neither fqdn nor ipaddress; it becomes a Host-level rule.
-func TestDifference1ChefUnaddressedIsAnObservationAttribute(t *testing.T) {
-	sc := fetchChef(t, recordedBody(t, "first-page"))
-	got := map[string]bool{}
+func TestDifference1ChefUnaddressedIsDerivedAtHostLevel(t *testing.T) {
+	// node-004 and 005 of the recorded page have no ipaddress and a null fqdn,
+	// but their Chef names are dotted: addressed, where the Attribute flagged them.
+	// web2 has no ipaddress, no fqdn and a short name: no Address, so the Host is
+	// unaddressed.
+	body := `{"total":2,"start":0,"rows":[
+ {"url":"u1","data":{"name":"node-004.example.internal","fqdn":null,"ipaddress":null}},
+ {"url":"u2","data":{"name":"web2","fqdn":null,"ipaddress":null}}]}`
+	sc := fetchChef(t, body)
 	for _, o := range sc.Observations {
-		if o.Attributes["unaddressed"].String() == "true" {
-			got[o.Name] = true
+		for _, r := range o.Rows {
+			if r.Label == "unaddressed" {
+				t.Errorf("%s has an unaddressed row: the Chef Attribute is gone", o.Name)
+			}
 		}
 	}
-	// node-001..003 have an ipaddress. 004 and 005 have none, and fqdn is null
-	// on every recorded row.
-	want := map[string]bool{"node-004.example.internal": true, "node-005.example.internal": true}
+	got := map[string]bool{}
+	for _, h := range merge.Hosts(sc.Observations) {
+		got[h.Name] = h.Unaddressed
+	}
+	want := map[string]bool{"node-004.example.internal": false, "web2": true}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("unaddressed nodes = %v, want %v", got, want)
+		t.Errorf("Host unaddressed = %v, want %v", got, want)
 	}
 }
 
@@ -376,12 +402,15 @@ func TestDifference4PartialGCPResultFailsTheScope(t *testing.T) {
 	}
 }
 
-// The dropped unnamed Host: today a row that has no name fails the whole Scope.
-// Later, a Host that no Observation names is dropped and reported once per Sync.
-func TestUnnamedRowsFailTheScopeToday(t *testing.T) {
+// The dropped unnamed Host: a Chef row that has no name no longer fails the
+// Scope; its Observation is unnamed and the Host it would make is dropped.
+func TestChefUnnamedRowIsDroppedNotFailed(t *testing.T) {
 	sc := fetchChef(t, `{"total":1,"start":0,"rows":[{"url":"u","data":{"name":null,"fqdn":null,"ipaddress":"10.0.0.1"}}]}`)
-	if sc.Status != model.StatusFailed || !strings.Contains(sc.Err, "has no name") {
-		t.Errorf("chef scope = %s %q, want failed: row has no name", sc.Status, sc.Err)
+	if sc.Status != model.StatusOK || len(sc.Observations) != 1 || sc.Observations[0].Name != "" {
+		t.Fatalf("chef scope = %s %q with %+v, want ok with one unnamed Observation", sc.Status, sc.Err, sc.Observations)
+	}
+	if h := merge.Hosts(sc.Observations); len(h) != 0 {
+		t.Errorf("hosts = %+v, want the unnamed Host dropped", h)
 	}
 }
 

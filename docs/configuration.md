@@ -152,6 +152,8 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef`
 | `profile` | A profile in `~/.chef/credentials` to read the three values above from. |
 | `ssl_ca_file` | A PEM file of CA certificates to trust, in addition to the system roots. |
 | `query` | Chef search query. Default `*:*`. See [Narrowing a Chef Source](#narrowing-a-chef-source). |
+| `host_name`, `keys`, `[[source.row]]` | Templates: the node's name, its Merge keys and its Tile rows. Required (`keys` may be empty). `hh example-config` has a full entry. |
+| `[source.fields]` | Required. A table of result names to paths into the node as Chef merges its attribute layers; the search asks for exactly these, and a Template reads each as `.name`. A path is a string split on `.` (`"gce.instance.zone"`) or an array of strings used as written (`["gce", "instance", "serviceAccounts", "a@b.iam.gserviceaccount.com"]`, for a key that contains a dot). Only `null` and the server's `ERROR - Attribute does not exist` are missing. |
 
 **Explicit mode.** Setting any of `client_name`, `client_key` or `chef_server_url` requires all three, and the credentials file is never read. Combining `profile` with any of them is a config error.
 
@@ -191,7 +193,7 @@ Failure is all-or-nothing: any failed page fails the Scope, keeps the Hosts from
 | `Chef server error (<status>): <server message>` | HTTP 5xx. With no JSON message the line is `Chef server error (503 Service Unavailable)`, the status line only. |
 | `TLS verification failed: <x509 error>; set ssl_ca_file to trust the server's CA` | The certificate is not trusted. |
 | `timed out after 5m0s` | The whole fetch exceeded the deadline. |
-| `chef row <n> has no name` | A node had neither `name` nor `fqdn`. |
+| `chef row <n>: <template>: ...` | A Template failed to run on that node. A node whose `host_name` renders empty is not an error: its Host is dropped. |
 | `chef source: ...` | Credentials could not be resolved: unset keys and where `hh` looked (profile name and file), an unreadable key or CA file (by path), a non-`https://` URL, or a rejected `:verify_none`. |
 
 **`relbase`** reads Relbase's `/mysqld` endpoint (Relbase is Etsy's registry of MySQL/Vitess database hosts) with one anonymous GET per Sync: no tool, no credentials, a 30-second timeout. One Source is one Scope, named after the Source.

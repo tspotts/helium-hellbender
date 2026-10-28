@@ -169,6 +169,11 @@ func (c compiled) run(data any, name string) (string, error) {
 	}
 	var b strings.Builder
 	if err := t.Execute(&b, data); err != nil {
+		// A path read through a null or an absent value (.sa.email where sa is
+		// null) is a missing value, and a missing value renders empty.
+		if strings.Contains(err.Error(), "nil pointer evaluating") {
+			return "", nil
+		}
 		return "", fmt.Errorf("%s: %w", c.tmpl.Name(), err)
 	}
 	return strings.ReplaceAll(b.String(), "<no value>", ""), nil
