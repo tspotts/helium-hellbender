@@ -141,7 +141,7 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		fmt.Fprintf(stderr, "hh: %v\n", err)
 		return ExitError
 	}
-	for _, w := range cfg.Warnings {
+	for _, w := range cfg.Warnings() {
 		fmt.Fprintf(stderr, "hh: warning: %s\n", w)
 	}
 	overrides.Apply(&cfg.Settings)

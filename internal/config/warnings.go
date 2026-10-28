@@ -3,31 +3,23 @@ package config
 import (
 	"fmt"
 	"strings"
-	"unicode"
 
 	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
-// shadowWarnings lists the rows of s whose literal label becomes a Filter key
-// that is also a Built-in key. The Built-in key wins, so a Filter term with
-// that key never reaches the row (a Free term still finds it). A label that is
-// itself a Template cannot be judged until it renders, so it is not checked.
-// Only the warning lives here; what a Filter term does with the label is the
-// search package's.
-func shadowWarnings(s Source) []string {
+// Warnings lists what is legal in the config but probably not what the user
+// meant. A literal row label whose Filter key is a Built-in key is one: the
+// Built-in key wins, so a Filter term cannot reach the row, though it still
+// draws and a Free term still finds it. A label written as a Template is not
+// checked here, since what it renders is only known per Host.
+func (c *Config) Warnings() []string {
 	var out []string
-	for _, r := range s.Rows {
-		if r.Label == nil || strings.Contains(*r.Label, "{{") {
-			continue
-		}
-		key := strings.Map(func(c rune) rune {
-			if unicode.IsSpace(c) || c == ':' || c == '=' {
-				return '_'
+	for _, s := range c.Sources {
+		for _, r := range s.Rows {
+			if r.Label == nil || strings.Contains(*r.Label, "{{") || !search.ShadowedByBuiltin(*r.Label) {
+				continue
 			}
-			return c
-		}, strings.ToLower(strings.TrimSpace(*r.Label)))
-		if search.IsBuiltinKey(key) {
-			out = append(out, fmt.Sprintf("source %q: row label %q is a Built-in Filter key and loses to it; the row still draws and a Free term finds it", s.Name, *r.Label))
+			out = append(out, fmt.Sprintf("source %q: row label %q is a Built-in key, which a Filter term reaches instead of the row", s.Name, *r.Label))
 		}
 	}
 	return out

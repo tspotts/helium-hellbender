@@ -61,7 +61,7 @@ func NewVocabulary(hosts []model.Host) *Vocabulary {
 			}
 		}
 		for _, kv := range attributePairs(h) {
-			v.add(fold(kv[0]), fold(kv[1]), i)
+			v.add(rowKey(kv[0]), fold(kv[1]), i)
 		}
 	}
 	return v
