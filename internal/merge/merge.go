@@ -42,10 +42,23 @@ func Hosts(obs []model.Observation) []model.Host {
 // Merge is Hosts that also reports which Observations make up each Host, in
 // the same order as Hosts.
 func Merge(obs []model.Observation) []Merged {
+	out, _ := merge(obs)
+	return out
+}
+
+// Dropped is how many Hosts Merge leaves out because no Observation names
+// them.
+func Dropped(obs []model.Observation) int {
+	_, n := merge(obs)
+	return n
+}
+
+func merge(obs []model.Observation) ([]Merged, int) {
 	canon, orig := canonical(obs)
 	clusters := cluster(canon)
 
 	out := make([]Merged, 0, len(clusters))
+	dropped := 0
 	for _, members := range clusters {
 		idx := make([]int, len(members))
 		for i, m := range members {
@@ -55,12 +68,13 @@ func Merge(obs []model.Observation) []Merged {
 		h := build(canon, members)
 		if h.Name == "" {
 			// No Observation names this Host: it is dropped (ADR 0008).
+			dropped++
 			continue
 		}
 		out = append(out, Merged{Host: h, Members: idx})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return lessHost(out[i].Host, out[j].Host) })
-	return out
+	return out, dropped
 }
 
 // SortHosts puts Hosts in the order Hosts returns them.

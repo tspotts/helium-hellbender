@@ -13,6 +13,7 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -226,6 +227,11 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 			if res.Status == model.StatusOK && res.Err != "" {
 				rep.Warnings = append(rep.Warnings, res.Scope+": "+res.Err)
 			}
+			if res.Status == model.StatusOK {
+				for _, w := range res.Warnings {
+					rep.Warnings = append(rep.Warnings, res.Scope+": "+w)
+				}
+			}
 			switch res.Status {
 			case model.StatusFailed:
 				rep.Failed++
@@ -247,7 +253,18 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		// Cache files the fingerprint under the Source's Exclusion, the name
 		// it had before query and url joined it; a new key would read every
 		// Source as Stale once.
-		if rep.OK() && rep.Scopes > 0 {
+		// The first Sync of a Source, with nothing recorded yet, also records
+		// when only some Scopes failed: no cached data predates the config, so
+		// the Scopes that did sync are not Stale for it.
+		record := rep.OK()
+		if !record && rep.Failed < rep.Scopes {
+			prior, err := c.SourceExclusion(src.Name)
+			if err != nil {
+				return nil, err
+			}
+			record = prior == ""
+		}
+		if record && rep.Scopes > 0 {
 			if err := c.SetSourceExclusion(src.Name, fetchFingerprint(src)); err != nil {
 				return nil, err
 			}
@@ -309,32 +326,44 @@ func (ex exclusion) matches(name string) bool {
 	return false
 }
 
-// fetchFingerprint identifies what a Sync of the Source fetches and keeps: the
-// Chef search query and chef_server_url, or relbase url and query, that narrow
-// the fetch (the other Chef keys decide who asks, not what comes back), and the
-// Exclusion that drops Observations from it. A Source whose fingerprint has
-// changed since its data was synced is Stale (see FetchChanges). The
-// Exclusion list is a set, so order carries no meaning. Nothing configured
-// gives "", which is also what a Source with no recorded fingerprint reads
-// as: such Sources never look changed. A Source with neither query nor url
-// hashes the list alone, as it always has, and url is hashed only when set
-// (only relbase sets it), so fingerprints recorded before query and url were
-// part of it still match; chef_server_url likewise, so an upgrade does not
-// make an existing Chef Scope Stale.
+// fetchFingerprint identifies what a Sync of the Source fetches and keeps, and
+// how it renders it: the Chef search query and chef_server_url, or relbase
+// url and query, that narrow the fetch (the other Chef keys decide who asks,
+// not what comes back), the Exclusion that drops Observations from it, and the
+// Templates (host_name, keys, and each row's label, value and group). The
+// Cache holds what the Templates rendered, so an edit to any of them must
+// make the Scope Stale. A Source whose fingerprint has changed since its data
+// was synced is Stale (see FetchChanges). The Exclusion list is a set, so
+// order carries no meaning; key and row order do. A row's optional flag only
+// silences a warning, so it is not part of it. Nothing configured gives "",
+// which is also what a Source with no recorded fingerprint reads as. A
+// fingerprint recorded by an older build never matches a Templated Source's,
+// which is deliberate: there is no back-compat, the Scope is refetched once.
 func fetchFingerprint(src config.Source) string {
-	if len(src.ExcludeHosts) == 0 && src.Query == "" && src.URL == "" && src.ChefServerURL == "" {
-		return ""
+	type row struct {
+		Label *string `json:"label"`
+		Value *string `json:"value"`
+		Group string  `json:"group"`
 	}
-	l := append([]string{}, src.ExcludeHosts...)
-	sort.Strings(l)
-	var v any = l
-	if src.Query != "" || src.URL != "" || src.ChefServerURL != "" {
-		v = struct {
-			Exclude []string `json:"exclude"`
-			Query   string   `json:"query"`
-			URL     string   `json:"url,omitempty"`
-			Chef    string   `json:"chef_server_url,omitempty"`
-		}{l, src.Query, src.URL, src.ChefServerURL}
+	v := struct {
+		Exclude  []string `json:"exclude"`
+		Query    string   `json:"query"`
+		URL      string   `json:"url"`
+		Chef     string   `json:"chef_server_url"`
+		HostName string   `json:"host_name"`
+		Keys     []string `json:"keys"`
+		Rows     []row    `json:"rows"`
+	}{Query: src.Query, URL: src.URL, Chef: src.ChefServerURL, HostName: src.HostName}
+	v.Exclude = append([]string{}, src.ExcludeHosts...)
+	sort.Strings(v.Exclude)
+	if src.Keys != nil {
+		v.Keys = *src.Keys
+	}
+	for _, r := range src.Rows {
+		v.Rows = append(v.Rows, row{r.Label, r.Value, r.Group})
+	}
+	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && len(v.Rows) == 0 {
+		return ""
 	}
 	b, _ := json.Marshal(v)
 	sum := sha256.Sum256(b)
@@ -356,4 +385,26 @@ func FetchChanges(cfg *config.Config, c *cache.Cache) (map[string]bool, error) {
 		}
 	}
 	return changed, nil
+}
+
+// DroppedHosts is how many Hosts the Cache's Observations merge into that no
+// Observation names. They are left out of every listing; Sync reports the count
+// as one line, on every Sync.
+func DroppedHosts(c *cache.Cache) (int, error) {
+	obs, err := c.Observations()
+	if err != nil {
+		return 0, err
+	}
+	return merge.Dropped(obs), nil
+}
+
+// DroppedLine is the warning for n dropped Hosts, or "" for none.
+func DroppedLine(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "warning: 1 host dropped: no Observation names it (check host_name)"
+	}
+	return fmt.Sprintf("warning: %d hosts dropped: no Observation names them (check host_name)", n)
 }
