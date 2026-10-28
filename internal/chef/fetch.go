@@ -1,3 +1,8 @@
+// Package chef is the Chef Source adapter. It queries the Chef Server's
+// partial node search over HTTPS, signing each request itself (see Signer),
+// and needs no third-party tool on PATH. The request body comes from the
+// Source's `fields` and each answer row is turned into an Observation by the
+// Source's Templates (the engine); this package knows no attribute names.
 package chef
 
 import (
@@ -15,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -26,10 +32,20 @@ const DefaultTimeout = 5 * time.Minute
 // key for it.
 const PageSize = 1000
 
-// SearchBody is the partial-search body: always non-empty, because an empty
-// {} returns full nodes. The attributes are the eight an Observation is built
-// from.
-const SearchBody = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"],"tags":["tags"],"roles":["roles"]}`
+// missingAttribute is what the server answers for a path through a string or a
+// number. With null it is the only way a result is missing.
+const missingAttribute = "ERROR - Attribute does not exist"
+
+// SearchBody is the partial-search body for fields, result names to paths. It
+// is never empty (config load requires a field), because an empty {} returns
+// whole nodes. Result names go out in sorted order.
+func SearchBody(fields map[string][]string) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.Encode(fields) //nolint:errcheck // a map of string slices always encodes
+	return bytes.TrimSpace(b.Bytes())
+}
 
 // maxBody caps how much of one response is read.
 const maxBody = 64 << 20
@@ -47,6 +63,11 @@ type Options struct {
 	// Timeout bounds the whole Scope fetch, all pages; zero means
 	// DefaultTimeout.
 	Timeout time.Duration
+	// Fields is the Source's `fields`: result names to paths into the merged
+	// node (see config.Fields). It must not be empty.
+	Fields map[string][]string
+	// Engine renders each result row into an Observation.
+	Engine *engine.Engine
 	// Due, when set, is asked whether the Scope should be fetched; when it
 	// says no, the Chef server is not contacted and nothing is fetched.
 	Due model.ScopeFilter
@@ -90,6 +111,9 @@ func searchQuery(q string) string {
 }
 
 func run(source string, opts Options) ([]model.Observation, error) {
+	if len(opts.Fields) == 0 || opts.Engine == nil {
+		return nil, errors.New("the Chef Source has no fields or Templates")
+	}
 	timeout := opts.Timeout
 	if timeout == 0 {
 		timeout = DefaultTimeout
@@ -106,6 +130,7 @@ func run(source string, opts Options) ([]model.Observation, error) {
 		creds:  c,
 		host:   u.Host,
 		query:  searchQuery(opts.Query),
+		body:   SearchBody(opts.Fields),
 		signer: Signer{ClientName: c.ClientName, Key: c.Key},
 		client: &http.Client{
 			Transport: &http.Transport{TLSClientConfig: c.TLSConfig(), Proxy: http.ProxyFromEnvironment},
@@ -128,20 +153,20 @@ func run(source string, opts Options) ([]model.Observation, error) {
 		}
 		total = pg.total // the server's latest word; it may change between pages
 		for _, r := range pg.rows {
-			n := r.node()
-			if n.Name == "" && n.FQDN == "" {
-				return nil, fmt.Errorf("chef row %d has no name", row)
-			}
 			row++
-			key := n.Name
-			if key == "" {
-				key = n.FQDN
+			// A page can repeat a node when the result set shifts between pages.
+			if r.URL != "" {
+				if seen[r.URL] {
+					continue
+				}
+				seen[r.URL] = true
 			}
-			if seen[key] {
-				continue
+			o, err := opts.Engine.Render(r.result())
+			if err != nil {
+				return nil, fmt.Errorf("chef row %d: %w", row-1, err)
 			}
-			seen[key] = true
-			obs = append(obs, observe(source, n))
+			o.Source, o.Scope = source, source
+			obs = append(obs, o)
 		}
 	}
 	return obs, nil
@@ -151,6 +176,7 @@ type fetcher struct {
 	creds  Credentials
 	host   string
 	query  string
+	body   []byte
 	signer Signer
 	client *http.Client
 }
@@ -161,35 +187,22 @@ type pageResult struct {
 }
 
 type searchRow struct {
+	URL  string         `json:"url"`
 	Data map[string]any `json:"data"`
 }
 
-// node reads the eight attributes. A non-string attribute and an "ERROR - ..."
-// sentinel string (the server's way of saying the node lacks it) are absent. Tags
-// and roles are lists of strings; anything else in them is dropped.
-func (r searchRow) node() node {
-	str := func(k string) string {
-		s, ok := r.Data[k].(string)
-		if !ok || strings.HasPrefix(s, "ERROR - ") {
-			return ""
+// result is the row's data as the Templates see it: numbers keep their written
+// digits, lists and hashes are whole, and a result the server could not find
+// (the "ERROR - Attribute does not exist" string) is null like a missing one.
+func (r searchRow) result() map[string]any {
+	out := make(map[string]any, len(r.Data))
+	for k, v := range r.Data {
+		if s, ok := v.(string); ok && s == missingAttribute {
+			v = nil
 		}
-		return s
+		out[k] = v
 	}
-	strs := func(k string) []string {
-		items, _ := r.Data[k].([]any)
-		var out []string
-		for _, it := range items {
-			if s, ok := it.(string); ok && s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-	return node{
-		Tags: strs("tags"), Roles: strs("roles"),
-		Name: str("name"), FQDN: str("fqdn"), IPAddress: str("ipaddress"),
-		PlatformVersion: str("platform_version"), PolicyName: str("policy_name"), PolicyGroup: str("policy_group"),
-	}
+	return out
 }
 
 // SearchQuery is the raw query string of a node search. It is written the way
@@ -229,7 +242,7 @@ func requestHost(u *url.URL) string {
 // page requests one page. The request is signed afresh on every call.
 func (f fetcher) page(ctx context.Context, start int) (pageResult, error) {
 	target := f.creds.ServerURL + "/search/node?" + SearchQuery(f.query, start, PageSize)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader([]byte(SearchBody)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(f.body))
 	if err != nil {
 		return pageResult{}, fmt.Errorf("chef_server_url is not a URL")
 	}
@@ -254,7 +267,9 @@ func (f fetcher) page(ctx context.Context, start int) (pageResult, error) {
 		Total int         `json:"total"`
 		Rows  []searchRow `json:"rows"`
 	}
-	if err := json.Unmarshal(body, &doc); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber() // a 19-digit id must not become a float
+	if err := dec.Decode(&doc); err != nil {
 		return pageResult{}, errors.New("cannot parse the Chef search response")
 	}
 	return pageResult{total: doc.Total, rows: doc.Rows}, nil

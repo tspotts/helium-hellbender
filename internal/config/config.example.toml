@@ -132,14 +132,100 @@ value = '''{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
 #ssl_ca_file = "~/.chef/corp-ca.pem"      # trusted in addition to system roots
 #query = "chef_environment:prod"          # Chef search; default "*:*"
 
+# Chef Templates. There are no built-in defaults and this entry is a suggestion.
+# fields (required) is what to ask the server for: a table of result names to
+# paths into the node as Chef merges its attribute layers, so "ipaddress" and
+# "gce.instance.zone" need no layer prefix. A path is a string split on ".", or
+# an array of strings used as written, which reaches a key that contains a dot:
+# sa = ["gce", "instance", "serviceAccounts", "builder@example.iam.gserviceaccount.com"].
+# A result name is a plain identifier. "." in a Template is one node: each result
+# keeps the server's numbers, lists and hashes whole. A result is missing, and
+# renders empty, when it is null or the server says "ERROR - Attribute does not
+# exist" (a path through a string or a number). A node that lacks a path is null.
+# [source.fields] is a table: write it after host_name and keys, before the rows.
+#
+# host_name is the node's name: the fqdn when it has one, else its Chef name.
+# keys link a node to the same machine in another Source: its IP address and its
+# names. qualified renders a short name as empty. A host none of whose keys is an
+# IP address or a dotted name is unaddressed.
+#host_name = '{{ if .fqdn }}{{ .fqdn }}{{ else }}{{ .name }}{{ end }}'
+#keys = [
+#'{{ qualified .ipaddress }}',
+#'{{ qualified host_name }}',
+#'{{ qualified .name }}',
+#]
+#[source.fields]
+#name = "name"
+#fqdn = "fqdn"
+#ipaddress = "ipaddress"
+#platform_version = "platform_version"
+#policy_group = "policy_group"
+#policy_name = "policy_name"
+#roles = "roles"
+#tags = "tags"
+#[[source.row]]
+#label = "platform_version"
+#value = '{{ .platform_version }}'
+#[[source.row]]
+#label = "policy_group"
+#value = '{{ .policy_group }}'
+#optional = true
+#[[source.row]]
+#label = "policy_name"
+#value = '{{ .policy_name }}'
+#optional = true
+#[[source.row]]
+#label = "role"
+#value = '{{ .roles }}'
+#optional = true
+#[[source.row]]
+#label = "tag"
+#value = '{{ .tags }}'
+#optional = true
+
 # Chef Server, credentials from a profile in ~/.chef/credentials. Do not set
 # client_name, client_key or chef_server_url together with profile. Without
 # profile, the CHEF_PROFILE variable, ~/.chef/context and "default" are tried.
+# It takes the same Templates as the entry above, repeated here.
 #[[source]]
 #name = "chef-profile"
 #type = "chef"
 #profile = "prod"
 #query = "role:web"
+#host_name = '{{ if .fqdn }}{{ .fqdn }}{{ else }}{{ .name }}{{ end }}'
+#keys = [
+#'{{ qualified .ipaddress }}',
+#'{{ qualified host_name }}',
+#'{{ qualified .name }}',
+#]
+#[source.fields]
+#name = "name"
+#fqdn = "fqdn"
+#ipaddress = "ipaddress"
+#platform_version = "platform_version"
+#policy_group = "policy_group"
+#policy_name = "policy_name"
+#roles = "roles"
+#tags = "tags"
+#[[source.row]]
+#label = "platform_version"
+#value = '{{ .platform_version }}'
+#[[source.row]]
+#label = "policy_group"
+#value = '{{ .policy_group }}'
+#optional = true
+#[[source.row]]
+#label = "policy_name"
+#value = '{{ .policy_name }}'
+#optional = true
+#[[source.row]]
+#label = "role"
+#value = '{{ .roles }}'
+#optional = true
+#[[source.row]]
+#label = "tag"
+#value = '{{ .tags }}'
+#optional = true
 
 # Relbase, Etsy's registry of MySQL/Vitess database hosts: one anonymous GET of
 # the /mysqld endpoint per sync, with no credentials.
