@@ -91,6 +91,18 @@ ssl_ca_file = "$dir/chef/ca.pem"
 name = "ansible"
 type = "inventory"
 paths = ["$dir/fleet/inventory/*.ini"]
+# The Templates of the Example config's inventory entry (hh example-config).
+host_name = '{{ .name }}'
+keys = [
+  '{{ qualified .vars.ansible_host }}',
+  '{{ qualified host_name }}',
+]
+[[source.row]]
+label = "group"
+value = '{{ .groups | sort }}'
+[[source.row]]
+value = '''{{ range sort (keys .vars) }}{{ . }}={{ index \$.vars . }}
+{{ end }}'''
 
 [[source]]
 name = "gcp"

@@ -75,7 +75,7 @@ func (e *env) inventoryConfig(paths ...string) {
 	for i, p := range paths {
 		q[i] = fmt.Sprintf("%q", p)
 	}
-	e.writeConfig(fmt.Sprintf("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%s]\n", strings.Join(q, ", ")))
+	e.writeConfig(fmt.Sprintf("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%s]\n%s", strings.Join(q, ", "), invT()))
 }
 
 type result struct {
@@ -214,4 +214,20 @@ func TestExampleConfigRejectsArguments(t *testing.T) {
 func TestHelpListsExampleConfig(t *testing.T) {
 	t.Parallel()
 	contains(t, newEnv(t).run("--help").stdout, "example-config")
+}
+
+// invT is the Example config's inventory Templates, which every inventory
+// Source in these tests needs.
+func invT() string { return config.ExampleTemplates("inventory") }
+
+// rowsOf is a Source tile's stored rows in a search --json result, as label to
+// value (a string, or a list when the row has several values).
+func rowsOf(src map[string]any) map[string]any {
+	out := map[string]any{}
+	rows, _ := src["rows"].([]any)
+	for _, r := range rows {
+		m := r.(map[string]any)
+		out[m["label"].(string)] = m["values"]
+	}
+	return out
 }

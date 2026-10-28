@@ -22,7 +22,7 @@ func staleSetup(t *testing.T, settings string) func(args ...string) (stdout, std
 	if err := os.WriteFile(inv, []byte("web1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	conf := "[settings]\n" + settings + "\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\n"
+	conf := "[settings]\n" + settings + "\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\n" + invT()
 	if err := os.WriteFile(cfg, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}

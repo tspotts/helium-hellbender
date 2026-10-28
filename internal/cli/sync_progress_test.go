@@ -28,7 +28,7 @@ func progressRun(t *testing.T, args ...string) (stdout, stderr string, code int)
 		}
 	}
 	cfg := filepath.Join(root, "config.toml")
-	conf := "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\", \"" + b + "\"]\n"
+	conf := "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\", \"" + b + "\"]\n" + invT()
 	if err := os.WriteFile(cfg, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}

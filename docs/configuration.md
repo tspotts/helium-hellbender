@@ -36,6 +36,14 @@ exclude_hosts = ["^test-"]
 name = "ansible"
 type = "inventory"
 paths = ["~/ansible/inventories/*.ini"]
+host_name = '{{ .name }}'
+keys = ['{{ qualified .vars.ansible_host }}', '{{ qualified host_name }}']
+[[source.row]]
+label = "group"
+value = '{{ .groups | sort }}'
+[[source.row]]
+value = '''{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
+{{ end }}'''
 
 [[source]]
 name = "relbase"
@@ -85,7 +93,7 @@ hh --no-warn-stale search web
 
 Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef` or `relbase`), an optional `stale_after` override and an optional `exclude_hosts`. A key that belongs to another type is a config error: `source "inv": url not valid for type "inventory"`.
 
-**`inventory`** reads Ansible INI files. `ansible_host`, group vars and children are honoured. Every host var is an Attribute, `ansible_user` and `ansible_port` included; `host:port` entries are reported as `ansible_port`.
+**`inventory`** reads Ansible INI files. Group vars and children are honoured. Each host is handed to the Source's Templates as `{name, vars, groups, port}`, where `vars` has the group vars applied and a `host:port` entry as `ansible_port`. The entry must write `host_name`, `keys` and its `[[source.row]]` rows; `hh example-config` prints a working set, and the comments there are the reference. There are no built-in defaults.
 
 | Key | Meaning |
 | --- | --- |
