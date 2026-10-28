@@ -116,6 +116,23 @@ func TestARowWithNoLabelExpandsOneRowPerKeyValueLine(t *testing.T) {
 	}
 }
 
+// An expansion line is key=value. A line with no "=" has no key to label a row
+// with, and a line with an empty key has no label, so both are dropped; "k="
+// is a key with an empty value and stays.
+func TestAnExpansionLineWithoutAKeyValuePairIsDropped(t *testing.T) {
+	o := render(t, Spec{
+		HostName: `x`,
+		Rows:     []RowSpec{{Value: "stray\n=v\n k = 1 \nempty=\n"}},
+	}, `{}`)
+	want := []model.Row{
+		{Label: "k", Values: model.Values{"1"}},
+		{Label: "empty", Values: model.Values{""}},
+	}
+	if !reflect.DeepEqual(o.Rows, want) {
+		t.Errorf("rows = %+v, want %+v", o.Rows, want)
+	}
+}
+
 func TestALabelIsATemplateAndOneThatRendersEmptyDropsTheRow(t *testing.T) {
 	o := render(t, Spec{
 		HostName: `x`,
