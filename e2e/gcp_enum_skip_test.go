@@ -29,7 +29,7 @@ func (f *fakeGCP) partialProject(p, host string) {
 }
 
 func folderConfig(settings, extra string) string {
-	return "[settings]\nretry_after = \"0s\"\n" + settings + "\n[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nfolders = [\"100\"]\n" + extra
+	return "[settings]\nretry_after = \"0s\"\n" + settings + "\n[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nfolders = [\"100\"]\n" + extra + gcpT()
 }
 
 func TestBackgroundSyncSkipsEnumerationWhileLastEnumerationIsFresh(t *testing.T) {
@@ -200,7 +200,7 @@ func TestEditingDiscoveryConfigForcesBackgroundEnumeration(t *testing.T) {
 			e := newEnv(t)
 			f := newFakeGCP(t)
 			e.gcpEnv(f)
-			first := "include = [\"proj-*\"]\n"
+			first := "include = [\"proj-*\"]\n" + gcpT()
 			e.writeConfig(folderConfig("", first))
 			f.set("/v3/projects", 200, projectsBody("proj-a"))
 			f.okProject("proj-a", "host-a")

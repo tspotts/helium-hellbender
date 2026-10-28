@@ -1,7 +1,6 @@
 package gcp_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/gcp"
@@ -26,7 +25,7 @@ func TestRunningInstanceBecomesObservation(t *testing.T) {
 		},
 	})
 
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{
+	res := fetch(t, gcp.Options{
 		Projects: []string{"proj-a"},
 	}, f.client())
 
@@ -68,7 +67,7 @@ func TestInstanceWithoutZoneKeepsShortName(t *testing.T) {
 			"name": "web-1", "status": "RUNNING",
 		}}}},
 	})
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{Projects: []string{"proj-a"}}, f.client())
+	res := fetch(t, gcp.Options{Projects: []string{"proj-a"}}, f.client())
 	if got := res.Scopes[0].Observations[0].Name; got != "web-1" {
 		t.Errorf("name = %q", got)
 	}

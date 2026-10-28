@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -36,6 +37,11 @@ type Options struct {
 	// not Authoritative and Enumerated is false.
 	SkipEnumeration bool
 	KnownProjects   []string
+	// Engine renders each instance into an Observation from the Source's
+	// Templates. Fields, when set, is the Request fields: what to ask the API
+	// for in each instance.
+	Engine *engine.Engine
+	Fields []string
 	// Progress, when set, hears how many Scopes will be fetched, then each as
 	// it finishes. It is called from several goroutines.
 	Progress func(model.Progress)
