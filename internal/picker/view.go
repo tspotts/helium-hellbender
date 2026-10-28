@@ -104,13 +104,16 @@ func sourceTiles(h model.Host) []tile {
 			}
 			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value, Address: true})
 		}
+		// Stored rows draw as Attributes here, sorted by label with the rest;
+		// config order and Row groups come with the Picker's own row support.
+		attrs := p.Attrs()
 		g, hasGroup := attributeGroups[p.SourceType]
 		inGroup := map[string]bool{}
 		for _, k := range g.keys {
 			inGroup[k] = true
 		}
-		keys := make([]string, 0, len(p.Attributes))
-		for k := range p.Attributes {
+		keys := make([]string, 0, len(attrs))
+		for k := range attrs {
 			if !inGroup[k] {
 				keys = append(keys, k)
 			}
@@ -120,7 +123,7 @@ func sourceTiles(h model.Host) []tile {
 			return a < b || a == b && keys[i] < keys[j]
 		})
 		for _, k := range keys {
-			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k].String()})
+			t.Rows = append(t.Rows, tileRow{Field: k, Value: attrs[k].String()})
 		}
 		if len(p.Labels) > 0 {
 			pairs := make([][2]string, len(p.Labels))
@@ -132,7 +135,7 @@ func sourceTiles(h model.Host) []tile {
 		if hasGroup {
 			var pairs [][2]string
 			for _, k := range g.keys {
-				for _, val := range p.Attributes[k] {
+				for _, val := range attrs[k] {
 					pairs = append(pairs, [2]string{k, val})
 				}
 			}

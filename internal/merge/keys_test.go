@@ -76,10 +76,10 @@ func TestDisplayNameIsADottedNameFromTheEarliestSource(t *testing.T) {
 
 func TestInOneSourceTheAlphabeticallyFirstDottedNameWins(t *testing.T) {
 	hosts := Hosts([]model.Observation{
-		tpl("a", 0, "b.example.com", "10.0.0.1"),
-		tpl("a", 0, "a.x.example.com", "10.0.0.1"),
+		tpl("a", 0, "web1.b.example.com", "10.0.0.1"),
+		tpl("a", 0, "web1.a.example.com", "10.0.0.1"),
 	})
-	if len(hosts) != 1 || hosts[0].Name != "a.x.example.com" {
+	if len(hosts) != 1 || hosts[0].Name != "web1.a.example.com" {
 		t.Errorf("hosts = %+v", hosts)
 	}
 }
@@ -114,8 +114,8 @@ func TestAHostNoObservationNamesIsDropped(t *testing.T) {
 
 func TestAddressesOfOneKindFollowSourceOrder(t *testing.T) {
 	hosts := Hosts([]model.Observation{
-		tpl("late", 2, "web1.example.com", "10.0.0.1"),
-		tpl("early", 1, "web1.example.com", "10.0.0.5"),
+		tpl("late", 2, "web1.example.com", "10.0.0.1", "i-1"),
+		tpl("early", 1, "web1.example.com", "10.0.0.5", "i-1"),
 	})
 	var internal []string
 	for _, a := range hosts[0].Addresses {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -112,6 +113,58 @@ type Source struct {
 
 	// relbase
 	URL string `toml:"url"` // the complete /mysqld endpoint
+
+	// Templates (see Template in GLOSSARY.md). There are no built-in
+	// defaults: a Source on the engine must write each required one. Valid
+	// on inventory only until the other Source types move to the engine.
+	HostName string    `toml:"host_name"`
+	Keys     *[]string `toml:"keys"` // nil: not written; an empty list is allowed
+	Rows     []Row     `toml:"row"`
+}
+
+// Row is one [[source.row]]: a Tile row's label and value Templates. Label is
+// nil when the row has none, which expands its value to one row per key=value
+// line. Value is nil when the entry did not write one, which Load rejects.
+type Row struct {
+	Label    *string `toml:"label"`
+	Value    *string `toml:"value"`
+	Group    string  `toml:"group"`
+	Optional bool    `toml:"optional"`
+}
+
+// TemplateSpec is the Source's Templates in the form the engine compiles.
+func (s Source) TemplateSpec() engine.Spec {
+	spec := engine.Spec{HostName: s.HostName}
+	if s.Keys != nil {
+		spec.Keys = *s.Keys
+	}
+	for _, r := range s.Rows {
+		rs := engine.RowSpec{Label: r.Label, Group: r.Group, Optional: r.Optional}
+		if r.Value != nil {
+			rs.Value = *r.Value
+		}
+		spec.Rows = append(spec.Rows, rs)
+	}
+	return spec
+}
+
+// validateTemplates checks a Source's Templates: the required ones are there
+// and every one parses and calls only functions that exist.
+func validateTemplates(s Source) error {
+	const hint = "; write one, or start from the Example config (hh example-config)"
+	if strings.TrimSpace(s.HostName) == "" {
+		return errors.New("host_name is required" + hint)
+	}
+	if s.Keys == nil {
+		return errors.New("keys is required (write keys = [] for none)" + hint)
+	}
+	for i, r := range s.Rows {
+		if r.Value == nil {
+			return fmt.Errorf("row #%d: value is required", i+1)
+		}
+	}
+	_, err := engine.New(s.TemplateSpec())
+	return err
 }
 
 // Config is the parsed config file: the settings and the Sources.
@@ -225,6 +278,9 @@ func Load(path string) (*Config, error) {
 			if len(s.Paths) == 0 {
 				return nil, fmt.Errorf("%s: source %q: paths is required", path, s.Name)
 			}
+			if err := validateTemplates(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
 		case "gcp":
 			if err := validateGCP(s); err != nil {
 				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
@@ -265,6 +321,9 @@ var typedKeys = []struct {
 	{"ssl_ca_file", func(s Source) bool { return s.SSLCAFile != "" }, []string{"chef"}},
 	{"query", func(s Source) bool { return s.Query != "" }, []string{"chef", "relbase"}},
 	{"url", func(s Source) bool { return s.URL != "" }, []string{"relbase"}},
+	{"host_name", func(s Source) bool { return s.HostName != "" }, []string{"inventory"}},
+	{"keys", func(s Source) bool { return s.Keys != nil }, []string{"inventory"}},
+	{"row", func(s Source) bool { return len(s.Rows) > 0 }, []string{"inventory"}},
 }
 
 // foreignKeys lists the keys set on s that are not valid on its Source type.

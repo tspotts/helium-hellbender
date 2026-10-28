@@ -11,8 +11,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
 var sectionRe = regexp.MustCompile(`^\[([^:\[\]]+)(?::(vars|children))?\]$`)
@@ -24,9 +22,33 @@ type hostEntry struct {
 	groups map[string]bool
 }
 
+// Host is one parsed inventory host: what the Templates of an inventory Source
+// see as ".". Vars has the group vars applied, and ansible_port when the host
+// line gave a port and no ansible_port var. Groups are the groups the host is
+// a direct member of, sorted, without "all" and "ungrouped".
+type Host struct {
+	Name   string
+	Vars   map[string]string
+	Groups []string
+	Port   int
+}
+
+// data is the host as a Template sees it: {name, vars, groups, port}.
+func (h Host) data() map[string]any {
+	vars := make(map[string]any, len(h.Vars))
+	for k, v := range h.Vars {
+		vars[k] = v
+	}
+	groups := make([]any, len(h.Groups))
+	for i, g := range h.Groups {
+		groups[i] = g
+	}
+	return map[string]any{"name": h.Name, "vars": vars, "groups": groups, "port": h.Port}
+}
+
 // Parse reads one inventory file. Unparseable lines are skipped and reported
 // as warnings; the parse itself only fails on read errors.
-func Parse(r io.Reader) (obs []model.Observation, warnings []string, err error) {
+func Parse(r io.Reader) (out []Host, warnings []string, err error) {
 	hosts := map[string]*hostEntry{}
 	var order []string
 	groupHosts := map[string][]string{} // group -> direct member hosts
@@ -152,33 +174,20 @@ func Parse(r io.Reader) (obs []model.Observation, warnings []string, err error) 
 
 	for _, n := range order {
 		h := hosts[n]
-		o := model.Observation{Name: n, Attributes: map[string]model.Values{}}
-		for k, v := range h.vars {
-			o.Attributes[k] = model.Values{v}
-		}
-		var groups model.Values
+		var groups []string
 		for g := range h.groups {
 			if g != "ungrouped" && g != "all" {
 				groups = append(groups, g)
 			}
 		}
 		sort.Strings(groups)
-		// A host var named group keeps its value beside the host's groups.
-		o.Attributes["group"] = append(o.Attributes["group"], groups...)
-		if len(o.Attributes["group"]) == 0 {
-			delete(o.Attributes, "group")
+		vars := h.vars
+		if _, ok := vars["ansible_port"]; !ok && h.port != 0 {
+			vars["ansible_port"] = strconv.Itoa(h.port)
 		}
-		if v, ok := h.vars["ansible_host"]; ok && v != "" {
-			o.Addresses = append(o.Addresses, model.Address{Kind: model.KindAnsibleHost, Value: v})
-		} else if net.ParseIP(n) != nil {
-			o.Addresses = append(o.Addresses, model.Address{Kind: model.KindName, Value: n})
-		}
-		if _, ok := h.vars["ansible_port"]; !ok && h.port != 0 {
-			o.Attributes["ansible_port"] = model.Values{strconv.Itoa(h.port)}
-		}
-		obs = append(obs, o)
+		out = append(out, Host{Name: n, Vars: vars, Groups: groups, Port: h.port})
 	}
-	return obs, warnings, nil
+	return out, warnings, nil
 }
 
 func stripComment(s string) string {
