@@ -6,14 +6,31 @@ import (
 )
 
 type mergedHost struct {
-	Name    string   `json:"name"`
-	Aliases []string `json:"aliases"`
-	Sources []struct {
-		Source     string         `json:"source"`
-		Scope      string         `json:"scope"`
-		Name       string         `json:"name"`
-		Attributes map[string]any `json:"attributes"`
-	} `json:"sources"`
+	Name    string         `json:"name"`
+	Aliases []string       `json:"aliases"`
+	Sources []mergedSource `json:"sources"`
+}
+
+type mergedSource struct {
+	Source     string         `json:"source"`
+	Scope      string         `json:"scope"`
+	Name       string         `json:"name"`
+	Attributes map[string]any `json:"attributes"`
+	Rows       []struct {
+		Label  string `json:"label"`
+		Values any    `json:"values"`
+	} `json:"rows"`
+}
+
+// attr is what the Source collected under a name: an Attribute of a Source not
+// yet on Templates, or the values of a stored row.
+func (s mergedSource) attr(name string) any {
+	for _, r := range s.Rows {
+		if r.Label == name {
+			return r.Values
+		}
+	}
+	return s.Attributes[name]
 }
 
 func searchMerged(t *testing.T, e *env, args ...string) []mergedHost {
@@ -34,7 +51,7 @@ func TestSameMachineInTwoScopesIsOneHostWithProvenance(t *testing.T) {
 	e := newEnv(t)
 	a := e.writeFile("inv/a.ini", "web1 ansible_host=203.0.113.5 ansible_user=admin env=live\n")
 	b := e.writeFile("inv/b.ini", "web1.corp.example.com ansible_host=203.0.113.5 env=prod\n[other]\ndb1 ansible_host=198.51.100.7\n")
-	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\", \"" + b + "\"]\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\", \"" + b + "\"]\n" + invT())
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}
@@ -53,7 +70,7 @@ func TestSameMachineInTwoScopesIsOneHostWithProvenance(t *testing.T) {
 	// Each Source keeps the Attributes it collected; nothing is merged.
 	envs := map[string]string{}
 	for _, s := range h.Sources {
-		envs[s.Scope[len(s.Scope)-5:]], _ = s.Attributes["env"].(string)
+		envs[s.Scope[len(s.Scope)-5:]], _ = s.attr("env").(string)
 	}
 	if envs["a.ini"] != "live" || envs["b.ini"] != "prod" {
 		t.Errorf("per-Source env attributes = %v", envs)
@@ -80,7 +97,7 @@ func TestSourcesNeverOverrideEachOther(t *testing.T) {
 	e := newEnv(t)
 	e.fakeChef(chefFixture()...)
 	inv := e.writeFile("inv/a.ini", "web1 ansible_host=10.1.2.3 env=live\n")
-	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\n" + e.chefSource(""))
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + inv + "\"]\n" + invT() + e.chefSource(""))
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}
@@ -92,7 +109,7 @@ func TestSourcesNeverOverrideEachOther(t *testing.T) {
 	if hosts[0].Sources[0].Source != "inv" || hosts[0].Sources[1].Source != "chef" {
 		t.Errorf("source order = %+v", hosts[0].Sources)
 	}
-	if hosts[0].Sources[0].Attributes["env"] != "live" || hosts[0].Sources[1].Attributes["policy_group"] != "prod" {
+	if hosts[0].Sources[0].attr("env") != "live" || hosts[0].Sources[1].attr("policy_group") != "prod" {
 		t.Errorf("attributes = %+v", hosts[0].Sources)
 	}
 	// Both stay searchable.
@@ -107,7 +124,7 @@ func TestSourcesNeverOverrideEachOther(t *testing.T) {
 func TestSourcePriorityIsAnUnknownConfigKey(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.writeConfig("[settings]\nsource_priority = [\"inventory\", \"chef\"]\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"/x\"]\n")
+	e.writeConfig("[settings]\nsource_priority = [\"inventory\", \"chef\"]\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"/x\"]\n" + invT())
 	r := e.runC("sync")
 	if r.code != 1 {
 		t.Fatalf("exit = %d, %+v", r.code, r)

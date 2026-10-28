@@ -68,8 +68,8 @@ func TestSyncNamedSourceOnly(t *testing.T) {
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "alpha\n")
 	b := e.writeFile("b.ini", "beta\n")
-	e.writeConfig("[[source]]\nname = \"one\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\n" +
-		"[[source]]\nname = \"two\"\ntype = \"inventory\"\npaths = [\"" + b + "\"]\n")
+	e.writeConfig("[[source]]\nname = \"one\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\n" + invT() +
+		"[[source]]\nname = \"two\"\ntype = \"inventory\"\npaths = [\"" + b + "\"]\n" + invT())
 	r := e.runC("sync", "two")
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
@@ -150,7 +150,7 @@ func TestSearchTableColumns(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
-		e.writeFile("a.ini", "web1 ansible_host=10.0.0.1 env=prod\n") + "\"]\n")
+		e.writeFile("a.ini", "web1 ansible_host=10.0.0.1 env=prod\n") + "\"]\n" + invT())
 	e.runC("sync")
 	r := e.runC("search", "web1")
 	lines := strings.Split(strings.TrimSpace(r.stdout), "\n")
@@ -169,7 +169,7 @@ func TestSearchFiltersMatchKeyValue(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
-		e.writeFile("a.ini", "web1 env=prod\napp2 env=staging\n[db]\ndb1 env=prod\n") + "\"]\n")
+		e.writeFile("a.ini", "web1 env=prod\napp2 env=staging\n[db]\ndb1 env=prod\n") + "\"]\n" + invT())
 	e.runC("sync")
 
 	r := e.runC("search", "env:prod")
@@ -208,7 +208,7 @@ func TestSearchJSONShapeAndNoWarningLine(t *testing.T) {
 		t.Fatalf("stdout is not pure JSON: %v\n%s", err, r.stdout)
 	}
 	h := hosts[0]
-	if h.Name != "web1" || h.Addresses[0].Value != "10.0.0.1" || h.Addresses[0].Kind != "ansible_host" {
+	if h.Name != "web1" || h.Addresses[0].Value != "10.0.0.1" || h.Addresses[0].Kind != "internal" { // ADR 0007: the kind comes from the value, not the variable
 		t.Errorf("host = %+v", h)
 	}
 	if h.Sources[0].Source != "inv" || h.Sources[0].Scope != a || !h.Sources[0].Stale {

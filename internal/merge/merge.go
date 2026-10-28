@@ -18,6 +18,10 @@ var tileOrder = map[string]int{"inventory": 0, "chef": 1, "gcp": 2, "relbase": 3
 
 const typeGCP = "gcp"
 
+// keyOther is the kind of a Merge key that is neither an IP address nor a
+// dotted name, such as an instance ID.
+const keyOther = "key"
+
 // Merged is one Host with the indexes, into the slice given to Merge, of the
 // Observations it was built from.
 type Merged struct {
@@ -48,7 +52,12 @@ func Merge(obs []model.Observation) []Merged {
 			idx[i] = orig[m]
 		}
 		sort.Ints(idx)
-		out = append(out, Merged{Host: build(canon, members), Members: idx})
+		h := build(canon, members)
+		if h.Name == "" {
+			// No Observation names this Host: it is dropped (ADR 0008).
+			continue
+		}
+		out = append(out, Merged{Host: h, Members: idx})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return lessHost(out[i].Host, out[j].Host) })
 	return out
@@ -83,6 +92,23 @@ type link struct{ key, kind string }
 func links(o model.Observation) []link {
 	seen := map[string]bool{}
 	var out []link
+	if o.Templated {
+		// A Templated Observation links through its rendered Merge keys alone;
+		// the kind of each comes from its value (ADR 0007).
+		for _, k := range o.Keys {
+			k = normName(k)
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			kind := keyOther
+			if a, ok := model.AddressOfKey(k); ok {
+				kind = a.Kind
+			}
+			out = append(out, link{k, kind})
+		}
+		return out
+	}
 	for _, a := range o.Addresses {
 		if ip, kind := ipKind(a); kind != "" && !seen[ip] {
 			seen[ip] = true
@@ -330,24 +356,17 @@ func build(obs []model.Observation, members []int) model.Host {
 		ms[i] = obs[m]
 	}
 
-	// Display name: most qualified, then longest, then alphabetical. A GCP
-	// internal DNS name only resolves inside GCP, so it is the display name
-	// only when no other Source knows a qualified name.
-	cands := ms
-	var others []model.Observation
+	// Display name (ADR 0008): a dotted name beats a short one, a short one beats
+	// an IP-only one; within a class the earliest Source in Source order wins,
+	// and alphabetical order breaks the tie inside one Source.
+	display, best := "", nameRank{class: 3}
 	for _, o := range ms {
-		if o.SourceType != typeGCP && qualification(o.Name) >= 1 {
-			others = append(others, o)
+		if o.Name == "" {
+			continue
 		}
-	}
-	if len(others) > 0 {
-		cands = others
-	}
-	display := cands[0].Name
-	for _, o := range cands[1:] {
-		qa, qb := qualification(o.Name), qualification(display)
-		if qa > qb || (qa == qb && (len(o.Name) > len(display) || (len(o.Name) == len(display) && o.Name < display))) {
-			display = o.Name
+		r := nameRank{class: nameClass(o.Name), order: o.SourceOrder, name: o.Name}
+		if display == "" || r.less(best) {
+			display, best = o.Name, r
 		}
 	}
 	aliasSet := map[string]bool{}
@@ -369,13 +388,17 @@ func build(obs []model.Observation, members []int) model.Host {
 
 	h := model.Host{Name: display, Aliases: aliases}
 
-	// Addresses, ordered by kind preference then value.
-	seenAddr := map[model.Address]bool{}
+	// Addresses, ordered by kind preference, then the earliest Source in Source
+	// order that has the Address, then value.
+	addrOrder := map[model.Address]int{}
 	for _, o := range ms {
 		for _, a := range o.Addresses {
-			if !seenAddr[a] {
-				seenAddr[a] = true
+			cur, seen := addrOrder[a]
+			if !seen {
 				h.Addresses = append(h.Addresses, a)
+			}
+			if !seen || o.SourceOrder < cur {
+				addrOrder[a] = o.SourceOrder
 			}
 		}
 	}
@@ -384,6 +407,9 @@ func build(obs []model.Observation, members []int) model.Host {
 		a, b := h.Addresses[i], h.Addresses[j]
 		if kindOrder[a.Kind] != kindOrder[b.Kind] {
 			return kindOrder[a.Kind] < kindOrder[b.Kind]
+		}
+		if addrOrder[a] != addrOrder[b] {
+			return addrOrder[a] < addrOrder[b]
 		}
 		return a.Value < b.Value
 	})
@@ -427,7 +453,34 @@ func build(obs []model.Observation, members []int) model.Host {
 	})
 	for _, o := range bySource {
 		h.Sources = append(h.Sources, model.Provenance{Source: o.Source, SourceType: o.SourceType, Scope: o.Scope,
-			Name: o.Name, Addresses: o.Addresses, Labels: o.Labels, Attributes: o.Attributes})
+			Name: o.Name, Addresses: o.Addresses, Labels: o.Labels, Attributes: o.Attributes, Rows: o.Rows, Keys: o.Keys})
 	}
 	return h
+}
+
+// nameRank orders the candidate display names of a Host: lowest wins.
+type nameRank struct {
+	class int // 0 dotted, 1 short, 2 IP-only
+	order int
+	name  string
+}
+
+func (a nameRank) less(b nameRank) bool {
+	if a.class != b.class {
+		return a.class < b.class
+	}
+	if a.order != b.order {
+		return a.order < b.order
+	}
+	return a.name < b.name
+}
+
+func nameClass(n string) int {
+	switch q := qualification(n); {
+	case q >= 1:
+		return 0
+	case q == 0:
+		return 1
+	}
+	return 2
 }

@@ -75,6 +75,36 @@ paths = ["~/inventory/*.ini"] # file globs; "~" is expanded
 #stale_after = "6h"
 #exclude_hosts = ["^test-", '\.sandbox\.']
 
+# Templates (Go text/template). There are no built-in defaults: every Source
+# writes its own, and this entry is a suggestion. "." is one host of the
+# inventory: {name, vars, groups, port}, where vars has the group vars applied
+# (and ansible_port, when the host line gave a port).
+#
+# host_name is the host's name. A name that renders empty takes no part in
+# naming; a host that no entry names is dropped.
+host_name = '{{ .name }}'
+
+# keys link entries into one host: any rendered key two entries share merges
+# them, across Sources too. A list result gives several keys. An IP address or a
+# dotted name is also an address Connect can use. qualified renders a short
+# name as empty, so web1 does not link every host called web1.
+keys = [
+  '{{ qualified .vars.ansible_host }}',
+  '{{ qualified host_name }}',
+]
+
+# One [[source.row]] is one row of the host's tile, in this order. A list result
+# is shown as one row with its values joined by ", ". A row with no label
+# expands: its value gives one key=value line per row, here the host variables.
+# Other row keys: group = "heading" draws rows that share a heading in one box,
+# optional = true silences the warning for a row that is empty everywhere.
+[[source.row]]
+label = "group"
+value = '{{ .groups | sort }}'
+[[source.row]]
+value = '''{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
+{{ end }}'''
+
 # Google Compute instances, read through Google's APIs with your Application
 # Default Credentials (gcloud auth application-default login). gcloud itself
 # is never run. Set at least one of projects, folders or organizations;

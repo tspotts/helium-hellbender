@@ -6,6 +6,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/relbase"
@@ -106,7 +107,11 @@ type inventoryAdapter struct{}
 func (inventoryAdapter) fetch(src config.Source, req request) fetched {
 	// Reading local files is quick, so the Scopes are planned and finished
 	// together once they are read.
-	f := inventory.Fetch(src.Name, src.Paths, req.due)
+	e, err := engine.New(src.TemplateSpec())
+	if err != nil {
+		return fetched{Fetched: failedScope(src.Name, err, req.due)}
+	}
+	f := inventory.Fetch(src.Name, src.Paths, req.due, e)
 	req.report(model.Progress{Source: src.Name, Planned: len(f.Results)})
 	for _, res := range f.Results {
 		req.report(model.Progress{Source: src.Name, Scope: res})
