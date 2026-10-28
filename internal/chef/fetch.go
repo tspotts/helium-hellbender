@@ -116,6 +116,74 @@ func run(source string, opts Options, cov *engine.Coverage) ([]model.Observation
 	if len(opts.Fields) == 0 || opts.Engine == nil {
 		return nil, errors.New("the Chef Source has no fields or Templates")
 	}
+	var obs []model.Observation
+	seen := map[string]bool{}
+	row := 0
+	err := scan(opts, SearchBody(opts.Fields), PageSize, func(raw json.RawMessage) (bool, error) {
+		row++
+		r, err := decodeRow[searchRow](raw)
+		if err != nil {
+			return false, errors.New("cannot parse the Chef search response")
+		}
+		// A page can repeat a node when the result set shifts between pages.
+		if r.URL != "" {
+			if seen[r.URL] {
+				return false, nil
+			}
+			seen[r.URL] = true
+		}
+		o, err := cov.Render(r.result())
+		if err != nil {
+			return false, fmt.Errorf("chef row %d: %w", row-1, err)
+		}
+		o.Source, o.Scope = source, source
+		obs = append(obs, o)
+		return false, nil
+	})
+	return obs, err
+}
+
+// FetchNodes is the fetch-only path `hh sample` takes: it asks for whole nodes
+// (an empty partial-search body, which makes the server return every node
+// whole, layers and all) instead of the Source's `fields`, and returns them
+// decoded and unrendered. limit > 0 stops after that many nodes and asks for
+// pages of that size; 0 reads every node. A search row that wraps the node as
+// {"url":...,"data":{...}} is unwrapped.
+func FetchNodes(opts Options, limit int) ([]map[string]any, error) {
+	rows := PageSize
+	if limit > 0 && limit < rows {
+		rows = limit
+	}
+	var nodes []map[string]any
+	err := scan(opts, []byte("{}"), rows, func(raw json.RawMessage) (bool, error) {
+		n, err := decodeRow[map[string]any](raw)
+		if err != nil {
+			return false, errors.New("cannot parse the Chef search response")
+		}
+		if d, ok := n["data"].(map[string]any); ok {
+			if _, isURL := n["url"].(string); isURL {
+				n = d
+			}
+		}
+		nodes = append(nodes, n)
+		return limit > 0 && len(nodes) >= limit, nil
+	})
+	return nodes, err
+}
+
+// decodeRow decodes one search row, keeping numbers as written.
+func decodeRow[T any](raw json.RawMessage) (T, error) {
+	var v T
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	err := dec.Decode(&v)
+	return v, err
+}
+
+// scan sends the search with body, rows at a time, and hands each answer row
+// to each until it says stop or the rows run out. One deadline covers every
+// page.
+func scan(opts Options, body []byte, rows int, each func(json.RawMessage) (stop bool, err error)) error {
 	timeout := opts.Timeout
 	if timeout == 0 {
 		timeout = DefaultTimeout
@@ -126,13 +194,14 @@ func run(source string, opts Options, cov *engine.Coverage) ([]model.Observation
 	c := opts.Creds
 	u, err := url.Parse(c.ServerURL)
 	if err != nil {
-		return nil, fmt.Errorf("chef_server_url is not a URL")
+		return fmt.Errorf("chef_server_url is not a URL")
 	}
 	f := fetcher{
 		creds:  c,
 		host:   u.Host,
 		query:  searchQuery(opts.Query),
-		body:   SearchBody(opts.Fields),
+		body:   body,
+		rows:   rows,
 		signer: Signer{ClientName: c.ClientName, Key: c.Key},
 		client: &http.Client{
 			Transport: &http.Transport{TLSClientConfig: c.TLSConfig(), Proxy: http.ProxyFromEnvironment},
@@ -142,36 +211,26 @@ func run(source string, opts Options, cov *engine.Coverage) ([]model.Observation
 	}
 	defer f.client.CloseIdleConnections()
 
-	var obs []model.Observation
-	seen := map[string]bool{}
-	row := 0
-	for start, total := 0, 1; start < total; start += PageSize {
+	for start, total := 0, 1; start < total; start += rows {
 		pg, err := f.page(ctx, start)
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
-				return nil, fmt.Errorf("timed out after %s", timeout)
+				return fmt.Errorf("timed out after %s", timeout)
 			}
-			return nil, err
+			return err
 		}
 		total = pg.total // the server's latest word; it may change between pages
-		for _, r := range pg.rows {
-			row++
-			// A page can repeat a node when the result set shifts between pages.
-			if r.URL != "" {
-				if seen[r.URL] {
-					continue
-				}
-				seen[r.URL] = true
-			}
-			o, err := cov.Render(r.result())
+		for _, raw := range pg.rows {
+			stop, err := each(raw)
 			if err != nil {
-				return nil, fmt.Errorf("chef row %d: %w", row-1, err)
+				return err
 			}
-			o.Source, o.Scope = source, source
-			obs = append(obs, o)
+			if stop {
+				return nil
+			}
 		}
 	}
-	return obs, nil
+	return nil
 }
 
 type fetcher struct {
@@ -179,13 +238,14 @@ type fetcher struct {
 	host   string
 	query  string
 	body   []byte
+	rows   int // rows requested per page
 	signer Signer
 	client *http.Client
 }
 
 type pageResult struct {
 	total int
-	rows  []searchRow
+	rows  []json.RawMessage
 }
 
 type searchRow struct {
@@ -243,7 +303,7 @@ func requestHost(u *url.URL) string {
 
 // page requests one page. The request is signed afresh on every call.
 func (f fetcher) page(ctx context.Context, start int) (pageResult, error) {
-	target := f.creds.ServerURL + "/search/node?" + SearchQuery(f.query, start, PageSize)
+	target := f.creds.ServerURL + "/search/node?" + SearchQuery(f.query, start, f.rows)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(f.body))
 	if err != nil {
 		return pageResult{}, fmt.Errorf("chef_server_url is not a URL")
@@ -266,8 +326,8 @@ func (f fetcher) page(ctx context.Context, start int) (pageResult, error) {
 	}
 	// Recorded shape: {"total":N,"start":N,"rows":[{"url":…,"data":{…}}]}.
 	var doc struct {
-		Total int         `json:"total"`
-		Rows  []searchRow `json:"rows"`
+		Total int               `json:"total"`
+		Rows  []json.RawMessage `json:"rows"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber() // a 19-digit id must not become a float

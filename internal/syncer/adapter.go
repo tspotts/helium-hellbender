@@ -50,6 +50,9 @@ func (r request) reportOne(src config.Source, fetch func() model.Fetched) model.
 // what it returns.
 type adapter interface {
 	fetch(src config.Source, req request) fetched
+	// sample is the fetch-only path of `hh sample`: the same transport, with
+	// the decoded responses kept instead of rendered.
+	sample(src config.Source, req SampleRequest, e *engine.Engine) (SampleResult, error)
 }
 
 // adapters maps a Source type to its adapter. Adding a Source type adds one
