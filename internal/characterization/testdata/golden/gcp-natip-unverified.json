@@ -1,0 +1,31 @@
+{
+  "_note": "Generated from our own code (the Source adapters as they are today), not a recording of an external tool. Inputs: see the test that writes this file.",
+  "observations": [
+    {
+      "source": "gcp",
+      "scope": "example-project",
+      "project": "example-project",
+      "name": "vm-nat.us-central1-a.c.example-project.internal",
+      "addresses": [
+        {
+          "kind": "internal",
+          "value": "10.128.0.9"
+        },
+        {
+          "kind": "external",
+          "value": "203.0.113.7"
+        }
+      ],
+      "labels": [
+        "env=prod",
+        "team=web"
+      ],
+      "attributes": {
+        "instance_id": "1000000000000000009",
+        "machine_type": "e2-small",
+        "project": "example-project",
+        "zone": "us-central1-a"
+      }
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "_note": "Generated from our own code (the Source adapters as they are today), not a recording of an external tool. Inputs: see the test that writes this file.",
+  "observations": [
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "etsy_certs",
+        "db": "etsy_certs_B",
+        "db_class": "etsy_certs",
+        "enabled": "true",
+        "is_vitess_native": "false",
+        "keyrange": "-",
+        "side": "B",
+        "tablet_type": "master",
+        "zone": "us-central1-c"
+      }
+    },
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "etsy_certs",
+        "db": "etsy_certs_A",
+        "db_class": "etsy_certs",
+        "enabled": "false",
+        "is_vitess_native": "false",
+        "keyrange": "-",
+        "side": "A",
+        "tablet_type": "replica",
+        "zone": "us-central1-a"
+      }
+    },
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "etsy_index_shard_-55",
+        "db": "vitess_native__etsy_index_shard__-55_A",
+        "db_class": "etsy_index_shard",
+        "enabled": "true",
+        "is_vitess_native": "true",
+        "keyrange": "-55",
+        "side": "A",
+        "tablet_type": "master",
+        "zone": "us-central1-a"
+      }
+    },
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "etsy_failover_shard_001-003",
+        "db": [
+          "etsy_failover_shard_001_B",
+          "etsy_failover_shard_002_B",
+          "etsy_failover_shard_003_B"
+        ],
+        "db_class": "etsy_failover_shard",
+        "enabled": "true",
+        "is_vitess_native": "false",
+        "keyrange": [
+          "-56",
+          "56-ab",
+          "ab-"
+        ],
+        "side": "B",
+        "tablet_type": "master",
+        "zone": "us-central1-c"
+      }
+    },
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "etsy_tickets",
+        "db": "etsy_tickets2_A",
+        "db_class": "etsy_tickets",
+        "enabled": "true",
+        "is_vitess_native": "false",
+        "side": "A",
+        "zone": "us-central1-a"
+      }
+    }
+  ]
+}

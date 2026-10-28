@@ -1,0 +1,89 @@
+{
+  "kind": "compute#instanceAggregatedList",
+  "id": "projects/example-project/aggregated/instances",
+  "selfLink": "https://www.googleapis.com/compute/v1/projects/example-project/aggregated/instances",
+  "items": {
+    "zones/us-central1-a": {
+      "instances": [
+        {
+          "kind": "compute#instance",
+          "id": "1000000000000000001",
+          "name": "vm-1",
+          "zone": "https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-a",
+          "machineType": "https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-a/machineTypes/n2-highcpu-16",
+          "selfLink": "https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-a/instances/vm-1",
+          "status": "RUNNING",
+          "labels": {
+            "cost_center": "example",
+            "goog-terraform-provisioned": "example",
+            "lifecycle": "example",
+            "team": "example"
+          },
+          "networkInterfaces": [
+            {
+              "kind": "compute#networkInterface",
+              "network": "https://www.googleapis.com/compute/v1/projects/example-host-project/global/networks/example-network",
+              "subnetwork": "https://www.googleapis.com/compute/v1/projects/example-host-project/regions/us-central1/subnetworks/example-subnet",
+              "networkIP": "10.128.0.2",
+              "name": "nic0",
+              "stackType": "IPV4_ONLY"
+            }
+          ]
+        }
+      ]
+    },
+    "zones/us-central1-b": {
+      "instances": [
+        {
+          "kind": "compute#instance",
+          "id": "1000000000000000002",
+          "name": "vm-2",
+          "zone": "https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-b",
+          "machineType": "https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-b/machineTypes/n2-highcpu-16",
+          "selfLink": "https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-b/instances/vm-2",
+          "status": "RUNNING",
+          "labels": {
+            "cost_center": "example",
+            "goog-terraform-provisioned": "example",
+            "lifecycle": "example",
+            "team": "example"
+          },
+          "networkInterfaces": [
+            {
+              "kind": "compute#networkInterface",
+              "network": "https://www.googleapis.com/compute/v1/projects/example-host-project/global/networks/example-network",
+              "subnetwork": "https://www.googleapis.com/compute/v1/projects/example-host-project/regions/us-central1/subnetworks/example-subnet",
+              "networkIP": "10.128.0.3",
+              "name": "nic0",
+              "stackType": "IPV4_ONLY"
+            }
+          ]
+        }
+      ]
+    },
+    "zones/us-central1-c": {
+      "warning": {
+        "code": "NO_RESULTS_ON_PAGE",
+        "message": "No results for the scope 'zones/us-central1-c'.",
+        "data": [
+          {
+            "key": "scope",
+            "value": "zones/us-central1-c"
+          }
+        ]
+      }
+    },
+    "zones/us-central1-f": {
+      "warning": {
+        "code": "NO_RESULTS_ON_PAGE",
+        "message": "No results for the scope 'zones/us-central1-f'.",
+        "data": [
+          {
+            "key": "scope",
+            "value": "zones/us-central1-f"
+          }
+        ]
+      }
+    }
+  }
+}
