@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"strings"
 	"testing"
-
 )
 
 // The variants exist to bisect a front end that answers 404 to a request knife
