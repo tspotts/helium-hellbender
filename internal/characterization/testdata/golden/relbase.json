@@ -1,0 +1,121 @@
+{
+  "_note": "Generated from our own code (the Source adapters as they are today), not a recording of an external tool. Inputs: see the test that writes this file.",
+  "observations": [
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbcarts001b.us-central1-c.c.acme-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbcarts001b.us-central1-c.c.acme-mysql-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "acme_carts",
+        "db": "acme_carts_B",
+        "db_class": "acme_carts",
+        "enabled": "true",
+        "is_vitess_native": "false",
+        "keyrange": "-",
+        "side": "B",
+        "tablet_type": "master",
+        "zone": "us-central1-c"
+      }
+    },
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbcarts001a.us-central1-a.c.acme-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbcarts001a.us-central1-a.c.acme-mysql-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "acme_carts",
+        "db": "acme_carts_A",
+        "db_class": "acme_carts",
+        "enabled": "false",
+        "is_vitess_native": "false",
+        "keyrange": "-",
+        "side": "A",
+        "tablet_type": "replica",
+        "zone": "us-central1-a"
+      }
+    },
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbordershard001a.us-central1-a.c.acme-vitess-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbordershard001a.us-central1-a.c.acme-vitess-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "acme_order_shard_-55",
+        "db": "vitess_native__acme_order_shard__-55_A",
+        "db_class": "acme_order_shard",
+        "enabled": "true",
+        "is_vitess_native": "true",
+        "keyrange": "-55",
+        "side": "A",
+        "tablet_type": "master",
+        "zone": "us-central1-a"
+      }
+    },
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbfallback001b.us-central1-c.c.acme-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbfallback001b.us-central1-c.c.acme-mysql-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "acme_fallback_shard_001-003",
+        "db": [
+          "acme_fallback_shard_001_B",
+          "acme_fallback_shard_002_B",
+          "acme_fallback_shard_003_B"
+        ],
+        "db_class": "acme_fallback_shard",
+        "enabled": "true",
+        "is_vitess_native": "false",
+        "keyrange": [
+          "-56",
+          "56-ab",
+          "ab-"
+        ],
+        "side": "B",
+        "tablet_type": "master",
+        "zone": "us-central1-c"
+      }
+    },
+    {
+      "source": "relbase",
+      "scope": "relbase",
+      "name": "devdbvoucher001a.us-central1-a.c.acme-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbvoucher001a.us-central1-a.c.acme-mysql-dev.internal"
+        }
+      ],
+      "attributes": {
+        "dataset": "acme_voucher",
+        "db": "acme_voucher2_A",
+        "db_class": "acme_voucher",
+        "enabled": "true",
+        "is_vitess_native": "false",
+        "side": "A",
+        "zone": "us-central1-a"
+      }
+    }
+  ]
+}
