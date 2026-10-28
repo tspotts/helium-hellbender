@@ -2,7 +2,9 @@ package config
 
 import (
 	"bytes"
+	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -25,6 +27,65 @@ func ExampleSource(typ string) (Source, bool) {
 		}
 	}
 	return Source{}, false
+}
+
+// SourceTypes are the Source types the Example config has an entry for, in the
+// order it shows them.
+var SourceTypes = []string{"inventory", "gcp", "chef", "relbase"}
+
+// optionalLines are Source keys the Example keeps commented out in an entry
+// to append: they only narrow or tune a Source.
+var optionalLines = regexp.MustCompile(`^#(stale_after|exclude_hosts)\b`)
+
+// ExampleEntry is the Example config's first [[source]] entry of a Source type
+// as text to append to a config: the comment that introduces it, its keys and
+// its Templates, with the commented-out lines needed to make it work in
+// effect. It is "" for a type the Example has no entry for.
+func ExampleEntry(typ string) string {
+	lines := strings.Split(Example, "\n")
+	isHeader := func(l string) bool { return l == "[[source]]" || l == "#[[source]]" }
+	start := -1
+	for i, l := range lines {
+		if !isHeader(l) {
+			continue
+		}
+		for _, n := range lines[i+1 : min(i+4, len(lines))] {
+			if strings.TrimPrefix(n, "#") == fmt.Sprintf("type = %q", typ) {
+				start = i
+			}
+		}
+		if start >= 0 {
+			break
+		}
+	}
+	if start < 0 {
+		return ""
+	}
+	// The comment block directly above the header introduces the entry.
+	for start > 0 && strings.HasPrefix(lines[start-1], "#") && !isHeader(lines[start-1]) {
+		start--
+	}
+	end := len(lines)
+	for i := start; i < len(lines); i++ {
+		if !isHeader(lines[i]) || i == start {
+			continue
+		}
+		if strings.Contains(strings.Join(lines[start:i], "\n"), "type = ") {
+			end = i
+			for end > start && strings.HasPrefix(lines[end-1], "#") && !isHeader(lines[end-1]) {
+				end--
+			}
+			break
+		}
+	}
+	var out []string
+	for _, l := range lines[start:end] {
+		if !optionalLines.MatchString(l) {
+			l = commentedOut.ReplaceAllString(l, "$1")
+		}
+		out = append(out, l)
+	}
+	return strings.TrimRight(strings.Join(out, "\n"), "\n") + "\n"
 }
 
 // ExampleTemplates is the Example's Template keys for a Source type as config
