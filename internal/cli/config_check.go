@@ -4,11 +4,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/tspotts/helium-hellbender/internal/chef"
-	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/engine"
-	"github.com/tspotts/helium-hellbender/internal/gcp"
 	"github.com/tspotts/helium-hellbender/internal/sample"
+	"github.com/tspotts/helium-hellbender/internal/syncer"
 )
 
 // cmdConfig runs `hh config <subcommand>`; check is the only one.
@@ -50,7 +48,7 @@ func (a *app) cmdConfigCheck() int {
 		}
 		hosts := make([]any, len(doc.Hosts))
 		for i, h := range doc.Hosts {
-			hosts[i] = checkView(s, h)
+			hosts[i] = syncer.CheckView(s, h)
 		}
 		found := e.Check(hosts)
 		for _, p := range found {
@@ -66,19 +64,4 @@ func (a *app) cmdConfigCheck() int {
 		return ExitError
 	}
 	return ExitOK
-}
-
-// checkView is one sampled Host's response as the Templates of s would see it
-// after a Sync: Chef's whole node is cut down to the `fields` results, and a
-// gcp instance to the Request fields.
-func checkView(s config.Source, data any) any {
-	switch s.Type {
-	case "chef":
-		if n, ok := data.(map[string]any); ok {
-			return chef.ApplyFields(chef.NodeView(n), s.ChefFields())
-		}
-	case "gcp":
-		return gcp.Project(data, s.GCPFields())
-	}
-	return data
 }
