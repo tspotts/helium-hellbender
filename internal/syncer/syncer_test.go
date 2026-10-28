@@ -442,6 +442,28 @@ func TestFetchFingerprintChangesWithChefServerURLOnly(t *testing.T) {
 	}
 }
 
+// Request fields change what a gcp Sync asks for, so editing them makes the
+// Scope Stale; so does adding them.
+func TestFetchFingerprintChangesWithGCPFields(t *testing.T) {
+	base := config.Source{Name: "g", Type: "gcp", Fields: []any{"name", "zone"}}
+	more := base
+	more.Fields = []any{"name", "zone", "labels"}
+	none := base
+	none.Fields = nil
+	if fetchFingerprint(more) == fetchFingerprint(base) {
+		t.Error("adding a field left the fingerprint alone")
+	}
+	if fetchFingerprint(none) == fetchFingerprint(base) {
+		t.Error("removing fields left the fingerprint alone")
+	}
+	if fetchFingerprint(config.Source{Name: "g", Type: "gcp", Fields: []any{"name", "zone"}}) != fetchFingerprint(base) {
+		t.Error("the same fields gave a different fingerprint")
+	}
+	if fetchFingerprint(config.Source{Name: "g", Type: "gcp", Fields: []any{"name"}}) == "" {
+		t.Error("fields alone must be fingerprinted")
+	}
+}
+
 // A Chef Scope that is not Due must not touch the key or CA files at all: it
 // is left alone, with no error and no Result.
 func TestChefScopeNotDueDoesNotResolveCredentials(t *testing.T) {
