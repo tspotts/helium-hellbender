@@ -3,6 +3,7 @@ package model
 
 import (
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -101,10 +102,49 @@ type Progress struct {
 	Scope   ScopeResult
 }
 
+// Row is one stored Tile row: the label and values a Source's row Template
+// rendered, and the Row group it belongs to. The Cache keeps no raw response, so
+// the rendered rows are what a tile draws and a Filter term matches.
+type Row struct {
+	Label  string `json:"label"`
+	Values Values `json:"values"`
+	Group  string `json:"group,omitempty"`
+}
+
+// AddressOfKey is the Address a Merge key stands for: a key that is an IP
+// address or a dotted name, with the kind taken from the value (ADR 0007). Any
+// other key links Observations but is never an Address.
+func AddressOfKey(key string) (Address, bool) {
+	if p, err := netip.ParseAddr(strings.Trim(key, "[]")); err == nil {
+		kind := KindExternal
+		if p.IsPrivate() || p.IsLoopback() || p.IsLinkLocalUnicast() {
+			kind = KindInternal
+		}
+		return Address{Kind: kind, Value: p.String()}, true
+	}
+	if strings.Contains(key, ".") && !strings.ContainsAny(key, " \t/") {
+		return Address{Kind: KindName, Value: key}, true
+	}
+	return Address{}, false
+}
+
 // Observation is one Source's record of a Host, tagged with Source and Scope.
+//
+// An Observation the Template engine rendered is Templated: it carries Keys
+// (its Merge keys) and Rows, and Merge links it through Keys alone. The other
+// Observations still come from a Source's hardcoded extraction and carry
+// Attributes and Labels instead, linked by their Addresses and name; the
+// extraction of each moves to Templates in turn.
 type Observation struct {
-	Source     string            `json:"source"`
-	SourceType string            `json:"source_type,omitempty"` // inventory, chef, gcp or relbase; orders Source tiles in that order (merge.tileOrder)
+	Source     string `json:"source"`
+	SourceType string `json:"source_type,omitempty"` // inventory, chef, gcp or relbase; orders Source tiles in that order (merge.tileOrder)
+	// SourceOrder is the position of the Source's [[source]] entry in the
+	// config, earliest first, stamped by Sync. It decides whose name and
+	// Address win (Source order).
+	SourceOrder int      `json:"source_order,omitempty"`
+	Templated   bool     `json:"templated,omitempty"`
+	Keys        []string `json:"keys,omitempty"`
+	Rows        []Row    `json:"rows,omitempty"`
 	Scope      string            `json:"scope"`
 	Project    string            `json:"project,omitempty"` // GCP project ID; implied domain c.<project>.internal for conflict checks
 	Name       string            `json:"name"`
@@ -120,10 +160,31 @@ type Provenance struct {
 	Scope      string `json:"scope"`
 	Name       string `json:"name"`
 	Stale      bool   `json:"stale"`
+	// Rows and Keys are the stored rows and Merge keys of a Templated
+	// Observation.
+	Rows []Row    `json:"rows,omitempty"`
+	Keys []string `json:"keys,omitempty"`
 	// Addresses and Labels are this Source's own; the Host's are their union.
 	Addresses  []Address         `json:"addresses,omitempty"`
 	Labels     []string          `json:"labels,omitempty"`
 	Attributes map[string]Values `json:"attributes,omitempty"`
+}
+
+// Attrs is the Source's name-and-values view for the tile and for Filter
+// terms: its Attributes, with each stored Row added under its label (values of
+// rows sharing a label are joined).
+func (p Provenance) Attrs() map[string]Values {
+	if len(p.Rows) == 0 {
+		return p.Attributes
+	}
+	out := make(map[string]Values, len(p.Attributes)+len(p.Rows))
+	for k, v := range p.Attributes {
+		out[k] = v
+	}
+	for _, r := range p.Rows {
+		out[r.Label] = append(out[r.Label], r.Values...)
+	}
+	return out
 }
 
 // Host is the merged view of one or more Observations.

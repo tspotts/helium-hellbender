@@ -3,156 +3,376 @@
   "observations": [
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "mail.example.com"
+      ],
       "scope": "ansible_docs.ini",
-      "name": "mail.example.com"
+      "name": "mail.example.com",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "mail.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "foo.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "webservers"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "foo.example.com",
-      "attributes": {
-        "group": "webservers"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "foo.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "bar.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "webservers"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "bar.example.com",
-      "attributes": {
-        "group": "webservers"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "bar.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "one.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "dbservers"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "one.example.com",
-      "attributes": {
-        "group": "dbservers"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "one.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "two.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "dbservers"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "two.example.com",
-      "attributes": {
-        "group": "dbservers"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "two.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "three.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "dbservers"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "three.example.com",
-      "attributes": {
-        "group": "dbservers"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "three.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "rows": [
+        {
+          "label": "group",
+          "values": "targets"
+        },
+        {
+          "label": "ansible_connection",
+          "values": "local"
+        }
+      ],
       "scope": "ansible_docs.ini",
-      "name": "localhost",
-      "attributes": {
-        "ansible_connection": "local",
-        "group": "targets"
-      }
+      "name": "localhost"
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "other1.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "targets"
+        },
+        {
+          "label": "ansible_connection",
+          "values": "ssh"
+        },
+        {
+          "label": "ansible_user",
+          "values": "myuser"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "other1.example.com",
-      "attributes": {
-        "ansible_connection": "ssh",
-        "ansible_user": "myuser",
-        "group": "targets"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "other1.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "other2.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "targets"
+        },
+        {
+          "label": "ansible_connection",
+          "values": "ssh"
+        },
+        {
+          "label": "ansible_user",
+          "values": "myotheruser"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "other2.example.com",
-      "attributes": {
-        "ansible_connection": "ssh",
-        "ansible_user": "myotheruser",
-        "group": "targets"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "other2.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "192.0.2.50"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "web"
+        },
+        {
+          "label": "ansible_host",
+          "values": "192.0.2.50"
+        },
+        {
+          "label": "ansible_port",
+          "values": "5555"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "jumper",
       "addresses": [
         {
-          "kind": "ansible_host",
+          "kind": "external",
           "value": "192.0.2.50"
         }
-      ],
-      "attributes": {
-        "ansible_host": "192.0.2.50",
-        "ansible_port": "5555",
-        "group": "web"
-      }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "www01.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "webfarm"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "www01.example.com",
-      "attributes": {
-        "group": "webfarm"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "www01.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "www02.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "webfarm"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "www02.example.com",
-      "attributes": {
-        "group": "webfarm"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "www02.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "keys": [
+        "www03.example.com"
+      ],
+      "rows": [
+        {
+          "label": "group",
+          "values": "webfarm"
+        }
+      ],
       "scope": "ansible_docs.ini",
       "name": "www03.example.com",
-      "attributes": {
-        "group": "webfarm"
-      }
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "www03.example.com"
+        }
+      ]
     },
     {
       "source": "inventory",
+      "templated": true,
+      "rows": [
+        {
+          "label": "group",
+          "values": "atlanta"
+        },
+        {
+          "label": "escape_pods",
+          "values": "2"
+        },
+        {
+          "label": "halon_system_timeout",
+          "values": "30"
+        },
+        {
+          "label": "self_destruct_countdown",
+          "values": "60"
+        },
+        {
+          "label": "some_server",
+          "values": "foo.southeast.example.com"
+        }
+      ],
       "scope": "ansible_docs.ini",
-      "name": "host1",
-      "attributes": {
-        "escape_pods": "2",
-        "group": "atlanta",
-        "halon_system_timeout": "30",
-        "self_destruct_countdown": "60",
-        "some_server": "foo.southeast.example.com"
-      }
+      "name": "host1"
     },
     {
       "source": "inventory",
+      "templated": true,
+      "rows": [
+        {
+          "label": "group",
+          "values": [
+            "atlanta",
+            "raleigh"
+          ]
+        },
+        {
+          "label": "escape_pods",
+          "values": "2"
+        },
+        {
+          "label": "halon_system_timeout",
+          "values": "30"
+        },
+        {
+          "label": "self_destruct_countdown",
+          "values": "60"
+        },
+        {
+          "label": "some_server",
+          "values": "foo.southeast.example.com"
+        }
+      ],
       "scope": "ansible_docs.ini",
-      "name": "host2",
-      "attributes": {
-        "escape_pods": "2",
-        "group": [
-          "atlanta",
-          "raleigh"
-        ],
-        "halon_system_timeout": "30",
-        "self_destruct_countdown": "60",
-        "some_server": "foo.southeast.example.com"
-      }
+      "name": "host2"
     },
     {
       "source": "inventory",
+      "templated": true,
+      "rows": [
+        {
+          "label": "group",
+          "values": "raleigh"
+        },
+        {
+          "label": "escape_pods",
+          "values": "2"
+        },
+        {
+          "label": "halon_system_timeout",
+          "values": "30"
+        },
+        {
+          "label": "self_destruct_countdown",
+          "values": "60"
+        },
+        {
+          "label": "some_server",
+          "values": "foo.southeast.example.com"
+        }
+      ],
       "scope": "ansible_docs.ini",
-      "name": "host3",
-      "attributes": {
-        "escape_pods": "2",
-        "group": "raleigh",
-        "halon_system_timeout": "30",
-        "self_destruct_countdown": "60",
-        "some_server": "foo.southeast.example.com"
-      }
+      "name": "host3"
     }
   ]
 }
