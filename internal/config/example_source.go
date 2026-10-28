@@ -17,16 +17,23 @@ var commentedOut = regexp.MustCompile(`(?m)^#(\S)`)
 // commented-out lines of it in effect. It is how code and tests build a Source
 // from the Example without writing Templates of their own.
 func ExampleSource(typ string) (Source, bool) {
-	var cfg Config
-	if _, err := toml.Decode(commentedOut.ReplaceAllString(Example, "$1"), &cfg); err != nil {
-		return Source{}, false
-	}
-	for _, s := range cfg.Sources {
+	for _, s := range ExampleSources() {
 		if s.Type == typ {
 			return s, true
 		}
 	}
 	return Source{}, false
+}
+
+// ExampleSources are all the Example config's [[source]] entries, in file
+// order, with the commented-out ones in effect. The file order is the Source
+// order (ADR 0008).
+func ExampleSources() []Source {
+	var cfg Config
+	if _, err := toml.Decode(commentedOut.ReplaceAllString(Example, "$1"), &cfg); err != nil {
+		return nil
+	}
+	return cfg.Sources
 }
 
 // SourceTypes are the Source types the Example config has an entry for, in the
