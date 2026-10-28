@@ -128,22 +128,6 @@ func (e *env) chefLastError() string {
 	return ""
 }
 
-// jsonRow is a stored row of a Templated Source in `hh search --json`.
-type jsonRow struct {
-	Label string `json:"label"`
-	Group string `json:"group"`
-}
-
-// hasLabelsGroup reports whether the rows include the GCP labels group.
-func hasLabelsGroup(rows []jsonRow) bool {
-	for _, r := range rows {
-		if r.Group == "labels" {
-			return true
-		}
-	}
-	return false
-}
-
 // jsonHost is the part of a `hh search --json` Host the tests read.
 type jsonHost struct {
 	Name        string   `json:"name"`
@@ -155,14 +139,19 @@ type jsonHost struct {
 	} `json:"addresses"`
 	Labels  []string `json:"labels"`
 	Sources []struct {
-		Source     string    `json:"source"`
-		SourceType string    `json:"source_type"`
-		Name       string    `json:"name"`
-		Labels     []string  `json:"labels"`
-		Rows       []jsonRow `json:"rows"`
+		Source     string   `json:"source"`
+		SourceType string   `json:"source_type"`
+		Name       string   `json:"name"`
+		Labels     []string `json:"labels"`
 		// Attributes are strings, or arrays of strings when a Source gave
 		// several values.
 		Attributes map[string]any `json:"attributes"`
+		// Rows are a Templated Source's stored rows.
+		Rows []struct {
+			Label  string `json:"label"`
+			Values any    `json:"values"` // a string, or an array of strings
+			Group  string `json:"group"`
+		} `json:"rows"`
 	} `json:"sources"`
 }
 

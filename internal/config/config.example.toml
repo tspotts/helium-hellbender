@@ -180,3 +180,48 @@ value = '''{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
 #type = "relbase"
 #url = "https://relbase.example.com/mysqld"  # the complete /mysqld endpoint
 #query = "db_class=etsy_certs&side=A"        # appended to url after "?"
+#
+# Templates. "." is one row of the answer's data array: host, enabled, side,
+# db_class, dataset, zone, is_vitess_native, dbs (a map keyed by database name)
+# and vitess (a map of tablets, each with vt_keyrange and tablet_type). The
+# other keys work as in the inventory entry above. A row that renders empty is
+# left out, so a host with no side shows none.
+#host_name = '{{ .host }}'
+#keys = ['{{ qualified .host }}']
+#
+#[[source.row]]
+#label = "dataset"
+#value = '{{ .dataset }}'
+#[[source.row]]
+#label = "db_class"
+#value = '{{ .db_class }}'
+#[[source.row]]
+#label = "enabled"
+#value = '{{ .enabled }}'
+#[[source.row]]
+#label = "is_vitess_native"
+#value = '{{ .is_vitess_native }}'
+#[[source.row]]
+#label = "side"
+#value = '{{ .side }}'
+#[[source.row]]
+#label = "zone"
+#value = '{{ .zone }}'
+#
+# One group row draws db, keyrange and tablet_type in one nested box. They are
+# empty for a Scope with no Vitess data, so they are optional.
+#[[source.row]]
+#label = "db"
+#value = '{{ keys .dbs }}'
+#group = "database"
+#optional = true
+#[[source.row]]
+#label = "keyrange"
+#value = '{{ pluck "vt_keyrange" .vitess | uniq | sort }}'
+#group = "database"
+#optional = true
+#[[source.row]]
+#label = "tablet_type"
+#value = '{{ pluck "tablet_type" .vitess | uniq | sort }}'
+#group = "database"
+#optional = true
