@@ -48,9 +48,12 @@ commands:
   sample <source> [--count N] [--host NAME] [--scope SCOPE]
                              fetch a Source live and save a Sample of its first
                              Hosts (default 3); print each path with an example
+  config check               render every Template against the saved Samples and
+                             report problems (offline; exit 1 on any problem)
   clear-cache                delete the Cache (the next sync refills it)
   completion <zsh|bash>      print a shell completion script
-  example-config             print a sample config with every setting
+  example-config [type]      print the Example config, or with a Source type
+                             (inventory, gcp, chef, relbase) one entry to append
   [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
                              connect to the matching Host
 
@@ -175,6 +178,8 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		return a.cmdSearch(rest[1:])
 	case "sample":
 		return a.cmdSample(rest[1:])
+	case "config":
+		return a.cmdConfig(rest[1:])
 	case "connect":
 		return a.cmdConnect(rest[1:])
 	default:
