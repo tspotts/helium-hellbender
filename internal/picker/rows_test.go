@@ -33,7 +33,7 @@ func tileText(t *testing.T, h model.Host) string {
 func TestATileDrawsStoredRowsInConfigOrderWithNoSort(t *testing.T) {
 	out := tileText(t, rowsHost(nil, r("zeta", "", "1"), r("Alpha", "", "2"), r("mid", "", "3")))
 	z, a, m := strings.Index(out, "zeta"), strings.Index(out, "Alpha"), strings.Index(out, "mid")
-	if z < 0 || !(z < a && a < m) {
+	if z < 0 || z >= a || a >= m {
 		t.Errorf("want zeta, Alpha, mid in config order:\n%s", out)
 	}
 }
@@ -62,7 +62,7 @@ func TestRowsOfAGroupDrawInOneNestedBoxAtTheFirstMembersPlaceOneLinePerValue(t *
 	))
 	lines := strings.Split(out, "\n")
 	idx := func(s string) int { return lineIndex(lines, s) }
-	if !(idx("before") < idx("database") && idx("database") < idx("middle") && idx("middle") < idx("after")) {
+	if idx("before") >= idx("database") || idx("database") >= idx("middle") || idx("middle") >= idx("after") {
 		t.Fatalf("want the box between before and middle, drawn once:\n%s", out)
 	}
 	if n := strings.Count(out, "database"); n != 1 {
