@@ -91,13 +91,18 @@ func (e *env) newChefFake(nodes []map[string]any) *chefFake {
 func (e *env) fakeChef(nodes ...map[string]any) *chefFake { return e.newChefFake(nodes) }
 
 // chefSourceOn is a [[source]] block named name that reaches f, followed by
-// extra keys.
+// extra keys and the Example config's Chef Templates.
 func chefSourceOn(name string, f *chefFake, extra string) string {
+	return chefSourceHead(name, f, extra) + config.ExampleTemplates("chef")
+}
+
+// chefSourceHead is chefSourceOn without the Templates.
+func chefSourceHead(name string, f *chefFake, extra string) string {
 	keys := ""
 	if f != nil {
 		keys = f.keys
 	}
-	return fmt.Sprintf("[[source]]\nname = %q\ntype = \"chef\"\n", name) + keys + extra + config.ExampleTemplates("chef")
+	return fmt.Sprintf("[[source]]\nname = %q\ntype = \"chef\"\n", name) + keys + extra
 }
 
 // chefSource is the Source named "chef" that reaches the env's first fake.

@@ -83,12 +83,14 @@ func Fetch(source string, opts Options) model.Fetched {
 	}
 	res := model.ScopeResult{Scope: source, Status: model.StatusOK}
 	start := time.Now()
-	obs, err := run(source, opts)
+	cov := opts.Engine.NewCoverage()
+	obs, err := run(source, opts, cov)
 	res.Duration = time.Since(start)
 	if err != nil {
 		res.Status, res.Err = model.StatusFailed, err.Error()
 	} else {
 		res.Observations = obs
+		res.Warnings = cov.Warnings()
 	}
 	out.Results = []model.ScopeResult{res}
 	return out
@@ -110,7 +112,7 @@ func searchQuery(q string) string {
 	return strings.Join(parts, " OR ")
 }
 
-func run(source string, opts Options) ([]model.Observation, error) {
+func run(source string, opts Options, cov *engine.Coverage) ([]model.Observation, error) {
 	if len(opts.Fields) == 0 || opts.Engine == nil {
 		return nil, errors.New("the Chef Source has no fields or Templates")
 	}
@@ -161,7 +163,7 @@ func run(source string, opts Options) ([]model.Observation, error) {
 				}
 				seen[r.URL] = true
 			}
-			o, err := opts.Engine.Render(r.result())
+			o, err := cov.Render(r.result())
 			if err != nil {
 				return nil, fmt.Errorf("chef row %d: %w", row-1, err)
 			}
