@@ -28,7 +28,10 @@ func progressRun(t *testing.T, args ...string) (stdout, stderr string, code int)
 		}
 	}
 	cfg := filepath.Join(root, "config.toml")
-	conf := "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\", \"" + b + "\"]\n" + invT()
+	conf := "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\", \"" + b + "\"]\n" +
+		// Templates that fill for every host: the summary must carry no
+		// "matched nothing" warnings.
+		"host_name = '{{ .name }}'\nkeys = []\n"
 	if err := os.WriteFile(cfg, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
