@@ -1,0 +1,53 @@
+{
+  "_note": "Generated from our own code (the Source adapters as they are today), not a recording of an external tool. Inputs: see the test that writes this file.",
+  "observations": [
+    {
+      "source": "gcp",
+      "scope": "example-project",
+      "project": "example-project",
+      "name": "vm-1.us-central1-a.c.example-project.internal",
+      "addresses": [
+        {
+          "kind": "internal",
+          "value": "10.128.0.2"
+        }
+      ],
+      "labels": [
+        "cost_center=example",
+        "goog-terraform-provisioned=example",
+        "lifecycle=example",
+        "team=example"
+      ],
+      "attributes": {
+        "instance_id": "1000000000000000001",
+        "machine_type": "n2-highcpu-16",
+        "project": "example-project",
+        "zone": "us-central1-a"
+      }
+    },
+    {
+      "source": "gcp",
+      "scope": "example-project",
+      "project": "example-project",
+      "name": "vm-2.us-central1-b.c.example-project.internal",
+      "addresses": [
+        {
+          "kind": "internal",
+          "value": "10.128.0.3"
+        }
+      ],
+      "labels": [
+        "cost_center=example",
+        "goog-terraform-provisioned=example",
+        "lifecycle=example",
+        "team=example"
+      ],
+      "attributes": {
+        "instance_id": "1000000000000000002",
+        "machine_type": "n2-highcpu-16",
+        "project": "example-project",
+        "zone": "us-central1-b"
+      }
+    }
+  ]
+}
