@@ -127,7 +127,11 @@ func (inventoryAdapter) fetch(src config.Source, req request) fetched {
 type relbaseAdapter struct{}
 
 func (relbaseAdapter) fetch(src config.Source, req request) fetched {
+	e, err := engine.New(src.TemplateSpec())
+	if err != nil {
+		return fetched{Fetched: failedScope(src.Name, err, req.due)}
+	}
 	return fetched{Fetched: req.reportOne(src, func() model.Fetched {
-		return relbase.Fetch(src.Name, relbase.Options{URL: src.URL, Query: src.Query, Due: req.due})
+		return relbase.Fetch(src.Name, relbase.Options{URL: src.URL, Query: src.Query, Due: req.due}, e)
 	})}
 }

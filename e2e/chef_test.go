@@ -147,25 +147,13 @@ type jsonHost struct {
 		// Attributes are strings, or arrays of strings when a Source gave
 		// several values.
 		Attributes map[string]any `json:"attributes"`
-		// Rows are the stored rows of a Source that runs on Templates.
+		// Rows are a Templated Source's stored rows.
 		Rows []struct {
-			Label  string   `json:"label"`
-			Values flexValues `json:"values"`
+			Label  string `json:"label"`
+			Values any    `json:"values"` // a string, or an array of strings
+			Group  string `json:"group"`
 		} `json:"rows"`
 	} `json:"sources"`
-}
-
-// flexValues reads a row's values, which are a string for one value and an
-// array for several.
-type flexValues []string
-
-func (f *flexValues) UnmarshalJSON(b []byte) error {
-	var one string
-	if json.Unmarshal(b, &one) == nil {
-		*f = flexValues{one}
-		return nil
-	}
-	return json.Unmarshal(b, (*[]string)(f))
 }
 
 // attr is the single-valued Attribute k of the Host's first Source; it is empty
@@ -181,8 +169,19 @@ func (h jsonHost) attr(k string) string {
 // rowValues is the values of the first Source's stored row labelled k.
 func (h jsonHost) rowValues(k string) []string {
 	for _, r := range h.Sources[0].Rows {
-		if r.Label == k {
-			return r.Values
+		if r.Label != k {
+			continue
+		}
+		switch v := r.Values.(type) {
+		case string:
+			return []string{v}
+		case []any:
+			var out []string
+			for _, e := range v {
+				s, _ := e.(string)
+				out = append(out, s)
+			}
+			return out
 		}
 	}
 	return nil
