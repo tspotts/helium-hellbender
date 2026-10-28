@@ -3,7 +3,6 @@
   "observations": [
     {
       "source": "corp-chef",
-      "templated": true,
       "keys": [
         "10.0.0.5",
         "web1.corp.example.com"
@@ -51,7 +50,6 @@
     },
     {
       "source": "corp-chef",
-      "templated": true,
       "rows": [
         {
           "label": "policy_name",
@@ -63,7 +61,6 @@
     },
     {
       "source": "corp-chef",
-      "templated": true,
       "keys": [
         "10.0.0.7"
       ],

@@ -10,8 +10,8 @@ import (
 // relbase is a Relbase Observation: named by the row's host FQDN, with that
 // name as its one Address and no IPs, so only its name can link it.
 func relbase(name string) model.Observation {
-	return model.Observation{Source: "relbase", SourceType: "relbase", Scope: "relbase", Name: name,
-		Addresses: []model.Address{addr(model.KindName, name)}}
+	return keyed(model.Observation{Source: "relbase", SourceType: "relbase", Scope: "relbase", Name: name,
+		Addresses: []model.Address{addr(model.KindName, name)}})
 }
 
 // The two sides of one database, as GCP and Relbase both name them.
@@ -84,7 +84,7 @@ func TestSourceTilesSortInventoryChefGCPRelbase(t *testing.T) {
 		relbase(certsB),
 		gcp("etsy-mysql-dev", certsB, "10.248.0.5", ""),
 		chef(certsB, "10.248.0.5"),
-		inv(certsB, addr(model.KindAnsibleHost, "10.248.0.5")),
+		inv(certsB, addr(model.KindExternal, "10.248.0.5")),
 	}
 	for _, in := range [][]model.Observation{obs, reversed(obs)} {
 		hs := Hosts(in)
@@ -106,7 +106,7 @@ func TestSourceTilesSortInventoryChefGCPRelbase(t *testing.T) {
 // FQDN rather than GCP's internal DNS name.
 func TestNameAndIPLinksMergeTransitively(t *testing.T) {
 	g := gcp("p1", "db1.us-central1-a.c.p1.internal", "10.0.0.1", "")
-	i := inv("db1.db.example.com", addr(model.KindAnsibleHost, "10.0.0.1"))
+	i := inv("db1.db.example.com", addr(model.KindExternal, "10.0.0.1"))
 	r := relbase("db1.db.example.com")
 	for _, obs := range [][]model.Observation{{g, i, r}, {r, g, i}} {
 		hs := Hosts(obs)

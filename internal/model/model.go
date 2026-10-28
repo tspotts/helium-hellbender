@@ -8,13 +8,18 @@ import (
 	"time"
 )
 
-// Address kinds, in the vocabulary of the address preference list.
+// Address kinds, in the vocabulary of the address preference list. The kind of
+// an Address comes from its value (ADR 0007); there is no declared kind.
 const (
-	KindAnsibleHost = "ansible_host"
-	KindInternal    = "internal"
-	KindExternal    = "external"
-	KindName        = "name"
+	KindInternal = "internal"
+	KindExternal = "external"
+	KindName     = "name"
 )
+
+// ValidKind reports whether k is an address kind.
+func ValidKind(k string) bool {
+	return k == KindInternal || k == KindExternal || k == KindName
+}
 
 // Values are the one or more values of an Attribute. They are a JSON string
 // when there is one value and a JSON array when there are several.
@@ -71,17 +76,13 @@ type ScopeKey struct {
 // ScopeResult is one Scope's outcome from a Source adapter.
 type ScopeResult struct {
 	Scope  string
-	Status string // StatusOK, StatusPartial or StatusFailed
+	Status string // StatusOK or StatusFailed
 	Err    string
 	// Warnings are caveats on a Scope that synced ok, such as a Template that
 	// matched nothing for any Host. They show in Sync output and the log and
 	// never change the Scope's status.
 	Warnings     []string
 	Observations []Observation
-	// UnreachableZones are GCP zones the API could not answer for (partial
-	// success); their previously cached Observations must be retained. Other
-	// adapters leave it empty.
-	UnreachableZones []string
 	// Duration is how long the adapter spent fetching this Scope (its Sync
 	// duration), whatever the outcome. Writing to the Cache is not included.
 	Duration time.Duration
@@ -134,27 +135,22 @@ func AddressOfKey(key string) (Address, bool) {
 
 // Observation is one Source's record of a Host, tagged with Source and Scope.
 //
-// An Observation the Template engine rendered is Templated: it carries Keys
-// (its Merge keys) and Rows, and Merge links it through Keys alone. The other
-// Observations still come from a Source's hardcoded extraction and carry
-// Attributes and Labels instead, linked by their Addresses and name; the
-// extraction of each moves to Templates in turn.
+// The Template engine renders it: Keys are its Merge keys (Merge links
+// Observations through them alone), Addresses the Keys that are an IP address
+// or a dotted name, and Rows its Tile rows.
 type Observation struct {
 	Source     string `json:"source"`
 	SourceType string `json:"source_type,omitempty"` // inventory, chef, gcp or relbase; orders Source tiles in that order (merge.tileOrder)
 	// SourceOrder is the position of the Source's [[source]] entry in the
 	// config, earliest first, stamped by Sync. It decides whose name and
 	// Address win (Source order).
-	SourceOrder int               `json:"source_order,omitempty"`
-	Templated   bool              `json:"templated,omitempty"`
-	Keys        []string          `json:"keys,omitempty"`
-	Rows        []Row             `json:"rows,omitempty"`
-	Scope       string            `json:"scope"`
-	Project     string            `json:"project,omitempty"` // GCP project ID; implied domain c.<project>.internal for conflict checks
-	Name        string            `json:"name"`
-	Addresses   []Address         `json:"addresses,omitempty"`
-	Labels      []string          `json:"labels,omitempty"` // GCP instance labels; no other Source has any
-	Attributes  map[string]Values `json:"attributes,omitempty"`
+	SourceOrder int       `json:"source_order,omitempty"`
+	Keys        []string  `json:"keys,omitempty"`
+	Rows        []Row     `json:"rows,omitempty"`
+	Scope       string    `json:"scope"`
+	Project     string    `json:"project,omitempty"` // GCP project ID; implied domain c.<project>.internal for conflict checks
+	Name        string    `json:"name"`
+	Addresses   []Address `json:"addresses,omitempty"`
 }
 
 // Provenance records which Observation a Host field came from.
@@ -164,31 +160,11 @@ type Provenance struct {
 	Scope      string `json:"scope"`
 	Name       string `json:"name"`
 	Stale      bool   `json:"stale"`
-	// Rows and Keys are the stored rows and Merge keys of a Templated
-	// Observation.
+	// Rows and Keys are the stored rows and Merge keys of the Observation.
 	Rows []Row    `json:"rows,omitempty"`
 	Keys []string `json:"keys,omitempty"`
-	// Addresses and Labels are this Source's own; the Host's are their union.
-	Addresses  []Address         `json:"addresses,omitempty"`
-	Labels     []string          `json:"labels,omitempty"`
-	Attributes map[string]Values `json:"attributes,omitempty"`
-}
-
-// Attrs is the Source's name-and-values view for the tile and for Filter
-// terms: its Attributes, with each stored Row added under its label (values of
-// rows sharing a label are joined).
-func (p Provenance) Attrs() map[string]Values {
-	if len(p.Rows) == 0 {
-		return p.Attributes
-	}
-	out := make(map[string]Values, len(p.Attributes)+len(p.Rows))
-	for k, v := range p.Attributes {
-		out[k] = v
-	}
-	for _, r := range p.Rows {
-		out[r.Label] = append(out[r.Label], r.Values...)
-	}
-	return out
+	// Addresses are this Source's own; the Host's are their union.
+	Addresses []Address `json:"addresses,omitempty"`
 }
 
 // Host is the merged view of one or more Observations.
@@ -196,7 +172,6 @@ type Host struct {
 	Name        string       `json:"name"`
 	Aliases     []string     `json:"aliases"`
 	Addresses   []Address    `json:"addresses"`
-	Labels      []string     `json:"labels"`
 	Sources     []Provenance `json:"sources"`
 	Unaddressed bool         `json:"unaddressed,omitempty"`
 }
@@ -211,10 +186,6 @@ func (h Host) PrimaryAddress() string {
 
 // ScopeStatus values.
 const (
-	StatusOK      = "ok"
-	StatusPartial = "partial"
-	StatusFailed  = "failed"
+	StatusOK     = "ok"
+	StatusFailed = "failed"
 )
-
-// Label formats one label as key=value, the only form Sources emit.
-func Label(key, value string) string { return key + "=" + value }

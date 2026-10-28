@@ -14,7 +14,7 @@ import (
 // the ADR 0004 measurements.
 const Hosts = 600
 
-// Observations is n Hosts' worth of Templated Observations: every Host is in
+// Observations is n Hosts' worth of Observations: every Host is in
 // Relbase, every second one also in Chef and every third also in GCP, so the
 // merge has real clusters to build. Each carries its Merge keys (the name, and
 // an IP address for Chef and GCP) and its stored rows, as the Template engine
@@ -57,10 +57,9 @@ func Observations(n int) []model.Observation {
 	return obs
 }
 
-// templated marks o as a Templated Observation linked by keys, with the
-// Address each key stands for, as the Template engine produces it.
+// templated links o by keys, with the Address each key stands for, as the
+// Template engine produces it.
 func templated(o model.Observation, keys ...string) model.Observation {
-	o.Templated = true
 	o.Keys = keys
 	for _, k := range keys {
 		if a, ok := model.AddressOfKey(k); ok {

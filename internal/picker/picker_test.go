@@ -11,13 +11,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
 // envSource is one Source reporting an environment Attribute.
 func envSource(env string) []model.Provenance {
-	return []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s", Attributes: map[string]model.Values{"environment": {env}}}}
+	return []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s", Rows: modeltest.AttrRows(map[string]model.Values{"environment": {env}})}}
 }
 
 var hosts = []model.Host{
@@ -140,11 +141,10 @@ func fixedHosts(hs ...model.Host) SearchFunc {
 // tiledHost is a Host two Sources report on, each with its own Attributes.
 func tiledHost() model.Host {
 	chef := model.Provenance{Source: "chef", SourceType: "chef", Scope: "chef.example.com",
-		Attributes: map[string]model.Values{"policy_group": {"stable"}, "last_run": {"4m ago"}, "environment": {"prod"}}}
+		Rows: modeltest.AttrRows(map[string]model.Values{"policy_group": {"stable"}, "last_run": {"4m ago"}, "environment": {"prod"}})}
 	gcp := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Stale: true,
-		Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
-		Labels:     []string{"team=storage", "cluster=db"},
-		Attributes: map[string]model.Values{"zone": {"us-central1-a"}, "os": {"debian-12"}, "environment": {"production"}}}
+		Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
+		Rows:      modeltest.RowsOf(map[string]model.Values{"zone": {"us-central1-a"}, "os": {"debian-12"}, "environment": {"production"}}, "team=storage", "cluster=db")}
 	return model.Host{Name: "x.example.com", Sources: []model.Provenance{chef, gcp}}
 }
 
@@ -178,7 +178,7 @@ func TestSourceTilesShowEveryAttributeOfTheirOwnSource(t *testing.T) {
 
 func TestSourceTilesSortAttributesAlphabeticallyIgnoringCase(t *testing.T) {
 	h := model.Host{Name: "x", Sources: []model.Provenance{{Source: "s", Scope: "sc",
-		Attributes: map[string]model.Values{"Zone": {"z"}, "apple": {"a"}, "Banana": {"b"}, "cherry": {"c"}}}}}
+		Rows: modeltest.AttrRows(map[string]model.Values{"Zone": {"z"}, "apple": {"a"}, "Banana": {"b"}, "cherry": {"c"}})}}}
 	var got []string
 	for _, r := range sourceTiles(h)[0].Rows {
 		got = append(got, r.Field)
@@ -190,8 +190,8 @@ func TestSourceTilesSortAttributesAlphabeticallyIgnoringCase(t *testing.T) {
 
 func TestSourceTilesRepeatAnAttributeEverySourceReports(t *testing.T) {
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{
-		{Source: "s0", Scope: "sc", Attributes: map[string]model.Values{"k": {"a"}}},
-		{Source: "s1", Scope: "sc", Attributes: map[string]model.Values{"k": {"b"}}},
+		{Source: "s0", Scope: "sc", Rows: modeltest.AttrRows(map[string]model.Values{"k": {"a"}})},
+		{Source: "s1", Scope: "sc", Rows: modeltest.AttrRows(map[string]model.Values{"k": {"b"}})},
 		{Source: "s2", Scope: "sc"},
 	}}
 	tiles := sourceTiles(h)
@@ -208,8 +208,8 @@ func TestSourceTilesRepeatAnAttributeEverySourceReports(t *testing.T) {
 func TestSourceTilesOmitANameAddressThatRepeatsTheObservationName(t *testing.T) {
 	h := model.Host{Name: "db1.example.com", Sources: []model.Provenance{
 		{Source: "relbase", SourceType: "relbase", Scope: "relbase", Name: "db1.example.com",
-			Addresses:  []model.Address{{Kind: model.KindName, Value: "db1.example.com"}},
-			Attributes: map[string]model.Values{"side": {"A"}}},
+			Addresses: []model.Address{{Kind: model.KindName, Value: "db1.example.com"}},
+			Rows:      modeltest.AttrRows(map[string]model.Values{"side": {"A"}})},
 		{Source: "inv", SourceType: "inventory", Scope: "a.ini", Name: "db1",
 			Addresses: []model.Address{{Kind: model.KindName, Value: "db1.example.com"}}},
 	}}
@@ -283,7 +283,7 @@ func TestViewRowsArePlainWithNoMarksOrLegend(t *testing.T) {
 func TestViewSummarisesTilesThatDoNotFit(t *testing.T) {
 	h := model.Host{Name: "x.example.com"}
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
-		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: "sc", Attributes: map[string]model.Values{"k": {strings.Repeat("s", 30) + n}}})
+		h.Sources = append(h.Sources, model.Provenance{Source: n, Scope: "sc", Rows: modeltest.AttrRows(map[string]model.Values{"k": {strings.Repeat("s", 30) + n}})})
 	}
 	// Each tile is capped at about half the width, so two fit per strip; the
 	// 14 lines of tile budget hold two strips of 5, and the 4 left are under
@@ -390,14 +390,14 @@ func TestEscAndCtrlCCancel(t *testing.T) {
 }
 
 func TestViewGroupsLabelsUnderOneHeading(t *testing.T) {
-	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj",
-		Labels: []string{"cluster=countercache", "cost_center=syseng", "team=storage"}}
+	labels := []string{"cluster=countercache", "cost_center=syseng", "team=storage"}
+	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Rows: modeltest.LabelRows(labels...)}
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g, {Source: "chef", SourceType: "chef", Scope: "c"}}}
 	v := strip(New(fixedHosts(h), "").View(60, 40))
 	if strings.Count(v, "labels") != 1 || strings.Contains(v, "label ") {
 		t.Errorf("want one 'labels' heading:\n%s", v)
 	}
-	for _, l := range g.Labels {
+	for _, l := range labels {
 		k, val, _ := strings.Cut(l, "=")
 		if !strings.Contains(v, k+" "+val) { // a key and a value, never cut
 			t.Errorf("label %q cut or missing:\n%s", l, v)
@@ -469,17 +469,17 @@ func TestViewDrawsLabelsInTheirOwnSubTile(t *testing.T) {
 }
 
 func TestViewListsEachLabelOnItsOwnLine(t *testing.T) {
-	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj",
-		Labels: []string{"a=1", "b=2", "c=3"}}
+	labels := []string{"a=1", "b=2", "c=3"}
+	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Rows: modeltest.LabelRows(labels...)}
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g}}
 	v := strip(New(fixedHosts(h), "").View(100, 40))
 	shown := map[string]string{"a=1": "a 1", "b=2": "b 2", "c=3": "c 3"}
-	for _, l := range g.Labels {
+	for _, l := range labels {
 		n := 0
 		for _, line := range strings.Split(v, "\n") {
 			if strings.Contains(line, shown[l]) {
 				n++
-				for _, other := range g.Labels {
+				for _, other := range labels {
 					if other != l && strings.Contains(line, shown[other]) {
 						t.Errorf("labels %q and %q share a line:\n%s", l, other, v)
 					}
@@ -506,7 +506,7 @@ func TestViewShowsNoLabelsSectionWithoutLabels(t *testing.T) {
 
 func TestViewClipsALongLabelInsteadOfBreakingTheTile(t *testing.T) {
 	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj",
-		Labels: []string{"k=" + strings.Repeat("v", 80)}}
+		Rows: modeltest.LabelRows("k=" + strings.Repeat("v", 80))}
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g}}
 	v := strip(New(fixedHosts(h), "").View(50, 30))
 	for _, line := range strings.Split(v, "\n") {
@@ -758,7 +758,7 @@ func TestViewWindowAlwaysContainsTheCaret(t *testing.T) {
 func TestTileRowLabelsDrawTheStoredKeyWhateverTheSourceIsCalled(t *testing.T) {
 	attrs := map[string]model.Values{"policy_name": {"web"}, "chef.note": {"kept"}}
 	label := func(source string) []string {
-		h := model.Host{Name: "x", Sources: []model.Provenance{{Source: source, SourceType: "chef", Attributes: attrs}}}
+		h := model.Host{Name: "x", Sources: []model.Provenance{{Source: source, SourceType: "chef", Rows: modeltest.AttrRows(attrs)}}}
 		m := New(fixedHosts(h), "")
 		v := strip(m.View(100, 40))
 		var got []string
@@ -778,7 +778,7 @@ func TestTileRowLabelsDrawTheStoredKeyWhateverTheSourceIsCalled(t *testing.T) {
 
 func TestViewDrawsAMultiValuedAttributeAsOneRowAndGivesNoLabelsGroupToANonGCPTile(t *testing.T) {
 	h := model.Host{Name: "web1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Scope: "s",
-		Attributes: map[string]model.Values{"group": {"edge", "web"}, "ansible_user": {"deploy"}}}}}
+		Rows: modeltest.AttrRows(map[string]model.Values{"group": {"edge", "web"}, "ansible_user": {"deploy"}})}}}
 	v := strip(New(fixedHosts(h), "").View(120, 30))
 	if !strings.Contains(v, "group edge, web") {
 		t.Errorf("want one group row holding both values:\n%s", v)
@@ -790,7 +790,8 @@ func TestViewDrawsAMultiValuedAttributeAsOneRowAndGivesNoLabelsGroupToANonGCPTil
 
 func relbaseHost() model.Host {
 	return model.Host{Name: "db1", Sources: []model.Provenance{{Source: "relbase", SourceType: "relbase", Scope: "relbase",
-		Attributes: map[string]model.Values{"db": {"orders", "users"}, "keyrange": {"-55"}, "tablet_type": {"master"}, "side": {"A"}}}}}
+		Rows: modeltest.GroupedRows(map[string]model.Values{"db": {"orders", "users"}, "keyrange": {"-55"}, "tablet_type": {"master"}, "side": {"A"}},
+			"database", "db", "keyrange", "tablet_type")}}}
 }
 
 func TestRelbaseTileGroupsDBKeyrangeAndTabletTypeInANestedBox(t *testing.T) {

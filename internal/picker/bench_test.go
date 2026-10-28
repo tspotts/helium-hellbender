@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
@@ -16,7 +17,7 @@ func benchHosts(n int) []model.Host {
 		hs = append(hs, model.Host{
 			Name: fmt.Sprintf("relbase-%03d.prod.example.com", i),
 			Sources: []model.Provenance{{Source: "relbase", SourceType: "relbase", Scope: "prod",
-				Attributes: map[string]model.Values{"role": {"web"}}}},
+				Rows: modeltest.AttrRows(map[string]model.Values{"role": {"web"}})}},
 		})
 	}
 	return hs
@@ -68,18 +69,17 @@ func denseHosts(n, match int) []model.Host {
 			Sources: []model.Provenance{
 				{Source: "chef", SourceType: "chef", Scope: "chef",
 					Addresses: []model.Address{{Kind: model.KindInternal, Value: fmt.Sprintf("10.248.%d.%d", i/250, i%250)}},
-					Attributes: map[string]model.Values{"platform_version": {"22.04"}, "policy_group": {"stable"},
-						"policy_name": {fleet}}},
+					Rows: modeltest.AttrRows(map[string]model.Values{"platform_version": {"22.04"}, "policy_group": {"stable"},
+						"policy_name": {fleet}})},
 				{Source: "gcp", SourceType: "gcp", Scope: "etsy-vitess-prod",
-					Labels: []string{"cluster=" + fleet, "cost_center=syseng", "dataset=" + fleet,
-						"goog-terraform-provisioned=true", "keyspace=etsy_payments_shard", "lifecycle=production", "team=storage"},
-					Attributes: map[string]model.Values{"instance_id": {fmt.Sprint(324123446719117280 + i)},
-						"machine_type": {"n2-highmem-16"}, "project": {"etsy-vitess-prod"}, "zone": {"us-central1-a"}}},
+					Rows: modeltest.RowsOf(map[string]model.Values{"instance_id": {fmt.Sprint(324123446719117280 + i)},
+						"machine_type": {"n2-highmem-16"}, "project": {"etsy-vitess-prod"}, "zone": {"us-central1-a"}}, "cluster="+fleet, "cost_center=syseng", "dataset="+fleet,
+						"goog-terraform-provisioned=true", "keyspace=etsy_payments_shard", "lifecycle=production", "team=storage")},
 				{Source: "relbase", SourceType: "relbase", Scope: "relbase",
-					Attributes: map[string]model.Values{"dataset": {"etsy_payments_shard_-06"},
+					Rows: modeltest.GroupedRows(map[string]model.Values{"dataset": {"etsy_payments_shard_-06"},
 						"db": {"vitess_native__etsy_payments_shard__-06_A"}, "db_class": {"etsy_payments_shard"},
 						"enabled": {"true"}, "is_vitess_native": {"true"}, "keyrange": {"-06"}, "side": {"A"},
-						"tablet_type": {"master"}, "zone": {"us-central1-a"}}},
+						"tablet_type": {"master"}, "zone": {"us-central1-a"}}, "database", "db", "keyrange", "tablet_type")},
 			},
 		})
 	}

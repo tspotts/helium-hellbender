@@ -3,7 +3,6 @@
   "observations": [
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
       ],
@@ -59,7 +58,6 @@
     },
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal"
       ],
@@ -115,7 +113,6 @@
     },
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal"
       ],
@@ -171,7 +168,6 @@
     },
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal"
       ],
@@ -235,7 +231,6 @@
     },
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal"
       ],

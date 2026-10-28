@@ -17,12 +17,12 @@ import (
 
 // Exit codes.
 const (
-	ExitOK      = 0
-	ExitError   = 1
-	ExitUsage   = 2
-	ExitNoMatch = 3
-	ExitMany    = 4
-	ExitPartial = 5
+	ExitOK          = 0
+	ExitError       = 1
+	ExitUsage       = 2
+	ExitNoMatch     = 3
+	ExitMany        = 4
+	ExitScopeFailed = 5
 
 	ExitInterrupted = 130
 )
@@ -66,7 +66,7 @@ run, before or after the command (see docs/configuration.md):
   --auto-sync, --no-auto-sync                 start a background Sync when a Scope is due
   --stale-after DUR, --retry-after DUR        how old data may get; backoff after a failure
   --warn-stale, --no-warn-stale               warn on a terminal about Stale data
-  --address-preference KIND,...               order of ansible_host, internal, external, name
+  --address-preference KIND,...               order of internal, external, name
   --probe-ssh-config, --no-probe-ssh-config   connect by plain name when ssh config has a block
   --picker-layout NAME, --tile-flow NAME      Picker layout; how Source tiles flow
   --picker-highlight NAME                     how the Picker draws the Highlight

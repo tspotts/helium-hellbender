@@ -3,7 +3,6 @@
   "observations": [
     {
       "source": "gcp",
-      "templated": true,
       "keys": [
         "10.128.0.9",
         "203.0.113.7",

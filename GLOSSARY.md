@@ -69,7 +69,7 @@ A place Connect can ssh to and the `addr` Built-in key matches: a Merge key that
 _Avoid_: IP (an Address can be a name), endpoint, ssh target
 
 **Label**:
-A `key=value` marker on a GCP instance, as GCP's own API returns it. Only GCP has Labels: every other Source records the same kind of fact, even a set of them, as an Attribute with several values. The Picker treats a Label like any other Attribute, so a Filter term matches it by its key and value.
+A `key=value` marker on a GCP instance, as GCP's own API returns it. `hh` stores no Labels of its own: the Example config's GCP entry shows them as a Row group of rows, one `key=value` line each, and a Filter term matches one by its key and value like any other row.
 _Avoid_: Tag
 
 **Exclusion**:

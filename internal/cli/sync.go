@@ -125,7 +125,7 @@ func (a *app) printReports(w io.Writer, reports []syncer.Report, timed bool) int
 			fmt.Fprintln(w, r.Line())
 		}
 		if !r.OK() {
-			code = ExitPartial
+			code = ExitScopeFailed
 		}
 	}
 	return code

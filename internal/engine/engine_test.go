@@ -56,9 +56,6 @@ func TestRenderNameKeysAndRows(t *testing.T) {
 	if !reflect.DeepEqual(o.Rows, want) {
 		t.Errorf("rows = %+v, want %+v", o.Rows, want)
 	}
-	if !o.Templated {
-		t.Error("an Observation the engine renders is marked Templated, so Merge links it by its keys only")
-	}
 }
 
 func TestMissingAndNullRenderEmptyAndRowsWithNoValueAreLeftOut(t *testing.T) {
