@@ -87,12 +87,12 @@ func TestHighlightOfARowNeverStraddlesTheJoiner(t *testing.T) {
 	f := RowField("xx", []string{"foo", "bar"})
 	text := "foo, bar"
 	cases := []struct{ query, want string }{
-		{"xx:o,", "foo, bar"},     // would straddle: nothing marked
-		{"xx:foo$", "[foo], bar"}, // exact is per value, not the joined text
-		{"xx:bar$", "foo, [bar]"},
-		{"xx:o", "f[o]o, bar"},
+		{"xx:o,", "foo, bar"},   // would straddle: nothing marked
+		{"xx:foo$", "FOO, bar"}, // exact is per value, not the joined text
+		{"xx:bar$", "foo, BAR"},
+		{"xx:o", "fOo, bar"},
 		{"o,", "foo, bar"}, // a Free term does not cross it either
-		{"bar", "foo, [bar]"},
+		{"bar", "foo, BAR"},
 	}
 	for _, c := range cases {
 		if got := marked(text, Parse(c.query).Highlight(text, f)); got != c.want {
@@ -103,13 +103,13 @@ func TestHighlightOfARowNeverStraddlesTheJoiner(t *testing.T) {
 
 func TestAFilterTermHighlightsOnlyTheRowItsKeyNames(t *testing.T) {
 	q := Parse("machine_type:n2")
-	if got := marked("n2-standard", q.Highlight("n2-standard", RowField("Machine type", []string{"n2-standard"}))); got != "[n2]-standard" {
+	if got := marked("n2-standard", q.Highlight("n2-standard", RowField("Machine type", []string{"n2-standard"}))); got != "N2-standard" {
 		t.Errorf("got %q", got)
 	}
 	if got := marked("n2-standard", q.Highlight("n2-standard", RowField("zone", []string{"n2-standard"}))); got != "n2-standard" {
 		t.Errorf("got %q", got)
 	}
-	if got := marked("n2", q.Highlight("n2", AttributeField("Machine type"))); got != "[n2]" {
+	if got := marked("n2", q.Highlight("n2", AttributeField("Machine type"))); got != "N2" {
 		t.Errorf("AttributeField of a row label: got %q", got)
 	}
 }

@@ -60,6 +60,7 @@ const (
 // tileRow is one value a Source reports.
 type tileRow struct {
 	Field, Value string
+	Values       []string    // a row of several values: Value is them joined with ", "
 	Address      bool        // the row is an address, its Field the address kind
 	Pairs        [][2]string // a boxed row only: one key and value per line, in order
 	Boxed        bool        // the row is a nested box headed by its Field, holding Pairs
@@ -104,9 +105,12 @@ func sourceTiles(h model.Host) []tile {
 			}
 			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value, Address: true})
 		}
-		// Stored rows draw as Attributes here, sorted by label with the rest;
-		// config order and Row groups come with the Picker's own row support.
-		attrs := p.Attrs()
+		if len(p.Rows) > 0 {
+			t.Rows = append(t.Rows, storedRows(p.Rows)...)
+			out = append(out, t)
+			continue
+		}
+		attrs := p.Attributes
 		g, hasGroup := attributeGroups[p.SourceType]
 		inGroup := map[string]bool{}
 		for _, k := range g.keys {
@@ -144,6 +148,39 @@ func sourceTiles(h model.Host) []tile {
 			}
 		}
 		out = append(out, t)
+	}
+	return out
+}
+
+// storedRows are the Tile rows of a Templated Observation's stored rows, in the
+// order stored. A row with several values is one Tile row, its values joined
+// with ", "; a row with none is left out. Rows sharing a Row group draw in one
+// nested box placed where its first member sits, one line per value; a box
+// with no lines is left out.
+func storedRows(rows []model.Row) []tileRow {
+	var out []tileRow
+	boxAt := map[string]int{}
+	for _, r := range rows {
+		if len(r.Values) == 0 {
+			continue
+		}
+		if r.Group == "" {
+			tr := tileRow{Field: r.Label, Value: r.Values.String()}
+			if len(r.Values) > 1 {
+				tr.Values = r.Values
+			}
+			out = append(out, tr)
+			continue
+		}
+		i, ok := boxAt[r.Group]
+		if !ok {
+			i = len(out)
+			boxAt[r.Group] = i
+			out = append(out, tileRow{Field: r.Group, Boxed: true})
+		}
+		for _, v := range r.Values {
+			out[i].Pairs = append(out[i].Pairs, [2]string{r.Label, v})
+		}
 	}
 	return out
 }
@@ -624,7 +661,7 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 		return append([]string{dimStyle.Render(r.Field)}, strings.Split(box, "\n")...)
 	}
 	label := r.Field
-	f := search.AttributeField(r.Field)
+	f := search.RowField(r.Field, r.Values)
 	if r.Address {
 		f = search.AddrField
 	}
