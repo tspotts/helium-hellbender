@@ -253,7 +253,18 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		// Cache files the fingerprint under the Source's Exclusion, the name
 		// it had before query and url joined it; a new key would read every
 		// Source as Stale once.
-		if rep.OK() && rep.Scopes > 0 {
+		// The first Sync of a Source, with nothing recorded yet, also records
+		// when only some Scopes failed: no cached data predates the config, so
+		// the Scopes that did sync are not Stale for it.
+		record := rep.OK()
+		if !record && rep.Failed < rep.Scopes {
+			prior, err := c.SourceExclusion(src.Name)
+			if err != nil {
+				return nil, err
+			}
+			record = prior == ""
+		}
+		if record && rep.Scopes > 0 {
 			if err := c.SetSourceExclusion(src.Name, fetchFingerprint(src)); err != nil {
 				return nil, err
 			}
