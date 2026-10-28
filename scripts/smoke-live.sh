@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Opt-in smoke test against real GCP, Chef and inventory sources.
 # Run by hand: HH_LIVE=1 scripts/smoke-live.sh [path/to/hh]
+# (HH_LIVE_INVENTORY=GLOB adds an inventory to the Example config check.)
 # Uses your real credentials and a scratch cache. CI runs it only against fakes
 # (e2e/smoke_live_test.go: fake Chef server, gcloud and a curl shim on PATH).
 set -euo pipefail
@@ -15,6 +16,31 @@ export HH_CONFIG="${HH_CONFIG:-$HOME/.config/hh/config.toml}"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+
+# example_entry TYPE [KEY TOML_VALUE]...: the Example config's entry for the
+# Source type (hh example-config TYPE) with each KEY set to TOML_VALUE, or its
+# line dropped when TOML_VALUE is empty (keys before the first table only). The Templates are never copied here.
+example_entry() {
+  local out k
+  out="$("$HH" example-config "$1")"
+  shift
+  while [[ $# -gt 0 ]]; do
+    k="$1"
+    out="$(printf '%s\n' "$out" | VAL="$2" awk -v k="$k" \
+      '/^\[\[?source\./ { tables = 1 } !tables && index($0, k " =") == 1 { if (ENVIRON["VAL"] != "") print k " = " ENVIRON["VAL"]; next } { print }')"
+    shift 2
+  done
+  printf '%s\n' "$out"
+}
+
+# gcp_entry: the Example's gcp entry for HH_LIVE_GCP_PROJECT, without the keys
+# that widen it to folders or organizations.
+gcp_entry() {
+  local quota=""
+  [[ -n "${HH_LIVE_GCP_QUOTA_PROJECT:-}" ]] && quota="\"$HH_LIVE_GCP_QUOTA_PROJECT\""
+  example_entry gcp folders '' organizations '' include '' exclude '' workers '' \
+    projects "[\"$HH_LIVE_GCP_PROJECT\"]" quota_project "$quota"
+}
 
 step() { printf '\n== %s\n' "$*"; }
 
@@ -132,39 +158,9 @@ if [[ -n "${HH_LIVE_GCP_PROJECT:-}" ]]; then
 
   step "gcp: hh sync against a scratch config with one gcp Source"
   gcp_cfg="$scratch/gcp.toml"
-  {
-    printf '[[source]]\nname = "gcp-live"\ntype = "gcp"\nprojects = ["%s"]\n' "$gcp_project"
-    [[ -n "${HH_LIVE_GCP_QUOTA_PROJECT:-}" ]] && printf 'quota_project = "%s"\n' "$HH_LIVE_GCP_QUOTA_PROJECT"
-    # The Example config's gcp Templates (hh example-config, the gcp entry).
-    cat <<'EOF'
-fields = ["id", "name", "zone", "machineType", "labels", "networkInterfaces(networkIP,accessConfigs/natIP)"]
-host_name = '{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal'
-keys = [
-'''{{ range .networkInterfaces }}{{ .networkIP }}
-{{ range .accessConfigs }}{{ .natIP }}
-{{ end }}{{ end }}''',
-'{{ qualified host_name }}',
-]
-[[source.row]]
-label = "instance_id"
-value = '{{ .id }}'
-[[source.row]]
-label = "machine_type"
-value = '{{ .machineType | basename }}'
-[[source.row]]
-label = "project"
-value = '{{ .zone | project_of }}'
-[[source.row]]
-label = "zone"
-value = '{{ .zone | basename }}'
-[[source.row]]
-group = "labels"
-value = '''{{ range $k, $v := .labels }}{{ $k }}={{ $v }}
-{{ end }}'''
-EOF
-  } >"$gcp_cfg"
+  gcp_entry >"$gcp_cfg"
   rc=0
-  "$HH" --config "$gcp_cfg" sync gcp-live || rc=$?
+  "$HH" --config "$gcp_cfg" sync gcp || rc=$?
   [[ $rc -eq 0 || $rc -eq 5 ]] || { echo "gcp sync exited $rc" >&2; exit 1; }
   "$HH" --config "$gcp_cfg" search --json '' | preview 1500
   echo
@@ -210,6 +206,39 @@ if [[ -n "${CHEFRECORD_CLIENT_NAME:-}" && -n "${CHEFRECORD_CLIENT_KEY:-}" && -n 
   echo
 else
   echo "chef: skipped (set CHEFRECORD_CLIENT_NAME, CHEFRECORD_CLIENT_KEY and CHEFRECORD_SERVER_URL to enable)"
+fi
+
+# The Example config on real data: sample each live Source, then check the
+# Example's Templates against the Samples. Any problem fails the script.
+# Sources: HH_LIVE_INVENTORY (an inventory path glob), HH_LIVE_GCP_PROJECT and
+# the CHEFRECORD_* variables.
+example_cfg="$scratch/example.toml"
+example_names=()
+: >"$example_cfg"
+if [[ -n "${HH_LIVE_INVENTORY:-}" ]]; then
+  example_entry inventory paths "[\"$HH_LIVE_INVENTORY\"]" stale_after '' exclude_hosts '' >>"$example_cfg"
+  example_names+=(static)
+fi
+if [[ -n "${HH_LIVE_GCP_PROJECT:-}" ]]; then
+  gcp_entry >>"$example_cfg"
+  example_names+=(gcp)
+fi
+if [[ -n "${CHEFRECORD_CLIENT_NAME:-}" && -n "${CHEFRECORD_CLIENT_KEY:-}" && -n "${CHEFRECORD_SERVER_URL:-}" ]]; then
+  ca=""
+  [[ -n "${CHEFRECORD_SSL_CA_FILE:-}" ]] && ca="\"$CHEFRECORD_SSL_CA_FILE\""
+  example_entry chef client_name "\"$CHEFRECORD_CLIENT_NAME\"" client_key "\"$CHEFRECORD_CLIENT_KEY\"" \
+    chef_server_url "\"$CHEFRECORD_SERVER_URL\"" ssl_ca_file "$ca" query '' >>"$example_cfg"
+  example_names+=(chef)
+fi
+if [[ ${#example_names[@]} -gt 0 ]]; then
+  step "example config: hh sample (${example_names[*]})"
+  for name in "${example_names[@]}"; do
+    "$HH" --config "$example_cfg" sample "$name" | preview 600
+  done
+  step "example config: hh config check (zero problems required)"
+  "$HH" --config "$example_cfg" config check || { echo "config check found problems in the Example config" >&2; exit 1; }
+else
+  step "example config: skipped (set HH_LIVE_INVENTORY, HH_LIVE_GCP_PROJECT or the CHEFRECORD_* variables)"
 fi
 
 step "done"
