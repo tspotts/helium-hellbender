@@ -43,6 +43,25 @@ func TestRequestFieldsAreWrappedInThePagingFields(t *testing.T) {
 	}
 }
 
+// A Template that is empty for every instance of a project is a warning on its
+// Scope (spec #331, #338); the Scope still syncs ok.
+func TestTemplateEmptyForEveryInstanceWarnsOnTheScope(t *testing.T) {
+	f := newFake(t)
+	f.json(instancesPath("proj-a"), 200, map[string]any{"items": zoneItems("z1", instance("one", "z1", "10.0.0.1"))})
+	label := "typo"
+	e, err := engine.New(engine.Spec{
+		HostName: "{{ .name }}",
+		Rows:     []engine.RowSpec{{Label: &label, Value: "{{ .machneType }}"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := fetch(t, gcp.Options{Projects: []string{"proj-a"}, Engine: e}, f.client()).Scopes[0]
+	if sc.Status != "ok" || len(sc.Warnings) != 1 || !strings.Contains(sc.Warnings[0], "typo") {
+		t.Errorf("scope = %s warnings %q", sc.Status, sc.Warnings)
+	}
+}
+
 // A Template that cannot be rendered for an instance fails the Scope, naming
 // the instance.
 func TestRenderErrorFailsTheScope(t *testing.T) {
