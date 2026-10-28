@@ -353,6 +353,11 @@ func fetchFingerprint(src config.Source) string {
 		HostName string   `json:"host_name"`
 		Keys     []string `json:"keys"`
 		Rows     []row    `json:"rows"`
+		// Request fields: Chef's paths (a string path and the same path as an
+		// array hash alike) and GCP's list. Absent unless set, so a Source
+		// without them keeps its fingerprint.
+		Fields     map[string][]string `json:"fields,omitempty"`
+		FieldsList []string            `json:"fields_list,omitempty"`
 	}{Query: src.Query, URL: src.URL, Chef: src.ChefServerURL, HostName: src.HostName}
 	v.Exclude = append([]string{}, src.ExcludeHosts...)
 	sort.Strings(v.Exclude)
@@ -362,7 +367,10 @@ func fetchFingerprint(src config.Source) string {
 	for _, r := range src.Rows {
 		v.Rows = append(v.Rows, row{r.Label, r.Value, r.Group})
 	}
-	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && len(v.Rows) == 0 {
+	if src.Fields != nil {
+		v.Fields, v.FieldsList = src.Fields.Paths(), src.Fields.List
+	}
+	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && len(v.Rows) == 0 && len(v.Fields) == 0 && len(v.FieldsList) == 0 {
 		return ""
 	}
 	b, _ := json.Marshal(v)
