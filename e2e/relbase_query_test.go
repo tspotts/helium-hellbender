@@ -89,7 +89,7 @@ func TestRelbaseQueryIsValidatedAtConfigLoad(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, config, want string }{
 		{"query with a url that has its own query string",
-			relbaseSource("https://relbase.example/mysqld?side=A") + "query = \"db_class=etsy_certs\"\n",
+			relbaseSource("https://relbase.example/mysqld?side=A", "query = \"db_class=etsy_certs\"\n"),
 			`source "relbase": url "https://relbase.example/mysqld?side=A" already has a query string; set query or put it in url, not both`},
 		{"query on inventory", "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"x\"]\nquery = \"side=A\"\n", `query not valid for type "inventory"`},
 		{"query on gcp", "[[source]]\nname = \"g\"\ntype = \"gcp\"\nprojects = [\"p\"]\nquery = \"side=A\"\n", `query not valid for type "gcp"`},
@@ -136,7 +136,7 @@ func TestRelbaseStaleAfterOverrideIsHonoured(t *testing.T) {
 	const override = 3 * time.Second
 	e := newEnv(t)
 	f := newFakeRelbase(t, relbaseFixture)
-	e.writeConfig("[settings]\nstale_after = \"1h\"\n" + relbaseSource(f.url("/mysqld")) + "stale_after = \"" + override.String() + "\"\n")
+	e.writeConfig("[settings]\nstale_after = \"1h\"\n" + relbaseSource(f.url("/mysqld"), "stale_after = \""+override.String()+"\"\n"))
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}
