@@ -179,6 +179,10 @@ func layoutKey(tiles []tile, width, budget int, flow settings.TileFlow, query st
 		for _, r := range t.Rows {
 			str(r.Field)
 			str(r.Value)
+			num(len(r.Values))
+			for _, v := range r.Values {
+				str(v)
+			}
 			if r.Address {
 				b.WriteByte('a')
 			}

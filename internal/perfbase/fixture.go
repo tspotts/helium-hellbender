@@ -14,44 +14,60 @@ import (
 // the ADR 0004 measurements.
 const Hosts = 600
 
-// Observations is n Hosts' worth of Observations: every Host is in Relbase,
-// every second one also in Chef and every third also in GCP, so the merge has
-// real clusters to build.
+// Observations is n Hosts' worth of Templated Observations: every Host is in
+// Relbase, every second one also in Chef and every third also in GCP, so the
+// merge has real clusters to build. Each carries its Merge keys (the name, and
+// an IP address for Chef and GCP) and its stored rows, as the Template engine
+// renders them.
 func Observations(n int) []model.Observation {
 	var obs []model.Observation
 	for i := 0; i < n; i++ {
 		name := fmt.Sprintf("host%04d.prod.example.com", i)
-		obs = append(obs, model.Observation{
+		obs = append(obs, templated(model.Observation{
 			Source: "relbase", SourceType: "relbase", Scope: "prod", Name: name,
-			Attributes: map[string]model.Values{
-				"role":        {"db"},
-				"tablet_type": {"primary"},
-				"shard":       {fmt.Sprintf("payments-%02d", i%32)},
+			Rows: []model.Row{
+				{Label: "role", Values: model.Values{"db"}},
+				{Label: "shard", Values: model.Values{fmt.Sprintf("payments-%02d", i%32)}},
+				{Label: "tablet_type", Values: model.Values{"primary"}, Group: "database"},
 			},
-		})
+		}, name))
 		if i%2 == 0 {
-			obs = append(obs, model.Observation{
+			ip := fmt.Sprintf("10.1.%d.%d", i/250, i%250)
+			obs = append(obs, templated(model.Observation{
 				Source: "chef", SourceType: "chef", Scope: "prod", Name: name,
-				Addresses: []model.Address{{Kind: "ip", Value: fmt.Sprintf("10.1.%d.%d", i/250, i%250)}},
-				Attributes: map[string]model.Values{
-					"environment": {"production"},
-					"roles":       {"base", "mysql", "monitoring"},
+				Rows: []model.Row{
+					{Label: "environment", Values: model.Values{"production"}},
+					{Label: "roles", Values: model.Values{"base", "mysql", "monitoring"}},
 				},
-			})
+			}, name, ip))
 		}
 		if i%3 == 0 {
-			obs = append(obs, model.Observation{
+			ip := fmt.Sprintf("10.2.%d.%d", i/250, i%250)
+			obs = append(obs, templated(model.Observation{
 				Source: "gcp", SourceType: "gcp", Scope: "proj-a", Project: "proj-a", Name: name,
-				Addresses: []model.Address{{Kind: "ip", Value: fmt.Sprintf("10.2.%d.%d", i/250, i%250)}},
-				Labels:    []string{"env=prod", "team=data"},
-				Attributes: map[string]model.Values{
-					"zone":         {"us-central1-a"},
-					"machine_type": {"n2-standard-8"},
+				Rows: []model.Row{
+					{Label: "machine_type", Values: model.Values{"n2-standard-8"}},
+					{Label: "zone", Values: model.Values{"us-central1-a"}},
+					{Label: "env", Values: model.Values{"prod"}, Group: "labels"},
+					{Label: "team", Values: model.Values{"data"}, Group: "labels"},
 				},
-			})
+			}, name, ip))
 		}
 	}
 	return obs
+}
+
+// templated marks o as a Templated Observation linked by keys, with the
+// Address each key stands for, as the Template engine produces it.
+func templated(o model.Observation, keys ...string) model.Observation {
+	o.Templated = true
+	o.Keys = keys
+	for _, k := range keys {
+		if a, ok := model.AddressOfKey(k); ok {
+			o.Addresses = append(o.Addresses, a)
+		}
+	}
+	return o
 }
 
 // MergedHosts is the Hosts of Observations(n).
