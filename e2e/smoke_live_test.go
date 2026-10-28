@@ -64,7 +64,7 @@ func smokeRun(t *testing.T, e *env, f *fakeGCP, c *chefFake, extra ...string) (s
 name = "gcp"
 type = "gcp"
 projects = ["proj-a"]
-`
+` + gcpT()
 	var chefEnv []string
 	if c != nil {
 		cfg = e.chefSource("") + "\n" + cfg

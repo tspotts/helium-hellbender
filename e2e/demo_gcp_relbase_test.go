@@ -60,7 +60,16 @@ func TestDemoGCPHostsShowChefInventoryAndGCPTiles(t *testing.T) {
 		}
 		merged++
 		for _, s := range h.Sources {
-			if s.SourceType == "gcp" && len(s.Labels) == 0 {
+			if s.SourceType != "gcp" {
+				continue
+			}
+			labels := 0
+			for _, r := range s.Rows {
+				if r.Group == "labels" {
+					labels++
+				}
+			}
+			if labels == 0 {
 				t.Errorf("%s: GCP tile has no Labels", h.Name)
 			}
 		}
@@ -76,7 +85,13 @@ func TestDemoFleetHasGCPOnlyHosts(t *testing.T) {
 	for _, h := range demoHosts(t, "source:gcp") {
 		if got := sourceTypes(h); len(got) == 1 && got[0] == "gcp" {
 			only++
-			if len(h.Sources[0].Labels) == 0 {
+			labels := 0
+			for _, r := range h.Sources[0].Rows {
+				if r.Group == "labels" {
+					labels++
+				}
+			}
+			if labels == 0 {
 				t.Errorf("%s: GCP tile has no Labels", h.Name)
 			}
 		}

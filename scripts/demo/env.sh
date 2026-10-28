@@ -108,6 +108,30 @@ value = '''{{ range sort (keys .vars) }}{{ . }}={{ index \$.vars . }}
 name = "gcp"
 type = "gcp"
 projects = $gcp_projects
+fields = ["id", "name", "zone", "machineType", "labels", "networkInterfaces(networkIP,accessConfigs/natIP)"]
+host_name = '{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal'
+keys = [
+'''{{ range .networkInterfaces }}{{ .networkIP }}
+{{ range .accessConfigs }}{{ .natIP }}
+{{ end }}{{ end }}''',
+'{{ qualified host_name }}',
+]
+[[source.row]]
+label = "instance_id"
+value = '{{ .id }}'
+[[source.row]]
+label = "machine_type"
+value = '{{ .machineType | basename }}'
+[[source.row]]
+label = "project"
+value = '{{ .zone | project_of }}'
+[[source.row]]
+label = "zone"
+value = '{{ .zone | basename }}'
+[[source.row]]
+group = "labels"
+value = '''{{ range \$k, \$v := .labels }}{{ \$k }}={{ \$v }}
+{{ end }}'''
 
 [[source]]
 name = "relbase"
