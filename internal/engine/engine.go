@@ -8,6 +8,7 @@ package engine
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"text/template"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -44,6 +45,9 @@ type Engine struct {
 	labels   []*compiled // nil entry: the row has no label
 	values   []compiled
 	rows     []RowSpec
+	// capture, when set, makes Render keep the data it is given instead of
+	// rendering Observations (see Capturing).
+	capture *Capture
 }
 
 // New parses every Template. A syntax error or a call to an unknown function is
@@ -97,6 +101,11 @@ func (e *Engine) Render(data any) (model.Observation, error) {
 }
 
 func (e *Engine) render(data any, cov *Coverage) (model.Observation, error) {
+	if e.capture != nil {
+		name := e.HostName(data)
+		e.capture.add(name, data)
+		return model.Observation{Templated: true, Name: name}, nil
+	}
 	data = wrap(data)
 	name, err := e.hostName.run(data, "")
 	if err != nil {
@@ -268,4 +277,51 @@ func (c *Coverage) Warnings() []string {
 		}
 	}
 	return out
+}
+
+// HostName is the name host_name renders for data, or "" when it renders empty
+// or fails. It never reports an error: a Sample must be savable while the
+// Templates are still being written.
+func (e *Engine) HostName(data any) string {
+	name, err := e.hostName.run(wrap(data), "")
+	if err != nil {
+		return ""
+	}
+	return firstLine(name)
+}
+
+// Captured is one Host's decoded response and the name host_name gave it.
+type Captured struct {
+	Name string
+	Data any
+}
+
+// Capture collects the data a capturing Engine was given, for `hh sample`.
+type Capture struct {
+	mu    sync.Mutex
+	hosts []Captured
+}
+
+func (c *Capture) add(name string, data any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.hosts = append(c.hosts, Captured{Name: name, Data: data})
+}
+
+// Hosts is what was captured, in arrival order.
+func (c *Capture) Hosts() []Captured {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]Captured(nil), c.hosts...)
+}
+
+// Capturing returns a copy of e whose Render renders nothing: it records each
+// Host's decoded response, so a Source's own fetch can be run without turning
+// the responses into Observations. Each Observation it returns carries only
+// the Host name.
+func (e *Engine) Capturing() (*Engine, *Capture) {
+	c := &Capture{}
+	cp := *e
+	cp.capture = c
+	return &cp, c
 }

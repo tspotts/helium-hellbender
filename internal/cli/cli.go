@@ -45,6 +45,9 @@ commands:
                              uses an internal --background flag)
   search [--json] [query]    search the Cache (never connects)
   sources [--json]           show each Source and Scope: last sync, stale, errors
+  sample <source> [--count N] [--host NAME] [--scope SCOPE]
+                             fetch a Source live and save a Sample of its first
+                             Hosts (default 3); print each path with an example
   clear-cache                delete the Cache (the next sync refills it)
   completion <zsh|bash>      print a shell completion script
   example-config             print a sample config with every setting
@@ -170,6 +173,8 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.cmdSync(rest[1:])
 		}
 		return a.cmdSearch(rest[1:])
+	case "sample":
+		return a.cmdSample(rest[1:])
 	case "connect":
 		return a.cmdConnect(rest[1:])
 	default:

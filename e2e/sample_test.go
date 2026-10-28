@@ -113,8 +113,8 @@ func TestSampleDoesNotTouchTheCache(t *testing.T) {
 	if r := e.runC("sample", "relbase"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	if r := e.runC("search"); strings.TrimSpace(r.stdout) != "" {
-		t.Errorf("search after sample shows Hosts:\n%s", r.stdout)
+	if _, err := os.Stat(e.cacheFiles()[0]); err == nil {
+		t.Error("sample created a Cache")
 	}
 }
 
