@@ -1,8 +1,11 @@
 package e2e
 
 import (
+	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
 )
 
 func TestSampleGCPAsksForWholeInstancesInTheScopeNamedAndPrintsFieldsPaths(t *testing.T) {
@@ -89,9 +92,11 @@ func TestSampleChefAsksForWholeNodesAndPrintsMergedPaths(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	reqs := f.Requests()
-	if len(reqs) != 1 || reqs[0].Method != "POST" || string(reqs[0].Body) != "{}" {
+	if len(reqs) != 1 {
 		t.Fatalf("requests = %+v", reqs)
 	}
+	// Naming a Host takes every node: the first page, at the full page size.
+	wantChefSearch(t, reqs[0], "*:*", "0", "1000")
 	hosts := e.sampleHosts("chef")
 	if len(hosts) != 1 || hosts[0]["name"] != "web2" {
 		t.Errorf("saved %v", hosts)
@@ -117,10 +122,27 @@ func TestSampleChefStopsAfterCountNodes(t *testing.T) {
 	if r := e.runC("sample", "chef", "--count", "2"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	if n := len(f.Requests()); n != 1 {
-		t.Errorf("%d requests, want 1", n)
+	reqs := f.Requests()
+	if len(reqs) != 1 {
+		t.Fatalf("%d requests, want 1", len(reqs))
 	}
+	wantChefSearch(t, reqs[0], "*:*", "0", "2")
 	if n := len(e.sampleHosts("chef")); n != 2 {
 		t.Errorf("saved %d nodes", n)
+	}
+}
+
+// wantChefSearch asserts the whole Chef search request `hh sample` builds:
+// method, path, query terms and the whole-node body ({}: no partial search).
+func wantChefSearch(t *testing.T, r fakechef.Request, q, start, rows string) {
+	t.Helper()
+	vals, err := url.ParseQuery(r.RawQuery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Method != "POST" || r.Path != "/organizations/test/search/node" || string(r.Body) != "{}" ||
+		vals.Get("q") != q || vals.Get("start") != start || vals.Get("rows") != rows || len(vals) != 3 {
+		t.Errorf("request = %s %s?%s body %s, want POST /organizations/test/search/node?q=%s&start=%s&rows=%s body {}",
+			r.Method, r.Path, r.RawQuery, r.Body, q, start, rows)
 	}
 }
