@@ -141,7 +141,7 @@ func TestCheckReportsAKeyAndARowEmptyForEveryHost(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.invCheckConfig(`"{{ qualified .vars.ansible_host }}"`, `"{{ .vars.ansible_hots }}"`,
-		`value = "{{ .groups | sort }}"`, `value = "{{ .grups }}"`)
+		`value = "{{ .groups | sort }}"`, `value = "{{ .grups }}"`, "optional = true", "optional = false")
 	r := e.sampleThenCheck("inv")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
