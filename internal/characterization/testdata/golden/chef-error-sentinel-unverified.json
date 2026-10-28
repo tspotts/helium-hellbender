@@ -3,39 +3,84 @@
   "observations": [
     {
       "source": "corp-chef",
+      "templated": true,
+      "keys": [
+        "10.0.0.5",
+        "web1.corp.example.com"
+      ],
+      "rows": [
+        {
+          "label": "platform_version",
+          "values": "22.04"
+        },
+        {
+          "label": "policy_group",
+          "values": "prod"
+        },
+        {
+          "label": "policy_name",
+          "values": "web"
+        },
+        {
+          "label": "role",
+          "values": [
+            "base",
+            "web"
+          ]
+        },
+        {
+          "label": "tag",
+          "values": [
+            "a",
+            "b"
+          ]
+        }
+      ],
       "scope": "corp-chef",
       "name": "web1.corp.example.com",
       "addresses": [
         {
           "kind": "internal",
           "value": "10.0.0.5"
+        },
+        {
+          "kind": "name",
+          "value": "web1.corp.example.com"
+        }
+      ]
+    },
+    {
+      "source": "corp-chef",
+      "templated": true,
+      "rows": [
+        {
+          "label": "policy_name",
+          "values": "web"
         }
       ],
-      "attributes": {
-        "platform_version": "22.04",
-        "policy_group": "prod",
-        "policy_name": "web",
-        "role": [
-          "base",
-          "web"
-        ],
-        "tag": [
-          "a",
-          "b"
-        ]
-      }
-    },
-    {
-      "source": "corp-chef",
       "scope": "corp-chef",
-      "name": "web2",
-      "attributes": {
-        "policy_name": "web",
-        "unaddressed": "true"
-      }
+      "name": "web2"
     },
     {
       "source": "corp-chef",
+      "templated": true,
+      "keys": [
+        "10.0.0.7"
+      ],
+      "rows": [
+        {
+          "label": "platform_version",
+          "values": "22.04"
+        },
+        {
+          "label": "role",
+          "values": "base"
+        },
+        {
+          "label": "tag",
+          "values": "a"
+        }
+      ],
       "scope": "corp-chef",
       "name": "web3",
       "addresses": [
@@ -43,12 +88,7 @@
           "kind": "internal",
           "value": "10.0.0.7"
         }
-      ],
-      "attributes": {
-        "platform_version": "22.04",
-        "role": "base",
-        "tag": "a"
-      }
+      ]
     }
   ]
 }
