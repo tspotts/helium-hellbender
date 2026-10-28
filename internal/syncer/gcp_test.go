@@ -16,7 +16,7 @@ func TestSkipEnumeration(t *testing.T) {
 	scope := func(name, status string) cache.ScopeStatus {
 		return cache.ScopeStatus{Source: "gcp", Scope: name, Status: status}
 	}
-	ok := []cache.ScopeStatus{scope("folders/100", model.StatusFailed), scope("proj-a", model.StatusOK), scope("proj-b", model.StatusPartial)}
+	ok := []cache.ScopeStatus{scope("folders/100", model.StatusFailed), scope("proj-a", model.StatusOK), scope("proj-b", model.StatusOK)}
 
 	tests := []struct {
 		name       string

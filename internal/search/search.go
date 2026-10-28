@@ -78,7 +78,7 @@ func parseFilter(t string) (filter, bool) {
 const (
 	tierNameSubstring   = iota // substring of the name or an alias
 	tierNameSubsequence        // subsequence of the name or an alias
-	tierMetaSubstring          // substring of an address, label, Source or Attribute
+	tierMetaSubstring          // substring of an address, row, Source or Attribute
 	tierNameTypo               // within one edit of part of the name or an alias
 )
 
@@ -224,9 +224,6 @@ func haystack(h model.Host) []field {
 	for _, a := range h.Addresses {
 		out = append(out, field{fold(a.Value), false})
 	}
-	for _, l := range h.Labels {
-		out = append(out, field{fold(l), false})
-	}
 	for _, s := range h.Sources {
 		out = append(out, field{fold(s.Source), false}, field{fold(s.Name), true})
 	}
@@ -237,20 +234,14 @@ func haystack(h model.Host) []field {
 }
 
 // attributePairs is every label and value of the Host's Sources, one pair for
-// each value: the stored rows of a Templated Observation in order, then the
-// Attributes of one that is not. The label is as stored; a Filter term key is
-// rowKey of it.
+// each value, from the stored rows in order. The label is as stored; a Filter
+// term key is rowKey of it.
 func attributePairs(h model.Host) [][2]string {
 	var out [][2]string
 	for _, s := range h.Sources {
 		for _, r := range s.Rows {
 			for _, v := range r.Values {
 				out = append(out, [2]string{r.Label, v})
-			}
-		}
-		for k, vs := range s.Attributes {
-			for _, v := range vs {
-				out = append(out, [2]string{k, v})
 			}
 		}
 	}
@@ -356,7 +347,7 @@ type builtinKey struct {
 }
 
 // builtinKeys is every Built-in key. Adding one is one entry here. Built-in
-// keys win over labels and Attributes of the same name.
+// keys win over row labels of the same name.
 var builtinKeys = []builtinKey{
 	{
 		name:        "name",
@@ -415,7 +406,7 @@ func (f filter) span(value string) (at, n int, ok bool) {
 }
 
 // filterMatches reports whether h satisfies the Filter term: the built-in key,
-// or any label or Attribute whose key ends with the term's key.
+// or any row whose label key ends with the term's key.
 func filterMatches(h model.Host, f filter) bool {
 	eq := func(s string) bool { _, _, ok := f.span(s); return ok }
 	if b, ok := lookupBuiltin(f.key); ok {
@@ -427,11 +418,6 @@ func filterMatches(h model.Host, f filter) bool {
 		return false
 	}
 	key := normalizeKey(f.key)
-	for _, l := range h.Labels {
-		if k, v, ok := cutLabel(fold(l)); ok && keyMatches(k, key) && eq(v) {
-			return true
-		}
-	}
 	for _, kv := range attributePairs(h) {
 		if keyMatches(rowKey(kv[0]), key) && eq(fold(kv[1])) {
 			return true
@@ -439,9 +425,6 @@ func filterMatches(h model.Host, f filter) bool {
 	}
 	return false
 }
-
-// cutLabel splits a label, "key=value", into its key and value.
-func cutLabel(label string) (key, value string, ok bool) { return strings.Cut(label, "=") }
 
 // normalizeKey treats "-", "_" and "." as the same separator.
 func normalizeKey(k string) string {
@@ -489,7 +472,7 @@ var (
 	AddrField = Field{kind: addrField}
 )
 
-// AttributeField is the value of the Attribute, Label or row with the given
+// AttributeField is the value of the row with the given
 // key or label.
 func AttributeField(key string) Field { return Field{kind: attributeField, key: rowKey(key)} }
 
@@ -589,7 +572,7 @@ func indexRunes(hay, needle []rune) int {
 	return -1
 }
 
-// UnknownKey is a Filter term key that no built-in key, label or Attribute of
+// UnknownKey is a Filter term key that no built-in key or row label of
 // any Host matches, with the nearest known key when one is close.
 type UnknownKey struct {
 	Key        string
@@ -632,11 +615,6 @@ func UnknownKeys(hosts []model.Host, q Query) []UnknownKey {
 		}
 	}
 	for _, h := range hosts {
-		for _, l := range h.Labels {
-			if k, _, ok := cutLabel(fold(l)); ok {
-				add(k)
-			}
-		}
 		for _, kv := range attributePairs(h) {
 			add(rowKey(kv[0]))
 		}

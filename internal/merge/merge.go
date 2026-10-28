@@ -95,55 +95,34 @@ func lessHost(a, b model.Host) bool {
 	return string(ja) < string(jb)
 }
 
-// link is one key through which an Observation can link to others: an IP
-// address, or its qualified name. kind decides how a shared key is treated.
+// link is one key through which an Observation can link to others. kind
+// decides how a shared key is treated.
 type link struct{ key, kind string }
 
 // links lists the distinct keys of o that can link it to other Observations:
-// its IP addresses and, when it is qualified, its name. It is the one linking
-// rule: cluster groups by it, and LinkKeys exposes it so the Cache's
-// incremental rebuild follows the same links.
+// its rendered Merge keys, the kind of each taken from its value (ADR 0007). It
+// is the one linking rule: cluster groups by it, and LinkKeys exposes it so the
+// Cache's incremental rebuild follows the same links.
 func links(o model.Observation) []link {
 	seen := map[string]bool{}
 	var out []link
-	if o.Templated {
-		// A Templated Observation links through its rendered Merge keys alone;
-		// the kind of each comes from its value (ADR 0007).
-		for _, k := range o.Keys {
-			k = normName(k)
-			if k == "" || seen[k] {
-				continue
-			}
-			seen[k] = true
-			kind := keyOther
-			if a, ok := model.AddressOfKey(k); ok {
-				kind = a.Kind
-			}
-			out = append(out, link{k, kind})
+	for _, k := range o.Keys {
+		k = normName(k)
+		if k == "" || seen[k] {
+			continue
 		}
-		return out
-	}
-	for _, a := range o.Addresses {
-		if ip, kind := ipKind(a); kind != "" && !seen[ip] {
-			seen[ip] = true
-			out = append(out, link{ip, kind})
+		seen[k] = true
+		kind := keyOther
+		if a, ok := model.AddressOfKey(k); ok {
+			kind = a.Kind
 		}
-	}
-	// Two Observations with the same qualified name are of one Host: Relbase
-	// registers a database Host under the FQDN GCP derives for it, and shares
-	// no IP with it. A short name such as web1
-	// could be anyone's, so it links nothing. An IP literal is an address,
-	// linked above when it is one. A qualified name is never an IP, so the
-	// two kinds of key cannot collide.
-	if n := normName(o.Name); qualification(n) >= 1 {
-		out = append(out, link{n, model.KindName})
+		out = append(out, link{k, kind})
 	}
 	return out
 }
 
-// LinkKeys lists the keys through which o can link to other Observations: its
-// IP addresses and, when qualified, its name. A new linking rule belongs in
-// links.
+// LinkKeys lists the keys through which o can link to other Observations. A
+// new linking rule belongs in links.
 func LinkKeys(o model.Observation) []string {
 	var out []string
 	for _, l := range links(o) {
@@ -416,7 +395,7 @@ func build(obs []model.Observation, members []int) model.Host {
 			}
 		}
 	}
-	kindOrder := map[string]int{model.KindAnsibleHost: 0, model.KindInternal: 1, model.KindExternal: 2, model.KindName: 3}
+	kindOrder := map[string]int{model.KindInternal: 0, model.KindExternal: 1, model.KindName: 2}
 	sort.SliceStable(h.Addresses, func(i, j int) bool {
 		a, b := h.Addresses[i], h.Addresses[j]
 		if kindOrder[a.Kind] != kindOrder[b.Kind] {
@@ -431,18 +410,6 @@ func build(obs []model.Observation, members []int) model.Host {
 		h.Addresses = []model.Address{}
 		h.Unaddressed = true
 	}
-
-	labelSet := map[string]bool{}
-	for _, o := range ms {
-		for _, l := range o.Labels {
-			labelSet[l] = true
-		}
-	}
-	h.Labels = make([]string, 0, len(labelSet))
-	for l := range labelSet {
-		h.Labels = append(h.Labels, l)
-	}
-	sort.Strings(h.Labels)
 
 	// Source tiles: inventory, chef, gcp, relbase, then Source name, Scope and
 	// name, so the order is deterministic.
@@ -467,7 +434,7 @@ func build(obs []model.Observation, members []int) model.Host {
 	})
 	for _, o := range bySource {
 		h.Sources = append(h.Sources, model.Provenance{Source: o.Source, SourceType: o.SourceType, Scope: o.Scope,
-			Name: o.Name, Addresses: o.Addresses, Labels: o.Labels, Attributes: o.Attributes, Rows: o.Rows, Keys: o.Keys})
+			Name: o.Name, Addresses: o.Addresses, Rows: o.Rows, Keys: o.Keys})
 	}
 	return h
 }

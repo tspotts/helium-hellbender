@@ -30,7 +30,7 @@ type Vocabulary struct {
 }
 
 // NewVocabulary indexes the keys and values of hosts. The built-in keys are
-// there when some Host has them; Label and Attribute keys as the Hosts carry them.
+// there when some Host has them; row label keys as the Hosts carry them.
 func NewVocabulary(hosts []model.Host) *Vocabulary {
 	v := &Vocabulary{
 		hosts:      hosts,
@@ -53,11 +53,6 @@ func NewVocabulary(hosts []model.Host) *Vocabulary {
 			}
 			for _, val := range vals {
 				v.enumerated[b.name][fold(val)] = addHost(v.enumerated[b.name][fold(val)], i)
-			}
-		}
-		for _, l := range h.Labels {
-			if k, val, ok := cutLabel(fold(l)); ok {
-				v.add(k, val, i)
 			}
 		}
 		for _, kv := range attributePairs(h) {

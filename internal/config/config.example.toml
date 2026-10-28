@@ -29,9 +29,9 @@
 # Warn on a terminal when the cached data is Stale.
 #warn_stale = true
 
-# Which address to connect to, in order: ansible_host, internal, external, name.
+# Which address to connect to, in order: internal, external, name.
 # Unset by default: an FQDN is used first, then that order. This is a sample.
-#address_preference = ["ansible_host", "internal", "external", "name"]
+#address_preference = ["internal", "external", "name"]
 
 # Check your ssh config for a block for the host, and connect by plain name
 # when there is one.

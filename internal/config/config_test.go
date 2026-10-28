@@ -57,6 +57,15 @@ func TestAddressPreferenceValuesAreValidated(t *testing.T) {
 	}
 }
 
+// ADR 0007: ansible_host stopped being an address kind, so a config naming it
+// is a load error.
+func TestAddressPreferenceRejectsAnsibleHost(t *testing.T) {
+	_, err := load(t, "[settings]\naddress_preference=[\"ansible_host\",\"internal\"]\n")
+	if err == nil || !strings.Contains(err.Error(), `unknown address kind "ansible_host" (want internal, external or name)`) {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestExcludeHostsIsValidOnEverySourceType(t *testing.T) {
 	cfg, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\nexclude_hosts=[\"^test-\"]\n"+invT()+
 		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nexclude_hosts=[\"\\\\.sandbox\\\\.\"]\n"+gcpT()+

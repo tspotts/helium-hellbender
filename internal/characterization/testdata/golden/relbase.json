@@ -3,7 +3,6 @@
   "observations": [
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbcarts001b.us-central1-c.c.acme-mysql-dev.internal"
       ],
@@ -59,7 +58,6 @@
     },
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbcarts001a.us-central1-a.c.acme-mysql-dev.internal"
       ],
@@ -115,7 +113,6 @@
     },
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbordershard001a.us-central1-a.c.acme-vitess-dev.internal"
       ],
@@ -171,7 +168,6 @@
     },
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbfallback001b.us-central1-c.c.acme-mysql-dev.internal"
       ],
@@ -235,7 +231,6 @@
     },
     {
       "source": "relbase",
-      "templated": true,
       "keys": [
         "devdbvoucher001a.us-central1-a.c.acme-mysql-dev.internal"
       ],

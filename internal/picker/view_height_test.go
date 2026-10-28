@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -17,10 +18,10 @@ func manyFieldsHost() model.Host {
 		for j := 0; j < 30; j++ {
 			attrs[fmt.Sprintf("%s.attr%02d", h.Sources[i].Source, j)] = model.Values{"value-" + strings.Repeat("x", 10*j%40)}
 		}
-		h.Sources[i].Attributes = attrs
+		h.Sources[i].Rows = modeltest.AttrRows(attrs)
 	}
 	h.Sources = append(h.Sources, model.Provenance{Source: "inv", SourceType: "inventory", Scope: "s",
-		Attributes: map[string]model.Values{"a": {"1"}}})
+		Rows: modeltest.AttrRows(map[string]model.Values{"a": {"1"}})})
 	return h
 }
 

@@ -227,7 +227,7 @@ func TestIPOnlyHostConnectsToItsIP(t *testing.T) {
 func TestAddressPreferenceSetting(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.writeConfig("[settings]\naddress_preference = [\"name\", \"ansible_host\"]\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
+	e.writeConfig("[settings]\naddress_preference = [\"name\", \"internal\"]\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
 		e.writeFile("inv.ini", connectInv) + "\"]\n" + invT())
 	bin, _ := e.fakeSSH()
 	r := e.runSSH(bin, nil, "--dry-run", "web1")
