@@ -355,6 +355,9 @@ func fetchFingerprint(src config.Source) string {
 		Keys     []string `json:"keys"`
 		Rows     []row    `json:"rows"`
 		Fields   []string `json:"fields"`
+		// Chef's Request fields: paths, so a string path and the same path as an
+		// array hash alike. Absent for the other types.
+		ChefFields map[string][]string `json:"chef_fields,omitempty"`
 	}{Query: src.Query, URL: src.URL, Chef: src.ChefServerURL, HostName: src.HostName}
 	v.Exclude = append([]string{}, src.ExcludeHosts...)
 	sort.Strings(v.Exclude)
@@ -365,7 +368,8 @@ func fetchFingerprint(src config.Source) string {
 		v.Rows = append(v.Rows, row{r.Label, r.Value, r.Group})
 	}
 	v.Fields = src.GCPFields()
-	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && len(v.Rows) == 0 && len(v.Fields) == 0 {
+	v.ChefFields = src.ChefFields()
+	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && len(v.Rows) == 0 && len(v.Fields) == 0 && len(v.ChefFields) == 0 {
 		return ""
 	}
 	b, _ := json.Marshal(v)

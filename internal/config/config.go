@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path"
@@ -177,6 +178,84 @@ func validateGCPFields(s Source) error {
 	return nil
 }
 
+// ChefFields is a chef Source's `fields` table as result names to paths: a
+// string path split on ".", an array path as written. It is nil unless Load
+// accepted the table.
+func (s Source) ChefFields() map[string][]string {
+	m, ok := s.Fields.(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := make(map[string][]string, len(m))
+	for name, p := range m {
+		path, err := chefPath(p)
+		if err != nil {
+			return nil
+		}
+		out[name] = path
+	}
+	return out
+}
+
+// chefPath is one `fields` value as path elements: a string split on ".", or an
+// array of strings as written. An empty path or an empty element is an error.
+func chefPath(v any) ([]string, error) {
+	var path []string
+	switch p := v.(type) {
+	case string:
+		path = strings.Split(p, ".")
+		if p == "" {
+			return nil, errors.New("empty path")
+		}
+	case []any:
+		if len(p) == 0 {
+			return nil, errors.New("empty path")
+		}
+		for i, e := range p {
+			s, ok := e.(string)
+			if !ok {
+				return nil, fmt.Errorf("element %d of the path is not a string", i+1)
+			}
+			path = append(path, s)
+		}
+	default:
+		return nil, errors.New("a path is a string or an array of strings")
+	}
+	for i, e := range path {
+		if e == "" {
+			return nil, fmt.Errorf("empty element %d in the path", i+1)
+		}
+	}
+	return path, nil
+}
+
+// resultName is what a Chef result name must be, so a Template can say .name.
+var resultName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// validateChefFields checks a Chef Source's `fields`: a non-empty table of
+// plain-identifier result names to paths.
+func validateChefFields(s Source) error {
+	if s.Fields == nil {
+		return errors.New("fields is required: a table of result names to paths, such as the Example config's (hh example-config)")
+	}
+	m, ok := s.Fields.(map[string]any)
+	if !ok {
+		return errors.New("fields must be a table of result names to paths for a chef Source")
+	}
+	if len(m) == 0 {
+		return errors.New("fields is empty: write at least one result name and path")
+	}
+	for _, name := range slices.Sorted(maps.Keys(m)) {
+		if !resultName.MatchString(name) {
+			return fmt.Errorf("fields: result name %q is not a plain identifier (letters, digits and _, not starting with a digit)", name)
+		}
+		if _, err := chefPath(m[name]); err != nil {
+			return fmt.Errorf("fields.%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 // TemplateSpec is the Source's Templates in the form the engine compiles.
 func (s Source) TemplateSpec() engine.Spec {
 	spec := engine.Spec{HostName: s.HostName}
@@ -276,7 +355,17 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if un := md.Undecoded(); len(un) > 0 {
+	var un []toml.Key
+	for _, k := range md.Undecoded() {
+		// The names inside a chef Source's `fields` table are result names, which
+		// validateChefFields checks; the decoder reports them as undecoded
+		// because Source.Fields takes the table as written.
+		if len(k) > 2 && k[0] == "source" && k[1] == "fields" {
+			continue
+		}
+		un = append(un, k)
+	}
+	if len(un) > 0 {
 		keys := make([]string, len(un))
 		for i, k := range un {
 			keys[i] = k.String()
@@ -331,6 +420,12 @@ func Load(path string) (*Config, error) {
 				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
 			}
 		case "chef":
+			if err := validateTemplates(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
+			if err := validateChefFields(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
 		case "relbase":
 			if err := validateRelbase(s); err != nil {
 				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
@@ -369,10 +464,10 @@ var typedKeys = []struct {
 	{"ssl_ca_file", func(s Source) bool { return s.SSLCAFile != "" }, []string{"chef"}},
 	{"query", func(s Source) bool { return s.Query != "" }, []string{"chef", "relbase"}},
 	{"url", func(s Source) bool { return s.URL != "" }, []string{"relbase"}},
-	{"host_name", func(s Source) bool { return s.HostName != "" }, []string{"inventory", "gcp", "relbase"}},
-	{"keys", func(s Source) bool { return s.Keys != nil }, []string{"inventory", "gcp", "relbase"}},
-	{"row", func(s Source) bool { return len(s.Rows) > 0 }, []string{"inventory", "gcp", "relbase"}},
-	{"fields", func(s Source) bool { return s.Fields != nil }, []string{"gcp"}},
+	{"host_name", func(s Source) bool { return s.HostName != "" }, []string{"inventory", "gcp", "relbase", "chef"}},
+	{"keys", func(s Source) bool { return s.Keys != nil }, []string{"inventory", "gcp", "relbase", "chef"}},
+	{"row", func(s Source) bool { return len(s.Rows) > 0 }, []string{"inventory", "gcp", "relbase", "chef"}},
+	{"fields", func(s Source) bool { return s.Fields != nil }, []string{"gcp", "chef"}},
 }
 
 // foreignKeys lists the keys set on s that are not valid on its Source type.

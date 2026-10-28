@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"strings"
 	"testing"
-
-	"github.com/tspotts/helium-hellbender/internal/chef"
 )
 
 // The variants exist to bisect a front end that answers 404 to a request knife
@@ -59,7 +57,7 @@ func TestBodyDefaultsToSearchBody(t *testing.T) {
 	if code := run(append(args, "-query", "*:*"), noEnv, &out, &errb); code != 0 {
 		t.Fatalf("exit %d, stderr: %s", code, errb.String())
 	}
-	if got := string(srv.Requests()[0].Body); got != chef.SearchBody {
-		t.Errorf("body = %s, want chef.SearchBody", got)
+	if got := string(srv.Requests()[0].Body); got != defaultBody {
+		t.Errorf("body = %s, want the default body", got)
 	}
 }

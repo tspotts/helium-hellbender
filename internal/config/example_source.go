@@ -28,7 +28,7 @@ func ExampleSource(typ string) (Source, bool) {
 }
 
 // ExampleTemplates is the Example's Template keys for a Source type as config
-// text: host_name, keys and the [[source.row]] tables. It goes at the end of a
+// text: host_name, keys, the [source.fields] table and the [[source.row]] tables. It goes at the end of a
 // [[source]] entry, after its other keys. It is empty when the Example has none.
 func ExampleTemplates(typ string) string {
 	s, ok := ExampleSource(typ)
@@ -43,8 +43,13 @@ func ExampleTemplates(typ string) string {
 	if s.Keys != nil {
 		enc.Encode(map[string][]string{"keys": *s.Keys}) //nolint:errcheck
 	}
-	if s.Fields != nil {
-		enc.Encode(map[string]any{"fields": s.Fields}) //nolint:errcheck
+	switch f := s.Fields.(type) {
+	case nil:
+	case map[string]any: // chef: a table of result names to paths
+		b.WriteString("[source.fields]\n")
+		enc.Encode(f) //nolint:errcheck
+	default: // gcp: a list
+		enc.Encode(map[string]any{"fields": f}) //nolint:errcheck
 	}
 	for _, r := range s.Rows {
 		b.WriteString("[[source.row]]\n")

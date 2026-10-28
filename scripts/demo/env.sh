@@ -86,6 +86,41 @@ client_name = "demo-client"
 client_key = "$dir/chef/client.pem"
 chef_server_url = "$(cat "$dir/chef/url")"
 ssl_ca_file = "$dir/chef/ca.pem"
+# The Templates of the Example config's chef entry (hh example-config).
+host_name = '{{ if .fqdn }}{{ .fqdn }}{{ else }}{{ .name }}{{ end }}'
+keys = [
+  '{{ qualified .ipaddress }}',
+  '{{ qualified host_name }}',
+  '{{ qualified .name }}',
+]
+[source.fields]
+name = "name"
+fqdn = "fqdn"
+ipaddress = "ipaddress"
+platform_version = "platform_version"
+policy_group = "policy_group"
+policy_name = "policy_name"
+roles = "roles"
+tags = "tags"
+[[source.row]]
+label = "platform_version"
+value = '{{ .platform_version }}'
+[[source.row]]
+label = "policy_group"
+value = '{{ .policy_group }}'
+optional = true
+[[source.row]]
+label = "policy_name"
+value = '{{ .policy_name }}'
+optional = true
+[[source.row]]
+label = "role"
+value = '{{ .roles }}'
+optional = true
+[[source.row]]
+label = "tag"
+value = '{{ .tags }}'
+optional = true
 
 [[source]]
 name = "ansible"
