@@ -188,3 +188,19 @@ func TestNewRejectsStructuralErrors(t *testing.T) {
 		}
 	}
 }
+
+// A path read through a null (a Chef result that is null) is empty, not an error.
+func TestReadingThroughANullIsEmpty(t *testing.T) {
+	o := render(t, Spec{
+		HostName: `{{ .name }}`,
+		Rows: []RowSpec{
+			{Label: str("sa"), Value: `{{ .sa.email }}`},
+			{Label: str("deep"), Value: `{{ .sa.a.b }}`},
+			{Label: str("absent"), Value: `{{ .nothing.x }}`},
+			{Label: str("kept"), Value: `{{ .name }}`},
+		},
+	}, `{"name":"web1","sa":null}`)
+	if len(o.Rows) != 1 || o.Rows[0].Label != "kept" || o.Rows[0].Values[0] != "web1" {
+		t.Errorf("rows = %+v, want only kept", o.Rows)
+	}
+}

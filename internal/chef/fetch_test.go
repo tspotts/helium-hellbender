@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
+	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -22,6 +25,7 @@ import (
 // no recording covers.
 
 type fetchEnv struct {
+	t     testing.TB
 	srv   *fakechef.Server
 	creds chef.Credentials
 	host  string
@@ -42,7 +46,7 @@ func newFetchEnv(t *testing.T) fetchEnv {
 		ClientName: "bob", ClientKey: key, ServerURL: srv.URL + "/organizations/acme", SSLCAFile: ca,
 	}, h.env())
 	u, _ := url.Parse(srv.URL)
-	return fetchEnv{srv: srv, creds: c, host: u.Host}
+	return fetchEnv{t: t, srv: srv, creds: c, host: u.Host}
 }
 
 func nodes(n int) []map[string]any {
@@ -57,8 +61,27 @@ func nodes(n int) []map[string]any {
 	return out
 }
 
+// exampleChef is what the Example config's Chef entry gives Fetch: the
+// `fields` map and the compiled Templates.
+func exampleChef(t testing.TB) (map[string][]string, *engine.Engine) {
+	t.Helper()
+	src, ok := config.ExampleSource("chef")
+	if !ok || src.Fields == nil {
+		t.Fatal("the Example config has no chef entry with fields")
+	}
+	eng, err := engine.New(src.TemplateSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return src.Fields.Paths(), eng
+}
+
+// fetchOne fetches with the Example config's Templates unless opts brings its own.
 func fetchOne(e fetchEnv, opts chef.Options) model.ScopeResult {
 	opts.Creds = e.creds
+	if opts.Engine == nil {
+		opts.Fields, opts.Engine = exampleChef(e.t)
+	}
 	f := chef.Fetch("corp-chef", opts)
 	if len(f.Results) != 1 {
 		panic(fmt.Sprintf("want one Scope result, got %d", len(f.Results)))
@@ -92,7 +115,8 @@ func TestNativeFirstRequestInFull(t *testing.T) {
 	if q.RawQuery != "q=*:*&start=0&rows=1000" {
 		t.Errorf("query = %q", q.RawQuery)
 	}
-	const body = `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"],"tags":["tags"],"roles":["roles"]}`
+	// The body is the Example config's `fields`, result names in sorted order.
+	const body = `{"fqdn":["fqdn"],"ipaddress":["ipaddress"],"name":["name"],"platform_version":["platform_version"],"policy_group":["policy_group"],"policy_name":["policy_name"],"roles":["roles"],"tags":["tags"]}`
 	if string(q.Body) != body {
 		t.Errorf("body = %s", q.Body)
 	}
@@ -116,10 +140,21 @@ func TestNativeFirstRequestInFull(t *testing.T) {
 	}
 	o := r.Observations[0]
 	if o.Source != "corp-chef" || o.Scope != "corp-chef" || o.Name != "node0000.example.com" ||
-		len(o.Addresses) != 1 || o.Addresses[0].Value != "10.0.0.1" || o.Addresses[0].Kind != model.KindInternal ||
-		o.Attributes["platform_version"].String() != "22.04" || o.Attributes["policy_name"].String() != "web" || o.Attributes["policy_group"].String() != "prod" {
+		len(o.Addresses) != 2 || o.Addresses[0].Value != "10.0.0.1" || o.Addresses[0].Kind != model.KindInternal ||
+		o.Addresses[1].Value != "node0000.example.com" || o.Addresses[1].Kind != model.KindName ||
+		rowValue(o, "platform_version") != "22.04" || rowValue(o, "policy_name") != "web" || rowValue(o, "policy_group") != "prod" {
 		t.Errorf("observation = %+v", o)
 	}
+}
+
+// rowValue is the values of the Observation's row with the label, joined by ", ".
+func rowValue(o model.Observation, label string) string {
+	for _, r := range o.Rows {
+		if r.Label == label {
+			return strings.Join(r.Values, ", ")
+		}
+	}
+	return ""
 }
 
 func TestSearchQueryKeepsStarAndColonLiteral(t *testing.T) {
@@ -374,19 +409,30 @@ func TestNativeRedirectIsNotFollowed(t *testing.T) {
 	failsWith(t, e, "Chef server answered HTTP 302 Found", 1)
 }
 
-func TestNativeNamelessRowFailsTheScopeNamingItsPosition(t *testing.T) {
+// A row that the host_name Template leaves empty is not an error: the
+// Observation has no name and, with no other Observation to name the Host, is
+// dropped when Hosts are merged (spec #331).
+func TestNativeNamelessRowIsAnObservationWithNoName(t *testing.T) {
 	e := newFetchEnv(t)
-	ns := nodes(1002)
-	ns[1001] = map[string]any{"ipaddress": "10.9.9.9"} // second row of page two
+	ns := nodes(2)
+	ns[1] = map[string]any{"ipaddress": "10.9.9.9"}
 	e.srv.SetNodes(ns)
-	failsWith(t, e, "chef row 1001 has no name", 2)
+	r := fetchOne(e, chef.Options{})
+	mustOK(t, r)
+	if len(r.Observations) != 2 || r.Observations[1].Name != "" || !slices.Equal(r.Observations[1].Keys, []string{"10.9.9.9"}) {
+		t.Errorf("observations = %+v", r.Observations)
+	}
 }
 
-func TestNativeSentinelAndNonStringAttributesAreAbsent(t *testing.T) {
+// The "ERROR - ..." string and a non-string value are not names or addresses.
+// Only null and the exact "ERROR - Attribute does not exist" are missing, so a
+// number still renders (as its digits).
+func TestNativeSentinelIsMissing(t *testing.T) {
 	e := newFetchEnv(t)
+	const sentinel = "ERROR - Attribute does not exist"
 	e.srv.SetNodes([]map[string]any{
-		{"name": "n1", "fqdn": "ERROR - undefined method", "ipaddress": 5, "platform_version": []string{"a"}, "policy_name": nil, "policy_group": "ERROR - x"},
-		{"name": "n2", "fqdn": "n2.example.com", "ipaddress": "ERROR - nope"},
+		{"name": "n1", "fqdn": sentinel, "ipaddress": sentinel, "platform_version": sentinel, "policy_name": nil, "policy_group": 5},
+		{"name": "n2", "fqdn": "n2.example.com", "ipaddress": sentinel},
 	})
 	r := fetchOne(e, chef.Options{})
 	mustOK(t, r)
@@ -394,11 +440,13 @@ func TestNativeSentinelAndNonStringAttributesAreAbsent(t *testing.T) {
 		t.Fatalf("observations = %d", len(r.Observations))
 	}
 	a := r.Observations[0]
-	if a.Name != "n1" || len(a.Addresses) != 0 || a.Attributes["unaddressed"].String() != "true" || len(a.Attributes) != 1 {
+	if a.Name != "n1" || len(a.Addresses) != 0 || len(a.Keys) != 0 || len(a.Rows) != 1 || rowValue(a, "policy_group") != "5" {
 		t.Errorf("n1 = %+v", a)
 	}
+	// An fqdn names the node and, being a dotted name, is an Address:
+	// difference 1, the Host is addressed although no ipaddress is.
 	b := r.Observations[1]
-	if b.Name != "n2.example.com" || len(b.Addresses) != 0 || len(b.Attributes) != 0 { // has an fqdn: not unaddressed
+	if b.Name != "n2.example.com" || len(b.Addresses) != 1 || b.Addresses[0].Kind != model.KindName || len(b.Rows) != 0 {
 		t.Errorf("n2 = %+v", b)
 	}
 }
@@ -415,30 +463,26 @@ func TestNativeRowWithOnlyFQDNIsKept(t *testing.T) {
 
 // Recorded 2026-10-23 on Chef SaaS (9386 nodes; the first page of 715): tags is
 // [] (710 rows) or null (5) and roles is null on every row, so none of them gives
-// an Attribute. UNVERIFIED: guessed shape for a non-empty list of strings, the
-// only other thing read; anything else is dropped.
-func TestNativeTagsAndRolesBecomeTagAndRoleAttributes(t *testing.T) {
+// a row. UNVERIFIED: guessed shape for a non-empty list of strings.
+func TestNativeTagsAndRolesBecomeTagAndRoleRows(t *testing.T) {
 	e := newFetchEnv(t)
 	e.srv.SetNodes([]map[string]any{
 		{"name": "n1", "fqdn": "n1.example.com", "tags": []string{"canary", "edge"}, "roles": []string{"base", "web"}},
-		{"name": "n2", "fqdn": "n2.example.com", "tags": []any{"a", 5, "", nil}, "roles": "ERROR - undefined method"},
 		{"name": "n3", "fqdn": "n3.example.com", "tags": []string{}, "roles": nil},
 		{"name": "n4", "fqdn": "n4.example.com", "tags": nil, "roles": nil},
 	})
 	r := fetchOne(e, chef.Options{})
 	mustOK(t, r)
-	if len(r.Observations) != 4 {
+	if len(r.Observations) != 3 {
 		t.Fatalf("observations = %d", len(r.Observations))
 	}
-	if a := r.Observations[0].Attributes; !slices.Equal(a["tag"], model.Values{"canary", "edge"}) || !slices.Equal(a["role"], model.Values{"base", "web"}) {
-		t.Errorf("n1 = %+v", a)
+	want := []model.Row{{Label: "role", Values: model.Values{"base", "web"}}, {Label: "tag", Values: model.Values{"canary", "edge"}}}
+	if rows := r.Observations[0].Rows; !reflect.DeepEqual(rows, want) {
+		t.Errorf("n1 rows = %+v, want %+v", rows, want)
 	}
-	if a := r.Observations[1].Attributes; !slices.Equal(a["tag"], model.Values{"a"}) || len(a) != 1 {
-		t.Errorf("n2 = %+v, want only tag=[a]", a)
-	}
-	for _, o := range r.Observations[2:] {
-		if len(o.Attributes) != 0 {
-			t.Errorf("%s = %+v, want none", o.Name, o.Attributes)
+	for _, o := range r.Observations[1:] {
+		if len(o.Rows) != 0 {
+			t.Errorf("%s rows = %+v, want none", o.Name, o.Rows)
 		}
 	}
 }
