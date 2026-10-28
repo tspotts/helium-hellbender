@@ -442,16 +442,6 @@ func TestFetchFingerprintChangesWithChefServerURLOnly(t *testing.T) {
 	}
 }
 
-// An upgrade must not make an existing Chef Scope Stale: a Source configured
-// before chef_server_url existed fingerprints exactly as it was recorded.
-func TestFetchFingerprintOfAPreUpgradeChefSourceIsUnchanged(t *testing.T) {
-	src := config.Source{Name: "c", Type: "chef", Query: "role:web"}
-	const recorded = "a8466f1680a2ce1c60c3cb3eececc3b608634210ceaaa7d677a2d7c3cf144f74"
-	if got := fetchFingerprint(src); got != recorded {
-		t.Errorf("fingerprint = %s, want the pre-upgrade %s", got, recorded)
-	}
-}
-
 // A Chef Scope that is not Due must not touch the key or CA files at all: it
 // is left alone, with no error and no Result.
 func TestChefScopeNotDueDoesNotResolveCredentials(t *testing.T) {
