@@ -38,7 +38,7 @@ func ExampleSources() []Source {
 
 // SourceTypes are the Source types the Example config has an entry for, in the
 // order it shows them.
-var SourceTypes = []string{"inventory", "gcp", "chef", "relbase"}
+var SourceTypes = []string{"inventory", "chef", "relbase", "gcp"}
 
 // optionalLines are Source keys the Example keeps commented out in an entry
 // to append: they only narrow or tune a Source.
