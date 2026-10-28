@@ -79,6 +79,7 @@ hh search --json policy_group:prod  # machine-readable output
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
+hh sample chef --count 3   # fetch a Source live, save a Sample of its first Hosts, print every path
 hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
 hh example-config          # print a sample config.toml with every setting
