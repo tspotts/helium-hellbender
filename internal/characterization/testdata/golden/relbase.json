@@ -3,6 +3,51 @@
   "observations": [
     {
       "source": "relbase",
+      "templated": true,
+      "keys": [
+        "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "etsy_certs"
+        },
+        {
+          "label": "db_class",
+          "values": "etsy_certs"
+        },
+        {
+          "label": "enabled",
+          "values": "true"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "false"
+        },
+        {
+          "label": "side",
+          "values": "B"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-c"
+        },
+        {
+          "label": "db",
+          "values": "etsy_certs_B",
+          "group": "database"
+        },
+        {
+          "label": "keyrange",
+          "values": "-",
+          "group": "database"
+        },
+        {
+          "label": "tablet_type",
+          "values": "master",
+          "group": "database"
+        }
+      ],
       "scope": "relbase",
       "name": "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal",
       "addresses": [
@@ -10,21 +55,55 @@
           "kind": "name",
           "value": "devdbcerts001b.us-central1-c.c.etsy-mysql-dev.internal"
         }
-      ],
-      "attributes": {
-        "dataset": "etsy_certs",
-        "db": "etsy_certs_B",
-        "db_class": "etsy_certs",
-        "enabled": "true",
-        "is_vitess_native": "false",
-        "keyrange": "-",
-        "side": "B",
-        "tablet_type": "master",
-        "zone": "us-central1-c"
-      }
+      ]
     },
     {
       "source": "relbase",
+      "templated": true,
+      "keys": [
+        "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "etsy_certs"
+        },
+        {
+          "label": "db_class",
+          "values": "etsy_certs"
+        },
+        {
+          "label": "enabled",
+          "values": "false"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "false"
+        },
+        {
+          "label": "side",
+          "values": "A"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-a"
+        },
+        {
+          "label": "db",
+          "values": "etsy_certs_A",
+          "group": "database"
+        },
+        {
+          "label": "keyrange",
+          "values": "-",
+          "group": "database"
+        },
+        {
+          "label": "tablet_type",
+          "values": "replica",
+          "group": "database"
+        }
+      ],
       "scope": "relbase",
       "name": "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal",
       "addresses": [
@@ -32,21 +111,55 @@
           "kind": "name",
           "value": "devdbcerts001a.us-central1-a.c.etsy-mysql-dev.internal"
         }
-      ],
-      "attributes": {
-        "dataset": "etsy_certs",
-        "db": "etsy_certs_A",
-        "db_class": "etsy_certs",
-        "enabled": "false",
-        "is_vitess_native": "false",
-        "keyrange": "-",
-        "side": "A",
-        "tablet_type": "replica",
-        "zone": "us-central1-a"
-      }
+      ]
     },
     {
       "source": "relbase",
+      "templated": true,
+      "keys": [
+        "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "etsy_index_shard_-55"
+        },
+        {
+          "label": "db_class",
+          "values": "etsy_index_shard"
+        },
+        {
+          "label": "enabled",
+          "values": "true"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "true"
+        },
+        {
+          "label": "side",
+          "values": "A"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-a"
+        },
+        {
+          "label": "db",
+          "values": "vitess_native__etsy_index_shard__-55_A",
+          "group": "database"
+        },
+        {
+          "label": "keyrange",
+          "values": "-55",
+          "group": "database"
+        },
+        {
+          "label": "tablet_type",
+          "values": "master",
+          "group": "database"
+        }
+      ],
       "scope": "relbase",
       "name": "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal",
       "addresses": [
@@ -54,21 +167,63 @@
           "kind": "name",
           "value": "devdbindexshard001a.us-central1-a.c.etsy-vitess-dev.internal"
         }
-      ],
-      "attributes": {
-        "dataset": "etsy_index_shard_-55",
-        "db": "vitess_native__etsy_index_shard__-55_A",
-        "db_class": "etsy_index_shard",
-        "enabled": "true",
-        "is_vitess_native": "true",
-        "keyrange": "-55",
-        "side": "A",
-        "tablet_type": "master",
-        "zone": "us-central1-a"
-      }
+      ]
     },
     {
       "source": "relbase",
+      "templated": true,
+      "keys": [
+        "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "etsy_failover_shard_001-003"
+        },
+        {
+          "label": "db_class",
+          "values": "etsy_failover_shard"
+        },
+        {
+          "label": "enabled",
+          "values": "true"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "false"
+        },
+        {
+          "label": "side",
+          "values": "B"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-c"
+        },
+        {
+          "label": "db",
+          "values": [
+            "etsy_failover_shard_001_B",
+            "etsy_failover_shard_002_B",
+            "etsy_failover_shard_003_B"
+          ],
+          "group": "database"
+        },
+        {
+          "label": "keyrange",
+          "values": [
+            "-56",
+            "56-ab",
+            "ab-"
+          ],
+          "group": "database"
+        },
+        {
+          "label": "tablet_type",
+          "values": "master",
+          "group": "database"
+        }
+      ],
       "scope": "relbase",
       "name": "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal",
       "addresses": [
@@ -76,29 +231,45 @@
           "kind": "name",
           "value": "devdbfailover001b.us-central1-c.c.etsy-mysql-dev.internal"
         }
-      ],
-      "attributes": {
-        "dataset": "etsy_failover_shard_001-003",
-        "db": [
-          "etsy_failover_shard_001_B",
-          "etsy_failover_shard_002_B",
-          "etsy_failover_shard_003_B"
-        ],
-        "db_class": "etsy_failover_shard",
-        "enabled": "true",
-        "is_vitess_native": "false",
-        "keyrange": [
-          "-56",
-          "56-ab",
-          "ab-"
-        ],
-        "side": "B",
-        "tablet_type": "master",
-        "zone": "us-central1-c"
-      }
+      ]
     },
     {
       "source": "relbase",
+      "templated": true,
+      "keys": [
+        "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "etsy_tickets"
+        },
+        {
+          "label": "db_class",
+          "values": "etsy_tickets"
+        },
+        {
+          "label": "enabled",
+          "values": "true"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "false"
+        },
+        {
+          "label": "side",
+          "values": "A"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-a"
+        },
+        {
+          "label": "db",
+          "values": "etsy_tickets2_A",
+          "group": "database"
+        }
+      ],
       "scope": "relbase",
       "name": "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal",
       "addresses": [
@@ -106,16 +277,7 @@
           "kind": "name",
           "value": "devdbtickets001a.us-central1-a.c.etsy-mysql-dev.internal"
         }
-      ],
-      "attributes": {
-        "dataset": "etsy_tickets",
-        "db": "etsy_tickets2_A",
-        "db_class": "etsy_tickets",
-        "enabled": "true",
-        "is_vitess_native": "false",
-        "side": "A",
-        "zone": "us-central1-a"
-      }
+      ]
     }
   ]
 }

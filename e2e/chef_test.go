@@ -146,6 +146,12 @@ type jsonHost struct {
 		// Attributes are strings, or arrays of strings when a Source gave
 		// several values.
 		Attributes map[string]any `json:"attributes"`
+		// Rows are a Templated Source's stored rows.
+		Rows []struct {
+			Label  string `json:"label"`
+			Values any    `json:"values"` // a string, or an array of strings
+			Group  string `json:"group"`
+		} `json:"rows"`
 	} `json:"sources"`
 }
 

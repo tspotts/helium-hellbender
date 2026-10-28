@@ -72,3 +72,23 @@ func TestTemplateKeysAreNotYetValidOnTheOtherSourceTypes(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+const relHead = "[[source]]\nname = \"r\"\ntype = \"relbase\"\nurl = \"https://relbase.example/mysqld\"\n"
+
+func TestTheExampleRelbaseEntryLoadsAndHasEveryTemplate(t *testing.T) {
+	cfg, err := load(t, relHead+ExampleTemplates("relbase"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := cfg.Sources[0]
+	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || len(s.Rows) == 0 {
+		t.Errorf("source = %+v, want host_name, keys and rows from the Example", s)
+	}
+}
+
+func TestARelbaseSourceWithoutTemplatesPointsAtExampleConfig(t *testing.T) {
+	_, err := load(t, relHead)
+	if err == nil || !strings.Contains(err.Error(), "hh example-config") {
+		t.Errorf("err = %v, want it to point at hh example-config", err)
+	}
+}
