@@ -218,6 +218,13 @@ func TestHelpListsExampleConfig(t *testing.T) {
 
 // invT is the Example config's inventory Templates, which every inventory
 // Source in these tests needs.
+// exampleSource is a [[source]] entry of the Source type whose Templates are
+// the Example config's, so a test never writes Templates of its own. keys is
+// the entry's other keys, each line ending in a newline.
+func exampleSource(name, typ, keys string) string {
+	return fmt.Sprintf("[[source]]\nname = %q\ntype = %q\n%s%s", name, typ, keys, config.ExampleTemplates(typ))
+}
+
 func invT() string { return config.ExampleTemplates("inventory") }
 
 func gcpT() string { return config.ExampleTemplates("gcp") }
