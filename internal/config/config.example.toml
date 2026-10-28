@@ -120,6 +120,38 @@ value = '''{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
 #quota_project = "my-billing-project" # project to bill API calls to
 #workers = 8                 # parallel fetches (default 8)
 
+# Templates for gcp. "." is one instance, as the Compute API returns it. An
+# instance has no project field, so project_of reads it from the .zone URL.
+#
+# fields is optional: the parts of each instance to ask Google for, in Google's
+# fields syntax. hh wraps them in the paging it needs, so the list cannot break
+# paging. Leave it out and Google returns whole instances, which is much larger.
+# A Template can only read what the list asks for; a path left out renders empty.
+#fields = ["id", "name", "zone", "machineType", "labels", "networkInterfaces(networkIP,accessConfigs/natIP)"]
+#host_name = '{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal'
+#keys = [
+#'''{{ range .networkInterfaces }}{{ .networkIP }}
+#{{ range .accessConfigs }}{{ .natIP }}
+#{{ end }}{{ end }}''',
+#'{{ qualified host_name }}',
+#]
+#[[source.row]]
+#label = "instance_id"
+#value = '{{ .id }}'
+#[[source.row]]
+#label = "machine_type"
+#value = '{{ .machineType | basename }}'
+#[[source.row]]
+#label = "project"
+#value = '{{ .zone | project_of }}'
+#[[source.row]]
+#label = "zone"
+#value = '{{ .zone | basename }}'
+#[[source.row]]
+#group = "labels"
+#value = '''{{ range $k, $v := .labels }}{{ $k }}={{ $v }}
+#{{ end }}'''
+
 # Chef Server, queried directly: no Chef tooling is needed. Explicit mode:
 # all three of client_name, client_key and chef_server_url are required, and
 # ~/.chef/credentials is never read.

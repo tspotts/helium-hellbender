@@ -91,7 +91,7 @@ func (chefAdapter) fetch(src config.Source, req request) fetched {
 			return failedScope(src.Name, err, req.due)
 		}
 		return chef.Fetch(src.Name, chef.Options{Creds: creds, Query: src.Query, Due: req.due,
-			Fields: src.Fields.Paths(), Engine: e})
+			Fields: src.ChefFields(), Engine: e})
 	})}
 }
 

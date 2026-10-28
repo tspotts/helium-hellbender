@@ -73,7 +73,7 @@ func exampleChef(t testing.TB) (map[string][]string, *engine.Engine) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return src.Fields.Paths(), eng
+	return src.ChefFields(), eng
 }
 
 // fetchOne fetches with the Example config's Templates unless opts brings its own.

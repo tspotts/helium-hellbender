@@ -220,6 +220,8 @@ func TestHelpListsExampleConfig(t *testing.T) {
 // Source in these tests needs.
 func invT() string { return config.ExampleTemplates("inventory") }
 
+func gcpT() string { return config.ExampleTemplates("gcp") }
+
 // rowsOf is a Source tile's stored rows in a search --json result, as label to
 // value (a string, or a list when the row has several values).
 func rowsOf(src map[string]any) map[string]any {

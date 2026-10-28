@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-const gcpProjectConfig = `[[source]]
+var gcpProjectConfig = `[[source]]
 name = "gcp"
 type = "gcp"
 projects = ["proj-a"]
-`
+` + gcpT()
 
 const adcLoginHint = "gcloud auth application-default login"
 

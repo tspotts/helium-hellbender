@@ -102,7 +102,13 @@ func fetchGCP(t *testing.T, body string) model.ScopeResult {
 		HTTP: srv.Client(), Endpoint: srv.URL, Backoff: 1,
 		Token: func(context.Context) (string, error) { return "test-token", nil },
 	}
-	res := gcp.Fetch(context.Background(), sourceGCP, gcp.Options{Projects: []string{gcpProject}}, c)
+	src, ok := config.ExampleSource("gcp")
+	if !ok {
+		t.Fatal("the Example config has no gcp entry")
+	}
+	res := gcp.Fetch(context.Background(), sourceGCP, gcp.Options{
+		Projects: []string{gcpProject}, Engine: exampleEngine(t, "gcp"), Fields: src.GCPFields(),
+	}, c)
 	if len(res.Scopes) != 1 {
 		t.Fatalf("scopes = %+v", res.Scopes)
 	}
@@ -182,7 +188,7 @@ func fetchChefSent(t *testing.T, body string) (model.ScopeResult, string) {
 	if !ok || src.Fields == nil {
 		t.Fatal("the Example config has no chef entry with fields")
 	}
-	f := chef.Fetch(sourceChef, chef.Options{Creds: creds, Fields: src.Fields.Paths(), Engine: exampleEngine(t, "chef")})
+	f := chef.Fetch(sourceChef, chef.Options{Creds: creds, Fields: src.ChefFields(), Engine: exampleEngine(t, "chef")})
 	if len(f.Results) != 1 {
 		t.Fatalf("results = %+v", f.Results)
 	}
@@ -384,16 +390,15 @@ func TestDifference3InventoryVarsFollowTheNamedRows(t *testing.T) {
 	}
 }
 
-// Difference 4: a GCP answer that lists unreachable zones is a partial Scope
-// that keeps the Observations it has; it becomes a failed Scope.
-func TestDifference4PartialGCPResultKeepsObservations(t *testing.T) {
+// Difference 4: a GCP answer that lists unreachable zones fails the whole
+// Scope: it keeps no Observations and its error names the zones.
+func TestDifference4PartialGCPResultFailsTheScope(t *testing.T) {
 	body := `{"items":{"zones/us-central1-a":{"instances":[{"id":"1","name":"vm-1","status":"RUNNING",
  "zone":"https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-a"}]}},
  "unreachables":["https://www.googleapis.com/compute/v1/projects/example-project/zones/us-east1-b"]}`
 	sc := fetchGCP(t, body)
-	if sc.Status != model.StatusPartial || len(sc.Observations) != 1 ||
-		!reflect.DeepEqual(sc.UnreachableZones, []string{"us-east1-b"}) {
-		t.Errorf("scope = status %s, %d Observations, unreachable %v", sc.Status, len(sc.Observations), sc.UnreachableZones)
+	if sc.Status != model.StatusFailed || len(sc.Observations) != 0 || !strings.Contains(sc.Err, "us-east1-b") {
+		t.Errorf("scope = status %s, %d Observations, err %q", sc.Status, len(sc.Observations), sc.Err)
 	}
 }
 

@@ -1,7 +1,7 @@
 package gcp_test
 
 import (
-	"context"
+	"reflect"
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/gcp"
@@ -26,7 +26,7 @@ func TestRunningInstanceBecomesObservation(t *testing.T) {
 		},
 	})
 
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{
+	res := fetch(t, gcp.Options{
 		Projects: []string{"proj-a"},
 	}, f.client())
 
@@ -44,32 +44,26 @@ func TestRunningInstanceBecomesObservation(t *testing.T) {
 	if o.Source != "gcp" || o.Scope != "proj-a" || o.Name != "web-1.us-central1-a.c.proj-a.internal" {
 		t.Errorf("obs = %+v", o)
 	}
-	if len(o.Addresses) != 2 ||
+	// The Merge keys that are an IP or a dotted name are the Addresses, the kind
+	// taken from the value (ADR 0007).
+	if len(o.Addresses) != 3 ||
 		o.Addresses[0] != (model.Address{Kind: model.KindInternal, Value: "10.0.0.5"}) ||
-		o.Addresses[1] != (model.Address{Kind: model.KindExternal, Value: "34.1.2.3"}) {
+		o.Addresses[1] != (model.Address{Kind: model.KindExternal, Value: "34.1.2.3"}) ||
+		o.Addresses[2] != (model.Address{Kind: model.KindName, Value: "web-1.us-central1-a.c.proj-a.internal"}) {
 		t.Errorf("addresses = %+v", o.Addresses)
 	}
 	if o.Project != "proj-a" {
 		t.Errorf("Project = %q, want proj-a", o.Project)
 	}
-	if o.Attributes["project"].String() != "proj-a" || o.Attributes["zone"].String() != "us-central1-a" ||
-		o.Attributes["machine_type"].String() != "e2-small" {
-		t.Errorf("attrs = %+v", o.Attributes)
+	rows := map[string]string{}
+	for _, r := range o.Rows {
+		rows[r.Group+"/"+r.Label] = r.Values.String()
 	}
-	if len(o.Labels) != 3 || o.Labels[0] != "env=prod" {
-		t.Errorf("labels = %+v", o.Labels)
+	want := map[string]string{
+		"/instance_id": "123", "/machine_type": "e2-small", "/project": "proj-a", "/zone": "us-central1-a",
+		"labels/env": "prod", "labels/os": "debian", "labels/team": "web",
 	}
-}
-
-func TestInstanceWithoutZoneKeepsShortName(t *testing.T) {
-	f := newFake(t)
-	f.json(instancesPath("proj-a"), 200, map[string]any{
-		"items": map[string]any{"zones/z": map[string]any{"instances": []any{map[string]any{
-			"name": "web-1", "status": "RUNNING",
-		}}}},
-	})
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{Projects: []string{"proj-a"}}, f.client())
-	if got := res.Scopes[0].Observations[0].Name; got != "web-1" {
-		t.Errorf("name = %q", got)
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("rows = %v, want %v", rows, want)
 	}
 }

@@ -330,7 +330,8 @@ func (ex exclusion) matches(name string) bool {
 // how it renders it: the Chef search query and chef_server_url, or relbase
 // url and query, that narrow the fetch (the other Chef keys decide who asks,
 // not what comes back), the Exclusion that drops Observations from it, and the
-// Templates (host_name, keys, and each row's label, value and group). The
+// Templates (host_name, keys, and each row's label, value and group) and the
+// Request fields (gcp). The
 // Cache holds what the Templates rendered, so an edit to any of them must
 // make the Scope Stale. A Source whose fingerprint has changed since its data
 // was synced is Stale (see FetchChanges). The Exclusion list is a set, so
@@ -353,11 +354,10 @@ func fetchFingerprint(src config.Source) string {
 		HostName string   `json:"host_name"`
 		Keys     []string `json:"keys"`
 		Rows     []row    `json:"rows"`
-		// Request fields: Chef's paths (a string path and the same path as an
-		// array hash alike) and GCP's list. Absent unless set, so a Source
-		// without them keeps its fingerprint.
-		Fields     map[string][]string `json:"fields,omitempty"`
-		FieldsList []string            `json:"fields_list,omitempty"`
+		Fields   []string `json:"fields"`
+		// Chef's Request fields: paths, so a string path and the same path as an
+		// array hash alike. Absent for the other types.
+		ChefFields map[string][]string `json:"chef_fields,omitempty"`
 	}{Query: src.Query, URL: src.URL, Chef: src.ChefServerURL, HostName: src.HostName}
 	v.Exclude = append([]string{}, src.ExcludeHosts...)
 	sort.Strings(v.Exclude)
@@ -367,10 +367,9 @@ func fetchFingerprint(src config.Source) string {
 	for _, r := range src.Rows {
 		v.Rows = append(v.Rows, row{r.Label, r.Value, r.Group})
 	}
-	if src.Fields != nil {
-		v.Fields, v.FieldsList = src.Fields.Paths(), src.Fields.List
-	}
-	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && len(v.Rows) == 0 && len(v.Fields) == 0 && len(v.FieldsList) == 0 {
+	v.Fields = src.GCPFields()
+	v.ChefFields = src.ChefFields()
+	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && len(v.Rows) == 0 && len(v.Fields) == 0 && len(v.ChefFields) == 0 {
 		return ""
 	}
 	b, _ := json.Marshal(v)

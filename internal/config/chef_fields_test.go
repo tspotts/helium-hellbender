@@ -17,7 +17,7 @@ func TestTheExampleChefEntriesLoadWithFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := cfg.Sources[0]
-	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || len(s.Rows) == 0 || s.Fields == nil || len(s.Fields.Paths()) == 0 {
+	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || len(s.Rows) == 0 || len(s.ChefFields()) == 0 {
 		t.Errorf("source = %+v, want host_name, keys, rows and fields from the Example", s)
 	}
 }
@@ -40,7 +40,7 @@ dotted = ["gce.instance.zone"]
 		"sa":     {"gce", "instance", "serviceAccounts", "builder@example-project.iam.gserviceaccount.com"},
 		"dotted": {"gce.instance.zone"},
 	}
-	if got := cfg.Sources[0].Fields.Paths(); !reflect.DeepEqual(got, want) {
+	if got := cfg.Sources[0].ChefFields(); !reflect.DeepEqual(got, want) {
 		t.Errorf("paths = %v, want %v", got, want)
 	}
 }
