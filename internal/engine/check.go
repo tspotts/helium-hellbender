@@ -99,7 +99,7 @@ func hasPath(v any, path []string) bool {
 // order and without repeats. Inside range and with a "." is another value, so
 // paths read there are not followed.
 func rootPaths(t *template.Template) [][]string {
-	if t.Tree == nil || t.Tree.Root == nil {
+	if t.Tree == nil || t.Root == nil {
 		return nil
 	}
 	var out [][]string
@@ -146,7 +146,7 @@ func rootPaths(t *template.Template) [][]string {
 			walk(t.ElseList, rootScope)
 		}
 	}
-	walk(t.Tree.Root, true)
+	walk(t.Root, true)
 	return out
 }
 
