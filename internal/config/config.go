@@ -279,10 +279,6 @@ func validateTemplates(s Source) error {
 type Config struct {
 	Settings Settings `toml:"settings"`
 	Sources  []Source `toml:"source"`
-
-	// Warnings are problems Load found that do not stop the config loading;
-	// the CLI prints them to stderr.
-	Warnings []string `toml:"-"`
 }
 
 // Duration is a TOML string such as "12h".
@@ -414,7 +410,6 @@ func Load(path string) (*Config, error) {
 		default:
 			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
 		}
-		cfg.Warnings = append(cfg.Warnings, shadowWarnings(s)...)
 	}
 	return cfg, nil
 }
