@@ -59,7 +59,11 @@ func (a *app) cmdSync(args []string) int {
 		if err != nil {
 			return a.fail(err)
 		}
-		return a.printReports(a.out, reports, false)
+		code := a.printReports(a.out, reports, false)
+		if len(reports) > 0 {
+			a.printDropped(a.out)
+		}
+		return code
 	}
 
 	l, waited, code := a.acquireForeground()
@@ -103,6 +107,7 @@ func (a *app) cmdSync(args []string) int {
 		return a.fail(err)
 	}
 	code = a.printReports(a.out, reports, timed)
+	a.printDropped(a.out)
 	if timed {
 		fmt.Fprintf(a.out, "total: %s\n", syncer.FormatDuration(a.now().Sub(started)))
 	}
@@ -124,6 +129,18 @@ func (a *app) printReports(w io.Writer, reports []syncer.Report, timed bool) int
 		}
 	}
 	return code
+}
+
+// printDropped prints the one aggregated line for Hosts no Observation names.
+// It is a warning only: it never changes the exit status.
+func (a *app) printDropped(w io.Writer) {
+	n, err := syncer.DroppedHosts(a.cache)
+	if err != nil {
+		return
+	}
+	if line := syncer.DroppedLine(n); line != "" {
+		fmt.Fprintln(w, line)
+	}
 }
 
 // acquireForeground takes the sync lock, waiting (and saying so) if another

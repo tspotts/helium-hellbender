@@ -55,12 +55,13 @@ func Fetch(source string, paths []string, due model.ScopeFilter, e *engine.Engin
 		hosts, warns, err := Parse(fh)
 		fh.Close()
 		var obs []model.Observation
+		cov := e.NewCoverage()
 		for _, h := range hosts {
 			if err != nil {
 				break
 			}
 			var o model.Observation
-			if o, err = e.Render(h.data()); err != nil {
+			if o, err = cov.Render(h.data()); err != nil {
 				err = fmt.Errorf("host %s: %w", h.Name, err)
 				break
 			}
@@ -73,6 +74,7 @@ func Fetch(source string, paths []string, due model.ScopeFilter, e *engine.Engin
 			res.Status, res.Err = model.StatusFailed, err.Error()
 		default:
 			res.Observations = obs
+			res.Warnings = cov.Warnings()
 			if len(warns) > 0 {
 				// Skipped lines are a warning, not a failure: the Scope stays
 				// ok (not Stale) and the warning is recorded in its error.

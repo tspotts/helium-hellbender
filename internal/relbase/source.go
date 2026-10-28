@@ -43,18 +43,20 @@ func Fetch(source string, opts Options, e *engine.Engine) model.Fetched {
 	}
 	res := model.ScopeResult{Scope: source, Status: model.StatusOK}
 	start := time.Now()
-	obs, err := run(source, opts, e)
+	cov := e.NewCoverage()
+	obs, err := run(source, opts, cov)
 	res.Duration = time.Since(start)
 	if err != nil {
 		res.Status, res.Err = model.StatusFailed, err.Error()
 	} else {
 		res.Observations = obs
+		res.Warnings = cov.Warnings()
 	}
 	out.Results = []model.ScopeResult{res}
 	return out
 }
 
-func run(source string, opts Options, e *engine.Engine) ([]model.Observation, error) {
+func run(source string, opts Options, e *engine.Coverage) ([]model.Observation, error) {
 	timeout := opts.Timeout
 	if timeout == 0 {
 		timeout = DefaultTimeout
@@ -84,7 +86,7 @@ func run(source string, opts Options, e *engine.Engine) ([]model.Observation, er
 	return parse(source, body, e)
 }
 
-func parse(source string, body []byte, e *engine.Engine) ([]model.Observation, error) {
+func parse(source string, body []byte, e *engine.Coverage) ([]model.Observation, error) {
 	var doc struct {
 		Status string           `json:"status"`
 		Data   []map[string]any `json:"data"`
