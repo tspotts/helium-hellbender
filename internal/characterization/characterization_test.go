@@ -257,6 +257,19 @@ func TestRelbaseRecordedGolden(t *testing.T) {
 
 // ---- inventory
 
+// exampleOrder is the Source order of the Example config's entry of a type:
+// its position among the [[source]] entries (ADR 0008).
+func exampleOrder(t *testing.T, typ string) int {
+	t.Helper()
+	for i, s := range config.ExampleSources() {
+		if s.Type == typ {
+			return i
+		}
+	}
+	t.Fatalf("the Example config has no %s entry", typ)
+	return 0
+}
+
 // exampleEngine is the Template engine for the Example config's entry of the
 // given Source type: the config the goldens must be reproduced by.
 func exampleEngine(t *testing.T, typ string) *engine.Engine {
@@ -324,11 +337,11 @@ func TestDifference1ChefUnaddressedIsDerivedAtHostLevel(t *testing.T) {
 // names have; and Addresses of one kind follow Source order, not their value.
 func TestDifference2ConnectFollowsSourceOrder(t *testing.T) {
 	const ip = "10.0.0.5"
-	// The Example config lists inventory, chef, relbase, gcp.
-	invObs := model.Observation{Source: "inventory", SourceType: "inventory", SourceOrder: 0, Scope: "s",
+	// SourceOrder is the entry's position in the Example config itself.
+	invObs := model.Observation{Source: "inventory", SourceType: "inventory", SourceOrder: exampleOrder(t, "inventory"), Scope: "s",
 		Name: "web1.example.com", Keys: []string{ip},
 		Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
-	chefObs := model.Observation{Source: "chef", SourceType: "chef", SourceOrder: 1, Scope: "chef",
+	chefObs := model.Observation{Source: "chef", SourceType: "chef", SourceOrder: exampleOrder(t, "chef"), Scope: "chef",
 		Name: "web1.a.b.corp.example.com", Keys: []string{ip},
 		Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
 	hosts := merge.Hosts([]model.Observation{chefObs, invObs})
@@ -353,9 +366,9 @@ func TestDifference2ConnectFollowsSourceOrder(t *testing.T) {
 	// Two internal Addresses: relbase precedes gcp in the Example, so its
 	// address comes first although its value sorts later.
 	const fq = "db1.us-central1-c.c.p.internal"
-	g2 := model.Observation{Source: "gcp", SourceType: "gcp", SourceOrder: 3, Scope: "p", Project: "p", Name: fq,
+	g2 := model.Observation{Source: "gcp", SourceType: "gcp", SourceOrder: exampleOrder(t, "gcp"), Scope: "p", Project: "p", Name: fq,
 		Keys: []string{fq, "10.1.1.1"}, Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.1.1.1"}}}
-	r := model.Observation{Source: "relbase", SourceType: "relbase", SourceOrder: 2, Scope: "relbase", Name: fq,
+	r := model.Observation{Source: "relbase", SourceType: "relbase", SourceOrder: exampleOrder(t, "relbase"), Scope: "relbase", Name: fq,
 		Keys: []string{fq, "10.1.1.2"}, Addresses: []model.Address{{Kind: model.KindName, Value: fq}, {Kind: model.KindInternal, Value: "10.1.1.2"}}}
 	// Linked by the shared qualified name.
 	h := merge.Hosts([]model.Observation{g2, r})

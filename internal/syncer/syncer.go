@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 	stdsync "sync"
 	"time"
 
@@ -390,24 +391,73 @@ func FetchChanges(cfg *config.Config, c *cache.Cache) (map[string]bool, error) {
 	return changed, nil
 }
 
-// DroppedHosts is how many Hosts the Cache's Observations merge into that no
-// Observation names. They are left out of every listing; Sync reports the count
-// as one line, on every Sync.
-func DroppedHosts(c *cache.Cache) (int, error) {
-	obs, err := c.Observations()
-	if err != nil {
-		return 0, err
-	}
-	return merge.Dropped(obs), nil
+// DroppedBy is the number of dropped Hosts one Scope's Observations were part of.
+type DroppedBy struct {
+	Source, Scope string
+	Hosts         int
 }
 
-// DroppedLine is the warning for n dropped Hosts, or "" for none.
-func DroppedLine(n int) string {
-	switch n {
-	case 0:
-		return ""
-	case 1:
-		return "warning: 1 host dropped: no Observation names it (check host_name)"
+// Dropped is the Hosts left out of every listing because no Observation names
+// them (ADR 0008), counted for the Sources of one Sync.
+type Dropped struct {
+	Hosts int
+	By    []DroppedBy // by Source then Scope
+}
+
+// DroppedHosts finds the Hosts the Cache's Observations merge into that no
+// Observation names, among those that involve a Scope of one of the Sources of
+// reports. Sync reports them as one line, on every Sync.
+func DroppedHosts(c *cache.Cache, reports []Report) (Dropped, error) {
+	obs, err := c.Observations()
+	if err != nil {
+		return Dropped{}, err
 	}
-	return fmt.Sprintf("warning: %d hosts dropped: no Observation names them (check host_name)", n)
+	synced := map[string]bool{}
+	for _, r := range reports {
+		synced[r.Source] = true
+	}
+	var d Dropped
+	type key struct{ source, scope string }
+	counts := map[key]int{}
+	for _, members := range merge.Unnamed(obs) {
+		scopes := map[key]bool{}
+		for _, i := range members {
+			if k := (key{obs[i].Source, obs[i].Scope}); synced[k.source] {
+				scopes[k] = true
+			}
+		}
+		if len(scopes) == 0 {
+			continue
+		}
+		d.Hosts++
+		for k := range scopes {
+			counts[k]++
+		}
+	}
+	for k, n := range counts {
+		d.By = append(d.By, DroppedBy{k.source, k.scope, n})
+	}
+	sort.Slice(d.By, func(i, j int) bool {
+		a, b := d.By[i], d.By[j]
+		return a.Source < b.Source || a.Source == b.Source && a.Scope < b.Scope
+	})
+	return d, nil
+}
+
+// DroppedLine is the warning for dropped Hosts, naming the Source and Scope of
+// each, or "" for none.
+func DroppedLine(d Dropped) string {
+	if d.Hosts == 0 {
+		return ""
+	}
+	var from []string
+	for _, b := range d.By {
+		from = append(from, fmt.Sprintf("Source %s, Scope %s (%d)", b.Source, b.Scope, b.Hosts))
+	}
+	noun, verb := "hosts", "them"
+	if d.Hosts == 1 {
+		noun, verb = "host", "it"
+	}
+	return fmt.Sprintf("warning: %d %s dropped: no Observation names %s (check host_name): %s",
+		d.Hosts, noun, verb, strings.Join(from, "; "))
 }

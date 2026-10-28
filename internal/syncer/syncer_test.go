@@ -19,6 +19,7 @@ import (
 
 // fakeAdapter returns canned Scope results and records the request it got.
 type fakeAdapter struct {
+	plainView
 	results       []model.ScopeResult
 	exists        []string
 	authoritative bool
