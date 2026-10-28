@@ -14,7 +14,7 @@ func gcpRichInstance(project, name, zone, ip string) string {
 		name, project, zone, project, zone, ip)
 }
 
-const checkInventory = "web1.corp.example.com ansible_host=10.0.0.1 role=web\ndb1.corp.example.com ansible_host=10.0.0.2 role=db\n"
+const checkInventory = "[web]\nweb1.corp.example.com ansible_host=10.0.0.1 role=web\n[db]\ndb1.corp.example.com ansible_host=10.0.0.2 role=db\n"
 
 // invCheckConfig is one inventory Source whose Templates are the Example's
 // with the replacements applied.
@@ -25,9 +25,9 @@ func (e *env) invCheckConfig(replace ...string) {
 	e.writeConfig(fmt.Sprintf("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%q]\n%s", p, tmpl))
 }
 
-func (e *env) sampleThenCheck(source string) result {
+func (e *env) sampleThenCheck(source string, sampleArgs ...string) result {
 	e.t.Helper()
-	if r := e.runC("sample", source); r.code != 0 {
+	if r := e.runC(append([]string{"sample", source}, sampleArgs...)...); r.code != 0 {
 		e.t.Fatalf("sample: %+v", r)
 	}
 	return e.runC("config", "check")
@@ -67,7 +67,9 @@ func TestExampleConfigPassesTheCheckForGCPChefAndRelbaseAgainstTheFakes(t *testi
 		e := newEnv(t)
 		e.fakeChef(chefFixture()...)
 		e.chefConfig("")
-		if r := e.sampleThenCheck("chef"); r.code != 0 {
+		// All four nodes: the Example's keys[2] reads the node's short .name,
+		// which only dbfailover001a is dotted enough to qualify.
+		if r := e.sampleThenCheck("chef", "--count", "4"); r.code != 0 {
 			t.Fatalf("%+v", r)
 		}
 	})
@@ -113,7 +115,7 @@ func TestCheckReportsAMissingSampleAndExitsOne(t *testing.T) {
 func TestCheckReportsABlankHostNameWithTheTypoHint(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.invCheckConfig("host_name = '{{ .name }}'", "host_name = '{{ .nme }}'")
+	e.invCheckConfig(`host_name = "{{ .name }}"`, `host_name = "{{ .nme }}"`)
 	r := e.sampleThenCheck("inv")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
@@ -126,7 +128,7 @@ func TestCheckReportsABlankHostNameWithTheTypoHint(t *testing.T) {
 func TestCheckReportsARepeatedHostName(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.invCheckConfig("host_name = '{{ .name }}'", "host_name = 'same'")
+	e.invCheckConfig(`host_name = "{{ .name }}"`, `host_name = "same"`)
 	r := e.sampleThenCheck("inv")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
@@ -137,8 +139,8 @@ func TestCheckReportsARepeatedHostName(t *testing.T) {
 func TestCheckReportsAKeyAndARowEmptyForEveryHost(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.invCheckConfig("'{{ qualified .vars.ansible_host }}',", "'{{ .vars.ansible_hots }}',",
-		`value = '{{ .groups | sort }}'`, `value = '{{ .grups }}'`)
+	e.invCheckConfig(`"{{ qualified .vars.ansible_host }}"`, `"{{ .vars.ansible_hots }}"`,
+		`value = "{{ .groups | sort }}"`, `value = "{{ .grups }}"`)
 	r := e.sampleThenCheck("inv")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
@@ -153,7 +155,7 @@ func TestCheckReportsAKeyAndARowEmptyForEveryHost(t *testing.T) {
 func TestCheckDoesNotCallAPathSomeHostHasATypo(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.invCheckConfig("'{{ qualified .vars.ansible_host }}',", "'{{ if eq .vars.role \"nope\" }}x{{ end }}',")
+	e.invCheckConfig(`"{{ qualified .vars.ansible_host }}"`, `"{{ if eq .vars.role \"nope\" }}x{{ end }}"`)
 	r := e.sampleThenCheck("inv")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
@@ -167,7 +169,7 @@ func TestCheckDoesNotCallAPathSomeHostHasATypo(t *testing.T) {
 func TestCheckReportsATemplateErrorForAHost(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.invCheckConfig(`value = '{{ .groups | sort }}'`, `value = '{{ index .groups 99 }}'`)
+	e.invCheckConfig(`value = "{{ .groups | sort }}"`, `value = "{{ index .groups 99 }}"`)
 	r := e.sampleThenCheck("inv")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
@@ -202,9 +204,9 @@ func TestCheckAppliesGCPFields(t *testing.T) {
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
 	}
-	// name and id were not asked for, so host_name and the instance_id row are empty.
-	contains(t, r.stdout, "host_name")
+	// id was not asked for, so the instance_id row is empty.
 	contains(t, r.stdout, `row "instance_id"`)
+	contains(t, r.stdout, ".id")
 }
 
 func TestConfigRequiresCheckAsItsSubcommand(t *testing.T) {

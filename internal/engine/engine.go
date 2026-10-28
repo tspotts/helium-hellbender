@@ -257,23 +257,39 @@ func (c *Coverage) note(template string, filled bool) {
 // Warnings is one message per Template that was empty for every Host rendered,
 // in config order. A Scope with no Host has none.
 func (c *Coverage) Warnings() []string {
+	var out []string
+	for _, t := range c.empties() {
+		out = append(out, t.name+" matched nothing for any host")
+	}
+	return out
+}
+
+// emptyTemplate is a Template that rendered empty for every Host.
+type emptyTemplate struct {
+	name string
+	tmpl *template.Template
+}
+
+// empties lists the Templates that were empty for every Host rendered, in
+// config order, leaving out optional rows.
+func (c *Coverage) empties() []emptyTemplate {
 	if c.hosts == 0 {
 		return nil
 	}
-	var out []string
-	warn := func(key, name string) {
+	var out []emptyTemplate
+	warn := func(key, name string, t *template.Template) {
 		if !c.filled[key] {
-			out = append(out, name+" matched nothing for any host")
+			out = append(out, emptyTemplate{name, t})
 		}
 	}
-	warn("host_name", "host_name")
-	for i := range c.e.keys {
-		k := fmt.Sprintf("keys[%d]", i)
-		warn(k, k)
+	warn("host_name", "host_name", c.e.hostName.tmpl)
+	for i, k := range c.e.keys {
+		key := fmt.Sprintf("keys[%d]", i)
+		warn(key, key, k.tmpl)
 	}
 	for i, r := range c.e.rows {
 		if !r.Optional {
-			warn(fmt.Sprintf("row#%d", i), c.e.rowName(i))
+			warn(fmt.Sprintf("row#%d", i), c.e.rowName(i), c.e.values[i].tmpl)
 		}
 	}
 	return out

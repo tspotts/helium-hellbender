@@ -6,6 +6,7 @@ package sample
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -24,6 +25,30 @@ type Doc struct {
 	// Hosts are the decoded responses, one per Host, as the Source's transport
 	// returned them (Chef: whole nodes).
 	Hosts []any `json:"hosts"`
+}
+
+// ErrNoSample means no Sample has been saved for the Source.
+var ErrNoSample = errors.New("no Sample")
+
+// Load reads the Sample of the named Source from dir. Numbers keep their
+// written digits, as Templates see them. A Source with no Sample gives
+// ErrNoSample.
+func Load(dir, source string) (Doc, error) {
+	f, err := os.Open(Path(dir, source))
+	if errors.Is(err, os.ErrNotExist) {
+		return Doc{}, ErrNoSample
+	}
+	if err != nil {
+		return Doc{}, err
+	}
+	defer f.Close()
+	dec := json.NewDecoder(f)
+	dec.UseNumber()
+	var doc Doc
+	if err := dec.Decode(&doc); err != nil {
+		return Doc{}, fmt.Errorf("read Sample of %s: %w", source, err)
+	}
+	return doc, nil
 }
 
 // Path is where the Sample of the named Source lives under dir.

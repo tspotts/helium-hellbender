@@ -5,7 +5,7 @@ _hh() {
 	local cur=$words[CURRENT] prev=$words[CURRENT-1]
 	local sub="" skip=0 i w
 	local -a flags
-	local -a subcommands=(sync search sources sample connect clear-cache completion example-config)
+	local -a subcommands=(sync search sources sample config connect clear-cache completion example-config)
 	# Setting flags; the ones in valueflags take a value in the next word.
 	local -a settingflags=(--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices --picker-selection)
 	local -a valueflags=(--count --host --scope --stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices --picker-selection)
@@ -38,7 +38,7 @@ _hh() {
 		search) flags=(--json --config) ;;
 		sources) flags=(--json --config) ;;
 		sample) flags=(--count --host --scope --config) ;;
-		clear-cache | completion | example-config) flags=(--config) ;;
+		clear-cache | completion | config | example-config) flags=(--config) ;;
 		*) flags=(--addr --dry-run --config) ;; # connect, or a bare Query
 		esac
 		compadd -a flags settingflags
@@ -46,7 +46,15 @@ _hh() {
 	fi
 
 	case $sub in
-	clear-cache | example-config | sources) return ;;
+	clear-cache | sources) return ;;
+	config)
+		compadd check
+		return
+		;;
+	example-config)
+		compadd inventory gcp chef relbase
+		return
+		;;
 	completion)
 		compadd zsh bash
 		return
