@@ -43,6 +43,9 @@ func ExampleTemplates(typ string) string {
 	if s.Keys != nil {
 		enc.Encode(map[string][]string{"keys": *s.Keys}) //nolint:errcheck
 	}
+	if s.Fields != nil {
+		enc.Encode(map[string]any{"fields": s.Fields}) //nolint:errcheck
+	}
 	for _, r := range s.Rows {
 		b.WriteString("[[source.row]]\n")
 		enc.Encode(r) //nolint:errcheck

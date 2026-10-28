@@ -29,7 +29,7 @@ func (e *env) gcpCertsB() string {
 	f := newFakeGCP(e.t)
 	e.gcpEnv(f)
 	f.set("etsy-mysql-dev", 200, gcpItems("", map[string][]string{
-		"us-central1-c": {gcpInstance("devdbcerts001b", "us-central1-c", certsBIP, "dev")},
+		"us-central1-c": {gcpInstanceIn("etsy-mysql-dev", "devdbcerts001b", "us-central1-c", certsBIP, "dev")},
 	}))
 	return "[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [\"etsy-mysql-dev\"]\n" + gcpT()
 }

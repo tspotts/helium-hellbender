@@ -106,8 +106,14 @@ func (f *fakeGCP) set(project string, status int, body string) {
 }
 
 func gcpInstance(name, zone, ip, env string) string {
-	return fmt.Sprintf(`{"name":%q,"status":"RUNNING","zone":"https://x/projects/p/zones/%s","labels":{"env":%q},"networkInterfaces":[{"networkIP":%q}]}`,
-		name, zone, env, ip)
+	return gcpInstanceIn("p", name, zone, ip, env)
+}
+
+// gcpInstanceIn is an instance of the project, which its zone URL names; the
+// Example's host_name reads the project from there.
+func gcpInstanceIn(project, name, zone, ip, env string) string {
+	return fmt.Sprintf(`{"name":%q,"status":"RUNNING","zone":"https://x/projects/%s/zones/%s","labels":{"env":%q},"networkInterfaces":[{"networkIP":%q}]}`,
+		name, project, zone, env, ip)
 }
 
 func gcpItems(unreachables string, zones map[string][]string) string {

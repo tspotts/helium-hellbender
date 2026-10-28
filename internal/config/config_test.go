@@ -38,7 +38,7 @@ func TestSourceKeysMustBelongToSourceType(t *testing.T) {
 
 func TestValidSourcesOfEachTypeLoad(t *testing.T) {
 	_, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\n"+invT()+
-		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nworkers=2\n"+
+		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nworkers=2\n"+gcpT()+
 		"[[source]]\nname=\"c\"\ntype=\"chef\"\nclient_name=\"n\"\nclient_key=\"k.pem\"\nchef_server_url=\"https://chef.example/organizations/o\"\nssl_ca_file=\"ca.pem\"\nquery=\"q\"\n"+
 		"[[source]]\nname=\"c2\"\ntype=\"chef\"\nprofile=\"prod\"\n"+
 		"[[source]]\nname=\"r\"\ntype=\"relbase\"\nurl=\"https://relbase.example/mysqld\"\nquery=\"db_class=etsy_certs\"\n")
@@ -59,7 +59,7 @@ func TestAddressPreferenceValuesAreValidated(t *testing.T) {
 
 func TestExcludeHostsIsValidOnEverySourceType(t *testing.T) {
 	cfg, err := load(t, "[[source]]\nname=\"i\"\ntype=\"inventory\"\npaths=[\"x\"]\nexclude_hosts=[\"^test-\"]\n"+invT()+
-		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nexclude_hosts=[\"\\\\.sandbox\\\\.\"]\n"+
+		"[[source]]\nname=\"g\"\ntype=\"gcp\"\nprojects=[\"p\"]\nexclude_hosts=[\"\\\\.sandbox\\\\.\"]\n"+gcpT()+
 		"[[source]]\nname=\"c\"\ntype=\"chef\"\nexclude_hosts=[\"a\", \"b\"]\n")
 	if err != nil {
 		t.Fatal(err)
@@ -294,3 +294,4 @@ func TestNativeChefKeysBelongToChefOnly(t *testing.T) {
 
 // invT is the Example's inventory Templates, which every inventory Source needs.
 func invT() string { return ExampleTemplates("inventory") }
+func gcpT() string { return ExampleTemplates("gcp") }
