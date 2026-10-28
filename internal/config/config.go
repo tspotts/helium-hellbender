@@ -117,7 +117,7 @@ type Source struct {
 
 	// Templates (see Template in GLOSSARY.md). There are no built-in
 	// defaults: a Source on the engine must write each required one. Valid
-	// on inventory only until the other Source types move to the engine.
+	// on inventory and relbase until the other Source types move to the engine.
 	HostName string    `toml:"host_name"`
 	Keys     *[]string `toml:"keys"` // nil: not written; an empty list is allowed
 	Rows     []Row     `toml:"row"`
@@ -404,6 +404,9 @@ func Load(path string) (*Config, error) {
 			if err := validateRelbase(s); err != nil {
 				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
 			}
+			if err := validateTemplates(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
 		default:
 			return nil, fmt.Errorf("%s: source %q: unsupported type %q", path, s.Name, s.Type)
 		}
@@ -435,10 +438,10 @@ var typedKeys = []struct {
 	{"ssl_ca_file", func(s Source) bool { return s.SSLCAFile != "" }, []string{"chef"}},
 	{"query", func(s Source) bool { return s.Query != "" }, []string{"chef", "relbase"}},
 	{"url", func(s Source) bool { return s.URL != "" }, []string{"relbase"}},
-	{"host_name", func(s Source) bool { return s.HostName != "" }, []string{"inventory", "chef"}},
-	{"keys", func(s Source) bool { return s.Keys != nil }, []string{"inventory", "chef"}},
+	{"host_name", func(s Source) bool { return s.HostName != "" }, []string{"inventory", "relbase", "chef"}},
+	{"keys", func(s Source) bool { return s.Keys != nil }, []string{"inventory", "relbase", "chef"}},
 	{"fields", func(s Source) bool { return s.Fields != nil }, []string{"chef"}},
-	{"row", func(s Source) bool { return len(s.Rows) > 0 }, []string{"inventory", "chef"}},
+	{"row", func(s Source) bool { return len(s.Rows) > 0 }, []string{"inventory", "relbase", "chef"}},
 }
 
 // foreignKeys lists the keys set on s that are not valid on its Source type.

@@ -50,6 +50,12 @@ name = "relbase"
 type = "relbase"
 url = "https://relbase.example.com/mysqld"
 query = "db_class=etsy_certs"
+host_name = '{{ .host }}'
+keys = ['{{ qualified .host }}']
+[[source.row]]
+label = "side"
+value = '{{ .side }}'
+# ... the rest of the Example config's relbase rows (hh example-config)
 ```
 
 ## `[settings]`
@@ -173,7 +179,7 @@ Failure is all-or-nothing: any failed page fails the Scope, keeps the Hosts from
 | `url` | Required. The complete `/mysqld` endpoint: an absolute `http` or `https` URL whose path ends in `/mysqld`, such as `https://relbase.example.com/mysqld`. A base URL, another endpoint or a trailing slash is a config error that names the `.../mysqld` form. The path rule ignores a query string, so a URL with its own query string works when `query` is unset. |
 | `query` | Optional. A plain query string, without the leading `?`, appended to `url`: `db_class=etsy_certs&side=A`. See [Narrowing a Relbase Source](#narrowing-a-relbase-source). |
 
-Every row becomes a Host named by its `host` FQDN, with that name as its one address (`hh` resolves no IPs). Disabled rows are included, with `enabled` as an Attribute, so `enabled:true` keeps the live ones; the A and B sides of a database are separate Hosts. The Attributes are `enabled`, `side`, `db_class`, `dataset`, `zone` and `is_vitess_native`, which each hold one value, and `db`, `keyrange` and `tablet_type`, which hold one value for each database and tablet on the host (listed once, in order); a row with no `vitess` entry has only `db`. Only GCP has Labels. The rest of the row (`mysql_role`, `db_number`, `port`, `vitess_tablet_types`, which `tablet_type` already carries, monitoring counters, read-only flags, freshness dates and so on) is dropped. A host that GCP or Chef also reports under the same FQDN is one Host, named by that FQDN, with a tile per Source.
+Each `data` row of the answer is handed to the Source's Templates as `.`: `host`, `enabled`, `side`, `db_class`, `dataset`, `zone`, `is_vitess_native`, `dbs` (a map keyed by database name), `vitess` (a map of tablets, each with `vt_keyrange` and `tablet_type`) and the rest of the row. The entry must write `host_name`, `keys` and its `[[source.row]]` rows; `hh example-config` prints a working set, and the comments there are the reference. There are no built-in defaults. The Example names each Host by its `host` FQDN, links on it, shows `enabled`, `side`, `db_class`, `dataset`, `zone` and `is_vitess_native` as rows and groups `db`, `keyrange` and `tablet_type` (one value for each database and tablet on the host) under `database`. Disabled rows are included, so `enabled:true` keeps the live ones; the A and B sides of a database are separate Hosts. A row with no `host` names no Host and is dropped. A host that GCP or Chef also reports under the same FQDN is one Host, with a tile per Source.
 
 Failure is all-or-nothing: an answer that is not HTTP 2xx, has a `status` other than `success`, cannot be parsed, or does not arrive within the timeout fails the Scope, keeps the Hosts from the last good Sync and marks the Scope Stale (`hh sources` shows the error). A `success` answer is authoritative: a host that left Relbase is gone at the next Sync, and one with no rows empties the Scope. `hh sync` reports `relbase: ok (1 scopes, 40 hosts)`, with `, N excluded` when `exclude_hosts` dropped rows.
 
