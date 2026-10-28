@@ -97,13 +97,16 @@ keys = [
 # is shown as one row with its values joined by ", ". A row with no label
 # expands: its value gives one key=value line per row, here the host variables.
 # Other row keys: group = "heading" draws rows that share a heading in one box,
-# optional = true silences the warning for a row that is empty everywhere.
+# optional = true silences the warning for a row that is empty everywhere (the
+# inventory rows below are optional: an inventory may have no groups or vars).
 [[source.row]]
 label = "group"
 value = '{{ .groups | sort }}'
+optional = true
 [[source.row]]
 value = '''{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
 {{ end }}'''
+optional = true
 
 # Google Compute instances, read through Google's APIs with your Application
 # Default Credentials (gcloud auth application-default login). gcloud itself
@@ -121,14 +124,15 @@ value = '''{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
 #workers = 8                 # parallel fetches (default 8)
 
 # Templates for gcp. "." is one instance, as the Compute API returns it. An
-# instance has no project field, so project_of reads it from the .zone URL.
+# instance has no project field, so project_of reads it from the .zone URL. An
+# instance with no zone is named by its plain name.
 #
 # fields is optional: the parts of each instance to ask Google for, in Google's
 # fields syntax. hh wraps them in the paging it needs, so the list cannot break
 # paging. Leave it out and Google returns whole instances, which is much larger.
 # A Template can only read what the list asks for; a path left out renders empty.
 #fields = ["id", "name", "zone", "machineType", "labels", "networkInterfaces(networkIP,accessConfigs/natIP)"]
-#host_name = '{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal'
+#host_name = '{{ if .zone }}{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal{{ else }}{{ .name }}{{ end }}'
 #keys = [
 #'''{{ range .networkInterfaces }}{{ .networkIP }}
 #{{ range .accessConfigs }}{{ .natIP }}

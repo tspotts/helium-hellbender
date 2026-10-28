@@ -19,7 +19,7 @@ export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
 
 # example_entry TYPE [KEY TOML_VALUE]...: the Example config's entry for the
 # Source type (hh example-config TYPE) with each KEY set to TOML_VALUE, or its
-# line dropped when TOML_VALUE is empty. The Templates are never copied here.
+# line dropped when TOML_VALUE is empty (keys before the first table only). The Templates are never copied here.
 example_entry() {
   local out k
   out="$("$HH" example-config "$1")"
@@ -27,7 +27,7 @@ example_entry() {
   while [[ $# -gt 0 ]]; do
     k="$1"
     out="$(printf '%s\n' "$out" | VAL="$2" awk -v k="$k" \
-      'index($0, k " =") == 1 { if (ENVIRON["VAL"] != "") print k " = " ENVIRON["VAL"]; next } { print }')"
+      '/^\[\[?source\./ { tables = 1 } !tables && index($0, k " =") == 1 { if (ENVIRON["VAL"] != "") print k " = " ENVIRON["VAL"]; next } { print }')"
     shift 2
   done
   printf '%s\n' "$out"
