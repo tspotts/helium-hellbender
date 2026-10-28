@@ -7,8 +7,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
+
+func testEngine(t *testing.T) *engine.Engine {
+	t.Helper()
+	e, err := engine.New(engine.Spec{HostName: "{{ .host }}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
 
 // The production timeout is 30s, too long for an end-to-end test, so the
 // timeout alone is covered here with a short value and a Relbase that never
@@ -20,7 +30,7 @@ func TestFetchFailsTheScopeWhenRelbaseDoesNotAnswerInTime(t *testing.T) {
 	t.Cleanup(func() { close(release); srv.Close() })
 
 	start := time.Now()
-	got := Fetch("relbase", Options{URL: srv.URL + "/mysqld", Timeout: 50 * time.Millisecond})
+	got := Fetch("relbase", Options{URL: srv.URL + "/mysqld", Timeout: 50 * time.Millisecond}, testEngine(t))
 	if took := time.Since(start); took > 5*time.Second {
 		t.Fatalf("Fetch took %s, want it to give up at the timeout", took)
 	}

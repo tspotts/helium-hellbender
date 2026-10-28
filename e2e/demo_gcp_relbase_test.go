@@ -86,7 +86,7 @@ func TestDemoFleetHasGCPOnlyHosts(t *testing.T) {
 	}
 }
 
-// A Relbase host's tile has the database Attribute group: db, keyrange and
+// A Relbase host's tile has the database Row group: db, keyrange and
 // tablet_type. At least two hosts serve several databases.
 func TestDemoFleetHasRelbaseDatabaseHosts(t *testing.T) {
 	t.Parallel()
@@ -100,13 +100,13 @@ func TestDemoFleetHasRelbaseDatabaseHosts(t *testing.T) {
 			t.Errorf("%s: tiles %v, want relbase only", h.Name, sourceTypes(h))
 			continue
 		}
-		attrs := h.Sources[0].Attributes
+		rows := relRows(h)
 		for _, k := range []string{"db", "keyrange", "tablet_type"} {
-			if attrs[k] == nil {
-				t.Errorf("%s: no %s Attribute: %v", h.Name, k, attrs)
+			if rows[k] == nil {
+				t.Errorf("%s: no %s row: %v", h.Name, k, rows)
 			}
 		}
-		if dbs, ok := attrs["db"].([]any); ok && len(dbs) > 1 {
+		if dbs, ok := rows["db"].([]any); ok && len(dbs) > 1 {
 			several++
 		}
 	}
