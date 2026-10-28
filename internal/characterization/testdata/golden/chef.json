@@ -3,7 +3,6 @@
   "observations": [
     {
       "source": "corp-chef",
-      "templated": true,
       "keys": [
         "192.0.2.1",
         "node-001.example.internal"
@@ -37,7 +36,6 @@
     },
     {
       "source": "corp-chef",
-      "templated": true,
       "keys": [
         "192.0.2.2",
         "node-002.example.internal"
@@ -71,7 +69,6 @@
     },
     {
       "source": "corp-chef",
-      "templated": true,
       "keys": [
         "192.0.2.3",
         "node-003.example.internal"
@@ -105,7 +102,6 @@
     },
     {
       "source": "corp-chef",
-      "templated": true,
       "keys": [
         "node-004.example.internal"
       ],
@@ -130,7 +126,6 @@
     },
     {
       "source": "corp-chef",
-      "templated": true,
       "keys": [
         "node-005.example.internal"
       ],

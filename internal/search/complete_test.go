@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 )
 
 // src is one Source's Observation of a Host with the given Attributes.
@@ -14,22 +15,18 @@ func src(source, typ string, attrs map[string]string) model.Provenance {
 	for k, v := range attrs {
 		vals[k] = model.Values{v}
 	}
-	return model.Provenance{Source: source, SourceType: typ, Scope: "s", Attributes: vals}
+	return model.Provenance{Source: source, SourceType: typ, Scope: "s", Rows: modeltest.AttrRows(vals)}
 }
 
 var completeHosts = []model.Host{
 	{Name: "web-01", Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.1"}},
-		Labels:  []string{"group=web", "group=edge"},
-		Sources: []model.Provenance{src("inv", "inventory", map[string]string{"env": "prod", "region": "us-east1", "policy_name": "web"})}},
+		Sources: append(modeltest.LabelSources("group=web", "group=edge"), []model.Provenance{src("inv", "inventory", map[string]string{"env": "prod", "region": "us-east1", "policy_name": "web"})}...)},
 	{Name: "web-02",
-		Labels:  []string{"group=web"},
-		Sources: []model.Provenance{src("inv", "inventory", map[string]string{"env": "prod", "region": "us-east4"})}},
+		Sources: append(modeltest.LabelSources("group=web"), []model.Provenance{src("inv", "inventory", map[string]string{"env": "prod", "region": "us-east4"})}...)},
 	{Name: "db-01",
-		Labels: []string{"group=db"},
-		// two Sources both say env=prod: the Host still counts once
-		Sources: []model.Provenance{
+		Sources: append(modeltest.LabelSources("group=db"), []model.Provenance{
 			src("inv", "inventory", map[string]string{"env": "prod", "region": "europe-west1"}),
-			src("gcp1", "gcp", map[string]string{"env": "prod", "region": "europe-west1"})}},
+			src("gcp1", "gcp", map[string]string{"env": "prod", "region": "europe-west1"})}...)},
 	{Name: "dev-01",
 		Sources: []model.Provenance{src("inv", "inventory", map[string]string{"env": "dev", "region": "us-east1", "rack": "r1"})}},
 }
@@ -80,7 +77,7 @@ func TestCompleteKeysOfferTheStoredAttributeName(t *testing.T) {
 		t.Errorf("policy_: got %v", got)
 	}
 	both := NewVocabulary([]model.Host{{Name: "a", Sources: []model.Provenance{{Source: "chef", SourceType: "chef",
-		Attributes: map[string]model.Values{"policy_name": {"web"}, "policy_group": {"prod"}}}}}})
+		Rows: modeltest.AttrRows(map[string]model.Values{"policy_name": {"web"}, "policy_group": {"prod"}})}}}})
 	got := terms(both.Complete("policy_"))
 	slices.Sort(got)
 	if !reflect.DeepEqual(got, []string{"policy_group:", "policy_name:"}) {

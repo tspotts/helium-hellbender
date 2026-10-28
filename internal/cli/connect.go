@@ -56,6 +56,9 @@ func (a *app) cmdConnect(args []string) int {
 				return a.usage("--addr needs a value")
 			}
 			addr = args[i+1]
+			if err := connect.CheckAddr(addr); err != nil {
+				return a.usage(err.Error())
+			}
 			i++
 		default:
 			if isFlag(args[i]) {

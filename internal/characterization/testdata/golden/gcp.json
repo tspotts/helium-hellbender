@@ -3,7 +3,6 @@
   "observations": [
     {
       "source": "gcp",
-      "templated": true,
       "keys": [
         "10.128.0.2",
         "vm-1.us-central1-a.c.example-project.internal"
@@ -62,7 +61,6 @@
     },
     {
       "source": "gcp",
-      "templated": true,
       "keys": [
         "10.128.0.3",
         "vm-2.us-central1-b.c.example-project.internal"

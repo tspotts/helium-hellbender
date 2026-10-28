@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 )
 
 // inventoryHost is tiledHost plus a small inventory Source whose tile is far
@@ -12,7 +13,7 @@ import (
 func inventoryHost() model.Host {
 	h := tiledHost()
 	h.Sources = append(h.Sources, model.Provenance{Source: "inv", SourceType: "inventory", Scope: "s",
-		Attributes: map[string]model.Values{"a": {"1"}}})
+		Rows: modeltest.AttrRows(map[string]model.Values{"a": {"1"}})})
 	return h
 }
 

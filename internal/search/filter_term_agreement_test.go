@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 )
 
 // agreementHosts is the one Host set every case below runs over. The values
@@ -15,25 +16,21 @@ func agreementHosts() []model.Host {
 	return []model.Host{
 		{
 			Name: "g-prod", Addresses: []model.Address{{Kind: "internal", Value: "10.0.0.1"}},
-			Labels: []string{"env=prod", "tier=web"},
-			Sources: []model.Provenance{{Source: "gcp", SourceType: "gcp",
-				Attributes: map[string]model.Values{"stage": {"prod"}, "zone": {"us-east1-b"}}}},
+			Sources: append(modeltest.LabelSources("env=prod", "tier=web"), []model.Provenance{{Source: "gcp", SourceType: "gcp",
+				Rows: modeltest.AttrRows(map[string]model.Values{"stage": {"prod"}, "zone": {"us-east1-b"}})}}...),
 		},
 		{
 			Name: "g-pre", Addresses: []model.Address{{Kind: "internal", Value: "10.0.0.2"}},
-			Labels: []string{"env=preprod"},
-			Sources: []model.Provenance{{Source: "gcp", SourceType: "gcp",
-				Attributes: map[string]model.Values{"stage": {"preprod"}}}},
+			Sources: append(modeltest.LabelSources("env=preprod"), []model.Provenance{{Source: "gcp", SourceType: "gcp",
+				Rows: modeltest.AttrRows(map[string]model.Values{"stage": {"preprod"}})}}...),
 		},
 		{
-			Name: "c-prod", Labels: []string{"env=prod"},
-			Sources: []model.Provenance{{Source: "chef", SourceType: "chef",
-				Attributes: map[string]model.Values{"stage": {"prod"}}}},
+			Name: "c-prod", Sources: append(modeltest.LabelSources("env=prod"), []model.Provenance{{Source: "chef", SourceType: "chef",
+				Rows: modeltest.AttrRows(map[string]model.Values{"stage": {"prod"}})}}...),
 		},
 		{
-			Name: "c-dev", Labels: []string{"env=dev"},
-			Sources: []model.Provenance{{Source: "chef", SourceType: "chef",
-				Attributes: map[string]model.Values{"stage": {"dev"}}}},
+			Name: "c-dev", Sources: append(modeltest.LabelSources("env=dev"), []model.Provenance{{Source: "chef", SourceType: "chef",
+				Rows: modeltest.AttrRows(map[string]model.Values{"stage": {"dev"}})}}...),
 		},
 		{Name: "bare"},
 	}
@@ -72,18 +69,13 @@ func hostHighlighted(h model.Host, q Query) bool {
 			return true
 		}
 	}
-	for _, l := range h.Labels {
-		if k, v, ok := cutLabel(l); ok && marked(v, AttributeField(k)) {
-			return true
-		}
-	}
 	for _, s := range h.Sources {
 		if marked(s.Source, SourceField) {
 			return true
 		}
-		for k, vs := range s.Attributes {
-			for _, v := range vs {
-				if marked(v, AttributeField(k)) {
+		for _, r := range s.Rows {
+			for _, v := range r.Values {
+				if marked(v, AttributeField(r.Label)) {
 					return true
 				}
 			}

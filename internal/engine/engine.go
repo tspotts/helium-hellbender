@@ -93,7 +93,7 @@ func compile(name, text string) (compiled, error) {
 }
 
 // Render runs the Templates against data, the decoded response for one Host,
-// and returns its Observation with Name, Keys, Addresses, Rows and Templated
+// and returns its Observation with Name, Keys, Addresses, Rows
 // set. Null and missing values render empty. A Template that fails to execute
 // returns an error naming it.
 func (e *Engine) Render(data any) (model.Observation, error) {
@@ -104,14 +104,14 @@ func (e *Engine) render(data any, cov *Coverage) (model.Observation, error) {
 	if e.capture != nil {
 		name := e.HostName(data)
 		e.capture.add(name, data)
-		return model.Observation{Templated: true, Name: name}, nil
+		return model.Observation{Name: name}, nil
 	}
 	data = wrap(data)
 	name, err := e.hostName.run(data, "")
 	if err != nil {
 		return model.Observation{}, err
 	}
-	o := model.Observation{Templated: true, Name: firstLine(name)}
+	o := model.Observation{Name: firstLine(name)}
 	cov.note("host_name", o.Name != "")
 
 	seen := map[string]bool{}

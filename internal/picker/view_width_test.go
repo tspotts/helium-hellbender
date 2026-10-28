@@ -6,12 +6,14 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 )
 
 func TestViewNoLineIsWiderThanTheWidth(t *testing.T) {
 	h := named("web-01.a-long-subdomain.prod.example.com") // wider than the narrowest terminal, so the Host list rows are clipped
 	for i := range h.Sources {
-		h.Sources[i].Labels = []string{"team:search", "tier:frontend-long-label"}
+		h.Sources[i].Rows = modeltest.LabelRows("team:search", "tier:frontend-long-label")
 	}
 	for width := 20; width <= 80; width++ {
 		m := New(fixedHosts(h, h), "x")
