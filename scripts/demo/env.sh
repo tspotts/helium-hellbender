@@ -113,6 +113,42 @@ projects = $gcp_projects
 name = "relbase"
 type = "relbase"
 url = "$(cat "$dir/relbase/url")"
+# The Templates of the Example config's relbase entry (hh example-config).
+host_name = '{{ .host }}'
+keys = ['{{ qualified .host }}']
+[[source.row]]
+label = "dataset"
+value = '{{ .dataset }}'
+[[source.row]]
+label = "db_class"
+value = '{{ .db_class }}'
+[[source.row]]
+label = "enabled"
+value = '{{ .enabled }}'
+[[source.row]]
+label = "is_vitess_native"
+value = '{{ .is_vitess_native }}'
+[[source.row]]
+label = "side"
+value = '{{ .side }}'
+[[source.row]]
+label = "zone"
+value = '{{ .zone }}'
+[[source.row]]
+label = "db"
+value = '{{ keys .dbs }}'
+group = "database"
+optional = true
+[[source.row]]
+label = "keyrange"
+value = '{{ pluck "vt_keyrange" .vitess | uniq | sort }}'
+group = "database"
+optional = true
+[[source.row]]
+label = "tablet_type"
+value = '{{ pluck "tablet_type" .vitess | uniq | sort }}'
+group = "database"
+optional = true
 EOF
 
 export HOME="$dir/home" XDG_CACHE_HOME="$dir/xdg-cache" XDG_STATE_HOME="$dir/xdg-state"
