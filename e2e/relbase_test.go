@@ -326,7 +326,7 @@ func (f *fakeRelbase) requests() []relbaseRequest {
 // url, followed by extra config lines.
 func (e *env) relbaseConfig(url, extra string) {
 	e.t.Helper()
-	e.writeConfig(relbaseSource(url) + extra)
+	e.writeConfig(relbaseSource(url, extra))
 }
 
 // relbaseHosts returns every Host the relbase Source produced, as a Search of
@@ -337,6 +337,35 @@ func (e *env) relbaseHosts() map[string]jsonHost {
 	out := map[string]jsonHost{}
 	for _, h := range e.searchJSON("source:relbase") {
 		out[strings.SplitN(h.Name, ".", 2)[0]] = h
+	}
+	return out
+}
+
+// relRows is the first Source's stored rows as label to value (a string, or a
+// list when the row has several values).
+func relRows(h jsonHost) map[string]any {
+	out := map[string]any{}
+	for _, r := range h.Sources[0].Rows {
+		out[r.Label] = r.Values
+	}
+	return out
+}
+
+// relRow is the single-valued row label of the first Source, empty when it is
+// absent or holds several values.
+func (h jsonHost) relRow(label string) string {
+	s, _ := relRows(h)[label].(string)
+	return s
+}
+
+// relRowList is the values of the multi-valued row label, nil unless it is a
+// JSON array.
+func (h jsonHost) relRowList(label string) []string {
+	vs, _ := relRows(h)[label].([]any)
+	var out []string
+	for _, v := range vs {
+		s, _ := v.(string)
+		out = append(out, s)
 	}
 	return out
 }
@@ -378,13 +407,13 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if len(h.Sources) != 1 {
 		t.Fatalf("sources = %+v", h.Sources)
 	}
-	wantAttrs := map[string]any{
+	wantRows := map[string]any{
 		"enabled": "true", "side": "B", "db_class": "etsy_certs",
 		"dataset": "etsy_certs", "zone": "us-central1-c", "is_vitess_native": "false",
 		"db": "etsy_certs_B", "keyrange": "-", "tablet_type": "master",
 	}
-	if got := h.Sources[0].Attributes; !reflect.DeepEqual(got, wantAttrs) {
-		t.Errorf("attributes = %v, want exactly %v", got, wantAttrs)
+	if got := relRows(h); !reflect.DeepEqual(got, wantRows) {
+		t.Errorf("rows = %v, want exactly %v", got, wantRows)
 	}
 	for name, h := range hs {
 		if len(h.Labels) != 0 || len(h.Sources[0].Labels) != 0 {
@@ -394,52 +423,52 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 
 	// The disabled side of the same database is its own Host.
 	h = hs["devdbcerts001a"]
-	if h.attr("enabled") != "false" || h.attr("side") != "A" || h.attr("vitess_tablet_types") != "" {
-		t.Errorf("disabled row attributes = %v", h.Sources[0].Attributes)
+	if h.relRow("enabled") != "false" || h.relRow("side") != "A" || h.relRow("vitess_tablet_types") != "" {
+		t.Errorf("disabled row rows = %v", relRows(h))
 	}
-	if h.attr("db") != "etsy_certs_A" || h.attr("tablet_type") != "replica" {
-		t.Errorf("disabled row attributes = %v", h.Sources[0].Attributes)
+	if h.relRow("db") != "etsy_certs_A" || h.relRow("tablet_type") != "replica" {
+		t.Errorf("disabled row rows = %v", relRows(h))
 	}
 
 	// Vitess-native row.
 	h = hs["devdbindexshard001a"]
-	if h.attr("is_vitess_native") != "true" || h.attr("dataset") != "etsy_index_shard_-55" || h.attr("db_number") != "" {
-		t.Errorf("vitess-native attributes = %v", h.Sources[0].Attributes)
+	if h.relRow("is_vitess_native") != "true" || h.relRow("dataset") != "etsy_index_shard_-55" || h.relRow("db_number") != "" {
+		t.Errorf("vitess-native rows = %v", relRows(h))
 	}
-	if h.attr("db") != "vitess_native__etsy_index_shard__-55_A" || h.attr("keyrange") != "-55" || h.attr("tablet_type") != "master" {
-		t.Errorf("vitess-native attributes = %v", h.Sources[0].Attributes)
+	if h.relRow("db") != "vitess_native__etsy_index_shard__-55_A" || h.relRow("keyrange") != "-55" || h.relRow("tablet_type") != "master" {
+		t.Errorf("vitess-native rows = %v", relRows(h))
 	}
 
 	// Three databases on one host: db and keyrange each hold three values, in
 	// order, as a JSON array. tablet_type has one, so it stays a string.
 	h = hs["devdbfailover001b"]
-	if got := h.attrList("db"); !slices.Equal(got, []string{"etsy_failover_shard_001_B", "etsy_failover_shard_002_B", "etsy_failover_shard_003_B"}) {
+	if got := h.relRowList("db"); !slices.Equal(got, []string{"etsy_failover_shard_001_B", "etsy_failover_shard_002_B", "etsy_failover_shard_003_B"}) {
 		t.Errorf("three-database db = %v", got)
 	}
-	if got := h.attrList("keyrange"); !slices.Equal(got, []string{"-56", "56-ab", "ab-"}) {
+	if got := h.relRowList("keyrange"); !slices.Equal(got, []string{"-56", "56-ab", "ab-"}) {
 		t.Errorf("three-database keyrange = %v", got)
 	}
-	if h.attr("tablet_type") != "master" {
-		t.Errorf("three-database tablet_type = %v", h.Sources[0].Attributes["tablet_type"])
+	if h.relRow("tablet_type") != "master" {
+		t.Errorf("three-database tablet_type = %v", relRows(h)["tablet_type"])
 	}
-	if h.attr("dataset") != "etsy_failover_shard_001-003" {
-		t.Errorf("three-database dataset = %q", h.attr("dataset"))
+	if h.relRow("dataset") != "etsy_failover_shard_001-003" {
+		t.Errorf("three-database dataset = %q", h.relRow("dataset"))
 	}
 
 	// No vitess key: the Host is still there, with a db and no keyrange or
-	// tablet_type.
+	// tablet_type row.
 	h = hs["devdbtickets001a"]
-	if h.attr("db") != "etsy_tickets2_A" {
-		t.Errorf("no-vitess db = %v", h.Sources[0].Attributes["db"])
+	if h.relRow("db") != "etsy_tickets2_A" {
+		t.Errorf("no-vitess db = %v", relRows(h)["db"])
 	}
-	if _, ok := h.Sources[0].Attributes["keyrange"]; ok {
-		t.Errorf("no-vitess attributes = %v, want no keyrange", h.Sources[0].Attributes)
+	if _, ok := relRows(h)["keyrange"]; ok {
+		t.Errorf("no-vitess rows = %v, want no keyrange", relRows(h))
 	}
-	if h.attr("db_class") != "etsy_tickets" || h.attr("vitess_tablet_types") != "" {
-		t.Errorf("no-vitess attributes = %v", h.Sources[0].Attributes)
+	if h.relRow("db_class") != "etsy_tickets" || h.relRow("vitess_tablet_types") != "" {
+		t.Errorf("no-vitess rows = %v", relRows(h))
 	}
 
-	// Filter terms reach the Attributes, and a multi-valued one matches any of
+	// Filter terms reach the rows, and a multi-valued one matches any of
 	// its values.
 	for q, n := range map[string]int{"db_class:etsy_certs": 2, "enabled:true": 4, "tablet_type=master": 3, "side:A": 3, "keyrange:56-ab": 1, "db:etsy_failover_shard_002_B": 1} {
 		if got := len(e.searchJSON(q)); got != n {
