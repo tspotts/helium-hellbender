@@ -109,15 +109,6 @@ func TestGCPFieldsAreOptionalButMustBeAListOfNonEmptyStrings(t *testing.T) {
 	}
 }
 
-// The Chef Source goes through the engine in a later step; until then a
-// Template key on it is refused rather than silently ignored.
-func TestTemplateKeysAreNotYetValidOnChef(t *testing.T) {
-	_, err := load(t, "[[source]]\nname = \"c\"\ntype = \"chef\"\nhost_name = 'x'\n")
-	if err == nil || !strings.Contains(err.Error(), "not valid for type") {
-		t.Errorf("err = %v", err)
-	}
-}
-
 const relHead = "[[source]]\nname = \"r\"\ntype = \"relbase\"\nurl = \"https://relbase.example/mysqld\"\n"
 
 func TestTheExampleRelbaseEntryLoadsAndHasEveryTemplate(t *testing.T) {

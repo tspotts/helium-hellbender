@@ -355,7 +355,17 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if un := md.Undecoded(); len(un) > 0 {
+	var un []toml.Key
+	for _, k := range md.Undecoded() {
+		// The names inside a chef Source's `fields` table are result names, which
+		// validateChefFields checks; the decoder reports them as undecoded
+		// because Source.Fields takes the table as written.
+		if len(k) > 2 && k[0] == "source" && k[1] == "fields" {
+			continue
+		}
+		un = append(un, k)
+	}
+	if len(un) > 0 {
 		keys := make([]string, len(un))
 		for i, k := range un {
 			keys[i] = k.String()
