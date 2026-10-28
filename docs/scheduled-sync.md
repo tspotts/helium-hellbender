@@ -105,13 +105,13 @@ journalctl --user -u hh-sync.service        # the sync report and any errors
 systemctl --user list-timers hh-sync.timer  # when it last and next runs
 ```
 
-`Persistent=true` runs a missed sync when the machine next boots or wakes. A Scope that fails or is partial makes `hh sync` exit 5, so the unit shows as failed in `systemctl --user status hh-sync.service`. To keep timers running when you are logged out, run `loginctl enable-linger $USER`.
+`Persistent=true` runs a missed sync when the machine next boots or wakes. A Scope that fails makes `hh sync` exit 5, so the unit shows as failed in `systemctl --user status hh-sync.service`. To keep timers running when you are logged out, run `loginctl enable-linger $USER`.
 
 ## Notes for every scheduler
 
 - `hh sync` refetches every Source (or only those you name: `hh sync chef`), whether or not they are Stale. `stale_after` and `retry_after` only control the warning and `auto_sync`.
 - The log holds one line per Source, such as `chef: ok (3 scopes, 120 hosts, 4 excluded)`. Failures appear there too.
-- `hh sync` exits 5 if any Scope failed or was partial, which cron ignores (systemd marks the unit failed). To be told, wrap the command in a small script that checks the exit code and alerts you.
+- `hh sync` exits 5 if any Scope failed, which cron ignores (systemd marks the unit failed). To be told, wrap the command in a small script that checks the exit code and alerts you.
 - If another sync is running, `hh sync` waits for it, then exits 0 without syncing again.
 - GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when the job runs, and readable by it: `HOME` (or `CLOUDSDK_CONFIG`, or `GOOGLE_APPLICATION_CREDENTIALS`) must point at the right place. `hh` reads the file and never runs `gcloud`. Chef Sources need their client key file readable by the job (and, in profile mode, `~/.chef/credentials`, so `HOME` or `CHEF_HOME` must point at the right place); no tool is involved. Relbase Sources need only network access to the Relbase server: no tool and no credentials.
 - The job runs as you, so it uses your config, your Cache and your credentials. A different user would build a separate Cache.

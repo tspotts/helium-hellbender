@@ -9,7 +9,7 @@ import (
 
 // tpl is an Observation as the Template engine produces it.
 func tpl(source string, order int, name string, keys ...string) model.Observation {
-	o := model.Observation{Source: source, SourceType: "inventory", SourceOrder: order, Scope: "s", Name: name, Templated: true, Keys: keys}
+	o := model.Observation{Source: source, SourceType: "inventory", SourceOrder: order, Scope: "s", Name: name, Keys: keys}
 	for _, k := range keys {
 		if a, ok := model.AddressOfKey(k); ok {
 			o.Addresses = append(o.Addresses, a)
@@ -29,7 +29,7 @@ func TestObservationsSharingAnyRenderedKeyAreOneHost(t *testing.T) {
 	}
 }
 
-func TestATemplatedObservationLinksOnlyThroughItsKeys(t *testing.T) {
+func TestAnObservationLinksOnlyThroughItsKeys(t *testing.T) {
 	// Same qualified name and no key: nothing links them.
 	hosts := Hosts([]model.Observation{
 		tpl("a", 0, "web1.example.com"),

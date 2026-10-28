@@ -49,7 +49,7 @@ func NewFreshness(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time)
 }
 
 // ScopeStale reports whether a Scope is Stale: older than its threshold, its
-// last Sync failed or was partial, or its Source's Exclusion, query or url
+// last Sync failed, or its Source's Exclusion, query or url
 // changed since. A Scope not in the Cache is not Stale.
 func (f *Freshness) ScopeStale(k model.ScopeKey) bool {
 	s, ok := f.scopes[k]

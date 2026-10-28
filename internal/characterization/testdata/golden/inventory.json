@@ -3,7 +3,6 @@
   "observations": [
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "mail.example.com"
       ],
@@ -18,7 +17,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "foo.example.com"
       ],
@@ -39,7 +37,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "bar.example.com"
       ],
@@ -60,7 +57,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "one.example.com"
       ],
@@ -81,7 +77,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "two.example.com"
       ],
@@ -102,7 +97,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "three.example.com"
       ],
@@ -123,7 +117,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "rows": [
         {
           "label": "group",
@@ -139,7 +132,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "other1.example.com"
       ],
@@ -168,7 +160,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "other2.example.com"
       ],
@@ -197,7 +188,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "192.0.2.50"
       ],
@@ -226,7 +216,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "www01.example.com"
       ],
@@ -247,7 +236,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "www02.example.com"
       ],
@@ -268,7 +256,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "keys": [
         "www03.example.com"
       ],
@@ -289,7 +276,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "rows": [
         {
           "label": "group",
@@ -317,7 +303,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "rows": [
         {
           "label": "group",
@@ -348,7 +333,6 @@
     },
     {
       "source": "inventory",
-      "templated": true,
       "rows": [
         {
           "label": "group",

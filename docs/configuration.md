@@ -92,7 +92,7 @@ The six Picker keys `picker_layout`, `picker_highlight`, `picker_selection`, `ti
 | `stale_after` | `"12h"` | How old a Scope's data may get before it is Stale. |
 | `retry_after` | `"1h"` | Backoff before retrying a Scope whose last Sync failed. |
 | `warn_stale` | `true` | Warn on a terminal when cached data is Stale. See the [demo](assets/demos/stale_warning.gif). |
-| `address_preference` | unset | Order of `ansible_host`, `internal`, `external`, `name`. Unset means an FQDN first, then that order. See the [demo](assets/demos/address_preference.gif). |
+| `address_preference` | unset | Order of `internal`, `external`, `name`. `ansible_host` is a load error. Unset means an FQDN first, then that order. See the [demo](assets/demos/address_preference.gif). |
 | `probe_ssh_config` | `true` | Check your ssh config for a block for the host, and connect by plain name when one exists. |
 | `picker_layout` | `"stacked"` | Picker Layout: `"stacked"` puts the Host detail below the Host list; `"side-by-side"` puts it in a pane to the right; `"auto"` is side by side when the terminal is at least 100 columns wide and stacked when narrower. See [ui.md](ui.md) for the three values side by side: [stacked](assets/demos/picker_layout_stacked.gif), [side-by-side](assets/demos/picker_layout_side-by-side.gif) and [auto](assets/demos/picker_layout_auto.gif). |
 | `tile_flow` | `"strips"` | How the Host detail arranges Source tiles: `"strips"` draws Tile strips whose tiles share a height; `"columns"` draws every tile at the size it needs in Tile columns, filled in tile order; `"packed-columns"` does the same in columns of balanced height, a later small tile filling a gap under an earlier column. See [ui.md](ui.md#tile-flows) for the three side by side: [strips](assets/demos/tile_flow_strips.gif), [columns](assets/demos/tile_flow_columns.gif) and [packed-columns](assets/demos/tile_flow_packed-columns.gif). |
@@ -129,7 +129,7 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef`
 | --- | --- |
 | `paths` | Required. List of file globs; `~` is expanded. |
 
-**`gcp`** lists Compute instances. Set at least one of `projects`, `folders` or `organizations`; folders and organizations are walked recursively.
+**`gcp`** lists Compute instances. A GCP instance has no project field, so a Template reads the project from a resource URL with `project_of` (`{{ .zone | project_of }}`). Design notes and the original spec called this function `project_of_zone`; the shipped name is `project_of`. Set at least one of `projects`, `folders` or `organizations`; folders and organizations are walked recursively.
 
 | Key | Meaning |
 | --- | --- |
@@ -287,4 +287,4 @@ Merging by FQDN (so that a Relbase row and the GCP instance of that name are one
 
 ## How syncing works
 
-`hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file, one Chef server or one Relbase server) is Stale when its data is older than `stale_after`, its last Sync failed or was partial, or its `exclude_hosts`, its Chef or Relbase `query`, its Chef `chef_server_url`, or its Relbase `url` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.
+`hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file, one Chef server or one Relbase server) is Stale when its data is older than `stale_after`, its last Sync failed, or its `exclude_hosts`, its Chef or Relbase `query`, its Chef `chef_server_url`, or its Relbase `url` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.

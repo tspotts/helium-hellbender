@@ -19,24 +19,23 @@ import (
 
 // Report summarizes one Source's sync.
 type Report struct {
-	Source  string
-	Scopes  int
-	Failed  int
-	Partial int
-	Hosts   int
+	Source string
+	Scopes int
+	Failed int
+	Hosts  int
 	// Excluded counts the Observations the Source's Exclusion dropped; Hosts
 	// counts only those kept.
 	Excluded int
 	// Duration is the wall-clock time the Source's fetch took; its Scopes may
 	// run concurrently, so it is not the sum of their Sync durations.
 	Duration time.Duration
-	Errors   []string // "<scope>: <message>" for each failed or partial Scope
+	Errors   []string // "<scope>: <message>" for each failed Scope
 	// Warnings are "<scope>: <message>" for Scopes that synced ok with caveats.
 	Warnings []string
 }
 
 // OK reports whether every Scope synced cleanly.
-func (r Report) OK() bool { return r.Failed == 0 && r.Partial == 0 }
+func (r Report) OK() bool { return r.Failed == 0 }
 
 // AllFailed reports whether no Scope of the Source synced.
 func (r Report) AllFailed() bool { return r.Scopes > 0 && r.Failed == r.Scopes }
@@ -236,9 +235,6 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 			case model.StatusFailed:
 				rep.Failed++
 				rep.Errors = append(rep.Errors, res.Scope+": "+res.Err)
-			case model.StatusPartial:
-				rep.Partial++
-				rep.Errors = append(rep.Errors, res.Scope+": "+res.Err)
 			}
 		}
 		// Record the adapter's state only once its results are in the Cache.
@@ -338,7 +334,7 @@ func (ex exclusion) matches(name string) bool {
 // order carries no meaning; key and row order do. A row's optional flag only
 // silences a warning, so it is not part of it. Nothing configured gives "",
 // which is also what a Source with no recorded fingerprint reads as. A
-// fingerprint recorded by an older build never matches a Templated Source's,
+// fingerprint recorded by an older build never matches a Source's,
 // which is deliberate: there is no back-compat, the Scope is refetched once.
 func fetchFingerprint(src config.Source) string {
 	type row struct {

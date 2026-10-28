@@ -326,10 +326,10 @@ func TestDifference2ConnectFollowsSourceOrder(t *testing.T) {
 	const ip = "10.0.0.5"
 	// The Example config lists inventory, chef, relbase, gcp.
 	invObs := model.Observation{Source: "inventory", SourceType: "inventory", SourceOrder: 0, Scope: "s",
-		Name: "web1.example.com", Templated: true, Keys: []string{ip},
+		Name: "web1.example.com", Keys: []string{ip},
 		Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
 	chefObs := model.Observation{Source: "chef", SourceType: "chef", SourceOrder: 1, Scope: "chef",
-		Name:      "web1.a.b.corp.example.com",
+		Name: "web1.a.b.corp.example.com", Keys: []string{ip},
 		Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
 	hosts := merge.Hosts([]model.Observation{chefObs, invObs})
 	if len(hosts) != 1 {
@@ -345,7 +345,7 @@ func TestDifference2ConnectFollowsSourceOrder(t *testing.T) {
 
 	// GCP's internal name wins when the user lists gcp first.
 	g := model.Observation{Source: "gcp", SourceType: "gcp", SourceOrder: 0, Scope: "p", Project: "p",
-		Name: "web1.us-central1-a.c.p.internal", Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
+		Name: "web1.us-central1-a.c.p.internal", Keys: []string{ip}, Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
 	if h := merge.Hosts([]model.Observation{chefObs, g}); len(h) != 1 || h[0].Name != g.Name {
 		t.Errorf("hosts = %+v, want GCP's name from the earliest entry", h)
 	}
@@ -354,9 +354,9 @@ func TestDifference2ConnectFollowsSourceOrder(t *testing.T) {
 	// address comes first although its value sorts later.
 	const fq = "db1.us-central1-c.c.p.internal"
 	g2 := model.Observation{Source: "gcp", SourceType: "gcp", SourceOrder: 3, Scope: "p", Project: "p", Name: fq,
-		Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.1.1.1"}}}
+		Keys: []string{fq, "10.1.1.1"}, Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.1.1.1"}}}
 	r := model.Observation{Source: "relbase", SourceType: "relbase", SourceOrder: 2, Scope: "relbase", Name: fq,
-		Addresses: []model.Address{{Kind: model.KindName, Value: fq}, {Kind: model.KindInternal, Value: "10.1.1.2"}}}
+		Keys: []string{fq, "10.1.1.2"}, Addresses: []model.Address{{Kind: model.KindName, Value: fq}, {Kind: model.KindInternal, Value: "10.1.1.2"}}}
 	// Linked by the shared qualified name.
 	h := merge.Hosts([]model.Observation{g2, r})
 	if len(h) != 1 || len(h[0].Addresses) != 3 {
