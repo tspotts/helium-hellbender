@@ -319,6 +319,7 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 	base := c.computeBase() + "/compute/v1/projects/" + url.PathEscape(project) + "/aggregated/instances"
 	token := ""
 	unreachable := map[string]bool{}
+	cov := opts.Engine.NewCoverage()
 	finish := func() model.ScopeResult {
 		if len(unreachable) > 0 {
 			// A partial answer fails the whole Scope: the Observations of the
@@ -330,6 +331,7 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 			sort.Strings(zones)
 			return failed(fmt.Errorf("zones unreachable: %s", strings.Join(zones, ", ")))
 		}
+		sr.Warnings = cov.Warnings()
 		return sr
 	}
 	for {
@@ -354,7 +356,7 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 		sort.Strings(zones)
 		for _, z := range zones {
 			for _, in := range page.Items[z].Instances {
-				o, err := opts.Engine.Render(in)
+				o, err := cov.Render(in)
 				if err != nil {
 					name, _ := in["name"].(string)
 					return failed(fmt.Errorf("instance %s: %w", name, err))
