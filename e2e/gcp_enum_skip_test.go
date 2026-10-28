@@ -22,12 +22,6 @@ func (f *fakeGCP) okProject(p, host string) {
 	f.set(p, 200, gcpItems("", map[string][]string{"z": {gcpInstance(host, "z", "10.0.0.1", "prod")}}))
 }
 
-// partialProject answers with a zone the API could not reach, so the Scope is
-// partial (Stale) but not failed.
-func (f *fakeGCP) partialProject(p, host string) {
-	f.set(p, 200, gcpItems(`"zones/z2"`, map[string][]string{"z": {gcpInstance(host, "z", "10.0.0.1", "prod")}}))
-}
-
 func folderConfig(settings, extra string) string {
 	return "[settings]\nretry_after = \"0s\"\n" + settings + "\n[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nfolders = [\"100\"]\n" + extra + gcpT()
 }
@@ -40,9 +34,11 @@ func TestBackgroundSyncSkipsEnumerationWhileLastEnumerationIsFresh(t *testing.T)
 	e.writeConfig(folderConfig("", ""))
 	f.set("/v3/projects", 200, projectsBody("proj-a", "proj-b"))
 	f.okProject("proj-a", "host-a")
-	f.partialProject("proj-b", "host-b")
+	f.okProject("proj-b", "host-b")
 	e.runC("sync")
-	f.okProject("proj-b", "host-b-new")
+	// A project that has never been synced is due; the fresh ones are not.
+	f.okProject("proj-c", "host-c")
+	e.writeConfig(folderConfig("", "projects = [\"proj-c\"]\n"))
 	f.resetRequests()
 
 	if r := e.runC("sync", "--background"); r.code != 0 {
@@ -52,9 +48,12 @@ func TestBackgroundSyncSkipsEnumerationWhileLastEnumerationIsFresh(t *testing.T)
 		t.Errorf("background sync enumerated:\n%s", got)
 	}
 	got := f.requested()
-	contains(t, got, "/projects/proj-b/")
+	contains(t, got, "/projects/proj-c/")
 	notContains(t, got, "/projects/proj-a/")
-	contains(t, e.runC("search").stdout, "host-b-new")
+	notContains(t, got, "/projects/proj-b/")
+	out := e.runC("search").stdout
+	contains(t, out, "host-a")
+	contains(t, out, "host-c")
 }
 
 func TestBackgroundSyncEnumeratesOnceLastEnumerationIsOlderThanSourceStaleAfter(t *testing.T) {
@@ -88,7 +87,7 @@ func TestExplicitSyncEnumeratesEveryTimeAndRefreshesTheTimestamp(t *testing.T) {
 	e.gcpEnv(f)
 	e.writeConfig(folderConfig("stale_after = \"2s\"", ""))
 	f.set("/v3/projects", 200, projectsBody("proj-a"))
-	f.partialProject("proj-a", "host-a")
+	f.okProject("proj-a", "host-a")
 	e.runC("sync")
 	time.Sleep(1200 * time.Millisecond)
 	f.resetRequests()
@@ -98,11 +97,10 @@ func TestExplicitSyncEnumeratesEveryTimeAndRefreshesTheTimestamp(t *testing.T) {
 	f.resetRequests()
 
 	// 2.4s after the first sync but 1.2s after the explicit one: still fresh.
-	e.runC("sync", "--background") // exits 5: the project is partial again
+	e.runC("sync", "--background")
 	if got := f.v3Requested(); got != "" {
 		t.Errorf("explicit sync did not refresh the timestamp; background enumerated:\n%s", got)
 	}
-	contains(t, f.requested(), "/projects/proj-a/")
 }
 
 func TestFailedProjectScopeForcesEnumerationAndDeletedProjectIsPruned(t *testing.T) {
@@ -159,8 +157,8 @@ func TestSkippedEnumerationKeepsCachedProjectsAndMergesEditedProjects(t *testing
 	e.gcpEnv(f)
 	e.writeConfig(folderConfig("", ""))
 	f.set("/v3/projects", 200, projectsBody("found-1", "found-2"))
-	f.partialProject("found-1", "host-1")
-	f.partialProject("found-2", "host-2")
+	f.okProject("found-1", "host-1")
+	f.okProject("found-2", "host-2")
 	f.okProject("explicit", "host-explicit")
 	e.runC("sync")
 	f.set("/v3/projects", 403, gcpDenied)
@@ -169,13 +167,12 @@ func TestSkippedEnumerationKeepsCachedProjectsAndMergesEditedProjects(t *testing
 	e.writeConfig(folderConfig("", "projects = [\"explicit\"]\n"))
 	f.resetRequests()
 
-	e.runC("sync", "--background") // exits 5: the found projects are partial again
+	e.runC("sync", "--background")
 	if got := f.v3Requested(); got != "" {
 		t.Errorf("background sync enumerated:\n%s", got)
 	}
 	got := f.requested()
-	contains(t, got, "/projects/found-1/")
-	contains(t, got, "/projects/found-2/")
+	notContains(t, got, "/projects/found-1/") // fresh, and still known from the cache
 	contains(t, got, "/projects/explicit/")
 	notContains(t, got, "folders")
 	out := e.runC("search").stdout
@@ -200,14 +197,14 @@ func TestEditingDiscoveryConfigForcesBackgroundEnumeration(t *testing.T) {
 			e := newEnv(t)
 			f := newFakeGCP(t)
 			e.gcpEnv(f)
-			first := "include = [\"proj-*\"]\n" + gcpT()
+			first := "include = [\"proj-*\"]\n"
 			e.writeConfig(folderConfig("", first))
 			f.set("/v3/projects", 200, projectsBody("proj-a"))
 			f.okProject("proj-a", "host-a")
 			e.runC("sync")
 			cfg := folderConfig("", tt.extra)
 			if tt.name == "added folder" {
-				cfg = "[settings]\nretry_after = \"0s\"\n\n[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nfolders = [\"100\", \"300\"]\ninclude = [\"proj-*\"]\n"
+				cfg = "[settings]\nretry_after = \"0s\"\n\n[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nfolders = [\"100\", \"300\"]\ninclude = [\"proj-*\"]\n" + gcpT()
 			}
 			e.writeConfig(cfg)
 			f.resetRequests()

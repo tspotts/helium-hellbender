@@ -135,6 +135,33 @@ if [[ -n "${HH_LIVE_GCP_PROJECT:-}" ]]; then
   {
     printf '[[source]]\nname = "gcp-live"\ntype = "gcp"\nprojects = ["%s"]\n' "$gcp_project"
     [[ -n "${HH_LIVE_GCP_QUOTA_PROJECT:-}" ]] && printf 'quota_project = "%s"\n' "$HH_LIVE_GCP_QUOTA_PROJECT"
+    # The Example config's gcp Templates (hh example-config, the gcp entry).
+    cat <<'EOF'
+fields = ["id", "name", "zone", "machineType", "labels", "networkInterfaces(networkIP,accessConfigs/natIP)"]
+host_name = '{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal'
+keys = [
+'''{{ range .networkInterfaces }}{{ .networkIP }}
+{{ range .accessConfigs }}{{ .natIP }}
+{{ end }}{{ end }}''',
+'{{ qualified host_name }}',
+]
+[[source.row]]
+label = "instance_id"
+value = '{{ .id }}'
+[[source.row]]
+label = "machine_type"
+value = '{{ .machineType | basename }}'
+[[source.row]]
+label = "project"
+value = '{{ .zone | project_of }}'
+[[source.row]]
+label = "zone"
+value = '{{ .zone | basename }}'
+[[source.row]]
+group = "labels"
+value = '''{{ range $k, $v := .labels }}{{ $k }}={{ $v }}
+{{ end }}'''
+EOF
   } >"$gcp_cfg"
   rc=0
   "$HH" --config "$gcp_cfg" sync gcp-live || rc=$?
