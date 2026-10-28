@@ -157,7 +157,7 @@ func TestUsageTextNamesEverySettingFlag(t *testing.T) {
 // bool flag takes no value; every command offers the Setting flags.
 func TestCompletionSkipsTheValueOfAValueFlag(t *testing.T) {
 	t.Parallel()
-	const subs = "sync search sources connect clear-cache completion example-config"
+	const subs = "sync search sources sample connect clear-cache completion example-config"
 	for _, shell := range []string{"bash", "zsh"} {
 		complete := completer(t, shell)
 		for _, tc := range []struct {

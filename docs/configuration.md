@@ -270,9 +270,12 @@ query = "db_class=etsy_certs&side=A"
 | --- | --- | --- |
 | Config | `~/.config/hh/config.toml` | `--config`, `HH_CONFIG`, `XDG_CONFIG_HOME` |
 | Cache (SQLite) | `~/.cache/hh/cache.db` | `XDG_CACHE_HOME` |
+| Samples (`hh sample`) | `~/.cache/hh/samples/<source>.json` | `XDG_CACHE_HOME` |
 | Background sync log | `~/.local/state/hh/sync.log` | `XDG_STATE_HOME` |
 
 The Cache is disposable. `hh clear-cache` deletes it and `hh sync` refills it. `HH_GCP_ENDPOINT` exists only in test builds; the shipped binary ignores it.
+
+`hh sample <source> [--count N] [--host NAME] [--scope SCOPE]` fetches the Source live and saves a Sample: the raw responses of the first N Hosts (default 3, in name order), or of the one Host `host_name` names `NAME`, from the one Scope named. It prints every path in the Sample with an example value, in the syntax `fields` takes: `a.b.c` (or `["a", "b.c"]` when a key contains a dot) for Chef and the other Sources, `a/b/c` for GCP, which reads through lists. Chef is asked for whole nodes and the paths are those of the merged node; GCP is asked for whole instances. A Scope that fails is reported and the others are still sampled. The Sample is private (mode 0600), is never part of the Cache, and `hh clear-cache` leaves it.
 
 ## Upgrading
 

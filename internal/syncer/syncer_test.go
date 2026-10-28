@@ -12,6 +12,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	_ "modernc.org/sqlite"
 )
@@ -23,6 +24,11 @@ type fakeAdapter struct {
 	authoritative bool
 	state         string
 	got           request
+}
+
+// sample is never used by these tests: Sync does not sample.
+func (f *fakeAdapter) sample(config.Source, SampleRequest, *engine.Engine) (SampleResult, error) {
+	return SampleResult{}, nil
 }
 
 func (f *fakeAdapter) fetch(src config.Source, req request) fetched {
