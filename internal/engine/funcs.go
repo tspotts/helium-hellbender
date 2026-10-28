@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"net/netip"
+	"reflect"
 	"sort"
 	"strings"
 	"text/template"
@@ -91,6 +92,11 @@ func toList(s []string) list {
 func funcs(name string) template.FuncMap {
 	return template.FuncMap{
 		"host_name": func() string { return name },
+		// index, slice and len replace the builtins of the same names, which
+		// fail on a missing value: here it stays missing (story 22).
+		"index": safeIndex,
+		"slice": safeSlice,
+		"len":   safeLen,
 		// qualified is the value lower-cased, trimmed and without a trailing
 		// dot when it is a dotted name or an IP address, and empty otherwise:
 		// a short name such as web1 could be anyone's, so it links nothing.
@@ -145,6 +151,98 @@ func funcs(name string) template.FuncMap {
 			return toList(out)
 		},
 	}
+}
+
+// safeIndex is index that reads a missing value, an absent key or an
+// out-of-range position as missing (nil) instead of failing.
+func safeIndex(item any, idx ...any) any {
+	cur := item
+	for _, i := range idx {
+		if cur == nil {
+			return nil
+		}
+		v := reflect.ValueOf(cur)
+		switch v.Kind() {
+		case reflect.Map:
+			k := reflect.ValueOf(i)
+			if !k.IsValid() || !k.Type().AssignableTo(v.Type().Key()) {
+				if !k.IsValid() || !k.Type().ConvertibleTo(v.Type().Key()) {
+					return nil
+				}
+				k = k.Convert(v.Type().Key())
+			}
+			e := v.MapIndex(k)
+			if !e.IsValid() {
+				return nil
+			}
+			cur = e.Interface()
+		case reflect.Slice, reflect.Array, reflect.String:
+			n, ok := asInt(i)
+			if !ok || n < 0 || n >= v.Len() {
+				return nil
+			}
+			cur = v.Index(n).Interface()
+		default:
+			return nil
+		}
+	}
+	return cur
+}
+
+// safeSlice is slice that reads a missing value or an out-of-range bound as
+// missing (nil) instead of failing.
+func safeSlice(item any, idx ...any) any {
+	if item == nil || len(idx) > 2 {
+		return nil
+	}
+	v := reflect.ValueOf(item)
+	switch v.Kind() {
+	case reflect.Slice, reflect.String:
+	default:
+		return nil
+	}
+	lo, hi := 0, v.Len()
+	if len(idx) > 0 {
+		n, ok := asInt(idx[0])
+		if !ok {
+			return nil
+		}
+		lo = n
+	}
+	if len(idx) > 1 {
+		n, ok := asInt(idx[1])
+		if !ok {
+			return nil
+		}
+		hi = n
+	}
+	if lo < 0 || hi < lo || hi > v.Len() {
+		return nil
+	}
+	return v.Slice(lo, hi).Interface()
+}
+
+// safeLen is len that reads a missing value as empty.
+func safeLen(item any) int {
+	if item == nil {
+		return 0
+	}
+	switch v := reflect.ValueOf(item); v.Kind() {
+	case reflect.Map, reflect.Slice, reflect.Array, reflect.String:
+		return v.Len()
+	}
+	return 0
+}
+
+func asInt(v any) (int, bool) {
+	r := reflect.ValueOf(v)
+	switch r.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return int(r.Int()), true
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return int(r.Uint()), true
+	}
+	return 0, false
 }
 
 func sortedKeys(m map[string]any) []string {
