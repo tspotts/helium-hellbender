@@ -64,10 +64,55 @@ func TestOptionalAndGroupAreRead(t *testing.T) {
 	}
 }
 
-// The other Source types go through the engine in later steps; until then a
-// Template key on them is refused rather than silently ignored.
-func TestTemplateKeysAreNotYetValidOnTheOtherSourceTypes(t *testing.T) {
-	_, err := load(t, "[[source]]\nname = \"g\"\ntype = \"gcp\"\nprojects = [\"p\"]\nhost_name = 'x'\n")
+const gcpHead = "[[source]]\nname = \"g\"\ntype = \"gcp\"\nprojects = [\"p\"]\n"
+
+func TestTheExampleGCPEntryLoadsWithItsFields(t *testing.T) {
+	cfg, err := load(t, gcpHead+ExampleTemplates("gcp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := cfg.Sources[0]
+	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || len(s.Rows) == 0 {
+		t.Errorf("source = %+v, want host_name, keys and rows from the Example", s)
+	}
+	if len(s.GCPFields()) == 0 {
+		t.Errorf("the Example gcp entry lists no fields")
+	}
+}
+
+func TestGCPNeedsTemplatesAndPointsAtExampleConfig(t *testing.T) {
+	_, err := load(t, gcpHead)
+	if err == nil || !strings.Contains(err.Error(), "host_name") || !strings.Contains(err.Error(), "hh example-config") {
+		t.Errorf("err = %v, want host_name missing, pointing at hh example-config", err)
+	}
+}
+
+func TestGCPFieldsAreOptionalButMustBeAListOfNonEmptyStrings(t *testing.T) {
+	ok := "host_name = '{{ .name }}'\nkeys = []\n"
+	if cfg, err := load(t, gcpHead+ok); err != nil || len(cfg.Sources[0].GCPFields()) != 0 {
+		t.Errorf("no fields: err = %v", err)
+	}
+	if cfg, err := load(t, gcpHead+ok+"fields = [\"name\", \"zone\"]\n"); err != nil || len(cfg.Sources[0].GCPFields()) != 2 {
+		t.Errorf("two fields: err = %v", err)
+	}
+	for name, body := range map[string]string{
+		"a map":       "fields = { a = \"b\" }\n",
+		"a string":    "fields = \"name\"\n",
+		"empty entry": "fields = [\"name\", \"\"]\n",
+		"non-string":  "fields = [\"name\", 3]\n",
+		"empty list":  "fields = []\n",
+		"duplicate":   "fields = [\"name\", \"name\"]\n",
+	} {
+		if _, err := load(t, gcpHead+ok+body); err == nil || !strings.Contains(err.Error(), "fields") {
+			t.Errorf("%s: err = %v, want it to mention fields", name, err)
+		}
+	}
+}
+
+// The Chef Source goes through the engine in a later step; until then a
+// Template key on it is refused rather than silently ignored.
+func TestTemplateKeysAreNotYetValidOnChef(t *testing.T) {
+	_, err := load(t, "[[source]]\nname = \"c\"\ntype = \"chef\"\nhost_name = 'x'\n")
 	if err == nil || !strings.Contains(err.Error(), "not valid for type") {
 		t.Errorf("err = %v", err)
 	}

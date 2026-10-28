@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/gcp"
 )
 
@@ -79,4 +81,27 @@ func instance(name, zone, ip string) map[string]any {
 
 func zoneItems(zone string, insts ...any) map[string]any {
 	return map[string]any{"zones/" + zone: map[string]any{"instances": insts}}
+}
+
+// exampleEngine is the Template engine for the Example config's gcp entry.
+func exampleEngine(t *testing.T) *engine.Engine {
+	t.Helper()
+	src, ok := config.ExampleSource("gcp")
+	if !ok {
+		t.Fatal("the Example config has no gcp entry")
+	}
+	e, err := engine.New(src.TemplateSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// fetch runs gcp.Fetch with the Example's Templates unless opts has its own.
+func fetch(t *testing.T, opts gcp.Options, c *gcp.Client) gcp.Result {
+	t.Helper()
+	if opts.Engine == nil {
+		opts.Engine = exampleEngine(t)
+	}
+	return gcp.Fetch(context.Background(), "gcp", opts, c)
 }

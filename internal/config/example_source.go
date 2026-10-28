@@ -43,9 +43,13 @@ func ExampleTemplates(typ string) string {
 	if s.Keys != nil {
 		enc.Encode(map[string][]string{"keys": *s.Keys}) //nolint:errcheck
 	}
-	if s.Fields != nil && len(s.Fields.Map) > 0 {
+	switch f := s.Fields.(type) {
+	case nil:
+	case map[string]any: // chef: a table of result names to paths
 		b.WriteString("[source.fields]\n")
-		enc.Encode(s.Fields.Map) //nolint:errcheck
+		enc.Encode(f) //nolint:errcheck
+	default: // gcp: a list
+		enc.Encode(map[string]any{"fields": f}) //nolint:errcheck
 	}
 	for _, r := range s.Rows {
 		b.WriteString("[[source.row]]\n")

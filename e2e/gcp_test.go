@@ -106,8 +106,14 @@ func (f *fakeGCP) set(project string, status int, body string) {
 }
 
 func gcpInstance(name, zone, ip, env string) string {
-	return fmt.Sprintf(`{"name":%q,"status":"RUNNING","zone":"https://x/zones/%s","labels":{"env":%q},"networkInterfaces":[{"networkIP":%q}]}`,
-		name, zone, env, ip)
+	return gcpInstanceIn("p", name, zone, ip, env)
+}
+
+// gcpInstanceIn is an instance of the project, which its zone URL names; the
+// Example's host_name reads the project from there.
+func gcpInstanceIn(project, name, zone, ip, env string) string {
+	return fmt.Sprintf(`{"name":%q,"status":"RUNNING","zone":"https://x/projects/%s/zones/%s","labels":{"env":%q},"networkInterfaces":[{"networkIP":%q}]}`,
+		name, project, zone, env, ip)
 }
 
 func gcpItems(unreachables string, zones map[string][]string) string {
@@ -156,7 +162,7 @@ name = "gcp"
 type = "gcp"
 projects = ["proj-a", "proj-b"]
 workers = 2
-`)
+` + gcpT())
 	f.set("proj-a", 200, gcpItems("", map[string][]string{
 		"us-c1-a": {gcpInstance("web-1", "us-c1-a", "10.0.0.1", "prod")},
 		"eu-w1-b": {gcpInstance("web-2", "eu-w1-b", "10.0.0.2", "prod")},
@@ -200,17 +206,18 @@ workers = 2
 	if r.code != 5 {
 		t.Fatalf("sync exit = %d, want 5: %+v", r.code, r)
 	}
-	contains(t, r.stdout, "gcp: partial")
 	contains(t, r.stdout, "proj-a: zones unreachable: eu-w1-b")
 	contains(t, r.stdout, "proj-b: no access")
 
+	// Difference 4: the partial answer failed the whole Scope, so none of it
+	// replaced the old data, which stays and shows as stale.
 	r = e.runC("search")
-	contains(t, r.stdout, "web-3")    // answered zone replaced
-	notContains(t, r.stdout, "web-1") // dead host in answered zone is gone
-	contains(t, r.stdout, "web-2")    // unreachable zone retained
-	contains(t, r.stdout, "db-1")     // failed project keeps old data
+	notContains(t, r.stdout, "web-3")
+	contains(t, r.stdout, "web-1")
+	contains(t, r.stdout, "web-2")
+	contains(t, r.stdout, "db-1")
 	for _, l := range strings.Split(r.stdout, "\n") {
-		if strings.HasPrefix(l, "db-1") || strings.HasPrefix(l, "web-2") {
+		if strings.HasPrefix(l, "db-1") || strings.HasPrefix(l, "web-") {
 			contains(t, l, "(stale)")
 		}
 	}

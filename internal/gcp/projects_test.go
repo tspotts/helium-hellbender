@@ -1,7 +1,6 @@
 package gcp_test
 
 import (
-	"context"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -29,7 +28,7 @@ func emptyProjects(f *fakeAPI, names ...string) {
 func TestIncludeExcludeGlobsFilterProjectIDs(t *testing.T) {
 	f := newFake(t)
 	emptyProjects(f, "prod-web", "prod-db", "prod-scratch", "lab-1")
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{
+	res := fetch(t, gcp.Options{
 		Projects: []string{"prod-web", "prod-db", "prod-scratch", "lab-1"},
 		Include:  []string{"prod-*"}, Exclude: []string{"*-scratch"},
 	}, f.client())
@@ -66,7 +65,7 @@ func TestFolderEnumerationRecursesAndMergesWithExplicitProjects(t *testing.T) {
 	})
 	emptyProjects(f, "in-folder-1", "in-folder-2", "in-subfolder", "explicit", "in-org")
 
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{
+	res := fetch(t, gcp.Options{
 		Projects: []string{"explicit"}, Folders: []string{"100"}, Organizations: []string{"9"},
 	}, f.client())
 
@@ -82,7 +81,7 @@ func TestFolderEnumerationRecursesAndMergesWithExplicitProjects(t *testing.T) {
 func TestNoEnumerationCallsWithoutFoldersOrOrganizations(t *testing.T) {
 	f := newFake(t)
 	emptyProjects(f, "p")
-	gcp.Fetch(context.Background(), "gcp", gcp.Options{Projects: []string{"p"}}, f.client())
+	fetch(t, gcp.Options{Projects: []string{"p"}}, f.client())
 	for _, r := range f.requests {
 		if strings.HasPrefix(r.URL.Path, "/v3/") {
 			t.Errorf("unexpected enumeration request %s", r.URL)
@@ -96,7 +95,7 @@ func TestEnumerationFailureIsReportedAndMarksResultNotAuthoritative(t *testing.T
 	f.json("/v3/folders", 403, forbiddenBody)
 	emptyProjects(f, "explicit")
 
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{
+	res := fetch(t, gcp.Options{
 		Projects: []string{"explicit"}, Folders: []string{"100"},
 	}, f.client())
 
@@ -135,7 +134,7 @@ func TestWorkerPoolBoundsConcurrency(t *testing.T) {
 			w.Write([]byte(`{}`))
 		})
 	}
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{Projects: names, Workers: 2}, f.client())
+	res := fetch(t, gcp.Options{Projects: names, Workers: 2}, f.client())
 	if got := scopeNames(res); got != "a,b,c,d,e,f" {
 		t.Errorf("scopes = %s", got)
 	}

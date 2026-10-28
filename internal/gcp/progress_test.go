@@ -1,7 +1,6 @@
 package gcp_test
 
 import (
-	"context"
 	"sort"
 	"sync"
 	"testing"
@@ -15,7 +14,7 @@ func TestFetchReportsPlannedThenEachFinishedScope(t *testing.T) {
 	emptyProjects(f, "a", "b", "c")
 	var mu sync.Mutex
 	var got []model.Progress
-	gcp.Fetch(context.Background(), "gcp", gcp.Options{
+	fetch(t, gcp.Options{
 		Projects: []string{"a", "b", "c"},
 		Due:      func(s string) bool { return s != "c" },
 		Progress: func(p model.Progress) {

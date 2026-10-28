@@ -3,6 +3,40 @@
   "observations": [
     {
       "source": "gcp",
+      "templated": true,
+      "keys": [
+        "10.128.0.9",
+        "203.0.113.7",
+        "vm-nat.us-central1-a.c.example-project.internal"
+      ],
+      "rows": [
+        {
+          "label": "instance_id",
+          "values": "1000000000000000009"
+        },
+        {
+          "label": "machine_type",
+          "values": "e2-small"
+        },
+        {
+          "label": "project",
+          "values": "example-project"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-a"
+        },
+        {
+          "label": "env",
+          "values": "prod",
+          "group": "labels"
+        },
+        {
+          "label": "team",
+          "values": "web",
+          "group": "labels"
+        }
+      ],
       "scope": "example-project",
       "project": "example-project",
       "name": "vm-nat.us-central1-a.c.example-project.internal",
@@ -14,18 +48,12 @@
         {
           "kind": "external",
           "value": "203.0.113.7"
+        },
+        {
+          "kind": "name",
+          "value": "vm-nat.us-central1-a.c.example-project.internal"
         }
-      ],
-      "labels": [
-        "env=prod",
-        "team=web"
-      ],
-      "attributes": {
-        "instance_id": "1000000000000000009",
-        "machine_type": "e2-small",
-        "project": "example-project",
-        "zone": "us-central1-a"
-      }
+      ]
     }
   ]
 }

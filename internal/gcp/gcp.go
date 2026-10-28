@@ -3,6 +3,7 @@
 package gcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -36,6 +38,11 @@ type Options struct {
 	// not Authoritative and Enumerated is false.
 	SkipEnumeration bool
 	KnownProjects   []string
+	// Engine renders each instance into an Observation from the Source's
+	// Templates. Fields, when set, is the Request fields: what to ask the API
+	// for in each instance.
+	Engine *engine.Engine
+	Fields []string
 	// Progress, when set, hears how many Scopes will be fetched, then each as
 	// it finishes. It is called from several goroutines.
 	Progress func(model.Progress)
@@ -285,26 +292,23 @@ func (c *Client) pages(ctx context.Context, endpointPath, parent, quotaProject s
 	}
 }
 
+// aggregatedList is one page of instances.aggregatedList. Each instance stays
+// decoded JSON: the Source's Templates read it, and no field is hardcoded here.
 type aggregatedList struct {
 	Items map[string]struct {
-		Instances []instance `json:"instances"`
+		Instances []map[string]any `json:"instances"`
 	} `json:"items"`
 	NextPageToken string   `json:"nextPageToken"`
 	Unreachables  []string `json:"unreachables"`
 }
 
-type instance struct {
-	Name              string            `json:"name"`
-	ID                string            `json:"id"`
-	Zone              string            `json:"zone"`
-	MachineType       string            `json:"machineType"`
-	Labels            map[string]string `json:"labels"`
-	NetworkInterfaces []struct {
-		NetworkIP     string `json:"networkIP"`
-		AccessConfigs []struct {
-			NatIP string `json:"natIP"`
-		} `json:"accessConfigs"`
-	} `json:"networkInterfaces"`
+// pageFields is the fields parameter that asks for the Request fields of every
+// instance, wrapped in the paging the fetch reads.
+func pageFields(fields []string) string {
+	if len(fields) == 0 {
+		return ""
+	}
+	return "nextPageToken,unreachables,items/*/instances(" + strings.Join(fields, ",") + ")"
 }
 
 func fetchProject(ctx context.Context, source, project string, opts Options, c *Client) model.ScopeResult {
@@ -315,15 +319,19 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 	base := c.computeBase() + "/compute/v1/projects/" + url.PathEscape(project) + "/aggregated/instances"
 	token := ""
 	unreachable := map[string]bool{}
+	cov := opts.Engine.NewCoverage()
 	finish := func() model.ScopeResult {
 		if len(unreachable) > 0 {
+			// A partial answer fails the whole Scope: the Observations of the
+			// zones that did answer are not kept (spec #331, difference 4).
+			zones := make([]string, 0, len(unreachable))
 			for z := range unreachable {
-				sr.UnreachableZones = append(sr.UnreachableZones, z)
+				zones = append(zones, z)
 			}
-			sort.Strings(sr.UnreachableZones)
-			sr.Status = model.StatusPartial
-			sr.Err = "zones unreachable: " + strings.Join(sr.UnreachableZones, ", ")
+			sort.Strings(zones)
+			return failed(fmt.Errorf("zones unreachable: %s", strings.Join(zones, ", ")))
 		}
+		sr.Warnings = cov.Warnings()
 		return sr
 	}
 	for {
@@ -331,6 +339,9 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 		q.Set("filter", `status="RUNNING"`)
 		q.Set("maxResults", "500")
 		q.Set("returnPartialSuccess", "true")
+		if f := pageFields(opts.Fields); f != "" {
+			q.Set("fields", f)
+		}
 		if token != "" {
 			q.Set("pageToken", token)
 		}
@@ -345,7 +356,13 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 		sort.Strings(zones)
 		for _, z := range zones {
 			for _, in := range page.Items[z].Instances {
-				sr.Observations = append(sr.Observations, observe(source, project, in, opts))
+				o, err := cov.Render(in)
+				if err != nil {
+					name, _ := in["name"].(string)
+					return failed(fmt.Errorf("instance %s: %w", name, err))
+				}
+				o.Source, o.Scope, o.Project = source, project, project
+				sr.Observations = append(sr.Observations, o)
 			}
 		}
 		for _, u := range page.Unreachables {
@@ -424,7 +441,10 @@ func (c *Client) send(ctx context.Context, u, quotaProject, tok string, out any)
 		return resp.StatusCode, false, err
 	}
 	if resp.StatusCode == http.StatusOK {
-		return resp.StatusCode, false, json.Unmarshal(body, out)
+		// Numbers keep the digits they were written with, for the Templates.
+		dec := json.NewDecoder(bytes.NewReader(body))
+		dec.UseNumber()
+		return resp.StatusCode, false, dec.Decode(out)
 	}
 	rateLimited, err = classify(resp.StatusCode, body)
 	return resp.StatusCode, rateLimited, err
@@ -482,47 +502,6 @@ func classify(status int, body []byte) (rateLimited bool, err error) {
 		return false, fmt.Errorf("credentials rejected (HTTP 401): %s; try `gcloud auth application-default login`", msg)
 	}
 	return false, fmt.Errorf("HTTP %d: %s", status, msg)
-}
-
-// fqdn is the instance's internal DNS name, <name>.<zone>.c.<project>.internal;
-// the short name when the API gave no zone.
-func fqdn(in instance, project string) string {
-	zone := lastSegment(in.Zone)
-	if zone == "" {
-		return in.Name
-	}
-	return fmt.Sprintf("%s.%s.c.%s.internal", in.Name, zone, project)
-}
-
-func observe(source, project string, in instance, opts Options) model.Observation {
-	o := model.Observation{
-		Source: source, Scope: project, Project: project, Name: fqdn(in, project),
-		Attributes: map[string]model.Values{
-			"project":      {project},
-			"zone":         {lastSegment(in.Zone)},
-			"machine_type": {lastSegment(in.MachineType)},
-			"instance_id":  {in.ID},
-		},
-	}
-	for _, ni := range in.NetworkInterfaces {
-		if ni.NetworkIP != "" {
-			o.Addresses = append(o.Addresses, model.Address{Kind: model.KindInternal, Value: ni.NetworkIP})
-		}
-		for _, ac := range ni.AccessConfigs {
-			if ac.NatIP != "" {
-				o.Addresses = append(o.Addresses, model.Address{Kind: model.KindExternal, Value: ac.NatIP})
-			}
-		}
-	}
-	keys := make([]string, 0, len(in.Labels))
-	for k := range in.Labels {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		o.Labels = append(o.Labels, model.Label(k, in.Labels[k]))
-	}
-	return o
 }
 
 func lastSegment(s string) string {
