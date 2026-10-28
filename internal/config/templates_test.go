@@ -109,11 +109,31 @@ func TestGCPFieldsAreOptionalButMustBeAListOfNonEmptyStrings(t *testing.T) {
 	}
 }
 
-// The Chef and Relbase Sources go through the engine in later steps; until then
-// a Template key on them is refused rather than silently ignored.
-func TestTemplateKeysAreNotYetValidOnRelbase(t *testing.T) {
-	_, err := load(t, "[[source]]\nname = \"r\"\ntype = \"relbase\"\nurl = \"https://r.example/mysqld\"\nhost_name = 'x'\n")
+// The Chef Source goes through the engine in a later step; until then a
+// Template key on it is refused rather than silently ignored.
+func TestTemplateKeysAreNotYetValidOnChef(t *testing.T) {
+	_, err := load(t, "[[source]]\nname = \"c\"\ntype = \"chef\"\nhost_name = 'x'\n")
 	if err == nil || !strings.Contains(err.Error(), "not valid for type") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+const relHead = "[[source]]\nname = \"r\"\ntype = \"relbase\"\nurl = \"https://relbase.example/mysqld\"\n"
+
+func TestTheExampleRelbaseEntryLoadsAndHasEveryTemplate(t *testing.T) {
+	cfg, err := load(t, relHead+ExampleTemplates("relbase"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := cfg.Sources[0]
+	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || len(s.Rows) == 0 {
+		t.Errorf("source = %+v, want host_name, keys and rows from the Example", s)
+	}
+}
+
+func TestARelbaseSourceWithoutTemplatesPointsAtExampleConfig(t *testing.T) {
+	_, err := load(t, relHead)
+	if err == nil || !strings.Contains(err.Error(), "hh example-config") {
+		t.Errorf("err = %v, want it to point at hh example-config", err)
 	}
 }

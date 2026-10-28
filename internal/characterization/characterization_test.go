@@ -232,7 +232,7 @@ func TestRelbaseRecordedGolden(t *testing.T) {
 		w.Write([]byte(readFile(t, "testdata/relbase-mysqld.json")))
 	}))
 	t.Cleanup(srv.Close)
-	f := relbase.Fetch(sourceRel, relbase.Options{URL: srv.URL + "/mysqld"})
+	f := relbase.Fetch(sourceRel, relbase.Options{URL: srv.URL + "/mysqld"}, exampleEngine(t, "relbase"))
 	if len(f.Results) != 1 || f.Results[0].Status != model.StatusOK {
 		t.Fatalf("results = %+v", f.Results)
 	}
@@ -383,13 +383,21 @@ func TestUnnamedRowsFailTheScopeToday(t *testing.T) {
 	if sc.Status != model.StatusFailed || !strings.Contains(sc.Err, "has no name") {
 		t.Errorf("chef scope = %s %q, want failed: row has no name", sc.Status, sc.Err)
 	}
+}
 
+// The dropped unnamed Host, for Relbase: a row with no host no longer fails the
+// Scope. Its Observation is unnamed and Merge drops the Host.
+func TestRelbaseRowWithNoHostIsLeftToMerge(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"status":"success","data":[{"host":"","enabled":true}]}`))
 	}))
 	t.Cleanup(srv.Close)
-	f := relbase.Fetch(sourceRel, relbase.Options{URL: srv.URL + "/mysqld"})
-	if r := f.Results[0]; r.Status != model.StatusFailed || !strings.Contains(r.Err, "has no host") {
-		t.Errorf("relbase scope = %s %q, want failed: row has no host", r.Status, r.Err)
+	f := relbase.Fetch(sourceRel, relbase.Options{URL: srv.URL + "/mysqld"}, exampleEngine(t, "relbase"))
+	r := f.Results[0]
+	if r.Status != model.StatusOK || len(r.Observations) != 1 || r.Observations[0].Name != "" {
+		t.Errorf("relbase scope = %s %q with %+v, want ok with one unnamed Observation", r.Status, r.Err, r.Observations)
+	}
+	if h := merge.Hosts(r.Observations); len(h) != 0 {
+		t.Errorf("hosts = %+v, want the unnamed Host dropped", h)
 	}
 }
