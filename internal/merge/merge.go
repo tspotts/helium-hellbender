@@ -46,19 +46,19 @@ func Merge(obs []model.Observation) []Merged {
 	return out
 }
 
-// Dropped is how many Hosts Merge leaves out because no Observation names
-// them.
-func Dropped(obs []model.Observation) int {
-	_, n := merge(obs)
-	return n
+// Unnamed lists the Hosts Merge leaves out because no Observation names them,
+// each as the indexes in obs of the Observations that would have made it up.
+func Unnamed(obs []model.Observation) [][]int {
+	_, dropped := merge(obs)
+	return dropped
 }
 
-func merge(obs []model.Observation) ([]Merged, int) {
+func merge(obs []model.Observation) ([]Merged, [][]int) {
 	canon, orig := canonical(obs)
 	clusters := cluster(canon)
 
 	out := make([]Merged, 0, len(clusters))
-	dropped := 0
+	var dropped [][]int
 	for _, members := range clusters {
 		idx := make([]int, len(members))
 		for i, m := range members {
@@ -68,7 +68,7 @@ func merge(obs []model.Observation) ([]Merged, int) {
 		h := build(canon, members)
 		if h.Name == "" {
 			// No Observation names this Host: it is dropped (ADR 0008).
-			dropped++
+			dropped = append(dropped, idx)
 			continue
 		}
 		out = append(out, Merged{Host: h, Members: idx})

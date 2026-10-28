@@ -170,7 +170,7 @@ func TestCheckDoesNotCallAPathSomeHostHasATypo(t *testing.T) {
 func TestCheckReportsATemplateErrorForAHost(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.invCheckConfig(`value = "{{ .groups | sort }}"`, `value = "{{ index .groups 99 }}"`)
+	e.invCheckConfig(`value = "{{ .groups | sort }}"`, `value = "{{ lt .name 1 }}"`)
 	r := e.sampleThenCheck("inv")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)

@@ -13,6 +13,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/relbase"
+	"github.com/tspotts/helium-hellbender/internal/sample"
 )
 
 // SampleRequest says which Hosts `hh sample` wants.
@@ -151,4 +152,31 @@ func (chefAdapter) sample(src config.Source, req SampleRequest, e *engine.Engine
 		out.Hosts = append(out.Hosts, SampledHost{Name: name, Data: n})
 	}
 	return out, nil
+}
+
+// CheckView is one sampled Host's response as the Templates of src would see
+// it after a Sync: Chef's whole node is cut down to the `fields` results, and
+// a gcp instance to the Request fields.
+func CheckView(src config.Source, data any) any {
+	if a, ok := adapters[src.Type]; ok {
+		return a.checkView(src, data)
+	}
+	return data
+}
+
+// PathView is the data a `fields` path of src addresses: for Chef the merged
+// node, for the other Sources the response itself.
+func PathView(src config.Source, data any) any {
+	if a, ok := adapters[src.Type]; ok {
+		return a.pathView(data)
+	}
+	return data
+}
+
+// PathStyle is the syntax src's `fields` paths are written in.
+func PathStyle(src config.Source) sample.Style {
+	if a, ok := adapters[src.Type]; ok {
+		return a.pathStyle()
+	}
+	return sample.Dotted
 }

@@ -153,8 +153,11 @@ func (e *Engine) render(data any, cov *Coverage) (model.Observation, error) {
 		cov.note(fmt.Sprintf("row#%d", i), len(vals) > 0)
 		if e.labels[i] == nil {
 			for _, line := range vals {
-				k, v, _ := strings.Cut(line, "=")
-				o.Rows = append(o.Rows, model.Row{Label: strings.TrimSpace(k), Values: model.Values{strings.TrimSpace(v)}, Group: spec.Group})
+				k, v, ok := strings.Cut(line, "=")
+				if k = strings.TrimSpace(k); !ok || k == "" {
+					continue // no key to label a row with: dropped, like an empty label
+				}
+				o.Rows = append(o.Rows, model.Row{Label: k, Values: model.Values{strings.TrimSpace(v)}, Group: spec.Group})
 			}
 			continue
 		}

@@ -2,6 +2,8 @@ package e2e
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -149,4 +151,43 @@ func TestALiteralLabelShadowingABuiltInKeyWarnsAtLoad(t *testing.T) {
 	notContains(t, r.stderr, "fine")
 	// A computed label cannot be judged at load.
 	notContains(t, r.stderr, "addr")
+}
+
+// The dropped-Host line names the Source and Scope the unnamed Hosts came from
+// (ADR 0008), and counts only the Sources just synced.
+func TestDroppedLineNamesTheSourceAndScopeAndCountsOnlyTheSyncedSource(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	p := e.writeFile("hosts.ini", "a.example\nb.example\n")
+	q := e.writeFile("other.ini", "c.example\n")
+	e.writeConfig(invWith(p, "host_name = '{{ .vars.nosuch }}'\nkeys = []\n") +
+		"[[source]]\nname = \"other\"\ntype = \"inventory\"\npaths = [\"" + q + "\"]\nhost_name = '{{ .vars.nosuch }}'\nkeys = []\n")
+	r := e.runC("sync")
+	contains(t, r.stdout, "3 hosts dropped")
+	contains(t, r.stdout, "Source inv, Scope "+p+" (2)")
+	contains(t, r.stdout, "Source other, Scope "+q+" (1)")
+
+	r = e.runC("sync", "other")
+	contains(t, r.stdout, "1 host dropped")
+	contains(t, r.stdout, "Source other")
+	notContains(t, r.stdout, "Source inv")
+}
+
+// Story 36: the empty-Template warning and the dropped line go to the log in a
+// background sync.
+func TestBackgroundSyncLogsTemplateWarningsAndTheDroppedLine(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	p := e.writeFile("hosts.ini", "a.example v=1\nb.example v=2\n")
+	e.writeConfig(invWith(p, "host_name = '{{ if eq .name \"a.example\" }}{{ .name }}{{ end }}'\nkeys = []\n"+
+		"[[source.row]]\nlabel = \"typo\"\nvalue = '{{ .vars.nosuch }}'\n"))
+	if r := e.runC("sync", "--background"); r.code != 0 || r.stdout != "" || r.stderr != "" {
+		t.Fatalf("background output must go to the log: %+v", r)
+	}
+	log, err := os.ReadFile(filepath.Join(e.root, "xdg-state", "hh", "sync.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(log), "typo")
+	contains(t, string(log), "1 host dropped")
 }

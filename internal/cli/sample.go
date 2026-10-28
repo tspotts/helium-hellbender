@@ -7,7 +7,6 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/sample"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
 )
@@ -95,7 +94,7 @@ func (a *app) cmdSample(args []string) int {
 	var views []any
 	for _, h := range res.Hosts {
 		doc.Hosts = append(doc.Hosts, h.Data)
-		views = append(views, pathView(s.Type, h.Data))
+		views = append(views, syncer.PathView(s, h.Data))
 	}
 	path, err := sample.Save(samplesDir(), doc)
 	if err != nil {
@@ -103,26 +102,13 @@ func (a *app) cmdSample(args []string) int {
 	}
 
 	fmt.Fprintf(a.out, "Sampled %d %s of %s, saved to %s\n", len(res.Hosts), plural(len(res.Hosts), "Host"), name, path)
-	style := sample.Dotted
-	if s.Type == "gcp" {
-		style = sample.Slashed
-	}
 	tw := tabwriter.NewWriter(a.out, 0, 4, 3, ' ', 0)
 	fmt.Fprintln(tw, "PATH\tEXAMPLE")
-	for _, l := range sample.Paths(views, style) {
+	for _, l := range sample.Paths(views, syncer.PathStyle(s)) {
 		fmt.Fprintf(tw, "%s\t%s\n", l.Path, l.Example)
 	}
 	tw.Flush()
 	return ExitOK
-}
-
-// pathView is the data a `fields` path addresses: for Chef the merged node,
-// for the other Sources the response itself.
-func pathView(sourceType string, data any) any {
-	if n, ok := data.(map[string]any); ok && sourceType == "chef" {
-		return chef.NodeView(n)
-	}
-	return data
 }
 
 func plural(n int, word string) string {
