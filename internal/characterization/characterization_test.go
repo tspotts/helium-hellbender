@@ -1,0 +1,356 @@
+// Package characterization freezes what each built-in Source produces today,
+// as model.Observation goldens, before the hardcoded extraction is replaced by
+// Templates (spec #331, Testing Decision 51). The Example config must later
+// reproduce these goldens; a golden changes only in a commit that names which
+// deliberate difference caused it.
+//
+// The goldens are generated from our own code, not recorded from an external
+// tool. Regenerate with `go test ./internal/characterization -update` and
+// review the diff.
+package characterization
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/chef"
+	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
+	"github.com/tspotts/helium-hellbender/internal/connect"
+	"github.com/tspotts/helium-hellbender/internal/gcp"
+	"github.com/tspotts/helium-hellbender/internal/inventory"
+	"github.com/tspotts/helium-hellbender/internal/merge"
+	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/relbase"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files")
+
+const (
+	chefKeys    = "../../e2e/testdata/chef"
+	goldenNote  = "Generated from our own code (the Source adapters as they are today), not a recording of an external tool. Inputs: see the test that writes this file."
+	gcpProject  = "example-project"
+	sourceChef  = "corp-chef"
+	sourceRel   = "relbase"
+	sourceGCP   = "gcp"
+	sourceInv   = "inventory"
+	inventoryIN = "../../e2e/testdata/ansible_docs.ini"
+)
+
+// checkGolden compares obs with testdata/golden/<name>.json.
+func checkGolden(t *testing.T, name string, obs []model.Observation) {
+	t.Helper()
+	doc := struct {
+		Note         string              `json:"_note"`
+		Observations []model.Observation `json:"observations"`
+	}{goldenNote, obs}
+	got, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	path := filepath.Join("testdata", "golden", name+".json")
+	if *update {
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (generate it with -update)", err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("%s differs from the golden; run with -update and review the diff.\ngot:\n%s", name, got)
+	}
+}
+
+func readFile(t *testing.T, rel string) string {
+	t.Helper()
+	b, err := os.ReadFile(rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// ---- GCP
+
+// fetchGCP serves body as the project's aggregated instance list and returns
+// the one Scope result.
+func fetchGCP(t *testing.T, body string) model.ScopeResult {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/compute/v1/projects/"+gcpProject+"/aggregated/instances" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	c := &gcp.Client{
+		HTTP: srv.Client(), Endpoint: srv.URL, Backoff: 1,
+		Token: func(context.Context) (string, error) { return "test-token", nil },
+	}
+	res := gcp.Fetch(context.Background(), sourceGCP, gcp.Options{Projects: []string{gcpProject}}, c)
+	if len(res.Scopes) != 1 {
+		t.Fatalf("scopes = %+v", res.Scopes)
+	}
+	return res.Scopes[0]
+}
+
+// The input is a sanitized recording of a real aggregated list (taken for #235;
+// instance names, projects and label values replaced). No real response had a
+// natIP: the search of 15 projects found none.
+func TestGCPRecordedAggregatedListGolden(t *testing.T) {
+	sc := fetchGCP(t, readFile(t, "testdata/gcp-aggregated-instances.json"))
+	if sc.Status != model.StatusOK {
+		t.Fatalf("status = %s: %s", sc.Status, sc.Err)
+	}
+	checkGolden(t, "gcp", sc.Observations)
+}
+
+// UNVERIFIED: guessed shape. No recording has an accessConfigs/natIP; this is
+// the documented Compute API shape.
+const gcpNatIP = `{"items":{"zones/us-central1-a":{"instances":[{
+ "id":"1000000000000000009","name":"vm-nat","status":"RUNNING",
+ "zone":"https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-a",
+ "machineType":"https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-a/machineTypes/e2-small",
+ "labels":{"env":"prod","team":"web"},
+ "networkInterfaces":[{"networkIP":"10.128.0.9","accessConfigs":[{"type":"ONE_TO_ONE_NAT","natIP":"203.0.113.7"}]}]}]}}}`
+
+func TestGCPNatIPGolden(t *testing.T) {
+	sc := fetchGCP(t, gcpNatIP)
+	if sc.Status != model.StatusOK {
+		t.Fatalf("status = %s: %s", sc.Status, sc.Err)
+	}
+	checkGolden(t, "gcp-natip-unverified", sc.Observations)
+}
+
+// ---- Chef
+
+// fetchChef serves body as the first search page (later pages are empty) and
+// returns the one Scope result.
+func fetchChef(t *testing.T, body string) model.ScopeResult {
+	t.Helper()
+	pubPEM, err := os.ReadFile(filepath.Join(chefKeys, "test_client.pub.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := fakechef.New(t, fakechef.Config{Org: "acme", ClientName: "bob", PublicKey: parsePub(t, pubPEM)})
+	empty := fakechef.Response{Status: 200, Body: `{"total":0,"start":0,"rows":[]}`}
+	first := fakechef.Response{Status: 200, Body: body}
+	srv.SetInject(func(n int, _ *http.Request) *fakechef.Response {
+		if n == 1 {
+			return &first
+		}
+		return &empty
+	})
+	home := t.TempDir()
+	ca := filepath.Join(home, "ca.pem")
+	if err := os.WriteFile(ca, srv.CertPEM(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key, err := filepath.Abs(filepath.Join(chefKeys, "test_client.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds, err := chef.ResolveCredentials(chef.CredentialsInput{
+		ClientName: "bob", ClientKey: key, ServerURL: srv.URL + "/organizations/acme", SSLCAFile: ca,
+	}, chef.Env{Home: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := chef.Fetch(sourceChef, chef.Options{Creds: creds})
+	if len(f.Results) != 1 {
+		t.Fatalf("results = %+v", f.Results)
+	}
+	return f.Results[0]
+}
+
+// recordedBody is the body of a recording in e2e/testdata/chef/recorded: a
+// status line, headers, a blank line, the body.
+func recordedBody(t *testing.T, name string) string {
+	t.Helper()
+	_, body, ok := strings.Cut(readFile(t, filepath.Join(chefKeys, "recorded", name+".http")), "\n\n")
+	if !ok {
+		t.Fatalf("%s: no blank line between headers and body", name)
+	}
+	return strings.TrimSpace(body)
+}
+
+// The input is the recorded first page (five rows: every null case, fqdn null
+// on every row), a response to the eight-attribute partial search Chef sends
+// today.
+func TestChefRecordedFirstPageGolden(t *testing.T) {
+	sc := fetchChef(t, recordedBody(t, "first-page"))
+	if sc.Status != model.StatusOK {
+		t.Fatalf("status = %s: %s", sc.Status, sc.Err)
+	}
+	checkGolden(t, "chef", sc.Observations)
+}
+
+// UNVERIFIED: guessed shape. No recording has tags, roles, a non-null fqdn or
+// an "ERROR - ..." sentinel string (the Chef Server's way of saying a node lacks
+// an attribute); the sentinel text is from the Chef documentation.
+const chefSentinel = `{"total":3,"start":0,"rows":[
+ {"url":"u1","data":{"name":"web1","fqdn":"web1.corp.example.com","ipaddress":"10.0.0.5","platform_version":"22.04","policy_name":"web","policy_group":"prod","tags":["a","b"],"roles":["base","web"]}},
+ {"url":"u2","data":{"name":"web2","fqdn":"ERROR - Attribute does not exist","ipaddress":"ERROR - Attribute does not exist","platform_version":"ERROR - Attribute does not exist","policy_name":"web","policy_group":null,"tags":[],"roles":null}},
+ {"url":"u3","data":{"name":"web3","fqdn":null,"ipaddress":"10.0.0.7","platform_version":"22.04","policy_name":null,"policy_group":null,"tags":["a"],"roles":["base"]}}]}`
+
+func TestChefErrorSentinelGolden(t *testing.T) {
+	sc := fetchChef(t, chefSentinel)
+	if sc.Status != model.StatusOK {
+		t.Fatalf("status = %s: %s", sc.Status, sc.Err)
+	}
+	checkGolden(t, "chef-error-sentinel-unverified", sc.Observations)
+}
+
+// ---- Relbase
+
+// The input is the recording the e2e tests use (devrelbase /mysqld, 2026-10-22,
+// trimmed to five rows).
+func TestRelbaseRecordedGolden(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(readFile(t, "testdata/relbase-mysqld.json")))
+	}))
+	t.Cleanup(srv.Close)
+	f := relbase.Fetch(sourceRel, relbase.Options{URL: srv.URL + "/mysqld"})
+	if len(f.Results) != 1 || f.Results[0].Status != model.StatusOK {
+		t.Fatalf("results = %+v", f.Results)
+	}
+	checkGolden(t, "relbase", f.Results[0].Observations)
+}
+
+// ---- inventory
+
+// The input is e2e/testdata/ansible_docs.ini, the example inventory from the
+// Ansible documentation.
+func TestInventoryAnsibleDocsGolden(t *testing.T) {
+	f := inventory.Fetch(sourceInv, []string{inventoryIN}, nil)
+	if len(f.Results) != 1 || f.Results[0].Status != model.StatusOK {
+		t.Fatalf("results = %+v", f.Results)
+	}
+	obs := f.Results[0].Observations
+	for i := range obs {
+		obs[i].Scope = "ansible_docs.ini" // the path is machine-independent here
+	}
+	checkGolden(t, "inventory", obs)
+}
+
+// ---- the four deliberate differences, and the dropped unnamed Host
+//
+// Each test pins today's behaviour. When the Template engine replaces it, the
+// commit that changes the test names the difference (spec #331).
+
+// Difference 1: Chef's `unaddressed` is an Attribute on the Observation of a
+// node with neither fqdn nor ipaddress; it becomes a Host-level rule.
+func TestDifference1ChefUnaddressedIsAnObservationAttribute(t *testing.T) {
+	sc := fetchChef(t, recordedBody(t, "first-page"))
+	got := map[string]bool{}
+	for _, o := range sc.Observations {
+		if o.Attributes["unaddressed"].String() == "true" {
+			got[o.Name] = true
+		}
+	}
+	// node-001..003 have an ipaddress. 004 and 005 have none, and fqdn is null
+	// on every recorded row.
+	want := map[string]bool{"node-004.example.internal": true, "node-005.example.internal": true}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("unaddressed nodes = %v, want %v", got, want)
+	}
+}
+
+// Difference 2: Connect's display name and address come from dot-count
+// ordering across Sources (a GCP internal name only when no other Source has a
+// qualified one), and Addresses sort by kind (internal before name), not by
+// Source order.
+func TestDifference2ConnectFollowsDotCountAndKindOrder(t *testing.T) {
+	const ip = "10.0.0.5"
+	gcpObs := model.Observation{Source: "gcp", SourceType: "gcp", Scope: "p", Project: "p",
+		Name:      "web1.us-central1-a.c.p.internal",
+		Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
+	chefObs := model.Observation{Source: "chef", SourceType: "chef", Scope: "chef",
+		Name:      "web1.corp.example.com",
+		Addresses: []model.Address{{Kind: model.KindInternal, Value: ip}}}
+	hosts := merge.Hosts([]model.Observation{gcpObs, chefObs})
+	if len(hosts) != 1 {
+		t.Fatalf("hosts = %+v", hosts)
+	}
+	if hosts[0].Name != "web1.corp.example.com" {
+		t.Errorf("display name = %q, want the Chef name though GCP's has more dots", hosts[0].Name)
+	}
+	cmd, err := connect.Resolve(hosts[0], connect.Options{})
+	if err != nil || cmd.Target != "web1.corp.example.com" {
+		t.Errorf("Connect target = %q (%v), want the display name", cmd.Target, err)
+	}
+
+	const fq = "db1.us-central1-c.c.p.internal"
+	g := model.Observation{Source: "gcp", SourceType: "gcp", Scope: "p", Project: "p", Name: fq,
+		Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.1.1.1"}}}
+	r := model.Observation{Source: "relbase", SourceType: "relbase", Scope: "relbase", Name: fq,
+		Addresses: []model.Address{{Kind: model.KindName, Value: fq}}}
+	h := merge.Hosts([]model.Observation{g, r})
+	if len(h) != 1 || len(h[0].Addresses) != 2 ||
+		h[0].Addresses[0].Value != "10.1.1.1" || h[0].Addresses[1].Value != fq {
+		t.Errorf("addresses = %+v, want GCP's internal address before Relbase's name", h)
+	}
+}
+
+// Difference 3: inventory host variables are Attributes named by the variable,
+// next to the built-in ones; the tile sorts every Attribute by key.
+func TestDifference3InventoryVarsAreAttributes(t *testing.T) {
+	f := inventory.Fetch(sourceInv, []string{inventoryIN}, nil)
+	var o model.Observation
+	for _, c := range f.Results[0].Observations {
+		if c.Name == "other1.example.com" {
+			o = c
+		}
+	}
+	if o.Name == "" {
+		t.Fatal("other1.example.com not found")
+	}
+	if o.Attributes["ansible_connection"].String() != "ssh" || o.Attributes["ansible_user"].String() != "myuser" {
+		t.Errorf("attributes = %+v, want the host vars as Attributes", o.Attributes)
+	}
+}
+
+// Difference 4: a GCP answer that lists unreachable zones is a partial Scope
+// that keeps the Observations it has; it becomes a failed Scope.
+func TestDifference4PartialGCPResultKeepsObservations(t *testing.T) {
+	body := `{"items":{"zones/us-central1-a":{"instances":[{"id":"1","name":"vm-1","status":"RUNNING",
+ "zone":"https://www.googleapis.com/compute/v1/projects/example-project/zones/us-central1-a"}]}},
+ "unreachables":["https://www.googleapis.com/compute/v1/projects/example-project/zones/us-east1-b"]}`
+	sc := fetchGCP(t, body)
+	if sc.Status != model.StatusPartial || len(sc.Observations) != 1 ||
+		!reflect.DeepEqual(sc.UnreachableZones, []string{"us-east1-b"}) {
+		t.Errorf("scope = status %s, %d Observations, unreachable %v", sc.Status, len(sc.Observations), sc.UnreachableZones)
+	}
+}
+
+// The dropped unnamed Host: today a row that has no name fails the whole Scope.
+// Later, a Host that no Observation names is dropped and reported once per Sync.
+func TestUnnamedRowsFailTheScopeToday(t *testing.T) {
+	sc := fetchChef(t, `{"total":1,"start":0,"rows":[{"url":"u","data":{"name":null,"fqdn":null,"ipaddress":"10.0.0.1"}}]}`)
+	if sc.Status != model.StatusFailed || !strings.Contains(sc.Err, "has no name") {
+		t.Errorf("chef scope = %s %q, want failed: row has no name", sc.Status, sc.Err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"status":"success","data":[{"host":"","enabled":true}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	f := relbase.Fetch(sourceRel, relbase.Options{URL: srv.URL + "/mysqld"})
+	if r := f.Results[0]; r.Status != model.StatusFailed || !strings.Contains(r.Err, "has no host") {
+		t.Errorf("relbase scope = %s %q, want failed: row has no host", r.Status, r.Err)
+	}
+}

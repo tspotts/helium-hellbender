@@ -1,0 +1,71 @@
+{
+  "_note": "Generated from our own code (the Source adapters as they are today), not a recording of an external tool. Inputs: see the test that writes this file.",
+  "observations": [
+    {
+      "source": "corp-chef",
+      "scope": "corp-chef",
+      "name": "node-001.example.internal",
+      "addresses": [
+        {
+          "kind": "internal",
+          "value": "192.0.2.1"
+        }
+      ],
+      "attributes": {
+        "platform_version": "22.04",
+        "policy_group": "group-2",
+        "policy_name": "policy-1"
+      }
+    },
+    {
+      "source": "corp-chef",
+      "scope": "corp-chef",
+      "name": "node-002.example.internal",
+      "addresses": [
+        {
+          "kind": "internal",
+          "value": "192.0.2.2"
+        }
+      ],
+      "attributes": {
+        "platform_version": "22.04",
+        "policy_group": "group-2",
+        "policy_name": "policy-3"
+      }
+    },
+    {
+      "source": "corp-chef",
+      "scope": "corp-chef",
+      "name": "node-003.example.internal",
+      "addresses": [
+        {
+          "kind": "internal",
+          "value": "192.0.2.3"
+        }
+      ],
+      "attributes": {
+        "platform_version": "22.04",
+        "policy_group": "group-2",
+        "policy_name": "policy-4"
+      }
+    },
+    {
+      "source": "corp-chef",
+      "scope": "corp-chef",
+      "name": "node-004.example.internal",
+      "attributes": {
+        "policy_group": "group-2",
+        "policy_name": "policy-4",
+        "unaddressed": "true"
+      }
+    },
+    {
+      "source": "corp-chef",
+      "scope": "corp-chef",
+      "name": "node-005.example.internal",
+      "attributes": {
+        "unaddressed": "true"
+      }
+    }
+  ]
+}
