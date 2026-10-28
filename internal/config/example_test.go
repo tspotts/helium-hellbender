@@ -93,8 +93,9 @@ func TestExampleSourceBlocksLoad(t *testing.T) {
 func TestExampleShowsEveryKey(t *testing.T) {
 	text := uncomment(Example)
 	for _, k := range append(tomlKeys(Settings{}), tomlKeys(Source{})...) {
-		// A key shows as `key =` or, for a list of tables, as [[source.key]].
-		if !regexp.MustCompile(`(?m)^(` + k + ` *=|\[\[source\.` + k + `\]\])`).MatchString(text) {
+		// A key shows as `key =`, as [source.key] for a table or, for a list of
+		// tables, as [[source.key]].
+		if !regexp.MustCompile(`(?m)^(` + k + ` *=|\[\[?source\.` + k + `\]\]?)`).MatchString(text) {
 			t.Errorf("the Example never shows %q", k)
 		}
 	}

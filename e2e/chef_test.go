@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/chef/fakechef"
+	"github.com/tspotts/helium-hellbender/internal/config"
 )
 
 // The rows are hand-written, in the shape recorded from a real server (see
@@ -96,7 +97,7 @@ func chefSourceOn(name string, f *chefFake, extra string) string {
 	if f != nil {
 		keys = f.keys
 	}
-	return fmt.Sprintf("[[source]]\nname = %q\ntype = \"chef\"\n", name) + keys + extra
+	return fmt.Sprintf("[[source]]\nname = %q\ntype = \"chef\"\n", name) + keys + extra + config.ExampleTemplates("chef")
 }
 
 // chefSource is the Source named "chef" that reaches the env's first fake.
@@ -146,19 +147,53 @@ type jsonHost struct {
 		// Attributes are strings, or arrays of strings when a Source gave
 		// several values.
 		Attributes map[string]any `json:"attributes"`
+		// Rows are the stored rows of a Source that runs on Templates.
+		Rows []struct {
+			Label  string   `json:"label"`
+			Values flexValues `json:"values"`
+		} `json:"rows"`
 	} `json:"sources"`
+}
+
+// flexValues reads a row's values, which are a string for one value and an
+// array for several.
+type flexValues []string
+
+func (f *flexValues) UnmarshalJSON(b []byte) error {
+	var one string
+	if json.Unmarshal(b, &one) == nil {
+		*f = flexValues{one}
+		return nil
+	}
+	return json.Unmarshal(b, (*[]string)(f))
 }
 
 // attr is the single-valued Attribute k of the Host's first Source; it is empty
 // when the Attribute is absent or holds several values.
 func (h jsonHost) attr(k string) string {
+	if vs := h.rowValues(k); len(vs) == 1 {
+		return vs[0]
+	}
 	s, _ := h.Sources[0].Attributes[k].(string)
 	return s
+}
+
+// rowValues is the values of the first Source's stored row labelled k.
+func (h jsonHost) rowValues(k string) []string {
+	for _, r := range h.Sources[0].Rows {
+		if r.Label == k {
+			return r.Values
+		}
+	}
+	return nil
 }
 
 // attrList is the values of the multi-valued Attribute k of the Host's first
 // Source, nil unless it is a JSON array.
 func (h jsonHost) attrList(k string) []string {
+	if vs := h.rowValues(k); len(vs) > 1 {
+		return vs
+	}
 	vs, _ := h.Sources[0].Attributes[k].([]any)
 	var out []string
 	for _, v := range vs {
@@ -197,7 +232,8 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	if h.Name != "web1.prod.example.com" {
 		t.Errorf("host = %+v", h)
 	}
-	if len(h.Addresses) != 1 || h.Addresses[0].Value != "10.1.2.3" {
+	// The ipaddress and the fqdn (a dotted name) are both Addresses.
+	if len(h.Addresses) != 2 || h.Addresses[0].Value != "10.1.2.3" || h.Addresses[1].Value != "web1.prod.example.com" {
 		t.Errorf("addresses = %+v", h.Addresses)
 	}
 	if len(h.Labels) != 0 || len(h.Sources[0].Labels) != 0 {
@@ -227,7 +263,7 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 	if q.Method != "POST" || q.Path != "/organizations/test/search/node" || vals.Get("q") != "*:*" || vals.Get("start") != "0" || vals.Get("rows") != "1000" {
 		t.Errorf("request = %s %s?%s", q.Method, q.Path, q.RawQuery)
 	}
-	if string(q.Body) != `{"name":["name"],"fqdn":["fqdn"],"ipaddress":["ipaddress"],"platform_version":["platform_version"],"policy_name":["policy_name"],"policy_group":["policy_group"],"tags":["tags"],"roles":["roles"]}` {
+	if string(q.Body) != `{"fqdn":["fqdn"],"ipaddress":["ipaddress"],"name":["name"],"platform_version":["platform_version"],"policy_group":["policy_group"],"policy_name":["policy_name"],"roles":["roles"],"tags":["tags"]}` {
 		t.Errorf("body = %s", q.Body)
 	}
 	if q.Header.Get("X-Ops-Userid") != chefClient || q.Header.Get("X-Ops-Authorization-1") == "" {
@@ -251,7 +287,7 @@ func TestChefSourceKeepsNodesWithNullAttributes(t *testing.T) {
 	if len(hs) != 1 || hs[0].Name != "async-worker.example.test" {
 		t.Fatalf("hosts = %+v", hs)
 	}
-	if len(hs[0].Addresses) != 1 || hs[0].Addresses[0].Value != "192.0.2.37" {
+	if len(hs[0].Addresses) != 2 || hs[0].Addresses[0].Value != "192.0.2.37" {
 		t.Errorf("addresses = %+v", hs[0].Addresses)
 	}
 	if len(e.searchJSON("ubuntu-builder")) != 1 {
@@ -272,7 +308,9 @@ func TestChefNodeWithoutFqdnOrIPIsKeptUnaddressed(t *testing.T) {
 		if len(hs) != 1 {
 			t.Fatalf("%s: hosts = %+v", name, hs)
 		}
-		if hs[0].Name != name || len(hs[0].Addresses) != 0 || hs[0].attr("unaddressed") != "true" {
+		// Difference 1: the Host is unaddressed because no Merge key is an
+		// Address, not because of a Chef Attribute.
+		if hs[0].Name != name || len(hs[0].Addresses) != 0 || !hs[0].Unaddressed || len(hs[0].Sources[0].Rows) != 0 {
 			t.Errorf("%s: host = %+v", name, hs[0])
 		}
 	}
@@ -462,7 +500,7 @@ func TestChefWrongCAViaSSLCAFileFailsWithAHint(t *testing.T) {
 	e := newEnv(t)
 	f := e.fakeChef(chefFixture()...)
 	other := e.writeFile("other-ca.pem", string(selfSignedCert(t)))
-	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef\"\n" + strings.Replace(f.keys, f.ca, other, 1))
+	e.writeConfig("[[source]]\nname = \"chef\"\ntype = \"chef\"\n" + strings.Replace(f.keys, f.ca, other, 1) + config.ExampleTemplates("chef"))
 	if r := e.runC("sync"); r.code != 5 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
 	}
@@ -530,7 +568,9 @@ func TestChefToleratesATotalThatChangesBetweenPages(t *testing.T) {
 	contains(t, r.stdout, "chef: ok (1 scopes, 2100 hosts)")
 }
 
-func TestChefRowWithNoNameFailsScopeNamingItsPosition(t *testing.T) {
+// A row that host_name renders empty does not fail the Scope: no Observation
+// names its Host, so the Host is dropped (spec #331).
+func TestChefRowWithNoNameIsDroppedNotFailed(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.fakeChef(
@@ -539,11 +579,11 @@ func TestChefRowWithNoNameFailsScopeNamingItsPosition(t *testing.T) {
 		map[string]any{"ipaddress": "10.0.0.9"},
 	)
 	e.chefConfig("")
-	if r := e.runC("sync"); r.code != 5 {
+	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
 	}
-	if got := e.chefLastError(); got != "chef row 2 has no name" {
-		t.Errorf("last error = %q", got)
+	if hs := e.searchJSON("example.com"); len(hs) != 2 {
+		t.Errorf("hosts = %+v, want a and b only", hs)
 	}
 }
 
@@ -553,7 +593,7 @@ func TestChefRowWithNoNameFailsScopeNamingItsPosition(t *testing.T) {
 func TestChefErrorSentinelAttributeIsAbsent(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.fakeChef(map[string]any{"name": "web9", "fqdn": "web9.example.com", "ipaddress": "ERROR - Cannot find ipaddress", "policy_name": "ERROR - Cannot find policy_name", "platform_version": "22.04"})
+	e.fakeChef(map[string]any{"name": "web9", "fqdn": "web9.example.com", "ipaddress": "ERROR - Attribute does not exist", "policy_name": "ERROR - Attribute does not exist", "platform_version": "22.04"})
 	e.chefConfig("")
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("%+v", r)
@@ -562,7 +602,8 @@ func TestChefErrorSentinelAttributeIsAbsent(t *testing.T) {
 	if len(hs) != 1 {
 		t.Fatalf("hosts = %+v", hs)
 	}
-	if len(hs[0].Addresses) != 0 || hs[0].attr("policy_name") != "" || hs[0].attr("platform_version") != "22.04" {
+	// The sentinel ipaddress is no Address; the fqdn, a dotted name, still is.
+	if len(hs[0].Addresses) != 1 || hs[0].Addresses[0].Kind != "name" || hs[0].attr("policy_name") != "" || hs[0].attr("platform_version") != "22.04" {
 		t.Errorf("host = %+v", hs[0])
 	}
 }
@@ -583,7 +624,7 @@ func TestChefSourcePolicyfileNode(t *testing.T) {
 	if h.Name != "dbfailover001a.example.test" {
 		t.Errorf("host = %+v", h)
 	}
-	if len(h.Addresses) != 1 || h.Addresses[0].Value != "192.0.2.112" {
+	if len(h.Addresses) != 2 || h.Addresses[0].Value != "192.0.2.112" || h.Addresses[1].Value != "dbfailover001a.example.test" {
 		t.Errorf("addresses = %+v", h.Addresses)
 	}
 	if len(h.Labels) != 0 {
