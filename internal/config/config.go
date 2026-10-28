@@ -116,10 +116,15 @@ type Source struct {
 
 	// Templates (see Template in GLOSSARY.md). There are no built-in
 	// defaults: a Source on the engine must write each required one. Valid
-	// on inventory and relbase until the other Source types move to the engine.
+	// on inventory, gcp and relbase until the other Source types move to the engine.
 	HostName string    `toml:"host_name"`
 	Keys     *[]string `toml:"keys"` // nil: not written; an empty list is allowed
 	Rows     []Row     `toml:"row"`
+
+	// Fields are the Request fields (see GLOSSARY.md): a list of instance
+	// fields on gcp. It is decoded as written so that Load can say what is
+	// wrong with it; GCPFields reads it once Load has accepted it.
+	Fields any `toml:"fields"`
 }
 
 // Row is one [[source.row]]: a Tile row's label and value Templates. Label is
@@ -130,6 +135,46 @@ type Row struct {
 	Value    *string `toml:"value"`
 	Group    string  `toml:"group"`
 	Optional bool    `toml:"optional"`
+}
+
+// GCPFields is a gcp Source's Request fields, the optional `fields` list.
+func (s Source) GCPFields() []string {
+	var out []string
+	if l, ok := s.Fields.([]any); ok {
+		for _, f := range l {
+			if str, ok := f.(string); ok {
+				out = append(out, str)
+			}
+		}
+	}
+	return out
+}
+
+// validateGCPFields checks the optional fields list: a non-empty list of
+// distinct, non-empty strings.
+func validateGCPFields(s Source) error {
+	if s.Fields == nil {
+		return nil
+	}
+	l, ok := s.Fields.([]any)
+	if !ok {
+		return errors.New("fields must be a list of strings")
+	}
+	if len(l) == 0 {
+		return errors.New("fields must not be empty (leave it out to fetch whole instances)")
+	}
+	seen := map[string]bool{}
+	for i, f := range l {
+		str, ok := f.(string)
+		if !ok || strings.TrimSpace(str) == "" {
+			return fmt.Errorf("fields[%d] must be a non-empty string", i)
+		}
+		if seen[str] {
+			return fmt.Errorf("fields: %q is listed twice", str)
+		}
+		seen[str] = true
+	}
+	return nil
 }
 
 // TemplateSpec is the Source's Templates in the form the engine compiles.
@@ -324,9 +369,10 @@ var typedKeys = []struct {
 	{"ssl_ca_file", func(s Source) bool { return s.SSLCAFile != "" }, []string{"chef"}},
 	{"query", func(s Source) bool { return s.Query != "" }, []string{"chef", "relbase"}},
 	{"url", func(s Source) bool { return s.URL != "" }, []string{"relbase"}},
-	{"host_name", func(s Source) bool { return s.HostName != "" }, []string{"inventory", "relbase"}},
-	{"keys", func(s Source) bool { return s.Keys != nil }, []string{"inventory", "relbase"}},
-	{"row", func(s Source) bool { return len(s.Rows) > 0 }, []string{"inventory", "relbase"}},
+	{"host_name", func(s Source) bool { return s.HostName != "" }, []string{"inventory", "gcp", "relbase"}},
+	{"keys", func(s Source) bool { return s.Keys != nil }, []string{"inventory", "gcp", "relbase"}},
+	{"row", func(s Source) bool { return len(s.Rows) > 0 }, []string{"inventory", "gcp", "relbase"}},
+	{"fields", func(s Source) bool { return s.Fields != nil }, []string{"gcp"}},
 }
 
 // foreignKeys lists the keys set on s that are not valid on its Source type.
@@ -378,5 +424,8 @@ func validateGCP(s Source) error {
 			return fmt.Errorf("bad glob %q: %w", g, err)
 		}
 	}
-	return nil
+	if err := validateGCPFields(s); err != nil {
+		return err
+	}
+	return validateTemplates(s)
 }

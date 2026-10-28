@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/gcp"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
@@ -42,12 +43,16 @@ func decodeEnumState(raw string) (at time.Time, config string) {
 // enumeration failed or was skipped. When every folder and organization was
 // enumerated successfully, the result carries the state to record.
 func fetchGCP(src config.Source, req request) fetched {
+	e, err := engine.New(src.TemplateSpec())
+	if err != nil {
+		return fetched{Fetched: failedScope(src.Name, err, req.due)}
+	}
 	known, skip := skipEnumeration(req, src)
 	res := gcp.Fetch(context.Background(), src.Name, gcp.Options{
 		Projects: src.Projects, Folders: src.Folders, Organizations: src.Organizations,
 		Include: src.Include, Exclude: src.Exclude, QuotaProject: src.QuotaProject,
-		Workers: src.Workers,
-		Due:     req.due, SkipEnumeration: skip, KnownProjects: known, Progress: req.progress,
+		Workers: src.Workers, Engine: e, Fields: src.GCPFields(),
+		Due: req.due, SkipEnumeration: skip, KnownProjects: known, Progress: req.progress,
 	}, gcp.NewClient())
 	out := fetched{Fetched: model.Fetched{Results: res.Scopes, Exists: res.Exists, Authoritative: res.Authoritative}}
 	if res.Enumerated {
