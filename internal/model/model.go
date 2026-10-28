@@ -70,9 +70,13 @@ type ScopeKey struct {
 
 // ScopeResult is one Scope's outcome from a Source adapter.
 type ScopeResult struct {
-	Scope        string
-	Status       string // StatusOK, StatusPartial or StatusFailed
-	Err          string
+	Scope  string
+	Status string // StatusOK, StatusPartial or StatusFailed
+	Err    string
+	// Warnings are caveats on a Scope that synced ok, such as a Template that
+	// matched nothing for any Host. They show in Sync output and the log and
+	// never change the Scope's status.
+	Warnings     []string
 	Observations []Observation
 	// UnreachableZones are GCP zones the API could not answer for (partial
 	// success); their previously cached Observations must be retained. Other
