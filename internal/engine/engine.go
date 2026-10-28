@@ -93,15 +93,20 @@ func compile(name, text string) (compiled, error) {
 // set. Null and missing values render empty. A Template that fails to execute
 // returns an error naming it.
 func (e *Engine) Render(data any) (model.Observation, error) {
+	return e.render(data, nil)
+}
+
+func (e *Engine) render(data any, cov *Coverage) (model.Observation, error) {
 	data = wrap(data)
 	name, err := e.hostName.run(data, "")
 	if err != nil {
 		return model.Observation{}, err
 	}
 	o := model.Observation{Templated: true, Name: firstLine(name)}
+	cov.note("host_name", o.Name != "")
 
 	seen := map[string]bool{}
-	for _, k := range e.keys {
+	for ki, k := range e.keys {
 		out, err := k.run(data, o.Name)
 		if err != nil {
 			return model.Observation{}, err
@@ -117,6 +122,7 @@ func (e *Engine) Render(data any) (model.Observation, error) {
 				o.Addresses = append(o.Addresses, a)
 			}
 		}
+		cov.note(fmt.Sprintf("keys[%d]", ki), len(lines(out)) > 0)
 	}
 
 	for i, spec := range e.rows {
@@ -135,6 +141,7 @@ func (e *Engine) Render(data any) (model.Observation, error) {
 			return model.Observation{}, err
 		}
 		vals := lines(out)
+		cov.note(fmt.Sprintf("row#%d", i), len(vals) > 0)
 		if e.labels[i] == nil {
 			for _, line := range vals {
 				k, v, _ := strings.Cut(line, "=")
@@ -194,4 +201,71 @@ func firstLine(s string) string {
 // trailing dot.
 func normKey(s string) string {
 	return strings.TrimRight(strings.ToLower(strings.TrimSpace(s)), ".")
+}
+
+// rowName names row i in a warning: its label when that is literal text, else
+// its position.
+func (e *Engine) rowName(i int) string {
+	if l := e.labels[i]; l != nil {
+		if t := strings.TrimSpace(l.text); t != "" && !strings.Contains(t, "{{") {
+			return fmt.Sprintf("row %q", t)
+		}
+	}
+	return fmt.Sprintf("row #%d", i+1)
+}
+
+// Coverage renders the Hosts of one Scope through an Engine and remembers
+// which Templates produced something. A Template that rendered empty for every
+// Host is almost certainly a mistake (a typo in a path), so Warnings lists it.
+// Rows marked optional are left out, since a fact may legitimately be absent
+// for a whole Scope; host_name and keys cannot be optional.
+type Coverage struct {
+	e      *Engine
+	hosts  int
+	filled map[string]bool
+}
+
+// NewCoverage starts a Scope's tally.
+func (e *Engine) NewCoverage() *Coverage {
+	return &Coverage{e: e, filled: map[string]bool{}}
+}
+
+// Render is Engine.Render that also records what data filled.
+func (c *Coverage) Render(data any) (model.Observation, error) {
+	o, err := c.e.render(data, c)
+	if err == nil {
+		c.hosts++
+	}
+	return o, err
+}
+
+func (c *Coverage) note(template string, filled bool) {
+	if c != nil && filled {
+		c.filled[template] = true
+	}
+}
+
+// Warnings is one message per Template that was empty for every Host rendered,
+// in config order. A Scope with no Host has none.
+func (c *Coverage) Warnings() []string {
+	if c.hosts == 0 {
+		return nil
+	}
+	var out []string
+	warn := func(key, name string) {
+		if !c.filled[key] {
+			out = append(out, name+" matched nothing for any host")
+		}
+	}
+	warn("host_name", "host_name")
+	for i := range c.e.keys {
+		k := fmt.Sprintf("keys[%d]", i)
+		warn(k, k)
+	}
+	for i, r := range c.e.rows {
+		if !r.Optional {
+			warn(fmt.Sprintf("row#%d", i), c.e.rowName(i))
+		}
+	}
+	return out
 }
