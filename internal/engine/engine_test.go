@@ -201,3 +201,35 @@ func TestReadingThroughANullIsEmpty(t *testing.T) {
 		t.Errorf("rows = %+v, want only kept", o.Rows)
 	}
 }
+
+// Story 22: every function accepts a missing value, the builtins that read a
+// container too (index, slice, len), so one absent field never fails a Scope.
+func TestBuiltinsAcceptAMissingValue(t *testing.T) {
+	for _, tc := range []struct{ name, tmpl, data, want string }{
+		{"index of absent map", `{{ index .labels "k" }}`, `{}`, ""},
+		{"index of null", `{{ index .labels "k" }}`, `{"labels":null}`, ""},
+		{"index of nested absent", `{{ index .a.b "k" }}`, `{"a":null}`, ""},
+		{"index two keys", `{{ index .a "x" "y" }}`, `{"a":{}}`, ""},
+		{"index of absent list", `{{ index .l 0 }}`, `{}`, ""},
+		{"index out of range", `{{ index .l 5 }}`, `{"l":["a"]}`, ""},
+		{"index present", `{{ index .m "k" }}`, `{"m":{"k":"v"}}`, "v"},
+		{"index list present", `{{ index .l 1 }}`, `{"l":["a","b"]}`, "b"},
+		{"slice of absent", `{{ slice .s 1 }}`, `{}`, ""},
+		{"slice string present", `{{ slice .s 1 3 }}`, `{"s":"abcd"}`, "bc"},
+		{"slice out of range", `{{ slice .s 9 }}`, `{"s":"abcd"}`, ""},
+		{"len of absent", `{{ len .m }}`, `{}`, "0"},
+		{"len present", `{{ len .m }}`, `{"m":{"a":1,"b":2}}`, "2"},
+		{"len of list", `{{ len .l }}`, `{"l":["a","b","c"]}`, "3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := render(t, Spec{HostName: `h`, Rows: []RowSpec{{Label: str("r"), Value: tc.tmpl}}}, tc.data)
+			got := ""
+			if len(o.Rows) > 0 {
+				got = strings.Join(o.Rows[0].Values, ",")
+			}
+			if got != tc.want {
+				t.Errorf("%s = %q, want %q", tc.tmpl, got, tc.want)
+			}
+		})
+	}
+}
