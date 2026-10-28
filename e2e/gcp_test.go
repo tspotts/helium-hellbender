@@ -32,6 +32,8 @@ type fakeGCP struct {
 	body     map[string]string
 	srv      *httptest.Server
 	requests []string
+	// queries is the raw query of each Compute request, in arrival order.
+	queries []string
 	// v3 lists the Resource Manager requests ("path?query") in arrival order.
 	v3 []string
 	// tokens lists the token endpoint requests in arrival order; tokenStatus
@@ -81,6 +83,7 @@ func newFakeGCP(t *testing.T) *fakeGCP {
 		f.mu.Lock()
 		st, body := f.status[p], f.body[p]
 		f.requests = append(f.requests, r.Header.Get("Authorization")+" "+r.URL.Path)
+		f.queries = append(f.queries, r.URL.RawQuery)
 		accept := f.acceptToken
 		f.mu.Unlock()
 		if accept != "" && r.Header.Get("Authorization") != "Bearer "+accept {
