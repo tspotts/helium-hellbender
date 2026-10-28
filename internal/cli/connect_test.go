@@ -301,3 +301,16 @@ func TestPickerChoicesCountHostsTheRestOfTheQueryKeepsAndHonourPickerEmptyChoice
 // invT is the Example config's inventory Templates, which every inventory
 // Source in these tests needs.
 func invT() string { return config.ExampleTemplates("inventory") }
+
+// ADR 0007: ansible_host is no longer an address kind, so --addr ansible_host
+// is a usage error rather than a literal target.
+func TestConnectRejectsAddrAnsibleHost(t *testing.T) {
+	pickerEnv(t, func(picker.Model) (picker.Action, error) {
+		t.Error("picker must not open")
+		return picker.Action{Kind: picker.ActionCancel}, nil
+	})
+	code, out, errs := connectWith("--dry-run", "web1", "--addr", "ansible_host")
+	if code != 2 || out != "" || !strings.Contains(errs, `--addr: unknown address kind "ansible_host" (want internal, external or name)`) {
+		t.Errorf("%d %q %q", code, out, errs)
+	}
+}
