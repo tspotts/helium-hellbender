@@ -78,137 +78,32 @@ cat >"$dir/gcp/adc.json" <<'ADC'
 ADC
 gcp_projects="$(awk 'BEGIN { printf "[" } { printf "%s\"%s\"", (NR > 1 ? ", " : ""), $0 } END { printf "]" }' "$dir/fleet/gcp-projects.txt")"
 
-cat >"$dir/home/.config/hh/config.toml" <<EOF
-[[source]]
-name = "chef"
-type = "chef"
-client_name = "demo-client"
-client_key = "$dir/chef/client.pem"
-chef_server_url = "$(cat "$dir/chef/url")"
-ssl_ca_file = "$dir/chef/ca.pem"
-# The Templates of the Example config's chef entry (hh example-config).
-host_name = '{{ if .fqdn }}{{ .fqdn }}{{ else }}{{ .name }}{{ end }}'
-keys = [
-  '{{ qualified .ipaddress }}',
-  '{{ qualified host_name }}',
-  '{{ qualified .name }}',
-]
-[source.fields]
-name = "name"
-fqdn = "fqdn"
-ipaddress = "ipaddress"
-platform_version = "platform_version"
-policy_group = "policy_group"
-policy_name = "policy_name"
-roles = "roles"
-tags = "tags"
-[[source.row]]
-label = "platform_version"
-value = '{{ .platform_version }}'
-[[source.row]]
-label = "policy_group"
-value = '{{ .policy_group }}'
-optional = true
-[[source.row]]
-label = "policy_name"
-value = '{{ .policy_name }}'
-optional = true
-[[source.row]]
-label = "role"
-value = '{{ .roles }}'
-optional = true
-[[source.row]]
-label = "tag"
-value = '{{ .tags }}'
-optional = true
+# example_entry TYPE [KEY TOML_VALUE]...: the Example config's entry for the
+# Source type (hh example-config TYPE) with each KEY set to TOML_VALUE, or its
+# line dropped when TOML_VALUE is empty (keys before the first table only). The
+# Templates come from the Example, never from a copy here.
+example_entry() {
+  local out k
+  out="$("$hh" example-config "$1")"
+  shift
+  while [[ $# -gt 0 ]]; do
+    k="$1"
+    out="$(printf '%s\n' "$out" | VAL="$2" awk -v k="$k" '/^\[\[?source\./ { tables = 1 } !tables && index($0, k " =") == 1 { if (ENVIRON["VAL"] != "") print k " = " ENVIRON["VAL"]; next } { print }')"
+    shift 2
+  done
+  printf '%s\n' "$out"
+}
 
-[[source]]
-name = "ansible"
-type = "inventory"
-paths = ["$dir/fleet/inventory/*.ini"]
-# The Templates of the Example config's inventory entry (hh example-config).
-host_name = '{{ .name }}'
-keys = [
-  '{{ qualified .vars.ansible_host }}',
-  '{{ qualified host_name }}',
-]
-[[source.row]]
-label = "group"
-value = '{{ .groups | sort }}'
-[[source.row]]
-value = '''{{ range sort (keys .vars) }}{{ . }}={{ index \$.vars . }}
-{{ end }}'''
-
-[[source]]
-name = "gcp"
-type = "gcp"
-projects = $gcp_projects
-fields = ["id", "name", "zone", "machineType", "labels", "networkInterfaces(networkIP,accessConfigs/natIP)"]
-host_name = '{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal'
-keys = [
-'''{{ range .networkInterfaces }}{{ .networkIP }}
-{{ range .accessConfigs }}{{ .natIP }}
-{{ end }}{{ end }}''',
-'{{ qualified host_name }}',
-]
-[[source.row]]
-label = "instance_id"
-value = '{{ .id }}'
-[[source.row]]
-label = "machine_type"
-value = '{{ .machineType | basename }}'
-[[source.row]]
-label = "project"
-value = '{{ .zone | project_of }}'
-[[source.row]]
-label = "zone"
-value = '{{ .zone | basename }}'
-[[source.row]]
-group = "labels"
-value = '''{{ range \$k, \$v := .labels }}{{ \$k }}={{ \$v }}
-{{ end }}'''
-
-[[source]]
-name = "relbase"
-type = "relbase"
-url = "$(cat "$dir/relbase/url")"
-# The Templates of the Example config's relbase entry (hh example-config).
-host_name = '{{ .host }}'
-keys = ['{{ qualified .host }}']
-[[source.row]]
-label = "dataset"
-value = '{{ .dataset }}'
-[[source.row]]
-label = "db_class"
-value = '{{ .db_class }}'
-[[source.row]]
-label = "enabled"
-value = '{{ .enabled }}'
-[[source.row]]
-label = "is_vitess_native"
-value = '{{ .is_vitess_native }}'
-[[source.row]]
-label = "side"
-value = '{{ .side }}'
-[[source.row]]
-label = "zone"
-value = '{{ .zone }}'
-[[source.row]]
-label = "db"
-value = '{{ keys .dbs }}'
-group = "database"
-optional = true
-[[source.row]]
-label = "keyrange"
-value = '{{ pluck "vt_keyrange" .vitess | uniq | sort }}'
-group = "database"
-optional = true
-[[source.row]]
-label = "tablet_type"
-value = '{{ pluck "tablet_type" .vitess | uniq | sort }}'
-group = "database"
-optional = true
-EOF
+{
+  example_entry chef name '"chef"' client_name '"demo-client"' client_key "\"$dir/chef/client.pem\"" \
+    chef_server_url "\"$(cat "$dir/chef/url")\"" ssl_ca_file "\"$dir/chef/ca.pem\"" query ''
+  echo
+  example_entry inventory name '"ansible"' paths "[\"$dir/fleet/inventory/*.ini\"]"
+  echo
+  example_entry gcp projects "$gcp_projects" folders '' organizations '' include '' exclude '' quota_project '' workers ''
+  echo
+  example_entry relbase url "\"$(cat "$dir/relbase/url")\"" query ''
+} >"$dir/home/.config/hh/config.toml"
 
 export HOME="$dir/home" XDG_CACHE_HOME="$dir/xdg-cache" XDG_STATE_HOME="$dir/xdg-state"
 export HH_CONFIG="$dir/home/.config/hh/config.toml" DEMO_FLEET="$dir/fleet"
