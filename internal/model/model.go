@@ -141,16 +141,16 @@ type Observation struct {
 	// SourceOrder is the position of the Source's [[source]] entry in the
 	// config, earliest first, stamped by Sync. It decides whose name and
 	// Address win (Source order).
-	SourceOrder int      `json:"source_order,omitempty"`
-	Templated   bool     `json:"templated,omitempty"`
-	Keys        []string `json:"keys,omitempty"`
-	Rows        []Row    `json:"rows,omitempty"`
-	Scope      string            `json:"scope"`
-	Project    string            `json:"project,omitempty"` // GCP project ID; implied domain c.<project>.internal for conflict checks
-	Name       string            `json:"name"`
-	Addresses  []Address         `json:"addresses,omitempty"`
-	Labels     []string          `json:"labels,omitempty"` // GCP instance labels; no other Source has any
-	Attributes map[string]Values `json:"attributes,omitempty"`
+	SourceOrder int               `json:"source_order,omitempty"`
+	Templated   bool              `json:"templated,omitempty"`
+	Keys        []string          `json:"keys,omitempty"`
+	Rows        []Row             `json:"rows,omitempty"`
+	Scope       string            `json:"scope"`
+	Project     string            `json:"project,omitempty"` // GCP project ID; implied domain c.<project>.internal for conflict checks
+	Name        string            `json:"name"`
+	Addresses   []Address         `json:"addresses,omitempty"`
+	Labels      []string          `json:"labels,omitempty"` // GCP instance labels; no other Source has any
+	Attributes  map[string]Values `json:"attributes,omitempty"`
 }
 
 // Provenance records which Observation a Host field came from.

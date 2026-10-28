@@ -39,7 +39,7 @@ func relbaseSource(url string) string {
 }
 
 func inventorySource(path string) string {
-	return "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + path + "\"]\n"
+	return "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + path + "\"]\n" + invT()
 }
 
 // tiles is the Host's Source tiles as "type/source", in order.
