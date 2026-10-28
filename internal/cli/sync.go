@@ -61,7 +61,7 @@ func (a *app) cmdSync(args []string) int {
 		}
 		code := a.printReports(a.out, reports, false)
 		if len(reports) > 0 {
-			a.printDropped(a.out)
+			a.printDropped(a.out, reports)
 		}
 		return code
 	}
@@ -107,7 +107,7 @@ func (a *app) cmdSync(args []string) int {
 		return a.fail(err)
 	}
 	code = a.printReports(a.out, reports, timed)
-	a.printDropped(a.out)
+	a.printDropped(a.out, reports)
 	if timed {
 		fmt.Fprintf(a.out, "total: %s\n", syncer.FormatDuration(a.now().Sub(started)))
 	}
@@ -131,14 +131,15 @@ func (a *app) printReports(w io.Writer, reports []syncer.Report, timed bool) int
 	return code
 }
 
-// printDropped prints the one aggregated line for Hosts no Observation names.
-// It is a warning only: it never changes the exit status.
-func (a *app) printDropped(w io.Writer) {
-	n, err := syncer.DroppedHosts(a.cache)
+// printDropped prints the one aggregated line for Hosts no Observation names,
+// among the Sources of reports. It is a warning only: it never changes the
+// exit status.
+func (a *app) printDropped(w io.Writer, reports []syncer.Report) {
+	d, err := syncer.DroppedHosts(a.cache, reports)
 	if err != nil {
 		return
 	}
-	if line := syncer.DroppedLine(n); line != "" {
+	if line := syncer.DroppedLine(d); line != "" {
 		fmt.Fprintln(w, line)
 	}
 }
