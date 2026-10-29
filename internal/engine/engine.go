@@ -7,9 +7,11 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"text/template"
+	"text/template/parse"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
@@ -18,16 +20,8 @@ import (
 type Spec struct {
 	HostName string
 	Keys     []string
-	Rows     []RowSpec
-}
-
-// RowSpec is one [[source.row]]. A nil Label expands the row: each line of its
-// value is a key=value pair and becomes a Tile row labelled with the key.
-type RowSpec struct {
-	Label    *string
-	Value    string
-	Group    string
-	Optional bool
+	// Tile renders to the text of the Source tile: see parseTile.
+	Tile string
 }
 
 type compiled struct {
@@ -42,9 +36,7 @@ type compiled struct {
 type Engine struct {
 	hostName compiled
 	keys     []compiled
-	labels   []*compiled // nil entry: the row has no label
-	values   []compiled
-	rows     []RowSpec
+	tile     compiled
 	// capture, when set, makes Render keep the data it is given instead of
 	// rendering Observations (see Capturing).
 	capture *Capture
@@ -53,7 +45,7 @@ type Engine struct {
 // New parses every Template. A syntax error or a call to an unknown function is
 // returned, naming the Template.
 func New(spec Spec) (*Engine, error) {
-	e := &Engine{rows: spec.Rows}
+	e := &Engine{}
 	var err error
 	if e.hostName, err = compile("host_name", spec.HostName); err != nil {
 		return nil, err
@@ -65,21 +57,8 @@ func New(spec Spec) (*Engine, error) {
 		}
 		e.keys = append(e.keys, c)
 	}
-	for i, r := range spec.Rows {
-		var lab *compiled
-		if r.Label != nil {
-			c, err := compile(fmt.Sprintf("row[%d] label", i), *r.Label)
-			if err != nil {
-				return nil, err
-			}
-			lab = &c
-		}
-		v, err := compile(fmt.Sprintf("row[%d] value", i), r.Value)
-		if err != nil {
-			return nil, err
-		}
-		e.labels = append(e.labels, lab)
-		e.values = append(e.values, v)
+	if e.tile, err = compile("tile", spec.Tile); err != nil {
+		return nil, err
 	}
 	return e, nil
 }
@@ -134,37 +113,13 @@ func (e *Engine) render(data any, cov *Coverage) (model.Observation, error) {
 		cov.note(fmt.Sprintf("keys[%d]", ki), len(lines(out)) > 0)
 	}
 
-	for i, spec := range e.rows {
-		label := ""
-		if l := e.labels[i]; l != nil {
-			out, err := l.run(data, o.Name)
-			if err != nil {
-				return model.Observation{}, err
-			}
-			if label = firstLine(out); label == "" {
-				continue // a label that renders empty drops the row
-			}
-		}
-		out, err := e.values[i].run(data, o.Name)
-		if err != nil {
-			return model.Observation{}, err
-		}
-		vals := lines(out)
-		cov.note(fmt.Sprintf("row#%d", i), len(vals) > 0)
-		if e.labels[i] == nil {
-			for _, line := range vals {
-				k, v, ok := strings.Cut(line, "=")
-				if k = strings.TrimSpace(k); !ok || k == "" {
-					continue // no key to label a row with: dropped, like an empty label
-				}
-				o.Rows = append(o.Rows, model.Row{Label: k, Values: model.Values{strings.TrimSpace(v)}, Group: spec.Group})
-			}
-			continue
-		}
-		if len(vals) > 0 {
-			o.Rows = append(o.Rows, model.Row{Label: label, Values: model.Values(vals), Group: spec.Group})
-		}
+	out, err := e.tile.run(data, o.Name)
+	if err != nil {
+		return model.Observation{}, err
 	}
+	rows, empty := parseTile(out)
+	o.Rows = rows
+	cov.noteTile(rows, empty)
 	return o, nil
 }
 
@@ -183,12 +138,80 @@ func (c compiled) run(data any, name string) (string, error) {
 	if err := t.Execute(&b, data); err != nil {
 		// A path read through a null or an absent value (.sa.email where sa is
 		// null) is a missing value, and a missing value renders empty.
-		if strings.Contains(err.Error(), "nil pointer evaluating") {
-			return "", nil
+		if isNilPointer(err) {
+			return c.runByNode(t, data)
 		}
 		return "", fmt.Errorf("%s: %w", c.tmpl.Name(), err)
 	}
 	return strings.ReplaceAll(b.String(), "<no value>", ""), nil
+}
+
+func isNilPointer(err error) bool {
+	return strings.Contains(err.Error(), "nil pointer evaluating")
+}
+
+// runByNode renders t one top-level node at a time, so a missing value empties
+// only the node that read it ({{ .sa.email }} on its line) and not the rest of
+// a tile. A node that reads through a missing value inside a range or an if
+// renders empty as a whole. A variable declared in one node is not visible to
+// the next, which is why run only falls back to this after a failure.
+func (c compiled) runByNode(t *template.Template, data any) (string, error) {
+	var out strings.Builder
+	for _, n := range t.Root.Nodes {
+		part, err := t.Clone()
+		if err != nil {
+			return "", err
+		}
+		part.Tree = &parse.Tree{Name: t.Name(), ParseName: t.Name(), Root: &parse.ListNode{NodeType: parse.NodeList, Nodes: []parse.Node{n}}}
+		var b strings.Builder
+		if err := part.Execute(&b, data); err != nil {
+			if isNilPointer(err) {
+				continue
+			}
+			return "", fmt.Errorf("%s: %w", c.tmpl.Name(), err)
+		}
+		out.WriteString(b.String())
+	}
+	return strings.ReplaceAll(out.String(), "<no value>", ""), nil
+}
+
+// parseTile reads the text a tile Template rendered into Tile rows, and the
+// labels of the lines that had a label but no value. Each line is trimmed and
+// blank lines are dropped. A line splits at its first "=" into label and
+// value, both trimmed; a line with no "=", an empty label or an empty value
+// gives no row. A line of the form "[heading]" with no "=" opens a Row group:
+// the rows after it belong to it until the next heading, so a heading with no
+// rows leaves no trace. The same label on several lines is one row with
+// several values, in order of first occurrence.
+func parseTile(text string) (rows []model.Row, empty []string) {
+	group := ""
+	at := map[[2]string]int{} // group and label to the index of the row in rows
+	for _, line := range lines(text) {
+		label, value, ok := strings.Cut(line, "=")
+		if !ok {
+			if h, isHeading := strings.CutPrefix(line, "["); isHeading && strings.HasSuffix(h, "]") {
+				if h = strings.TrimSpace(strings.TrimSuffix(h, "]")); h != "" {
+					group = h
+				}
+			}
+			continue
+		}
+		label, value = strings.TrimSpace(label), strings.TrimSpace(value)
+		switch {
+		case label == "":
+		case value == "":
+			empty = append(empty, label)
+		default:
+			k := [2]string{group, label}
+			if i, seen := at[k]; seen {
+				rows[i].Values = append(rows[i].Values, value)
+				continue
+			}
+			at[k] = len(rows)
+			rows = append(rows, model.Row{Label: label, Values: model.Values{value}, Group: group})
+		}
+	}
+	return rows, empty
 }
 
 // lines is the list rule: one value per line, each trimmed, empties dropped.
@@ -215,31 +238,25 @@ func normKey(s string) string {
 	return strings.TrimRight(strings.ToLower(strings.TrimSpace(s)), ".")
 }
 
-// rowName names row i in a warning: its label when that is literal text, else
-// its position.
-func (e *Engine) rowName(i int) string {
-	if l := e.labels[i]; l != nil {
-		if t := strings.TrimSpace(l.text); t != "" && !strings.Contains(t, "{{") {
-			return fmt.Sprintf("row %q", t)
-		}
-	}
-	return fmt.Sprintf("row #%d", i+1)
-}
-
 // Coverage renders the Hosts of one Scope through an Engine and remembers
 // which Templates produced something. A Template that rendered empty for every
 // Host is almost certainly a mistake (a typo in a path), so Warnings lists it.
-// Rows marked optional are left out, since a fact may legitimately be absent
-// for a whole Scope; host_name and keys cannot be optional.
+// The tile is one Template, so it is judged as a whole: a single label that is
+// empty for every Host may be a fact the Scope does not have, and is only
+// reported as a hint by Check.
 type Coverage struct {
 	e      *Engine
 	hosts  int
 	filled map[string]bool
+	// labels lists the labels a tile line gave, in order of first sight, and
+	// labelFilled the ones that had a value for some Host.
+	labels      []string
+	labelFilled map[string]bool
 }
 
 // NewCoverage starts a Scope's tally.
 func (e *Engine) NewCoverage() *Coverage {
-	return &Coverage{e: e, filled: map[string]bool{}}
+	return &Coverage{e: e, filled: map[string]bool{}, labelFilled: map[string]bool{}}
 }
 
 // Render is Engine.Render that also records what data filled.
@@ -255,6 +272,44 @@ func (c *Coverage) note(template string, filled bool) {
 	if c != nil && filled {
 		c.filled[template] = true
 	}
+}
+
+// noteTile records one Host's tile: rows are what it rendered and empty the
+// labels whose lines had no value.
+func (c *Coverage) noteTile(rows []model.Row, empty []string) {
+	if c == nil {
+		return
+	}
+	c.note("tile", len(rows) > 0)
+	for _, l := range empty {
+		c.seeLabel(l)
+	}
+	for _, r := range rows {
+		c.seeLabel(r.Label)
+		c.labelFilled[r.Label] = true
+	}
+}
+
+func (c *Coverage) seeLabel(label string) {
+	if !slices.Contains(c.labels, label) {
+		c.labels = append(c.labels, label)
+	}
+}
+
+// emptyLabels lists the labels that some tile line named but that had no value
+// for any Host, in order of first sight. Nothing is listed when the whole tile
+// was empty, which empties reports instead.
+func (c *Coverage) emptyLabels() []string {
+	if c.hosts == 0 || !c.filled["tile"] {
+		return nil
+	}
+	var out []string
+	for _, l := range c.labels {
+		if !c.labelFilled[l] {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // Warnings is one message per Template that was empty for every Host rendered,
@@ -274,7 +329,7 @@ type emptyTemplate struct {
 }
 
 // empties lists the Templates that were empty for every Host rendered, in
-// config order, leaving out optional rows.
+// config order. A blank tile is a choice, not a mistake, so it is left out.
 func (c *Coverage) empties() []emptyTemplate {
 	if c.hosts == 0 {
 		return nil
@@ -290,10 +345,8 @@ func (c *Coverage) empties() []emptyTemplate {
 		key := fmt.Sprintf("keys[%d]", i)
 		warn(key, key, k.tmpl)
 	}
-	for i, r := range c.e.rows {
-		if !r.Optional {
-			warn(fmt.Sprintf("row#%d", i), c.e.rowName(i), c.e.values[i].tmpl)
-		}
+	if strings.TrimSpace(c.e.tile.text) != "" {
+		warn("tile", "tile", c.e.tile.tmpl)
 	}
 	return out
 }

@@ -13,29 +13,30 @@ func TestTheExampleInventoryEntryLoadsAndHasEveryTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := cfg.Sources[0]
-	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || len(s.Rows) == 0 {
-		t.Errorf("source = %+v, want host_name, keys and rows from the Example", s)
+	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || s.Tile == nil {
+		t.Errorf("source = %+v, want host_name, keys and tile from the Example", s)
 	}
 }
 
-func TestEmptyKeysAndNoRowsAreAllowed(t *testing.T) {
-	if _, err := load(t, invHead+"host_name = '{{ .name }}'\nkeys = []\n"); err != nil {
+func TestEmptyKeysAndAnEmptyTileAreAllowed(t *testing.T) {
+	if _, err := load(t, invHead+"host_name = '{{ .name }}'\nkeys = []\ntile = ''\n"); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestStructuralTemplateErrorsFailAtLoad(t *testing.T) {
-	ok := "host_name = '{{ .name }}'\nkeys = []\n"
+	ok := "host_name = '{{ .name }}'\nkeys = []\ntile = ''\n"
 	cases := []struct{ name, body, want string }{
-		{"no host_name", "keys = []\n", "host_name"},
-		{"blank host_name", "host_name = '  '\nkeys = []\n", "host_name"},
-		{"no keys", "host_name = '{{ .name }}'\n", "keys"},
-		{"bad syntax", "host_name = '{{ .name '\nkeys = []\n", "host_name"},
-		{"unknown function", "host_name = '{{ nosuch .name }}'\nkeys = []\n", "nosuch"},
-		{"bad key syntax", "host_name = 'x'\nkeys = ['{{ if }}']\n", "keys[0]"},
-		{"row without value", ok + "[[source.row]]\nlabel = \"l\"\n", "value"},
-		{"group not a string", ok + "[[source.row]]\nlabel = \"l\"\nvalue = \"v\"\ngroup = 3\n", "group"},
-		{"unknown row key", ok + "[[source.row]]\nlabel = \"l\"\nvalue = \"v\"\ncolour = \"red\"\n", "colour"},
+		{"no host_name", "keys = []\ntile = ''\n", "host_name"},
+		{"blank host_name", "host_name = '  '\nkeys = []\ntile = ''\n", "host_name"},
+		{"no keys", "host_name = '{{ .name }}'\ntile = ''\n", "keys"},
+		{"no tile", "host_name = '{{ .name }}'\nkeys = []\n", "tile"},
+		{"tile syntax", "host_name = 'x'\nkeys = []\ntile = 'l={{ end }}'\n", "tile"},
+		{"tile not a string", "host_name = 'x'\nkeys = []\ntile = 3\n", "tile"},
+		{"bad syntax", "host_name = '{{ .name '\nkeys = []\ntile = ''\n", "host_name"},
+		{"unknown function", "host_name = '{{ nosuch .name }}'\nkeys = []\ntile = ''\n", "nosuch"},
+		{"bad key syntax", "host_name = 'x'\nkeys = ['{{ if }}']\ntile = ''\n", "keys[0]"},
+		{"source.row is gone", ok + "[[source.row]]\nlabel = \"l\"\nvalue = \"v\"\n", "row"},
 		{"duplicate host_name", ok + "host_name = 'y'\n", "host_name"},
 	}
 	for _, c := range cases {
@@ -53,14 +54,20 @@ func TestAMissingTemplateErrorPointsAtExampleConfig(t *testing.T) {
 	}
 }
 
-func TestOptionalAndGroupAreRead(t *testing.T) {
-	cfg, err := load(t, invHead+"host_name = 'x'\nkeys = []\n[[source.row]]\nlabel = \"l\"\nvalue = \"v\"\ngroup = \"g\"\noptional = true\n")
+func TestTileIsReadAndMayBeEmpty(t *testing.T) {
+	cfg, err := load(t, invHead+"host_name = 'x'\nkeys = []\ntile = '''\nl=v\n[g]\nm=w\n'''\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := cfg.Sources[0].Rows[0]
-	if r.Group != "g" || !r.Optional || r.Label == nil || *r.Label != "l" {
-		t.Errorf("row = %+v", r)
+	if got := cfg.Sources[0].Tile; got == nil || *got != "l=v\n[g]\nm=w\n" {
+		t.Errorf("tile = %v", got)
+	}
+	cfg, err = load(t, invHead+"host_name = 'x'\nkeys = []\ntile = \"\"\n")
+	if err != nil {
+		t.Fatalf("an empty tile is allowed: %v", err)
+	}
+	if got := cfg.Sources[0].Tile; got == nil || *got != "" {
+		t.Errorf("tile = %v, want the empty string", got)
 	}
 }
 
@@ -72,8 +79,8 @@ func TestTheExampleGCPEntryLoadsWithItsFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := cfg.Sources[0]
-	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || len(s.Rows) == 0 {
-		t.Errorf("source = %+v, want host_name, keys and rows from the Example", s)
+	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || s.Tile == nil {
+		t.Errorf("source = %+v, want host_name, keys and tile from the Example", s)
 	}
 	if len(s.GCPFields()) == 0 {
 		t.Errorf("the Example gcp entry lists no fields")
@@ -88,7 +95,7 @@ func TestGCPNeedsTemplatesAndPointsAtExampleConfig(t *testing.T) {
 }
 
 func TestGCPFieldsAreOptionalButMustBeAListOfNonEmptyStrings(t *testing.T) {
-	ok := "host_name = '{{ .name }}'\nkeys = []\n"
+	ok := "host_name = '{{ .name }}'\nkeys = []\ntile = ''\n"
 	if cfg, err := load(t, gcpHead+ok); err != nil || len(cfg.Sources[0].GCPFields()) != 0 {
 		t.Errorf("no fields: err = %v", err)
 	}
@@ -117,8 +124,8 @@ func TestTheExampleRelbaseEntryLoadsAndHasEveryTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := cfg.Sources[0]
-	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || len(s.Rows) == 0 {
-		t.Errorf("source = %+v, want host_name, keys and rows from the Example", s)
+	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || s.Tile == nil {
+		t.Errorf("source = %+v, want host_name, keys and tile from the Example", s)
 	}
 }
 

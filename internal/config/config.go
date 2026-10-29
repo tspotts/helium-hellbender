@@ -120,22 +120,12 @@ type Source struct {
 	// on inventory, gcp and relbase until the other Source types move to the engine.
 	HostName string    `toml:"host_name"`
 	Keys     *[]string `toml:"keys"` // nil: not written; an empty list is allowed
-	Rows     []Row     `toml:"row"`
+	Tile     *string   `toml:"tile"` // nil: not written; an empty string is allowed
 
 	// Fields are the Request fields (see GLOSSARY.md): a list of instance
 	// fields on gcp. It is decoded as written so that Load can say what is
 	// wrong with it; GCPFields reads it once Load has accepted it.
 	Fields any `toml:"fields"`
-}
-
-// Row is one [[source.row]]: a Tile row's label and value Templates. Label is
-// nil when the row has none, which expands its value to one row per key=value
-// line. Value is nil when the entry did not write one, which Load rejects.
-type Row struct {
-	Label    *string `toml:"label"`
-	Value    *string `toml:"value"`
-	Group    string  `toml:"group"`
-	Optional bool    `toml:"optional"`
 }
 
 // GCPFields is a gcp Source's Request fields, the optional `fields` list.
@@ -262,12 +252,8 @@ func (s Source) TemplateSpec() engine.Spec {
 	if s.Keys != nil {
 		spec.Keys = *s.Keys
 	}
-	for _, r := range s.Rows {
-		rs := engine.RowSpec{Label: r.Label, Group: r.Group, Optional: r.Optional}
-		if r.Value != nil {
-			rs.Value = *r.Value
-		}
-		spec.Rows = append(spec.Rows, rs)
+	if s.Tile != nil {
+		spec.Tile = *s.Tile
 	}
 	return spec
 }
@@ -282,10 +268,8 @@ func validateTemplates(s Source) error {
 	if s.Keys == nil {
 		return errors.New("keys is required (write keys = [] for none)" + hint)
 	}
-	for i, r := range s.Rows {
-		if r.Value == nil {
-			return fmt.Errorf("row #%d: value is required", i+1)
-		}
+	if s.Tile == nil {
+		return errors.New("tile is required (write tile = \"\" for none)" + hint)
 	}
 	_, err := engine.New(s.TemplateSpec())
 	return err
@@ -466,7 +450,7 @@ var typedKeys = []struct {
 	{"url", func(s Source) bool { return s.URL != "" }, []string{"relbase"}},
 	{"host_name", func(s Source) bool { return s.HostName != "" }, []string{"inventory", "gcp", "relbase", "chef"}},
 	{"keys", func(s Source) bool { return s.Keys != nil }, []string{"inventory", "gcp", "relbase", "chef"}},
-	{"row", func(s Source) bool { return len(s.Rows) > 0 }, []string{"inventory", "gcp", "relbase", "chef"}},
+	{"tile", func(s Source) bool { return s.Tile != nil }, []string{"inventory", "gcp", "relbase", "chef"}},
 	{"fields", func(s Source) bool { return s.Fields != nil }, []string{"gcp", "chef"}},
 }
 

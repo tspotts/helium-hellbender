@@ -58,8 +58,7 @@ func replay(t *testing.T, name, value string) (sent []byte, r model.ScopeResult)
 		}
 		return &empty
 	})
-	label := "v"
-	eng, err := engine.New(engine.Spec{HostName: "n", Rows: []engine.RowSpec{{Label: &label, Value: value}}})
+	eng, err := engine.New(engine.Spec{HostName: "n", Tile: value})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,23 +96,23 @@ func TestRecordedAnswersReachTheTemplatesWhole(t *testing.T) {
 		recording, value string
 		want             model.Values // from the first recorded row; nil: no row
 	}{
-		{"two-element-string", "{{ .zone }}", model.Values{"example-137"}},
+		{"two-element-string", "v={{ .zone }}", model.Values{"example-137"}},
 		// Numbers keep their written digits, even past int64 and float64 range.
-		{"number", "{{ .id }}", model.Values{"999999999999999999"}},
-		{"three-element-number", "{{ .project }}", model.Values{"999999999999"}},
-		{"hash-nested", "{{ .inst.projectId }} {{ .inst.numericProjectId }}", model.Values{"example-138 999999999999"}},
-		{"list-nonempty", "{{ .gce_tags }}", model.Values{"example-133", "example-134", "example-135"}},
-		{"list-of-hashes", "{{ range .disks }}{{ .index }}:{{ .nvmeNamespaceIdentifier }}{{ end }}", model.Values{"0:9999999999999999999"}},
+		{"number", "v={{ .id }}", model.Values{"999999999999999999"}},
+		{"three-element-number", "v={{ .project }}", model.Values{"999999999999"}},
+		{"hash-nested", "v={{ .inst.projectId }} {{ .inst.numericProjectId }}", model.Values{"example-138 999999999999"}},
+		{"list-nonempty", "{{ range .gce_tags }}v={{ . }}\n{{ end }}", model.Values{"example-133", "example-134", "example-135"}},
+		{"list-of-hashes", "v={{ range .disks }}{{ .index }}:{{ .nvmeNamespaceIdentifier }}{{ end }}", model.Values{"0:9999999999999999999"}},
 		// An empty list, null and the ERROR string are all missing: no row.
-		{"list-empty", "{{ .tags }}", nil},
-		{"through-list", "{{ .x }}", nil},
-		{"through-string", "{{ .x }}", nil},
-		{"through-string-deep", "{{ .x }}", nil},
-		{"through-number", "{{ .x }}", nil},
-		{"empty-body-named-null", "{{ .missing }}", nil},
+		{"list-empty", "v={{ .tags }}", nil},
+		{"through-list", "v={{ .x }}", nil},
+		{"through-string", "v={{ .x }}", nil},
+		{"through-string-deep", "v={{ .x }}", nil},
+		{"through-number", "v={{ .x }}", nil},
+		{"empty-body-named-null", "v={{ .missing }}", nil},
 		// A key that contains a dot is reachable only as one array element.
-		{"dotted-attribute-name", "{{ .dotted }}", nil},
-		{"dotted-attribute-name", "{{ .sa.email }}", model.Values{"example-5"}},
+		{"dotted-attribute-name", "v={{ .dotted }}", nil},
+		{"dotted-attribute-name", "v={{ .sa.email }}", model.Values{"example-5"}},
 	} {
 		t.Run(tc.recording+" "+tc.value, func(t *testing.T) {
 			_, r := replay(t, tc.recording, tc.value)
