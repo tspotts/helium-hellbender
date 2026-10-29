@@ -43,3 +43,13 @@ There are no built-in default Templates. The user writes every Template, and `hh
 - **A missing required Template is a config error at load.** The error names the entry and the key and says to run `hh example-config`. `host_name` is required and not blank; `keys` and `rows` are required but may be empty (`keys = []`, `rows = []`); `fields` is required for Chef. A config written before this change must gain Templates before it loads.
 - **`hh` never reconciles a config with a newer Example config.** A release that changes the suggested entries says so in its notes. A Template that calls an unknown function is a load error naming the entry and the function.
 - **The Example config must pass `hh config check`** against the recorded fixtures, so the suggestion reproduces today's linking and tiles.
+
+## Amended 2026-10-28 (#344)
+
+The Source tile is one multi-line `tile` Template, not a list of `[[source.row]]` entries. `[[source.row]]` and its `label`, `value`, `group` and `optional` keys are gone, with no migration, because they never reached `main`.
+
+- **The text is parsed back into rows.** Each trimmed, non-blank line splits at its first `=` into a label and a value; a line with no `=`, an empty label or an empty value is dropped. Parsing keeps the stored form (label, values, group), so search, Highlight, Choices, Overflow and the golden frames are unchanged. Storing the rendered text as one piece was rejected: a Filter term could no longer match a row by its label.
+- **Repeated labels merge** into one row, values in order of first occurrence. A list-valued field is `{{ range }}` writing the label on each line, and a label-less expansion (inventory vars, GCP labels) is a `range` over a map writing `key=value`.
+- **A heading line** `[text]` with no `=` opens a Row group for the rows after it, until the next heading.
+- **`optional` is removed.** Sync warns once per Scope only when `tile` yields no row for every Host. `hh config check` lists each label empty for every sampled Host as a hint that does not fail the run.
+- `tile` is required but may be empty. `host_name` and `keys` are unchanged.
