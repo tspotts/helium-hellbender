@@ -154,7 +154,7 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef`
 | `ssl_ca_file` | A PEM file of CA certificates to trust, in addition to the system roots. |
 | `query` | Chef search query. Default `*:*`. See [Narrowing a Chef Source](#narrowing-a-chef-source). |
 | `host_name`, `keys`, `tile` | Templates: the node's name, its Merge keys and the text of its tile. Required (`keys` and `tile` may be empty). `hh example-config` has a full entry. |
-| `[source.fields]` | Required. A table of result names to paths into the node as Chef merges its attribute layers; the search asks for exactly these, and a Template reads each as `.name`. A path is a string split on `.` (`"gce.instance.zone"`) or an array of strings used as written (`["gce", "instance", "serviceAccounts", "a@b.iam.gserviceaccount.com"]`, for a key that contains a dot). Only `null` and the server's `ERROR - Attribute does not exist` are missing. |
+| `fields` | Required. A list of paths into the node as Chef merges its attribute layers, such as `["name", "fqdn", "gce.instance.zone"]`; the search asks for exactly these. A path is a string split on `.`. A Template reads it by its name with each `.` written `_`: `"gce.instance.zone"` is `.gce_instance_zone`. That name must be a plain identifier and no two paths may give the same one. A key that itself contains a `.` cannot be reached. Only `null` and the server's `ERROR - Attribute does not exist` are missing. |
 
 **Explicit mode.** Setting any of `client_name`, `client_key` or `chef_server_url` requires all three, and the credentials file is never read. Combining `profile` with any of them is a config error.
 

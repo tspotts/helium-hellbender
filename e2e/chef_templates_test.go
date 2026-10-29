@@ -15,7 +15,7 @@ func (e *env) chefWith(replace ...string) string {
 	return chefSourceHead("chef", e.chefFakes[0], "") + tmpl
 }
 
-// Editing the `fields` table makes the Scope Stale until the next Sync, as a
+// Editing the `fields` list makes the Scope Stale until the next Sync, as a
 // Template edit does; the old Observations stay.
 func TestEditingChefFieldsMakesTheScopeStaleUntilTheNextSync(t *testing.T) {
 	t.Parallel()
@@ -28,12 +28,7 @@ func TestEditingChefFieldsMakesTheScopeStaleUntilTheNextSync(t *testing.T) {
 	if scopeStale(t, e) {
 		t.Fatal("Stale right after Sync")
 	}
-	// The same path written as an array is the same request: not a change.
-	e.writeConfig(e.chefWith(`tags = "tags"`, `tags = ["tags"]`))
-	if scopeStale(t, e) {
-		t.Error("a path written as an array is the same request, yet the Scope is Stale")
-	}
-	e.writeConfig(e.chefWith(`tags = "tags"`, `tags = "normal.tags"`))
+	e.writeConfig(e.chefWith(`"tags"]`, `"tags", "normal.tags"]`))
 	if !scopeStale(t, e) {
 		t.Fatal("not Stale after the fields edit")
 	}
