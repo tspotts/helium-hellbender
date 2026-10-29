@@ -10,6 +10,22 @@ import (
 
 func addr(kind, v string) model.Address { return model.Address{Kind: kind, Value: v} }
 
+// keyed sets o's Merge keys as the Template engine would for a Source that
+// keys on its IP addresses and its qualified name: each IP address, and the
+// name when it has a dot and is not an IP.
+func keyed(o model.Observation) model.Observation {
+	o.Keys = nil
+	for _, a := range o.Addresses {
+		if k, ok := model.AddressOfKey(a.Value); ok && k.Kind != model.KindName {
+			o.Keys = append(o.Keys, a.Value)
+		}
+	}
+	if k, ok := model.AddressOfKey(o.Name); ok && k.Kind == model.KindName {
+		o.Keys = append(o.Keys, o.Name)
+	}
+	return o
+}
+
 func gcp(project, name, internal, external string) model.Observation {
 	o := model.Observation{Source: "gcp-" + project, SourceType: "gcp", Scope: project, Project: project, Name: name}
 	if internal != "" {
@@ -18,7 +34,7 @@ func gcp(project, name, internal, external string) model.Observation {
 	if external != "" {
 		o.Addresses = append(o.Addresses, addr(model.KindExternal, external))
 	}
-	return o
+	return keyed(o)
 }
 
 func chef(name, ip string) model.Observation {
@@ -26,11 +42,11 @@ func chef(name, ip string) model.Observation {
 	if ip != "" {
 		o.Addresses = []model.Address{addr(model.KindInternal, ip)}
 	}
-	return o
+	return keyed(o)
 }
 
 func inv(name string, addrs ...model.Address) model.Observation {
-	return model.Observation{Source: "inv", SourceType: "inventory", Scope: "/inv.ini", Name: name, Addresses: addrs}
+	return keyed(model.Observation{Source: "inv", SourceType: "inventory", Scope: "/inv.ini", Name: name, Addresses: addrs})
 }
 
 func names(hosts []model.Host) []string {
@@ -50,7 +66,7 @@ func TestMergeGolden(t *testing.T) {
 	}{
 		{"single observation", []model.Observation{chef("a.example.com", "10.0.0.1")}, []string{"a.example.com"}},
 		{"shared external IP merges",
-			[]model.Observation{gcp("p1", "web1", "10.0.0.1", "34.1.1.1"), inv("web1.example.com", addr(model.KindAnsibleHost, "34.1.1.1"))},
+			[]model.Observation{gcp("p1", "web1", "10.0.0.1", "34.1.1.1"), inv("web1.example.com", addr(model.KindExternal, "34.1.1.1"))},
 			[]string{"web1.example.com"}},
 		{"shared external IP with conflicting short names stays apart",
 			[]model.Observation{gcp("p1", "web1", "10.0.0.1", "34.1.1.1"), gcp("p2", "db1", "10.9.0.1", "34.1.1.1")},
@@ -76,7 +92,7 @@ func TestMergeGolden(t *testing.T) {
 		{"transitive merge through shared addresses",
 			[]model.Observation{
 				gcp("p1", "web1", "10.0.0.1", "34.1.1.1"),
-				inv("web1.example.com", addr(model.KindAnsibleHost, "34.1.1.1")),
+				inv("web1.example.com", addr(model.KindExternal, "34.1.1.1")),
 				chef("web1.corp.example.com", "10.0.0.1")},
 			[]string{"web1.corp.example.com"}},
 		{"unaddressed node stays its own Host",

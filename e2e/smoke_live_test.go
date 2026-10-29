@@ -60,11 +60,7 @@ func smokeRun(t *testing.T, e *env, f *fakeGCP, c *chefFake, extra ...string) (s
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := `[[source]]
-name = "gcp"
-type = "gcp"
-projects = ["proj-a"]
-`
+	cfg := exampleSource("gcp", "gcp", `projects = ["proj-a"]`+"\n")
 	var chefEnv []string
 	if c != nil {
 		cfg = e.chefSource("") + "\n" + cfg
@@ -72,7 +68,7 @@ projects = ["proj-a"]
 	}
 	e.writeConfig(cfg)
 	f.set("proj-a", 200, gcpItems("", map[string][]string{
-		"us-c1-a": {gcpInstance("web-1", "us-c1-a", "10.0.0.1", "prod")},
+		"us-c1-a": {gcpRichInstance("proj-a", "web-1", "us-c1-a", "10.0.0.1")},
 	}))
 	f.set("proj-off", 403, `{"error":{"code":403,"errors":[{"reason":"accessNotConfigured"}]}}`)
 
@@ -115,6 +111,7 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 		"HH_LIVE_GCP_DISABLED_PROJECT=proj-off",
 		"HH_LIVE_GCP_FOLDER=123",
 		"HH_LIVE_GCP_QUOTA_PROJECT=quota-p",
+		"HH_LIVE_INVENTORY=" + e.writeFile("check.ini", checkInventory),
 	}
 	out, code := smokeRun(t, e, f, c)
 	if code != 0 {
@@ -127,9 +124,15 @@ func TestSmokeLiveRunsEverySectionAgainstFakes(t *testing.T) {
 		"== gcp: Resource Manager v3", "== gcp: hh sync against a scratch config",
 		"== chef: raw partial-search first page", "== chef: total reported vs rows fetched",
 		"== chef: nodes with unset fqdn/ipaddress", "== chef: nodes with tags or roles", "== chef: malformed query",
-		"== chef: hh sync and search of Chef Hosts", "== done",
+		"== chef: hh sync and search of Chef Hosts",
+		"== example config: hh sample", "== example config: hh config check", "== done",
 	} {
 		contains(t, out, section)
+	}
+	// hh config check ran on the Example's entry for each live type and
+	// found nothing to report.
+	for _, ok := range []string{"static: ok", "gcp: ok", "chef: ok"} {
+		contains(t, out, ok)
 	}
 	notContains(t, out, "skipped")
 	notContains(t, out, "knife")
@@ -200,4 +203,21 @@ func TestSmokeLiveRefusesWithoutOptIn(t *testing.T) {
 		t.Fatalf("exit = %d, want 2:\n%s", code, out)
 	}
 	contains(t, out, "HH_LIVE=1 is not set")
+}
+
+// The scripts take the Example config's Templates from hh example-config; a
+// literal copy of them would drift from it.
+func TestScriptsCarryNoCopyOfTheExampleTemplates(t *testing.T) {
+	t.Parallel()
+	for _, p := range []string{"../scripts/smoke-live.sh", "../scripts/demo/env.sh"} {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, lit := range []string{"host_name =", "[[source.row]]", "keys = ["} {
+			if strings.Contains(string(b), lit) {
+				t.Errorf("%s has a literal copy of Example Templates (%q)", p, lit)
+			}
+		}
+	}
 }

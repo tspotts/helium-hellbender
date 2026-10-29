@@ -78,30 +78,32 @@ cat >"$dir/gcp/adc.json" <<'ADC'
 ADC
 gcp_projects="$(awk 'BEGIN { printf "[" } { printf "%s\"%s\"", (NR > 1 ? ", " : ""), $0 } END { printf "]" }' "$dir/fleet/gcp-projects.txt")"
 
-cat >"$dir/home/.config/hh/config.toml" <<EOF
-[[source]]
-name = "chef"
-type = "chef"
-client_name = "demo-client"
-client_key = "$dir/chef/client.pem"
-chef_server_url = "$(cat "$dir/chef/url")"
-ssl_ca_file = "$dir/chef/ca.pem"
+# example_entry TYPE [KEY TOML_VALUE]...: the Example config's entry for the
+# Source type (hh example-config TYPE) with each KEY set to TOML_VALUE, or its
+# line dropped when TOML_VALUE is empty (keys before the first table only). The
+# Templates come from the Example, never from a copy here.
+example_entry() {
+  local out k
+  out="$("$hh" example-config "$1")"
+  shift
+  while [[ $# -gt 0 ]]; do
+    k="$1"
+    out="$(printf '%s\n' "$out" | VAL="$2" awk -v k="$k" '/^\[\[?source\./ { tables = 1 } !tables && index($0, k " =") == 1 { if (ENVIRON["VAL"] != "") print k " = " ENVIRON["VAL"]; next } { print }')"
+    shift 2
+  done
+  printf '%s\n' "$out"
+}
 
-[[source]]
-name = "ansible"
-type = "inventory"
-paths = ["$dir/fleet/inventory/*.ini"]
-
-[[source]]
-name = "gcp"
-type = "gcp"
-projects = $gcp_projects
-
-[[source]]
-name = "relbase"
-type = "relbase"
-url = "$(cat "$dir/relbase/url")"
-EOF
+{
+  example_entry chef name '"chef"' client_name '"demo-client"' client_key "\"$dir/chef/client.pem\"" \
+    chef_server_url "\"$(cat "$dir/chef/url")\"" ssl_ca_file "\"$dir/chef/ca.pem\"" query ''
+  echo
+  example_entry inventory name '"ansible"' paths "[\"$dir/fleet/inventory/*.ini\"]"
+  echo
+  example_entry gcp projects "$gcp_projects" folders '' organizations '' include '' exclude '' quota_project '' workers ''
+  echo
+  example_entry relbase url "\"$(cat "$dir/relbase/url")\"" query ''
+} >"$dir/home/.config/hh/config.toml"
 
 export HOME="$dir/home" XDG_CACHE_HOME="$dir/xdg-cache" XDG_STATE_HOME="$dir/xdg-state"
 export HH_CONFIG="$dir/home/.config/hh/config.toml" DEMO_FLEET="$dir/fleet"

@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -112,6 +114,181 @@ type Source struct {
 
 	// relbase
 	URL string `toml:"url"` // the complete /mysqld endpoint
+
+	// Templates (see Template in GLOSSARY.md). There are no built-in
+	// defaults: a Source on the engine must write each required one. Valid
+	// on inventory, gcp and relbase until the other Source types move to the engine.
+	HostName string    `toml:"host_name"`
+	Keys     *[]string `toml:"keys"` // nil: not written; an empty list is allowed
+	Rows     []Row     `toml:"row"`
+
+	// Fields are the Request fields (see GLOSSARY.md): a list of instance
+	// fields on gcp. It is decoded as written so that Load can say what is
+	// wrong with it; GCPFields reads it once Load has accepted it.
+	Fields any `toml:"fields"`
+}
+
+// Row is one [[source.row]]: a Tile row's label and value Templates. Label is
+// nil when the row has none, which expands its value to one row per key=value
+// line. Value is nil when the entry did not write one, which Load rejects.
+type Row struct {
+	Label    *string `toml:"label"`
+	Value    *string `toml:"value"`
+	Group    string  `toml:"group"`
+	Optional bool    `toml:"optional"`
+}
+
+// GCPFields is a gcp Source's Request fields, the optional `fields` list.
+func (s Source) GCPFields() []string {
+	var out []string
+	if l, ok := s.Fields.([]any); ok {
+		for _, f := range l {
+			if str, ok := f.(string); ok {
+				out = append(out, str)
+			}
+		}
+	}
+	return out
+}
+
+// validateGCPFields checks the optional fields list: a non-empty list of
+// distinct, non-empty strings.
+func validateGCPFields(s Source) error {
+	if s.Fields == nil {
+		return nil
+	}
+	l, ok := s.Fields.([]any)
+	if !ok {
+		return errors.New("fields must be a list of strings")
+	}
+	if len(l) == 0 {
+		return errors.New("fields must not be empty (leave it out to fetch whole instances)")
+	}
+	seen := map[string]bool{}
+	for i, f := range l {
+		str, ok := f.(string)
+		if !ok || strings.TrimSpace(str) == "" {
+			return fmt.Errorf("fields[%d] must be a non-empty string", i)
+		}
+		if seen[str] {
+			return fmt.Errorf("fields: %q is listed twice", str)
+		}
+		seen[str] = true
+	}
+	return nil
+}
+
+// ChefFields is a chef Source's `fields` table as result names to paths: a
+// string path split on ".", an array path as written. It is nil unless Load
+// accepted the table.
+func (s Source) ChefFields() map[string][]string {
+	m, ok := s.Fields.(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := make(map[string][]string, len(m))
+	for name, p := range m {
+		path, err := chefPath(p)
+		if err != nil {
+			return nil
+		}
+		out[name] = path
+	}
+	return out
+}
+
+// chefPath is one `fields` value as path elements: a string split on ".", or an
+// array of strings as written. An empty path or an empty element is an error.
+func chefPath(v any) ([]string, error) {
+	var path []string
+	switch p := v.(type) {
+	case string:
+		path = strings.Split(p, ".")
+		if p == "" {
+			return nil, errors.New("empty path")
+		}
+	case []any:
+		if len(p) == 0 {
+			return nil, errors.New("empty path")
+		}
+		for i, e := range p {
+			s, ok := e.(string)
+			if !ok {
+				return nil, fmt.Errorf("element %d of the path is not a string", i+1)
+			}
+			path = append(path, s)
+		}
+	default:
+		return nil, errors.New("a path is a string or an array of strings")
+	}
+	for i, e := range path {
+		if e == "" {
+			return nil, fmt.Errorf("empty element %d in the path", i+1)
+		}
+	}
+	return path, nil
+}
+
+// resultName is what a Chef result name must be, so a Template can say .name.
+var resultName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// validateChefFields checks a Chef Source's `fields`: a non-empty table of
+// plain-identifier result names to paths.
+func validateChefFields(s Source) error {
+	if s.Fields == nil {
+		return errors.New("fields is required: a table of result names to paths, such as the Example config's (hh example-config)")
+	}
+	m, ok := s.Fields.(map[string]any)
+	if !ok {
+		return errors.New("fields must be a table of result names to paths for a chef Source")
+	}
+	if len(m) == 0 {
+		return errors.New("fields is empty: write at least one result name and path")
+	}
+	for _, name := range slices.Sorted(maps.Keys(m)) {
+		if !resultName.MatchString(name) {
+			return fmt.Errorf("fields: result name %q is not a plain identifier (letters, digits and _, not starting with a digit)", name)
+		}
+		if _, err := chefPath(m[name]); err != nil {
+			return fmt.Errorf("fields.%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// TemplateSpec is the Source's Templates in the form the engine compiles.
+func (s Source) TemplateSpec() engine.Spec {
+	spec := engine.Spec{HostName: s.HostName}
+	if s.Keys != nil {
+		spec.Keys = *s.Keys
+	}
+	for _, r := range s.Rows {
+		rs := engine.RowSpec{Label: r.Label, Group: r.Group, Optional: r.Optional}
+		if r.Value != nil {
+			rs.Value = *r.Value
+		}
+		spec.Rows = append(spec.Rows, rs)
+	}
+	return spec
+}
+
+// validateTemplates checks a Source's Templates: the required ones are there
+// and every one parses and calls only functions that exist.
+func validateTemplates(s Source) error {
+	const hint = "; write one, or start from the Example config (hh example-config)"
+	if strings.TrimSpace(s.HostName) == "" {
+		return errors.New("host_name is required" + hint)
+	}
+	if s.Keys == nil {
+		return errors.New("keys is required (write keys = [] for none)" + hint)
+	}
+	for i, r := range s.Rows {
+		if r.Value == nil {
+			return fmt.Errorf("row #%d: value is required", i+1)
+		}
+	}
+	_, err := engine.New(s.TemplateSpec())
+	return err
 }
 
 // Config is the parsed config file: the settings and the Sources.
@@ -178,7 +355,17 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if un := md.Undecoded(); len(un) > 0 {
+	var un []toml.Key
+	for _, k := range md.Undecoded() {
+		// The names inside a chef Source's `fields` table are result names, which
+		// validateChefFields checks; the decoder reports them as undecoded
+		// because Source.Fields takes the table as written.
+		if len(k) > 2 && k[0] == "source" && k[1] == "fields" {
+			continue
+		}
+		un = append(un, k)
+	}
+	if len(un) > 0 {
 		keys := make([]string, len(un))
 		for i, k := range un {
 			keys[i] = k.String()
@@ -225,13 +412,25 @@ func Load(path string) (*Config, error) {
 			if len(s.Paths) == 0 {
 				return nil, fmt.Errorf("%s: source %q: paths is required", path, s.Name)
 			}
+			if err := validateTemplates(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
 		case "gcp":
 			if err := validateGCP(s); err != nil {
 				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
 			}
 		case "chef":
+			if err := validateTemplates(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
+			if err := validateChefFields(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
 		case "relbase":
 			if err := validateRelbase(s); err != nil {
+				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
+			}
+			if err := validateTemplates(s); err != nil {
 				return nil, fmt.Errorf("%s: source %q: %w", path, s.Name, err)
 			}
 		default:
@@ -265,6 +464,10 @@ var typedKeys = []struct {
 	{"ssl_ca_file", func(s Source) bool { return s.SSLCAFile != "" }, []string{"chef"}},
 	{"query", func(s Source) bool { return s.Query != "" }, []string{"chef", "relbase"}},
 	{"url", func(s Source) bool { return s.URL != "" }, []string{"relbase"}},
+	{"host_name", func(s Source) bool { return s.HostName != "" }, []string{"inventory", "gcp", "relbase", "chef"}},
+	{"keys", func(s Source) bool { return s.Keys != nil }, []string{"inventory", "gcp", "relbase", "chef"}},
+	{"row", func(s Source) bool { return len(s.Rows) > 0 }, []string{"inventory", "gcp", "relbase", "chef"}},
+	{"fields", func(s Source) bool { return s.Fields != nil }, []string{"gcp", "chef"}},
 }
 
 // foreignKeys lists the keys set on s that are not valid on its Source type.
@@ -316,5 +519,8 @@ func validateGCP(s Source) error {
 			return fmt.Errorf("bad glob %q: %w", g, err)
 		}
 	}
-	return nil
+	if err := validateGCPFields(s); err != nil {
+		return err
+	}
+	return validateTemplates(s)
 }

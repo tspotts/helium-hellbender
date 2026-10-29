@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -18,8 +19,8 @@ func wideHost() model.Host {
 	for i := range h.Sources {
 		h.Sources[i].Source = "ソース" + h.Sources[i].Source
 		h.Sources[i].Scope = "プロジェクト🚀"
-		h.Sources[i].Labels = []string{"チーム=検索", "tier=🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"}
-		h.Sources[i].Attributes = map[string]model.Values{"zone": {"東京都千代田区丸の内一丁目"}, "名前": {"値🚀値"}}
+		h.Sources[i].Rows = modeltest.RowsOf(map[string]model.Values{"zone": {"東京都千代田区丸の内一丁目"}, "名前": {"値🚀値"}},
+			"チーム=検索", "tier=🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀")
 	}
 	return h
 }

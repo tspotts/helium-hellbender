@@ -12,6 +12,7 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 )
 
 func open(t *testing.T) (*Cache, string) {
@@ -27,8 +28,15 @@ func open(t *testing.T) (*Cache, string) {
 
 func ob(src, typ, scope, name, env string, addrs ...model.Address) model.Observation {
 	o := model.Observation{Source: src, SourceType: typ, Scope: scope, Name: name, Addresses: addrs}
+	// Merge keys as a Source keyed on its IP addresses and qualified name has.
+	for _, a := range addrs {
+		o.Keys = append(o.Keys, a.Value)
+	}
+	if a, ok := model.AddressOfKey(name); ok && a.Kind == model.KindName {
+		o.Keys = append(o.Keys, name)
+	}
 	if env != "" {
-		o.Attributes = map[string]model.Values{"environment": {env}}
+		o.Rows = []model.Row{{Label: "environment", Values: model.Values{env}}}
 	}
 	return o
 }
@@ -76,7 +84,7 @@ func TestHostsAreRebuiltAcrossScopesInEachApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs, _ := c.Hosts()
-	if len(hs) != 1 || len(hs[0].Sources) != 2 || hs[0].Sources[1].Attributes["environment"].String() != "prod" {
+	if len(hs) != 1 || len(hs[0].Sources) != 2 || len(hs[0].Sources[1].Rows) == 0 || hs[0].Sources[1].Rows[0].Values.String() != "prod" {
 		t.Fatalf("after second scope: %+v", hs)
 	}
 
@@ -191,7 +199,7 @@ func randomScope(r *rand.Rand, ref scopeRef) []model.Observation {
 	var out []model.Observation
 	for i := r.Intn(5); i > 0; i-- {
 		o := ob(ref.source, ref.typ, ref.scope, fmt.Sprintf("h%d", r.Intn(5)), fmt.Sprintf("env%d", r.Intn(2)))
-		o.Attributes = map[string]model.Values{"zone": {fmt.Sprintf("z%d", r.Intn(3))}}
+		o.Rows = append(o.Rows, model.Row{Label: "zone", Values: model.Values{fmt.Sprintf("z%d", r.Intn(3))}})
 		if ref.typ == "gcp" {
 			o.Project = ref.scope
 		}
@@ -200,7 +208,9 @@ func randomScope(r *rand.Rand, ref scopeRef) []model.Observation {
 			if r.Intn(3) == 0 {
 				kind = model.KindExternal
 			}
-			o.Addresses = append(o.Addresses, model.Address{Kind: kind, Value: fmt.Sprintf("10.0.0.%d", 1+r.Intn(6))})
+			a := model.Address{Kind: kind, Value: fmt.Sprintf("10.0.0.%d", 1+r.Intn(6))}
+			o.Addresses = append(o.Addresses, a)
+			o.Keys = append(o.Keys, a.Value)
 		}
 		out = append(out, o)
 	}
@@ -214,15 +224,12 @@ func TestIncrementalHostsEqualFullMergeForRandomScopeUpdates(t *testing.T) {
 		for step := 0; step < 30; step++ {
 			ref := scopeRefs[r.Intn(len(scopeRefs))]
 			var err error
-			switch r.Intn(8) {
+			switch r.Intn(7) {
 			case 0:
 				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusFailed, Err: "boom"}, now)
 			case 1:
-				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusPartial,
-					Observations: randomScope(r, ref), UnreachableZones: []string{"z1"}}, now)
-			case 2:
 				err = c.PruneScopes("gcp", []string{"p0", "p1"})
-			case 3:
+			case 2:
 				err = c.PruneSources([]string{"gcp", "inv"})
 			default:
 				err = c.ApplyScope(ref.source, model.ScopeResult{Scope: ref.scope, Status: model.StatusOK, Observations: randomScope(r, ref)}, now)
@@ -353,28 +360,6 @@ func TestPruneSourcesDropsSourceState(t *testing.T) {
 	}
 }
 
-func TestPartialScopeKeepsObservationsOfUnreachableZones(t *testing.T) {
-	c, _ := open(t)
-	inZone := func(name, zone string) model.Observation {
-		o := ob("gcp", "gcp", "p1", name, "", ip("10.0.0.1"))
-		o.Attributes = map[string]model.Values{"zone": {zone}}
-		return o
-	}
-	first := model.ScopeResult{Scope: "p1", Status: model.StatusOK,
-		Observations: []model.Observation{inZone("up", "z-up"), inZone("down", "z-down")}}
-	if err := c.ApplyScope("gcp", first, now); err != nil {
-		t.Fatal(err)
-	}
-	partial := model.ScopeResult{Scope: "p1", Status: model.StatusPartial, Err: "zones unreachable: z-down",
-		Observations: []model.Observation{inZone("up2", "z-up")}, UnreachableZones: []string{"z-down"}}
-	if err := c.ApplyScope("gcp", partial, now); err != nil {
-		t.Fatal(err)
-	}
-	if got := hostNames(t, c); !eq(got, []string{"down", "up2"}) {
-		t.Errorf("hosts = %v, want the unreachable zone's host kept and the reachable zone replaced", got)
-	}
-}
-
 // A failed Host rebuild must roll back the Observation write with it, so the
 // Observations and the Hosts built from them never disagree.
 func TestFailedHostRebuildLeavesObservationsAndScopesUnchanged(t *testing.T) {
@@ -427,7 +412,7 @@ func scopeDuration(t *testing.T, c *Cache, scope string) *time.Duration {
 
 func TestSyncDurationIsRecordedForEveryOutcome(t *testing.T) {
 	c, _ := open(t)
-	for _, st := range []string{model.StatusOK, model.StatusPartial} {
+	for _, st := range []string{model.StatusOK} {
 		if err := c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: st, Duration: 1500 * time.Millisecond}, now); err != nil {
 			t.Fatal(err)
 		}
@@ -597,14 +582,14 @@ func TestCacheMaterializedBeforeNameLinksIsRebuiltOnce(t *testing.T) {
 	}
 }
 
-func TestHostsStoredBeforeSourcesKeptAddressesAndLabelsAreRebuiltOnRead(t *testing.T) {
+func TestHostsStoredBeforeSourcesKeptAddressesAndRowsAreRebuiltOnRead(t *testing.T) {
 	c, _ := open(t)
 	o := ob("gcp", "gcp", "proj", "web1", "", ip("10.0.0.1"))
-	o.Labels = []string{"team=web"}
+	o.Rows = modeltest.LabelRows("team=web")
 	if err := c.ApplyScope("gcp", model.ScopeResult{Scope: "proj", Status: model.StatusOK, Observations: []model.Observation{o}}, now); err != nil {
 		t.Fatal(err)
 	}
-	// Recreate a cache written when Provenance carried no addresses or labels.
+	// Recreate a cache written when Provenance carried no addresses or rows.
 	var d string
 	if err := c.db.QueryRow(`SELECT data FROM hosts`).Scan(&d); err != nil {
 		t.Fatal(err)
@@ -613,7 +598,7 @@ func TestHostsStoredBeforeSourcesKeptAddressesAndLabelsAreRebuiltOnRead(t *testi
 	if err := json.Unmarshal([]byte(d), &h); err != nil {
 		t.Fatal(err)
 	}
-	h.Sources[0].Addresses, h.Sources[0].Labels = nil, nil
+	h.Sources[0].Addresses, h.Sources[0].Rows = nil, nil
 	old, _ := json.Marshal(h)
 	for _, q := range []struct{ sql, arg string }{
 		{`UPDATE hosts SET data=?`, string(old)},
@@ -627,15 +612,15 @@ func TestHostsStoredBeforeSourcesKeptAddressesAndLabelsAreRebuiltOnRead(t *testi
 	if err != nil || len(hs) != 1 {
 		t.Fatalf("hosts %v, %v", hs, err)
 	}
-	if got := hs[0].Sources[0].Labels; !eq(got, []string{"team=web"}) {
-		t.Errorf("per-Source labels = %v", got)
+	if got := hs[0].Sources[0].Rows; !reflect.DeepEqual(got, o.Rows) {
+		t.Errorf("per-Source rows = %v, want %v", got, o.Rows)
 	}
 }
 
-func TestMultiValuedAttributesSurviveTheCache(t *testing.T) {
+func TestMultiValuedRowsSurviveTheCache(t *testing.T) {
 	c, _ := open(t)
 	o := ob("relbase", "relbase", "relbase", "db1", "", ip("10.0.0.1"))
-	o.Attributes = map[string]model.Values{"db": {"orders", "users"}, "side": {"A"}}
+	o.Rows = modeltest.AttrRows(map[string]model.Values{"db": {"orders", "users"}, "side": {"A"}})
 	if err := c.ApplyScope("relbase", model.ScopeResult{Scope: "relbase", Status: model.StatusOK, Observations: []model.Observation{o}}, now); err != nil {
 		t.Fatal(err)
 	}
@@ -643,21 +628,20 @@ func TestMultiValuedAttributesSurviveTheCache(t *testing.T) {
 	if err != nil || len(hs) != 1 {
 		t.Fatalf("hosts %v, %v", hs, err)
 	}
-	if got := hs[0].Sources[0].Attributes; !reflect.DeepEqual(got, o.Attributes) {
-		t.Errorf("Host attributes = %v, want %v", got, o.Attributes)
+	if got := hs[0].Sources[0].Rows; !reflect.DeepEqual(got, o.Rows) {
+		t.Errorf("Host rows = %v, want %v", got, o.Rows)
 	}
 	obs, err := c.Observations()
-	if err != nil || len(obs) != 1 || !reflect.DeepEqual(obs[0].Attributes, o.Attributes) {
+	if err != nil || len(obs) != 1 || !reflect.DeepEqual(obs[0].Rows, o.Rows) {
 		t.Errorf("observations = %+v, %v", obs, err)
 	}
 }
 
-// A Cache from before only GCP had Labels holds Relbase, inventory and Chef
-// Observations with Labels; it is emptied so the next Sync refetches them.
-func TestCacheThatKeptLabelsForEverySourceOpensEmpty(t *testing.T) {
+// A Cache from another layout is emptied so the next Sync refetches it.
+func TestCacheFromAnotherLayoutOpensEmpty(t *testing.T) {
 	c, p := open(t)
 	o := ob("inv", "inventory", "/a.ini", "a", "", ip("10.0.0.1"))
-	o.Labels = []string{"group=web"}
+	o.Rows = modeltest.LabelRows("group=web")
 	c.ApplyScope("inv", model.ScopeResult{Scope: "/a.ini", Status: model.StatusOK, Observations: []model.Observation{o}}, now)
 	if _, err := c.db.Exec(`UPDATE meta SET value='v2' WHERE key='layout'`); err != nil {
 		t.Fatal(err)

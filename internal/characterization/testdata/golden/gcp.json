@@ -1,0 +1,121 @@
+{
+  "_note": "Generated from our own code (the Source adapters as they are today), not a recording of an external tool. Inputs: see the test that writes this file.",
+  "observations": [
+    {
+      "source": "gcp",
+      "keys": [
+        "10.128.0.2",
+        "vm-1.us-central1-a.c.example-project.internal"
+      ],
+      "rows": [
+        {
+          "label": "instance_id",
+          "values": "1000000000000000001"
+        },
+        {
+          "label": "machine_type",
+          "values": "n2-highcpu-16"
+        },
+        {
+          "label": "project",
+          "values": "example-project"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-a"
+        },
+        {
+          "label": "cost_center",
+          "values": "example",
+          "group": "labels"
+        },
+        {
+          "label": "goog-terraform-provisioned",
+          "values": "example",
+          "group": "labels"
+        },
+        {
+          "label": "lifecycle",
+          "values": "example",
+          "group": "labels"
+        },
+        {
+          "label": "team",
+          "values": "example",
+          "group": "labels"
+        }
+      ],
+      "scope": "example-project",
+      "project": "example-project",
+      "name": "vm-1.us-central1-a.c.example-project.internal",
+      "addresses": [
+        {
+          "kind": "internal",
+          "value": "10.128.0.2"
+        },
+        {
+          "kind": "name",
+          "value": "vm-1.us-central1-a.c.example-project.internal"
+        }
+      ]
+    },
+    {
+      "source": "gcp",
+      "keys": [
+        "10.128.0.3",
+        "vm-2.us-central1-b.c.example-project.internal"
+      ],
+      "rows": [
+        {
+          "label": "instance_id",
+          "values": "1000000000000000002"
+        },
+        {
+          "label": "machine_type",
+          "values": "n2-highcpu-16"
+        },
+        {
+          "label": "project",
+          "values": "example-project"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-b"
+        },
+        {
+          "label": "cost_center",
+          "values": "example",
+          "group": "labels"
+        },
+        {
+          "label": "goog-terraform-provisioned",
+          "values": "example",
+          "group": "labels"
+        },
+        {
+          "label": "lifecycle",
+          "values": "example",
+          "group": "labels"
+        },
+        {
+          "label": "team",
+          "values": "example",
+          "group": "labels"
+        }
+      ],
+      "scope": "example-project",
+      "project": "example-project",
+      "name": "vm-2.us-central1-b.c.example-project.internal",
+      "addresses": [
+        {
+          "kind": "internal",
+          "value": "10.128.0.3"
+        },
+        {
+          "kind": "name",
+          "value": "vm-2.us-central1-b.c.example-project.internal"
+        }
+      ]
+    }
+  ]
+}

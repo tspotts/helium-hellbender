@@ -118,10 +118,10 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │ ╭─────────────────────╮ ╭────────────────────────╮    ← Host detail: Source tiles; the Selection row names the Host
  │ │  CHEF               │ │  GCP  STALE            │    ← Tile strip: Source tiles, one per Source/Scope
  │ │                     │ │                        │    ←   Tile badge, then a blank line
- │ │ environment prod    │ │ environment production │    ←   Tile rows: every Attribute of the Source's
- │ │ last_run 4m ago     │ │ os debian-12           │    ←   Observation, as collected
+ │ │ environment prod    │ │ environment production │    ←   Tile rows: the Source's rows, in
+ │ │ last_run 4m ago     │ │ os debian-12           │    ←   config order
  │ │ policy_group stable │ │ labels                 │
- │ │                     │ │ ╭────────────────────╮ │    ←   Labels group (nested box)
+ │ │                     │ │ ╭────────────────────╮ │    ←   Row group (nested box)
  │ │                     │ │ │ team storage       │ │
  │ │                     │ │ ╰────────────────────╯ │
  │ ╰─────────────────────╯ ╰────────────────────────╯    ←   in the strips flow, tiles in a strip share a height
@@ -136,9 +136,9 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row); then every Attribute that is not in a group in alphabetical key order ignoring case (a multi-valued one as a single row with its values joined by `, `), and last its nested boxes: the Labels group (a GCP tile only: one key and value per Label, styled like any other Attribute row) or the Attribute group (a Relbase tile only: `db`, `keyrange` and `tablet_type`, one key and value per line, styled like any other Attribute row, under the heading `database`).
+Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row); then its stored rows in config order, with no sorting (a multi-valued one as a single row with its values joined by `, `). Rows that share a `group` draw in one nested box, placed where its first row sits, with the group as its heading and one key and value per line, styled like any other row (the Example config groups GCP's labels under `labels` and Relbase's `db`, `keyrange` and `tablet_type` under `database`).
 
-![The Host detail of web-03, whose GCP tile has a Labels group beside its Chef and inventory tiles, then of a Relbase host, whose tile has the database Attribute group.](assets/demos/nested_groups.gif)
+![The Host detail of web-03, whose GCP tile has a labels Row group beside its Chef and inventory tiles, then of a Relbase host, whose tile has the database Row group.](assets/demos/nested_groups.gif)
 
 ## Tile flows
 
@@ -199,7 +199,7 @@ In the side-by-side Layout the Host list is not squeezed by the Host detail, so 
 
 So 1 line draws the Query line only (no room for the Selection), 2 lines the Query line and Selection, 3 lines the Query line, Selection and Key hints, and 4 lines add the Match count.
 
-Each tile is as wide as its content needs (badge, rows, Labels group, plus border and padding), left-aligned, and capped at about half the width (never below 20 columns, so a tile stays readable in a narrow pane); past the cap, values wrap under the field name and are then clipped. In the `strips` flow, tiles that do not fit across flow into a further Tile strip below, in the same order, so the first Source in tile order stays leftmost, and tiles in a strip share a height. The first strip gets the height it needs and never shrinks for a later one; a later strip is drawn only if it fits at the minimum tile height in what remains, otherwise "+N more sources" is shown. A line is kept back for that note whenever tiles would be left out, even if it costs the last strip a row; only when the first strip is already at the minimum height is the note left out. The column flows keep the same note rule against the full height: a line is kept back whenever tiles would be left out, unless that leaves less than the minimum tile height for tiles.
+Each tile is as wide as its content needs (badge, rows, Row groups, plus border and padding), left-aligned, and capped at about half the width (never below 20 columns, so a tile stays readable in a narrow pane); past the cap, values wrap under the field name and are then clipped. In the `strips` flow, tiles that do not fit across flow into a further Tile strip below, in the same order, so the first Source in tile order stays leftmost, and tiles in a strip share a height. The first strip gets the height it needs and never shrinks for a later one; a later strip is drawn only if it fits at the minimum tile height in what remains, otherwise "+N more sources" is shown. A line is kept back for that note whenever tiles would be left out, even if it costs the last strip a row; only when the first strip is already at the minimum height is the note left out. The column flows keep the same note rule against the full height: a line is kept back whenever tiles would be left out, unless that leaves less than the minimum tile height for tiles.
 
 ## Keys
 
@@ -250,7 +250,7 @@ With `picker_autocomplete` on (the default), Tab completes the Filter term befor
 | `region:` or `region=` | every value of that key |
 | `region:e` | values starting with `e`, then values containing it |
 
-Matching ignores case, and the key and separator stay as typed. A value that is already whole, or contains whitespace, is not offered. Keys are `name`, `source` and `addr`, Label keys and Attribute keys; values are found the way Search finds the key, so `policy_name:` offers the values of the Attribute `policy_name`. `name` and `addr` offer no values; `source` offers Source names and types. Each choice shows how many Hosts have it **and** are kept by the rest of the Query (every Term except the one being completed, wherever the Caret is), most common first. With `env:prod` typed, `region:` counts only the `env:prod` Hosts. A choice no kept Host has is an Empty Choice; `picker_empty_choices` sets how it is shown (see [configuration.md](configuration.md)). Selecting one works as for any choice, and its Host list preview is empty.
+Matching ignores case, and the key and separator stay as typed. A value that is already whole, or contains whitespace, is not offered. Keys are `name`, `source` and `addr`, row label keys; values are found the way Search finds the key, so `policy_name:` offers the values of the row `policy_name`. `name` and `addr` offer no values; `source` offers Source names and types. Each choice shows how many Hosts have it **and** are kept by the rest of the Query (every Term except the one being completed, wherever the Caret is), most common first. With `env:prod` typed, `region:` counts only the `env:prod` Hosts. A choice no kept Host has is an Empty Choice; `picker_empty_choices` sets how it is shown (see [configuration.md](configuration.md)). Selecting one works as for any choice, and its Host list preview is empty.
 
 | `picker_empty_choices` | Empty Choices in the box |
 | --- | --- |

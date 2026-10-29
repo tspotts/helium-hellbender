@@ -1,7 +1,6 @@
 package gcp_test
 
 import (
-	"context"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -24,7 +23,7 @@ const rateLimitBody = `{"error":{"code":403,"message":"Quota exceeded for quota 
 
 func fetchOne(t *testing.T, f *fakeAPI) model.ScopeResult {
 	t.Helper()
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{Projects: []string{"proj-a"}}, f.client())
+	res := fetch(t, gcp.Options{Projects: []string{"proj-a"}}, f.client())
 	return res.Scopes[0]
 }
 
@@ -85,7 +84,7 @@ func TestOneProjectFailingDoesNotAffectAnother(t *testing.T) {
 	f := newFake(t)
 	f.json(instancesPath("bad"), 403, forbiddenBody)
 	f.json(instancesPath("good"), 200, map[string]any{"items": zoneItems("z1", instance("h", "z1", "10.0.0.1"))})
-	res := gcp.Fetch(context.Background(), "gcp", gcp.Options{Projects: []string{"bad", "good"}}, f.client())
+	res := fetch(t, gcp.Options{Projects: []string{"bad", "good"}}, f.client())
 	if res.Scopes[0].Scope != "bad" || res.Scopes[0].Status != model.StatusFailed ||
 		res.Scopes[1].Scope != "good" || res.Scopes[1].Status != model.StatusOK {
 		t.Errorf("%+v", res.Scopes)

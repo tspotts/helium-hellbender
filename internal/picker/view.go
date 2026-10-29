@@ -2,7 +2,6 @@ package picker
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -60,6 +59,7 @@ const (
 // tileRow is one value a Source reports.
 type tileRow struct {
 	Field, Value string
+	Values       []string    // a row of several values: Value is them joined with ", "
 	Address      bool        // the row is an address, its Field the address kind
 	Pairs        [][2]string // a boxed row only: one key and value per line, in order
 	Boxed        bool        // the row is a nested box headed by its Field, holding Pairs
@@ -72,28 +72,11 @@ type tile struct {
 	Rows                []tileRow
 }
 
-// labelsField is the Field of a GCP tile's one grouped row of Labels, whose
-// Values are the Labels.
-const labelsField = "labels"
-
-// attributeGroups are the Attributes a Source type draws together in a nested
-// box instead of one row each, by Source type: the box's heading and the keys it
-// holds, in order. Each value of a key is a line of its own, drawn as an
-// ordinary Attribute row inside the box.
-var attributeGroups = map[string]struct {
-	heading string
-	keys    []string
-}{
-	"relbase": {"database", []string{"db", "keyrange", "tablet_type"}},
-}
-
-// sourceTiles returns one tile per Source of h: its addresses, then every
-// Attribute its Observation carries that is not in an Attribute group, in
-// alphabetical key order ignoring case, then at the bottom its nested boxes: the
-// Labels and the Attribute group its type has. A name address that
-// only repeats the Observation's own name (Relbase and inventory Observations
-// carry one) is left out: it is the Observation's name, which the Host already
-// carries as its name or an alias, not an address worth a row.
+// sourceTiles returns one tile per Source of h: its addresses, then its stored
+// rows in the order stored. A name address that only repeats the Observation's
+// own name (Relbase and inventory Observations carry one) is left out: it is the
+// Observation's name, which the Host already carries as its name or an alias,
+// not an address worth a row.
 func sourceTiles(h model.Host) []tile {
 	var out []tile
 	for _, p := range h.Sources {
@@ -104,43 +87,41 @@ func sourceTiles(h model.Host) []tile {
 			}
 			t.Rows = append(t.Rows, tileRow{Field: a.Kind, Value: a.Value, Address: true})
 		}
-		g, hasGroup := attributeGroups[p.SourceType]
-		inGroup := map[string]bool{}
-		for _, k := range g.keys {
-			inGroup[k] = true
-		}
-		keys := make([]string, 0, len(p.Attributes))
-		for k := range p.Attributes {
-			if !inGroup[k] {
-				keys = append(keys, k)
-			}
-		}
-		sort.Slice(keys, func(i, j int) bool {
-			a, b := strings.ToLower(keys[i]), strings.ToLower(keys[j])
-			return a < b || a == b && keys[i] < keys[j]
-		})
-		for _, k := range keys {
-			t.Rows = append(t.Rows, tileRow{Field: k, Value: p.Attributes[k].String()})
-		}
-		if len(p.Labels) > 0 {
-			pairs := make([][2]string, len(p.Labels))
-			for i, l := range p.Labels {
-				pairs[i][0], pairs[i][1], _ = strings.Cut(l, "=")
-			}
-			t.Rows = append(t.Rows, tileRow{Field: labelsField, Pairs: pairs, Boxed: true})
-		}
-		if hasGroup {
-			var pairs [][2]string
-			for _, k := range g.keys {
-				for _, val := range p.Attributes[k] {
-					pairs = append(pairs, [2]string{k, val})
-				}
-			}
-			if len(pairs) > 0 {
-				t.Rows = append(t.Rows, tileRow{Field: g.heading, Pairs: pairs, Boxed: true})
-			}
-		}
+		t.Rows = append(t.Rows, storedRows(p.Rows)...)
 		out = append(out, t)
+	}
+	return out
+}
+
+// storedRows are the Tile rows of an Observation's stored rows, in the
+// order stored. A row with several values is one Tile row, its values joined
+// with ", "; a row with none is left out. Rows sharing a Row group draw in one
+// nested box placed where its first member sits, one line per value; a box
+// with no lines is left out.
+func storedRows(rows []model.Row) []tileRow {
+	var out []tileRow
+	boxAt := map[string]int{}
+	for _, r := range rows {
+		if len(r.Values) == 0 {
+			continue
+		}
+		if r.Group == "" {
+			tr := tileRow{Field: r.Label, Value: r.Values.String()}
+			if len(r.Values) > 1 {
+				tr.Values = r.Values
+			}
+			out = append(out, tr)
+			continue
+		}
+		i, ok := boxAt[r.Group]
+		if !ok {
+			i = len(out)
+			boxAt[r.Group] = i
+			out = append(out, tileRow{Field: r.Group, Boxed: true})
+		}
+		for _, v := range r.Values {
+			out[i].Pairs = append(out[i].Pairs, [2]string{r.Label, v})
+		}
 	}
 	return out
 }
@@ -505,7 +486,7 @@ const (
 	tileChrome     = 4 // border and padding of a tile
 	badgeChrome    = 2 // padding of a Tile badge
 	rowIndent      = 2 // indent of a value moved to the line under its field name
-	labelBoxChrome = 4 // border and padding of a nested box: the Labels group or an Attribute group
+	labelBoxChrome = 4 // border and padding of a nested box: a Row group
 )
 
 // tileWidth is the width tile t needs to show all its content on one line
@@ -621,7 +602,7 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 		return append([]string{dimStyle.Render(r.Field)}, strings.Split(box, "\n")...)
 	}
 	label := r.Field
-	f := search.AttributeField(r.Field)
+	f := search.RowField(r.Field, r.Values)
 	if r.Address {
 		f = search.AddrField
 	}
