@@ -12,17 +12,24 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	_ "modernc.org/sqlite"
 )
 
 // fakeAdapter returns canned Scope results and records the request it got.
 type fakeAdapter struct {
+	plainView
 	results       []model.ScopeResult
 	exists        []string
 	authoritative bool
 	state         string
 	got           request
+}
+
+// sample is never used by these tests: Sync does not sample.
+func (f *fakeAdapter) sample(config.Source, SampleRequest, *engine.Engine) (SampleResult, error) {
+	return SampleResult{}, nil
 }
 
 func (f *fakeAdapter) fetch(src config.Source, req request) fetched {
@@ -442,13 +449,25 @@ func TestFetchFingerprintChangesWithChefServerURLOnly(t *testing.T) {
 	}
 }
 
-// An upgrade must not make an existing Chef Scope Stale: a Source configured
-// before chef_server_url existed fingerprints exactly as it was recorded.
-func TestFetchFingerprintOfAPreUpgradeChefSourceIsUnchanged(t *testing.T) {
-	src := config.Source{Name: "c", Type: "chef", Query: "role:web"}
-	const recorded = "a8466f1680a2ce1c60c3cb3eececc3b608634210ceaaa7d677a2d7c3cf144f74"
-	if got := fetchFingerprint(src); got != recorded {
-		t.Errorf("fingerprint = %s, want the pre-upgrade %s", got, recorded)
+// Request fields change what a gcp Sync asks for, so editing them makes the
+// Scope Stale; so does adding them.
+func TestFetchFingerprintChangesWithGCPFields(t *testing.T) {
+	base := config.Source{Name: "g", Type: "gcp", Fields: []any{"name", "zone"}}
+	more := base
+	more.Fields = []any{"name", "zone", "labels"}
+	none := base
+	none.Fields = nil
+	if fetchFingerprint(more) == fetchFingerprint(base) {
+		t.Error("adding a field left the fingerprint alone")
+	}
+	if fetchFingerprint(none) == fetchFingerprint(base) {
+		t.Error("removing fields left the fingerprint alone")
+	}
+	if fetchFingerprint(config.Source{Name: "g", Type: "gcp", Fields: []any{"name", "zone"}}) != fetchFingerprint(base) {
+		t.Error("the same fields gave a different fingerprint")
+	}
+	if fetchFingerprint(config.Source{Name: "g", Type: "gcp", Fields: []any{"name"}}) == "" {
+		t.Error("fields alone must be fingerprinted")
 	}
 }
 

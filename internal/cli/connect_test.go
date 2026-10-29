@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/picker"
 )
 
@@ -25,7 +26,7 @@ func pickerEnvInv(t *testing.T, contents string, stub func(picker.Model) (picker
 	inv := filepath.Join(root, "inv.ini")
 	os.WriteFile(inv, []byte(contents), 0o600)
 	cfg := filepath.Join(root, "config.toml")
-	os.WriteFile(cfg, []byte("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\""+inv+"\"]\n"), 0o600)
+	os.WriteFile(cfg, []byte("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\""+inv+"\"]\n"+invT()), 0o600)
 	t.Setenv("HH_CONFIG", cfg)
 	var out, errb bytes.Buffer
 	if code := Run([]string{"sync"}, &out, &errb, "test"); code != 0 {
@@ -95,7 +96,7 @@ func TestPickerChoiceConnectsByFQDN(t *testing.T) {
 		t.Fatalf("%d %q %s", code, out, errs)
 	}
 	// an explicit --addr still wins over the FQDN default
-	code, out, errs = connectWith("--dry-run", "example", "--addr", "ansible_host")
+	code, out, errs = connectWith("--dry-run", "example", "--addr", "internal")
 	if code != 0 || out != "ssh 10.0.0.5\n" {
 		t.Fatalf("%d %q %s", code, out, errs)
 	}
@@ -170,7 +171,7 @@ func TestConnectProbesOnlyWhenConnectingByName(t *testing.T) {
 		{name: "picker", pick: true, wantProbe: true, wantOut: "ssh web1.example.com\n"},
 		{name: "typed no addr", wantProbe: true, wantOut: "ssh web1.example.com\n"},
 		{name: "typed name", args: []string{"--addr", "name"}, wantProbe: true, wantOut: "ssh web1.example.com\n"},
-		{name: "typed kind", args: []string{"--addr", "ansible_host"}, wantProbe: false, wantOut: "ssh 10.0.0.5\n"},
+		{name: "typed kind", args: []string{"--addr", "internal"}, wantProbe: false, wantOut: "ssh 10.0.0.5\n"},
 		{name: "typed IP", args: []string{"--addr", "192.0.2.7"}, wantProbe: false, wantOut: "ssh 192.0.2.7\n"},
 		{name: "typed hostname", args: []string{"--addr", "bastion.example.org"}, wantProbe: false, wantOut: "ssh bastion.example.org\n"},
 	}
@@ -294,5 +295,22 @@ func TestPickerChoicesCountHostsTheRestOfTheQueryKeepsAndHonourPickerEmptyChoice
 				t.Errorf("empty Choice faint = %v, want %v:\n%q", faint, wantFaint, view)
 			}
 		})
+	}
+}
+
+// invT is the Example config's inventory Templates, which every inventory
+// Source in these tests needs.
+func invT() string { return config.ExampleTemplates("inventory") }
+
+// ADR 0007: ansible_host is no longer an address kind, so --addr ansible_host
+// is a usage error rather than a literal target.
+func TestConnectRejectsAddrAnsibleHost(t *testing.T) {
+	pickerEnv(t, func(picker.Model) (picker.Action, error) {
+		t.Error("picker must not open")
+		return picker.Action{Kind: picker.ActionCancel}, nil
+	})
+	code, out, errs := connectWith("--dry-run", "web1", "--addr", "ansible_host")
+	if code != 2 || out != "" || !strings.Contains(errs, `--addr: unknown address kind "ansible_host" (want internal, external or name)`) {
+		t.Errorf("%d %q %q", code, out, errs)
 	}
 }

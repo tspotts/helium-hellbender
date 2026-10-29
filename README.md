@@ -50,12 +50,13 @@ Tagging `v*` publishes tar.gz archives for darwin and linux (amd64 and arm64) to
    mkdir -p ~/.config/hh && hh example-config > ~/.config/hh/config.toml
    ```
 
-   Or write the smallest config by hand:
+   The Example config's comments are the reference for every key and Template. To add one Source type to an existing config, append its entry: `hh example-config gcp >> ~/.config/hh/config.toml` (types: `inventory`, `gcp`, `chef`, `relbase`).
 
-   ```toml
-   [[source]]
-   name = "chef"
-   type = "chef"
+   Templates have no built-in defaults: every Source writes its own, and the Example's are a working starting point. Check your edits before you rely on them:
+
+   ```sh
+   hh sample chef     # fetch a few Hosts live and save them (private, outside the Cache)
+   hh config check    # render every Template against the Samples, offline; exit 1 on any problem
    ```
 
    If the file is missing, `hh` prints its path and the `hh example-config` command, then exits.
@@ -79,9 +80,12 @@ hh search --json policy_group:prod  # machine-readable output
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
+hh sample chef --count 3   # fetch a Source live, save a Sample of its first Hosts, print every path
 hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
 hh example-config          # print a sample config.toml with every setting
+hh example-config gcp      # print one Source type's entry, to append to your config
+hh config check            # check every Template against the Samples (run hh sample first)
 hh --version
 ```
 

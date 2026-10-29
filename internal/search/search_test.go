@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 )
 
 // fixedHosts is a fixed Host set in the shape the Merger produces.
@@ -14,21 +15,19 @@ func fixedHosts() []model.Host {
 	return []model.Host{
 		{
 			Name: "web1.corp.example.com", Aliases: []string{"web1", "web1.example.com"},
-			Addresses: []model.Address{{Kind: model.KindAnsibleHost, Value: "34.1.1.1"}, {Kind: model.KindInternal, Value: "10.0.0.1"}},
-			Labels:    []string{"chef-tag=web", "group=web", "team=web"},
-			Sources: []model.Provenance{
+			Addresses: []model.Address{{Kind: model.KindExternal, Value: "34.1.1.1"}, {Kind: model.KindInternal, Value: "10.0.0.1"}},
+			Sources: append(modeltest.LabelSources("chef-tag=web", "group=web", "team=web"), []model.Provenance{
 				{Source: "inv", SourceType: "inventory", Name: "web1.example.com",
-					Attributes: map[string]model.Values{"environment": {"live"}, "ansible_user": {"admin"}, "ansible_port": {"2222"}}},
+					Rows: modeltest.AttrRows(map[string]model.Values{"environment": {"live"}, "ansible_user": {"admin"}, "ansible_port": {"2222"}})},
 				{Source: "chef", SourceType: "chef", Name: "web1.corp.example.com",
-					Attributes: map[string]model.Values{"run_list": {"role[web]"}, "chef.environment": {"prod"}, "chef.platform": {"ubuntu"}}},
-				{Source: "gcp-p1", SourceType: "gcp", Name: "web1", Attributes: map[string]model.Values{"zone": {"us-east1-b"}}},
-			},
+					Rows: modeltest.AttrRows(map[string]model.Values{"run_list": {"role[web]"}, "chef.environment": {"prod"}, "chef.platform": {"ubuntu"}})},
+				{Source: "gcp-p1", SourceType: "gcp", Name: "web1", Rows: modeltest.AttrRows(map[string]model.Values{"zone": {"us-east1-b"}})},
+			}...),
 		},
 		{
 			Name: "db1", Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
-			Labels: []string{"group=db"},
-			Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "db1",
-				Attributes: map[string]model.Values{"environment": {"prod"}}}},
+			Sources: append(modeltest.LabelSources("group=db"), []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "db1",
+				Rows: modeltest.AttrRows(map[string]model.Values{"environment": {"prod"}})}}...),
 		},
 		{Name: "10.1.2.3", Addresses: []model.Address{{Kind: model.KindName, Value: "10.1.2.3"}},
 			Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "10.1.2.3"}}},
@@ -185,21 +184,20 @@ func TestHighlightAgreesWithMultibyteMatch(t *testing.T) {
 func filterHosts() []model.Host {
 	return []model.Host{
 		{
-			Name: "counter1.example.com", Labels: []string{"chef-policy=countercache", "policy=a:b"},
-			Sources: []model.Provenance{{Source: "chef", SourceType: "chef", Name: "counter1",
-				Attributes: map[string]model.Values{"chef.policy_name": {"countercache"}, "url": {"http://x=y"}}}},
+			Name: "counter1.example.com", Sources: append(modeltest.LabelSources("chef-policy=countercache", "policy=a:b"), []model.Provenance{{Source: "chef", SourceType: "chef", Name: "counter1",
+				Rows: modeltest.AttrRows(map[string]model.Values{"chef.policy_name": {"countercache"}, "url": {"http://x=y"}})}}...),
 		},
 		{
 			Name: "pre1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "pre1",
-				Attributes: map[string]model.Values{"environment": {"preprod"}}}},
+				Rows: modeltest.AttrRows(map[string]model.Values{"environment": {"preprod"}})}},
 		},
 		{
 			Name: "prod1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "prod1",
-				Attributes: map[string]model.Values{"environment": {"prod"}}}},
+				Rows: modeltest.AttrRows(map[string]model.Values{"environment": {"prod"}})}},
 		},
 		{
 			Name: "bar", Sources: []model.Provenance{{Source: "chef", SourceType: "chef", Name: "bar",
-				Attributes: map[string]model.Values{"chef.name": {"foo"}}}},
+				Rows: modeltest.AttrRows(map[string]model.Values{"chef.name": {"foo"}})}},
 		},
 		{Name: "web", Aliases: []string{"web-alias"}},
 		{Name: "web1"},
@@ -284,8 +282,7 @@ func TestEmptyValueTermsConstrainNothing(t *testing.T) {
 func typoHosts() []model.Host {
 	return []model.Host{
 		{Name: "web1", Aliases: []string{"frontend"}},
-		{Name: "db1", Labels: []string{"team=webs", "tier=backend"},
-			Sources: []model.Provenance{{Source: "inv", Name: "db1", Attributes: map[string]model.Values{"role": {"webs"}}}}},
+		{Name: "db1", Sources: append(modeltest.LabelSources("team=webs", "tier=backend"), []model.Provenance{{Source: "inv", Name: "db1", Rows: modeltest.AttrRows(map[string]model.Values{"role": {"webs"}})}}...)},
 	}
 }
 
@@ -317,7 +314,7 @@ func TestTypoToleranceOnNamesAndAliases(t *testing.T) {
 // but only shows when nothing ranks higher (TestTypoOnlyWhenNothingElseMatches).
 func TestRankingTiers(t *testing.T) {
 	hosts := []model.Host{
-		{Name: "b-label", Labels: []string{"team=paym"}},
+		{Name: "b-label", Sources: modeltest.LabelSources("team=paym")},
 		{Name: "p-a-y-m2"},
 		{Name: "z-alias", Aliases: []string{"paym-x"}},
 		{Name: "xpaymx"},
@@ -335,7 +332,7 @@ func TestRankingTiers(t *testing.T) {
 func TestTypoOnlyWhenNothingElseMatches(t *testing.T) {
 	shard := func(n string) model.Host {
 		return model.Host{Name: "dbshard" + n + "a.internal",
-			Sources: []model.Provenance{{Source: "relbase", Attributes: map[string]model.Values{"tablet_type": {"master"}}}}}
+			Sources: []model.Provenance{{Source: "relbase", Rows: modeltest.AttrRows(map[string]model.Values{"tablet_type": {"master"}})}}}
 	}
 	hosts := []model.Host{shard("2055"), shard("2155"), shard("2175")}
 	for _, tt := range []struct {
@@ -359,7 +356,7 @@ func TestTypoOnlyWhenNothingElseMatches(t *testing.T) {
 // With several Terms, a Host ranks by its worst Term.
 func TestRankingUsesWorstTerm(t *testing.T) {
 	hosts := []model.Host{
-		{Name: "a-host", Labels: []string{"team=blue"}},
+		{Name: "a-host", Sources: modeltest.LabelSources("team=blue")},
 		{Name: "z-host"},
 	}
 	hosts[1].Aliases = []string{"blue-alias"}
@@ -468,11 +465,11 @@ func TestHighlightFilterTerms(t *testing.T) {
 // sepHosts have Labels whose values contain the other separator.
 func sepHosts() []model.Host {
 	return []model.Host{
-		{Name: "h-eq", Labels: []string{"a=b:c", "group=web"}},
-		{Name: "h-colon", Labels: []string{"a=b=c", "group=db"}},
+		{Name: "h-eq", Sources: modeltest.LabelSources("a=b:c", "group=web")},
+		{Name: "h-colon", Sources: modeltest.LabelSources("a=b=c", "group=db")},
 		{Name: "h-url", Sources: []model.Provenance{{Source: "inv", Name: "h-url",
-			Attributes: map[string]model.Values{"url": {"http://x"}}}}},
-		{Name: "h-key", Labels: []string{"b=c"}}, // would match if a:b=c split at the =
+			Rows: modeltest.AttrRows(map[string]model.Values{"url": {"http://x"}})}}},
+		{Name: "h-key", Sources: modeltest.LabelSources("b=c")}, // would match if a:b=c split at the =
 	}
 }
 
@@ -536,7 +533,7 @@ func TestEqualsAndColonAreInterchangeable(t *testing.T) {
 
 func TestUnknownKeysSuggestsTheUnprefixedChefKeyForTheOldSpelling(t *testing.T) {
 	hosts := []model.Host{{Name: "a", Sources: []model.Provenance{{Source: "chef", SourceType: "chef",
-		Attributes: map[string]model.Values{"policy_name": {"web"}}}}}}
+		Rows: modeltest.AttrRows(map[string]model.Values{"policy_name": {"web"}})}}}}
 	if got := Run(hosts, Parse("chef.policy_name:web")); len(got) != 0 {
 		t.Errorf("chef.policy_name:web matched %d Hosts", len(got))
 	}
@@ -548,8 +545,8 @@ func TestUnknownKeysSuggestsTheUnprefixedChefKeyForTheOldSpelling(t *testing.T) 
 
 func TestFilterTermMatchesAnyValueOfAMultiValuedAttribute(t *testing.T) {
 	hosts := []model.Host{
-		{Name: "db1", Sources: []model.Provenance{{Source: "relbase", Attributes: map[string]model.Values{"db": {"orders", "users"}}}}},
-		{Name: "db2", Sources: []model.Provenance{{Source: "relbase", Attributes: map[string]model.Values{"db": {"carts"}}}}},
+		{Name: "db1", Sources: []model.Provenance{{Source: "relbase", Rows: modeltest.AttrRows(map[string]model.Values{"db": {"orders", "users"}})}}},
+		{Name: "db2", Sources: []model.Provenance{{Source: "relbase", Rows: modeltest.AttrRows(map[string]model.Values{"db": {"carts"}})}}},
 	}
 	for q, want := range map[string][]string{"db:users": {"db1"}, "db:orders": {"db1"}, "db=carts": {"db2"}, "db:nope": {}} {
 		if got := names(Run(hosts, Parse(q))); !reflect.DeepEqual(got, want) {
