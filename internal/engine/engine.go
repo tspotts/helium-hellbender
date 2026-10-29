@@ -153,8 +153,9 @@ func isNilPointer(err error) bool {
 // runByNode renders t one top-level node at a time, so a missing value empties
 // only the node that read it ({{ .sa.email }} on its line) and not the rest of
 // a tile. A node that reads through a missing value inside a range or an if
-// renders empty as a whole. A variable declared in one node is not visible to
-// the next, which is why run only falls back to this after a failure.
+// renders empty as a whole, and so does one that reads a variable declared in
+// an earlier node, which it cannot see. run only falls back to this after a
+// missing value made the whole run fail.
 func (c compiled) runByNode(t *template.Template, data any) (string, error) {
 	var out strings.Builder
 	for _, n := range t.Root.Nodes {
@@ -165,10 +166,10 @@ func (c compiled) runByNode(t *template.Template, data any) (string, error) {
 		part.Tree = &parse.Tree{Name: t.Name(), ParseName: t.Name(), Root: &parse.ListNode{NodeType: parse.NodeList, Nodes: []parse.Node{n}}}
 		var b strings.Builder
 		if err := part.Execute(&b, data); err != nil {
-			if isNilPointer(err) {
-				continue
-			}
-			return "", fmt.Errorf("%s: %w", c.tmpl.Name(), err)
+			// The whole run already failed on a missing value, so a node that
+			// cannot run on its own (it reads a variable an earlier node
+			// declared) renders empty rather than turning the null into an error.
+			continue
 		}
 		out.WriteString(b.String())
 	}
