@@ -9,7 +9,7 @@ import (
 const chefHead = "[[source]]\nname = \"c\"\ntype = \"chef\"\nprofile = \"prod\"\n"
 
 // chefOK is Templates that load, to put a `fields` table after.
-const chefOK = "host_name = '{{ .name }}'\nkeys = []\n"
+const chefOK = "host_name = '{{ .name }}'\nkeys = []\ntile = ''\n"
 
 func TestTheExampleChefEntriesLoadWithFields(t *testing.T) {
 	cfg, err := load(t, chefHead+ExampleTemplates("chef"))
@@ -17,8 +17,8 @@ func TestTheExampleChefEntriesLoadWithFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := cfg.Sources[0]
-	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || len(s.Rows) == 0 || len(s.ChefFields()) == 0 {
-		t.Errorf("source = %+v, want host_name, keys, rows and fields from the Example", s)
+	if strings.TrimSpace(s.HostName) == "" || s.Keys == nil || s.Tile == nil || len(s.ChefFields()) == 0 {
+		t.Errorf("source = %+v, want host_name, keys, tile and fields from the Example", s)
 	}
 }
 
