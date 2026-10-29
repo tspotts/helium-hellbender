@@ -32,8 +32,8 @@ func TestFetchSkipsScopesThatAreNotDueWithoutReadingThem(t *testing.T) {
 	}
 }
 
-// A host var named group does not erase the host's groups: the group row has
-// the groups and the expanded variable rows have the var, under the same label.
+// A host var named group does not erase the host's groups: the groups and the
+// var are lines under the same label, so they are one row of several values.
 func TestAHostVarNamedGroupKeepsTheGroupsAndItsOwnValue(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.ini")
@@ -44,10 +44,7 @@ func TestAHostVarNamedGroupKeepsTheGroupsAndItsOwnValue(t *testing.T) {
 	if len(got.Results) != 1 || len(got.Results[0].Observations) != 1 {
 		t.Fatalf("results = %+v", got.Results)
 	}
-	want := []model.Row{
-		{Label: "group", Values: model.Values{"edge", "web"}},
-		{Label: "group", Values: model.Values{"blue"}},
-	}
+	want := []model.Row{{Label: "group", Values: model.Values{"edge", "web", "blue"}}}
 	if rows := got.Results[0].Observations[0].Rows; !reflect.DeepEqual(rows, want) {
 		t.Errorf("rows = %+v, want %+v", rows, want)
 	}

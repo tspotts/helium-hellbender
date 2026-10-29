@@ -110,7 +110,8 @@ func TestSampleChefAsksForWholeNodesAndPrintsMergedPaths(t *testing.T) {
 	contains(t, r.stdout, "fqdn")
 	contains(t, r.stdout, "ntp.server")
 	contains(t, r.stdout, "time.example.com")
-	contains(t, r.stdout, `["gce", "x.y"]`)
+	// A key that contains a dot cannot be written in `fields`, so it is not listed.
+	notContains(t, r.stdout, "x.y")
 	notContains(t, r.stdout, "automatic.")
 }
 

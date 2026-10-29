@@ -327,22 +327,16 @@ func (ex exclusion) matches(name string) bool {
 // how it renders it: the Chef search query and chef_server_url, or relbase
 // url and query, that narrow the fetch (the other Chef keys decide who asks,
 // not what comes back), the Exclusion that drops Observations from it, and the
-// Templates (host_name, keys, and each row's label, value and group) and the
-// Request fields (gcp). The
+// Templates (host_name, keys and tile) and the Request fields (gcp). The
 // Cache holds what the Templates rendered, so an edit to any of them must
 // make the Scope Stale. A Source whose fingerprint has changed since its data
 // was synced is Stale (see FetchChanges). The Exclusion list is a set, so
-// order carries no meaning; key and row order do. A row's optional flag only
-// silences a warning, so it is not part of it. Nothing configured gives "",
+// order carries no meaning; key order and the order of the tile's lines do.
+// Nothing configured gives "",
 // which is also what a Source with no recorded fingerprint reads as. A
 // fingerprint recorded by an older build never matches a Source's,
 // which is deliberate: there is no back-compat, the Scope is refetched once.
 func fetchFingerprint(src config.Source) string {
-	type row struct {
-		Label *string `json:"label"`
-		Value *string `json:"value"`
-		Group string  `json:"group"`
-	}
 	v := struct {
 		Exclude  []string `json:"exclude"`
 		Query    string   `json:"query"`
@@ -350,7 +344,7 @@ func fetchFingerprint(src config.Source) string {
 		Chef     string   `json:"chef_server_url"`
 		HostName string   `json:"host_name"`
 		Keys     []string `json:"keys"`
-		Rows     []row    `json:"rows"`
+		Tile     string   `json:"tile"`
 		Fields   []string `json:"fields"`
 		// Chef's Request fields: paths, so a string path and the same path as an
 		// array hash alike. Absent for the other types.
@@ -361,12 +355,12 @@ func fetchFingerprint(src config.Source) string {
 	if src.Keys != nil {
 		v.Keys = *src.Keys
 	}
-	for _, r := range src.Rows {
-		v.Rows = append(v.Rows, row{r.Label, r.Value, r.Group})
+	if src.Tile != nil {
+		v.Tile = *src.Tile
 	}
 	v.Fields = src.GCPFields()
 	v.ChefFields = src.ChefFields()
-	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && len(v.Rows) == 0 && len(v.Fields) == 0 && len(v.ChefFields) == 0 {
+	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && v.Tile == "" && len(v.Fields) == 0 && len(v.ChefFields) == 0 {
 		return ""
 	}
 	b, _ := json.Marshal(v)

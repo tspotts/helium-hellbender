@@ -15,6 +15,9 @@ func invWith(path, body string) string {
 
 const nameAndKeys = "host_name = '{{ .name }}'\nkeys = []\n"
 
+// tileOf is a tile key whose text is lines.
+func tileOf(lines string) string { return "tile = '''\n" + lines + "'''\n" }
+
 func scopeStale(t *testing.T, e *env) bool {
 	t.Helper()
 	r := e.runC("sources", "--json")
@@ -30,15 +33,16 @@ func scopeStale(t *testing.T, e *env) bool {
 
 func TestEditingATemplateMakesTheScopeStaleUntilTheNextSync(t *testing.T) {
 	t.Parallel()
-	row := "[[source.row]]\nlabel = \"l\"\nvalue = '{{ .vars.v }}'\n"
+	row := tileOf("l={{ .vars.v }}\n")
 	edits := map[string]string{
 		"host_name":   "host_name = '{{ .name }}-x'\nkeys = []\n" + row,
 		"keys":        "host_name = '{{ .name }}'\nkeys = ['{{ .vars.v }}']\n" + row,
-		"row value":   nameAndKeys + "[[source.row]]\nlabel = \"l\"\nvalue = '{{ .vars.other }}'\n",
-		"row label":   nameAndKeys + "[[source.row]]\nlabel = \"m\"\nvalue = '{{ .vars.v }}'\n",
-		"row group":   nameAndKeys + row + "group = \"g\"\n",
-		"added row":   nameAndKeys + row + "[[source.row]]\nlabel = \"n\"\nvalue = 'x'\n",
-		"removed row": nameAndKeys,
+		"row value":   nameAndKeys + tileOf("l={{ .vars.other }}\n"),
+		"row label":   nameAndKeys + tileOf("m={{ .vars.v }}\n"),
+		"row group":   nameAndKeys + tileOf("[g]\nl={{ .vars.v }}\n"),
+		"added row":   nameAndKeys + tileOf("l={{ .vars.v }}\nn=x\n"),
+		"removed row": nameAndKeys + tileOf(""),
+		"line order":  nameAndKeys + tileOf("n=x\nl={{ .vars.v }}\n"),
 	}
 	for name, edited := range edits {
 		t.Run(name, func(t *testing.T) {
@@ -70,28 +74,11 @@ func TestEditingATemplateMakesTheScopeStaleUntilTheNextSync(t *testing.T) {
 	}
 }
 
-func TestMarkingARowOptionalDoesNotMakeTheScopeStale(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	p := e.writeFile("hosts.ini", "a.example v=1\n")
-	row := "[[source.row]]\nlabel = \"l\"\nvalue = '{{ .vars.v }}'\n"
-	e.writeConfig(invWith(p, nameAndKeys+row))
-	e.runC("sync")
-	e.writeConfig(invWith(p, nameAndKeys+row+"optional = true\n"))
-	if scopeStale(t, e) {
-		t.Error("optional only silences a warning; it changes no data")
-	}
-}
-
-func TestATemplateEmptyForEveryHostWarnsOnEverySyncWithoutAffectingStatus(t *testing.T) {
+func TestATileThatRendersNoRowForEveryHostWarnsOnEverySyncWithoutAffectingStatus(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	p := e.writeFile("hosts.ini", "a.example v=1\nb.example v=2\n")
-	e.writeConfig(invWith(p, nameAndKeys+
-		"[[source.row]]\nlabel = \"fine\"\nvalue = '{{ .vars.v }}'\n"+
-		"[[source.row]]\nlabel = \"typo\"\nvalue = '{{ .vars.nosuch }}'\n"+
-		"[[source.row]]\nlabel = \"absent\"\nvalue = '{{ .vars.nosuch2 }}'\noptional = true\n"+
-		"[[source.row]]\nlabel = \"half\"\nvalue = '{{ if eq .name \"a.example\" }}x{{ end }}'\n"))
+	e.writeConfig(invWith(p, nameAndKeys+tileOf("typo={{ .vars.nosuch }}\n")))
 	for i := 0; i < 2; i++ {
 		r := e.runC("sync")
 		if r.code != 0 {
@@ -99,20 +86,43 @@ func TestATemplateEmptyForEveryHostWarnsOnEverySyncWithoutAffectingStatus(t *tes
 		}
 		contains(t, r.stdout, "inv: ok")
 		contains(t, r.stdout, "warning")
-		if n := strings.Count(r.stdout, "typo"); n != 1 {
-			t.Errorf("sync %d: %d warnings for one Template, want 1:\n%s", i, n, r.stdout)
+		if n := strings.Count(r.stdout, "tile matched nothing"); n != 1 {
+			t.Errorf("sync %d: %d warnings for the tile, want 1:\n%s", i, n, r.stdout)
 		}
-		notContains(t, r.stdout, "absent")
-		notContains(t, r.stdout, "half")
-		notContains(t, r.stdout, "fine")
 	}
 }
 
-func TestKeysCannotBeOptionalSoAnEmptyOneWarns(t *testing.T) {
+// A line that is empty for every Host is not a warning while another line
+// renders something: the Scope may simply not have that fact.
+func TestAnEmptyLabelAmongFilledOnesDoesNotWarn(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	p := e.writeFile("hosts.ini", "a.example v=1\nb.example v=2\n")
+	e.writeConfig(invWith(p, nameAndKeys+tileOf("fine={{ .vars.v }}\nabsent={{ .vars.nosuch }}\nhalf={{ if eq .name \"a.example\" }}x{{ end }}\n")))
+	r := e.runC("sync")
+	if r.code != 0 {
+		t.Fatalf("sync exit = %d: %+v", r.code, r)
+	}
+	notContains(t, r.stdout, "warning")
+	notContains(t, r.stdout, "absent")
+}
+
+// An empty tile is a choice: nothing to warn about.
+func TestAnEmptyTileDoesNotWarn(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	p := e.writeFile("hosts.ini", "a.example v=1\n")
-	e.writeConfig(invWith(p, "host_name = '{{ .name }}'\nkeys = ['{{ .vars.nosuch }}']\n"))
+	e.writeConfig(invWith(p, nameAndKeys+"tile = ''\n"))
+	r := e.runC("sync")
+	notContains(t, r.stdout, "warning")
+	notContains(t, r.stderr, "warning")
+}
+
+func TestAnEmptyKeyWarns(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	p := e.writeFile("hosts.ini", "a.example v=1\n")
+	e.writeConfig(invWith(p, "host_name = '{{ .name }}'\nkeys = ['{{ .vars.nosuch }}']\ntile = ''\n"))
 	r := e.runC("sync")
 	contains(t, r.stdout, "keys[0]")
 }
@@ -121,7 +131,7 @@ func TestHostsNoObservationNamesAreDroppedAndReportedAsOneLine(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	p := e.writeFile("hosts.ini", "a.example\nb.example\nc.example\n")
-	e.writeConfig(invWith(p, "host_name = '{{ .vars.nosuch }}'\nkeys = []\n"))
+	e.writeConfig(invWith(p, "host_name = '{{ .vars.nosuch }}'\nkeys = []\ntile = ''\n"))
 	for i := 0; i < 2; i++ {
 		r := e.runC("sync")
 		if r.code != 0 {
@@ -139,9 +149,7 @@ func TestALiteralLabelShadowingABuiltInKeyWarnsAtLoad(t *testing.T) {
 	e := newEnv(t)
 	p := e.writeFile("hosts.ini", "a.example v=1\n")
 	e.writeConfig(invWith(p, nameAndKeys+
-		"[[source.row]]\nlabel = \"Source\"\nvalue = 'x'\n"+
-		"[[source.row]]\nlabel = '{{ \"addr\" }}'\nvalue = 'x'\n"+
-		"[[source.row]]\nlabel = \"fine\"\nvalue = 'x'\n"))
+		tileOf("Source=x\n{{ \"addr\" }}=x\nfine=x\n")))
 	r := e.runC("sync")
 	if r.code != 0 {
 		t.Fatalf("a shadowing label is a warning, not an error: %+v", r)
@@ -160,8 +168,8 @@ func TestDroppedLineNamesTheSourceAndScopeAndCountsOnlyTheSyncedSource(t *testin
 	e := newEnv(t)
 	p := e.writeFile("hosts.ini", "a.example\nb.example\n")
 	q := e.writeFile("other.ini", "c.example\n")
-	e.writeConfig(invWith(p, "host_name = '{{ .vars.nosuch }}'\nkeys = []\n") +
-		"[[source]]\nname = \"other\"\ntype = \"inventory\"\npaths = [\"" + q + "\"]\nhost_name = '{{ .vars.nosuch }}'\nkeys = []\n")
+	e.writeConfig(invWith(p, "host_name = '{{ .vars.nosuch }}'\nkeys = []\ntile = ''\n") +
+		"[[source]]\nname = \"other\"\ntype = \"inventory\"\npaths = [\"" + q + "\"]\nhost_name = '{{ .vars.nosuch }}'\nkeys = []\ntile = ''\n")
 	r := e.runC("sync")
 	contains(t, r.stdout, "3 hosts dropped")
 	contains(t, r.stdout, "Source inv, Scope "+p+" (2)")
@@ -180,7 +188,7 @@ func TestBackgroundSyncLogsTemplateWarningsAndTheDroppedLine(t *testing.T) {
 	e := newEnv(t)
 	p := e.writeFile("hosts.ini", "a.example v=1\nb.example v=2\n")
 	e.writeConfig(invWith(p, "host_name = '{{ if eq .name \"a.example\" }}{{ .name }}{{ end }}'\nkeys = []\n"+
-		"[[source.row]]\nlabel = \"typo\"\nvalue = '{{ .vars.nosuch }}'\n"))
+		tileOf("typo={{ .vars.nosuch }}\n")))
 	if r := e.runC("sync", "--background"); r.code != 0 || r.stdout != "" || r.stderr != "" {
 		t.Fatalf("background output must go to the log: %+v", r)
 	}
@@ -188,6 +196,6 @@ func TestBackgroundSyncLogsTemplateWarningsAndTheDroppedLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contains(t, string(log), "typo")
+	contains(t, string(log), "tile matched nothing")
 	contains(t, string(log), "1 host dropped")
 }

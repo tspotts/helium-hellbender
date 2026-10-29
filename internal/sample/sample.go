@@ -154,24 +154,27 @@ func add(path []string, example string, style Style, found map[string]Line) {
 	if len(path) == 0 {
 		return
 	}
-	p := syntax(path, style)
+	p, ok := syntax(path, style)
+	if !ok {
+		return
+	}
 	if _, ok := found[p]; !ok {
 		found[p] = Line{Path: p, Example: truncate(example)}
 	}
 }
 
-// syntax writes path the way `fields` takes it.
-func syntax(path []string, style Style) string {
+// syntax writes path the way `fields` takes it. A path through a key that
+// contains "." cannot be written in the dotted style, so it is left out.
+func syntax(path []string, style Style) (string, bool) {
 	if style == Slashed {
-		return strings.Join(path, "/")
+		return strings.Join(path, "/"), true
 	}
 	for _, el := range path {
 		if strings.Contains(el, ".") || el == "" {
-			b, _ := json.Marshal(path)
-			return strings.ReplaceAll(string(b), `","`, `", "`)
+			return "", false
 		}
 	}
-	return strings.Join(path, ".")
+	return strings.Join(path, "."), true
 }
 
 func scalar(v any) string {

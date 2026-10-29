@@ -10,11 +10,12 @@ import (
 // Check renders every Template against each of hosts, the decoded responses of
 // a Sample as the Templates see them, and returns the problems it finds: a
 // host_name that is blank or repeated, a Template that fails for a Host, and a
-// key or row that is empty for every Host (optional rows are left out). Where
-// an empty Template reads a path that is in no Host, the message adds the hint
-// "likely typo". It ignores Sync state and never connects anywhere.
-func (e *Engine) Check(hosts []any) []string {
-	var problems []string
+// key or tile that is empty for every Host. Where an empty Template reads a
+// path that is in no Host, the message adds the hint "likely typo". It also
+// returns hints, which do not fail a check: each tile label that is empty for
+// every Host, since a fact may be absent from a whole Sample. It ignores Sync
+// state and never connects anywhere.
+func (e *Engine) Check(hosts []any) (problems, hints []string) {
 	cov := e.NewCoverage()
 	named := map[string]int{} // host_name to the first Host (1-based) that has it
 	var blank []int
@@ -49,7 +50,10 @@ func (e *Engine) Check(hosts []any) []string {
 		}
 		problems = append(problems, t.name+" is empty for every sampled Host"+e.typoHint(t.tmpl, hosts))
 	}
-	return problems
+	for _, l := range cov.emptyLabels() {
+		hints = append(hints, fmt.Sprintf("tile label %q is empty for every sampled Host", l))
+	}
+	return problems, hints
 }
 
 func hostLabel(n int, name string) string {
