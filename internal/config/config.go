@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"maps"
 	"net/url"
 	"os"
 	"path"
@@ -123,8 +122,9 @@ type Source struct {
 	Tile     *string   `toml:"tile"` // nil: not written; an empty string is allowed
 
 	// Fields are the Request fields (see GLOSSARY.md): a list of instance
-	// fields on gcp. It is decoded as written so that Load can say what is
-	// wrong with it; GCPFields reads it once Load has accepted it.
+	// fields on gcp, a list of node paths on chef. It is decoded as written so
+	// that Load can say what is wrong with it; GCPFields and ChefFields read
+	// it once Load has accepted it.
 	Fields any `toml:"fields"`
 }
 
@@ -168,49 +168,40 @@ func validateGCPFields(s Source) error {
 	return nil
 }
 
-// ChefFields is a chef Source's `fields` table as result names to paths: a
-// string path split on ".", an array path as written. It is nil unless Load
-// accepted the table.
+// ChefFields is a chef Source's `fields` list as result names to paths: each
+// entry is a path split on ".", and its result name is the entry with each "."
+// written "_" ("gce.instance.zone" is read as .gce_instance_zone). It is nil
+// unless Load accepted the list.
 func (s Source) ChefFields() map[string][]string {
-	m, ok := s.Fields.(map[string]any)
+	l, ok := s.Fields.([]any)
 	if !ok {
 		return nil
 	}
-	out := make(map[string][]string, len(m))
-	for name, p := range m {
-		path, err := chefPath(p)
+	out := make(map[string][]string, len(l))
+	for _, f := range l {
+		str, ok := f.(string)
+		if !ok {
+			return nil
+		}
+		path, err := chefPath(str)
 		if err != nil {
 			return nil
 		}
-		out[name] = path
+		out[chefResultName(str)] = path
 	}
 	return out
 }
 
-// chefPath is one `fields` value as path elements: a string split on ".", or an
-// array of strings as written. An empty path or an empty element is an error.
-func chefPath(v any) ([]string, error) {
-	var path []string
-	switch p := v.(type) {
-	case string:
-		path = strings.Split(p, ".")
-		if p == "" {
-			return nil, errors.New("empty path")
-		}
-	case []any:
-		if len(p) == 0 {
-			return nil, errors.New("empty path")
-		}
-		for i, e := range p {
-			s, ok := e.(string)
-			if !ok {
-				return nil, fmt.Errorf("element %d of the path is not a string", i+1)
-			}
-			path = append(path, s)
-		}
-	default:
-		return nil, errors.New("a path is a string or an array of strings")
+// chefResultName is the name a Template reads a Chef field by.
+func chefResultName(path string) string { return strings.ReplaceAll(path, ".", "_") }
+
+// chefPath is one `fields` entry as path elements, split on ".". An empty path
+// or an empty element is an error.
+func chefPath(p string) ([]string, error) {
+	if p == "" {
+		return nil, errors.New("empty path")
 	}
+	path := strings.Split(p, ".")
 	for i, e := range path {
 		if e == "" {
 			return nil, fmt.Errorf("empty element %d in the path", i+1)
@@ -222,26 +213,36 @@ func chefPath(v any) ([]string, error) {
 // resultName is what a Chef result name must be, so a Template can say .name.
 var resultName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// validateChefFields checks a Chef Source's `fields`: a non-empty table of
-// plain-identifier result names to paths.
+// validateChefFields checks a Chef Source's `fields`: a non-empty list of
+// distinct paths whose result names are plain identifiers.
 func validateChefFields(s Source) error {
 	if s.Fields == nil {
-		return errors.New("fields is required: a table of result names to paths, such as the Example config's (hh example-config)")
+		return errors.New("fields is required: a list of paths into the node, such as the Example config's (hh example-config)")
 	}
-	m, ok := s.Fields.(map[string]any)
+	l, ok := s.Fields.([]any)
 	if !ok {
-		return errors.New("fields must be a table of result names to paths for a chef Source")
+		return errors.New("fields must be a list of paths for a chef Source")
 	}
-	if len(m) == 0 {
-		return errors.New("fields is empty: write at least one result name and path")
+	if len(l) == 0 {
+		return errors.New("fields is empty: write at least one path")
 	}
-	for _, name := range slices.Sorted(maps.Keys(m)) {
+	seen := map[string]string{} // result name to the path that gave it
+	for i, f := range l {
+		str, ok := f.(string)
+		if !ok {
+			return fmt.Errorf("fields[%d] must be a string", i)
+		}
+		if _, err := chefPath(str); err != nil {
+			return fmt.Errorf("fields[%d] %q: %w", i, str, err)
+		}
+		name := chefResultName(str)
 		if !resultName.MatchString(name) {
-			return fmt.Errorf("fields: result name %q is not a plain identifier (letters, digits and _, not starting with a digit)", name)
+			return fmt.Errorf("fields[%d] %q: result name %q is not a plain identifier (letters, digits and _, not starting with a digit)", i, str, name)
 		}
-		if _, err := chefPath(m[name]); err != nil {
-			return fmt.Errorf("fields.%s: %w", name, err)
+		if prev, dup := seen[name]; dup {
+			return fmt.Errorf("fields: %q and %q both give the result name %q", prev, str, name)
 		}
+		seen[name] = str
 	}
 	return nil
 }
@@ -339,16 +340,7 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	var un []toml.Key
-	for _, k := range md.Undecoded() {
-		// The names inside a chef Source's `fields` table are result names, which
-		// validateChefFields checks; the decoder reports them as undecoded
-		// because Source.Fields takes the table as written.
-		if len(k) > 2 && k[0] == "source" && k[1] == "fields" {
-			continue
-		}
-		un = append(un, k)
-	}
+	un := md.Undecoded()
 	if len(un) > 0 {
 		keys := make([]string, len(un))
 		for i, k := range un {
