@@ -50,9 +50,12 @@ func (a *app) cmdConfigCheck() int {
 		for i, h := range doc.Hosts {
 			hosts[i] = syncer.CheckView(s, h)
 		}
-		found := e.Check(hosts)
+		found, hints := e.Check(hosts)
 		for _, p := range found {
 			fmt.Fprintf(a.out, "%s: %s\n", s.Name, p)
+		}
+		for _, h := range hints {
+			fmt.Fprintf(a.out, "%s: hint: %s\n", s.Name, h)
 		}
 		if len(found) == 0 {
 			fmt.Fprintf(a.out, "%s: ok (%d sampled %s)\n", s.Name, len(hosts), plural(len(hosts), "Host"))

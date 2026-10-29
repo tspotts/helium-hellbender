@@ -20,7 +20,7 @@ func TestAnInventorySourceWithoutTemplatesFailsAtLoadAndPointsAtExampleConfig(t 
 func TestAnUnknownTemplateFunctionFailsAtLoad(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"x\"]\nhost_name = '{{ nosuch .name }}'\nkeys = []\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"x\"]\nhost_name = '{{ nosuch .name }}'\nkeys = []\ntile = ''\n")
 	r := e.runC("sync")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
@@ -34,8 +34,7 @@ func TestObservationsSharingAUserKeyMergeAndTheEarlierEntryNamesTheHost(t *testi
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "web1.corp.example.com asset=a-17\ndb1.corp.example.com asset=a-18\n")
 	b := e.writeFile("b.ini", "web1.legacy.example.org asset=a-17\n")
-	tpl := "host_name = '{{ .name }}'\nkeys = ['{{ .vars.asset }}']\n" +
-		"[[source.row]]\nlabel = \"asset\"\nvalue = '{{ .vars.asset }}'\n"
+	tpl := "host_name = '{{ .name }}'\nkeys = ['{{ .vars.asset }}']\n" + tileOf("asset={{ .vars.asset }}\n")
 	e.writeConfig("[[source]]\nname = \"first\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\n" + tpl +
 		"[[source]]\nname = \"second\"\ntype = \"inventory\"\npaths = [\"" + b + "\"]\n" + tpl)
 	if r := e.runC("sync"); r.code != 0 {
@@ -65,8 +64,8 @@ func TestEmptyKeysLinkNothing(t *testing.T) {
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "web1.example.com\n")
 	b := e.writeFile("b.ini", "web1.example.com\n")
-	e.writeConfig("[[source]]\nname = \"one\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\nhost_name = '{{ .name }}'\nkeys = []\n" +
-		"[[source]]\nname = \"two\"\ntype = \"inventory\"\npaths = [\"" + b + "\"]\nhost_name = '{{ .name }}'\nkeys = []\n")
+	e.writeConfig("[[source]]\nname = \"one\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\nhost_name = '{{ .name }}'\nkeys = []\ntile = ''\n" +
+		"[[source]]\nname = \"two\"\ntype = \"inventory\"\npaths = [\"" + b + "\"]\nhost_name = '{{ .name }}'\nkeys = []\ntile = ''\n")
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}
@@ -80,7 +79,7 @@ func TestAHostThatNoTemplateNamesIsDropped(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "web1 named=yes\nweb2\n")
-	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\nhost_name = '{{ .vars.named }}'\nkeys = []\n")
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\nhost_name = '{{ .vars.named }}'\nkeys = []\ntile = ''\n")
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}
@@ -98,7 +97,7 @@ func TestALiteralRowLabelShadowedByABuiltInKeyWarnsAtLoad(t *testing.T) {
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "web1.example.com\n")
 	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\nhost_name = '{{ .name }}'\nkeys = []\n" +
-		"[[source.row]]\nlabel = \"Name\"\nvalue = 'x'\n")
+		tileOf("Name=x\n"))
 	r := e.runC("sync")
 	if r.code != 0 {
 		t.Fatalf("sync: %+v", r)
@@ -113,7 +112,7 @@ func TestAFilterTermNamesARowByItsLabelWithUnderscores(t *testing.T) {
 	e := newEnv(t)
 	a := e.writeFile("a.ini", "web1.example.com asset=a-17\ndb1.example.com asset=a-18\n")
 	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\"]\nhost_name = '{{ .name }}'\nkeys = []\n" +
-		"[[source.row]]\nlabel = \"Asset tag\"\nvalue = '{{ .vars.asset }}'\n")
+		tileOf("Asset tag={{ .vars.asset }}\n"))
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}

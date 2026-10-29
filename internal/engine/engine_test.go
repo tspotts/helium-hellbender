@@ -22,8 +22,6 @@ func decode(t *testing.T, s string) any {
 	return v
 }
 
-func str(s string) *string { return &s }
-
 func render(t *testing.T, spec Spec, data string) model.Observation {
 	t.Helper()
 	e, err := New(spec)
@@ -41,10 +39,7 @@ func TestRenderNameKeysAndRows(t *testing.T) {
 	o := render(t, Spec{
 		HostName: `{{ .name }}`,
 		Keys:     []string{`{{ .ip }}`, `{{ qualified host_name }}`},
-		Rows: []RowSpec{
-			{Label: str("env"), Value: `{{ .env }}`},
-			{Label: str("port"), Value: `{{ .port }}`},
-		},
+		Tile:     "env={{ .env }}\nport={{ .port }}",
 	}, `{"name":"Web1.Corp.Example.com","ip":"10.0.0.5","env":"prod","port":22022}`)
 	if o.Name != "Web1.Corp.Example.com" {
 		t.Errorf("name = %q", o.Name)
@@ -62,11 +57,7 @@ func TestMissingAndNullRenderEmptyAndRowsWithNoValueAreLeftOut(t *testing.T) {
 	o := render(t, Spec{
 		HostName: `{{ .name }}`,
 		Keys:     []string{`{{ .nothing }}`, `{{ .nil }}`, `{{ qualified .name }}`},
-		Rows: []RowSpec{
-			{Label: str("gone"), Value: `{{ .nothing }}`},
-			{Label: str("null"), Value: `{{ .nil }}`},
-			{Label: str("kept"), Value: `{{ .name }}`},
-		},
+		Tile:     "gone={{ .nothing }}\nnull={{ .nil }}\nkept={{ .name }}",
 	}, `{"name":"web1","nil":null}`)
 	if len(o.Keys) != 0 {
 		t.Errorf("keys = %q, want none (a short name is not qualified)", o.Keys)
@@ -80,7 +71,7 @@ func TestAListResultIsOneValuePerLineAndAKeyTemplateMayYieldSeveralKeys(t *testi
 	o := render(t, Spec{
 		HostName: `{{ .name }}`,
 		Keys:     []string{`{{ .ips }}`},
-		Rows:     []RowSpec{{Label: str("tag"), Value: `{{ .tags | sort }}`}, {Label: str("raw"), Value: `{{ .tags }}`}},
+		Tile:     "{{ range .tags | sort }}tag={{ . }}\n{{ end }}{{ range .tags }}raw={{ . }}\n{{ end }}",
 	}, `{"name":"a.example.com","ips":["10.0.0.2","10.0.0.1","10.0.0.2"],"tags":["b","A","c"]}`)
 	if want := []string{"10.0.0.2", "10.0.0.1"}; !reflect.DeepEqual(o.Keys, want) {
 		t.Errorf("keys = %q, want %q (repeats dropped)", o.Keys, want)
@@ -94,62 +85,74 @@ func TestAListResultIsOneValuePerLineAndAKeyTemplateMayYieldSeveralKeys(t *testi
 }
 
 func TestSortTiesBreakByByteOrder(t *testing.T) {
-	o := render(t, Spec{HostName: `x`, Rows: []RowSpec{{Label: str("l"), Value: `{{ .l | sort }}`}}}, `{"l":["b","B","a"]}`)
+	o := render(t, Spec{HostName: `x`, Tile: "{{ range .l | sort }}l={{ . }}\n{{ end }}"}, `{"l":["b","B","a"]}`)
 	if want := (model.Values{"a", "B", "b"}); !reflect.DeepEqual(o.Rows[0].Values, want) {
 		t.Errorf("got %q, want %q", o.Rows[0].Values, want)
 	}
 }
 
-func TestARowWithNoLabelExpandsOneRowPerKeyValueLine(t *testing.T) {
+func TestARangeOverAMapGivesOneRowPerKeyValueLine(t *testing.T) {
 	o := render(t, Spec{
 		HostName: `x`,
-		Rows: []RowSpec{{Value: `{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
-{{ end }}`}},
+		Tile: `{{ range $k, $v := .vars }}{{ $k }}={{ $v }}
+{{ end }}`,
 	}, `{"vars":{"b":"2","A":"x=y","c":""}}`)
 	want := []model.Row{
 		{Label: "A", Values: model.Values{"x=y"}}, // split at the first =
 		{Label: "b", Values: model.Values{"2"}},
-		{Label: "c", Values: model.Values{""}},
 	}
 	if !reflect.DeepEqual(o.Rows, want) {
 		t.Errorf("rows = %+v, want %+v", o.Rows, want)
 	}
 }
 
-// An expansion line is key=value. A line with no "=" has no key to label a row
-// with, and a line with an empty key has no label, so both are dropped; "k="
-// is a key with an empty value and stays.
-func TestAnExpansionLineWithoutAKeyValuePairIsDropped(t *testing.T) {
+// A tile line is label=value. A line with no "=" names no label, a line with
+// an empty label has none, and a line with an empty value has nothing to show,
+// so all three are dropped. Blank lines go, and each part is trimmed.
+func TestATileLineWithoutALabelAndAValueIsDropped(t *testing.T) {
 	o := render(t, Spec{
 		HostName: `x`,
-		Rows:     []RowSpec{{Value: "stray\n=v\n k = 1 \nempty=\n"}},
+		Tile:     "stray\n=v\n\n   \n k = 1 \nempty=\n  two  =  a = b  ",
 	}, `{}`)
 	want := []model.Row{
 		{Label: "k", Values: model.Values{"1"}},
-		{Label: "empty", Values: model.Values{""}},
+		{Label: "two", Values: model.Values{"a = b"}},
 	}
 	if !reflect.DeepEqual(o.Rows, want) {
 		t.Errorf("rows = %+v, want %+v", o.Rows, want)
 	}
 }
 
-func TestALabelIsATemplateAndOneThatRendersEmptyDropsTheRow(t *testing.T) {
-	o := render(t, Spec{
-		HostName: `x`,
-		Rows: []RowSpec{
-			{Label: str(`{{ .l }}`), Value: `v`},
-			{Label: str(`{{ .none }}`), Value: `dropped`},
-		},
-	}, `{"l":"Machine type"}`)
-	if len(o.Rows) != 1 || o.Rows[0].Label != "Machine type" {
-		t.Errorf("rows = %+v", o.Rows)
+func TestTheSameLabelOnSeveralLinesIsOneRowInOrderOfFirstOccurrence(t *testing.T) {
+	o := render(t, Spec{HostName: `x`, Tile: "b=1\na=1\nb=2\nb=3\na=2"}, `{}`)
+	want := []model.Row{
+		{Label: "b", Values: model.Values{"1", "2", "3"}},
+		{Label: "a", Values: model.Values{"1", "2"}},
+	}
+	if !reflect.DeepEqual(o.Rows, want) {
+		t.Errorf("rows = %+v, want %+v", o.Rows, want)
 	}
 }
 
-func TestRowGroupIsStoredOnTheRow(t *testing.T) {
-	o := render(t, Spec{HostName: `x`, Rows: []RowSpec{{Label: str("db"), Value: `a`, Group: "database"}}}, `{}`)
-	if len(o.Rows) != 1 || o.Rows[0].Group != "database" {
-		t.Errorf("rows = %+v", o.Rows)
+func TestAHeadingLineOpensARowGroupUntilTheNextHeading(t *testing.T) {
+	o := render(t, Spec{HostName: `x`, Tile: "top=1\n[database]\ndb=a\ndb=b\nzone=z\n[empty]\n[labels]\nenv=prod\n"}, `{}`)
+	want := []model.Row{
+		{Label: "top", Values: model.Values{"1"}},
+		{Label: "db", Values: model.Values{"a", "b"}, Group: "database"},
+		{Label: "zone", Values: model.Values{"z"}, Group: "database"},
+		{Label: "env", Values: model.Values{"prod"}, Group: "labels"},
+	}
+	if !reflect.DeepEqual(o.Rows, want) {
+		t.Errorf("rows = %+v, want %+v (a heading with no rows is omitted)", o.Rows, want)
+	}
+}
+
+// A bracketed line that has an "=" is a row, not a heading: "[a]=1" labels "[a]".
+func TestABracketedLineWithAnEqualsIsARow(t *testing.T) {
+	o := render(t, Spec{HostName: `x`, Tile: "[a]=1"}, `{}`)
+	want := []model.Row{{Label: "[a]", Values: model.Values{"1"}}}
+	if !reflect.DeepEqual(o.Rows, want) {
+		t.Errorf("rows = %+v, want %+v", o.Rows, want)
 	}
 }
 
@@ -192,7 +195,7 @@ func TestNewRejectsStructuralErrors(t *testing.T) {
 	}{
 		{"host_name syntax", Spec{HostName: `{{ .name `}, "host_name"},
 		{"key syntax", Spec{HostName: `x`, Keys: []string{`{{ if }}`}}, "keys[0]"},
-		{"row value syntax", Spec{HostName: `x`, Rows: []RowSpec{{Label: str("l"), Value: `{{ end }}`}}}, "row[0]"},
+		{"tile syntax", Spec{HostName: `x`, Tile: `l={{ end }}`}, "tile"},
 		{"unknown function", Spec{HostName: `x`, Keys: []string{`{{ nosuch .x }}`}}, "nosuch"},
 	}
 	for _, c := range cases {
@@ -207,12 +210,7 @@ func TestNewRejectsStructuralErrors(t *testing.T) {
 func TestReadingThroughANullIsEmpty(t *testing.T) {
 	o := render(t, Spec{
 		HostName: `{{ .name }}`,
-		Rows: []RowSpec{
-			{Label: str("sa"), Value: `{{ .sa.email }}`},
-			{Label: str("deep"), Value: `{{ .sa.a.b }}`},
-			{Label: str("absent"), Value: `{{ .nothing.x }}`},
-			{Label: str("kept"), Value: `{{ .name }}`},
-		},
+		Tile:     "sa={{ .sa.email }}\ndeep={{ .sa.a.b }}\nabsent={{ .nothing.x }}\nkept={{ .name }}",
 	}, `{"name":"web1","sa":null}`)
 	if len(o.Rows) != 1 || o.Rows[0].Label != "kept" || o.Rows[0].Values[0] != "web1" {
 		t.Errorf("rows = %+v, want only kept", o.Rows)
@@ -239,7 +237,7 @@ func TestBuiltinsAcceptAMissingValue(t *testing.T) {
 		{"len of list", `{{ len .l }}`, `{"l":["a","b","c"]}`, "3"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			o := render(t, Spec{HostName: `h`, Rows: []RowSpec{{Label: str("r"), Value: tc.tmpl}}}, tc.data)
+			o := render(t, Spec{HostName: `h`, Tile: "r=" + tc.tmpl}, tc.data)
 			got := ""
 			if len(o.Rows) > 0 {
 				got = strings.Join(o.Rows[0].Values, ",")
@@ -248,5 +246,18 @@ func TestBuiltinsAcceptAMissingValue(t *testing.T) {
 				t.Errorf("%s = %q, want %q", tc.tmpl, got, tc.want)
 			}
 		})
+	}
+}
+
+// A variable declared in one top-level action is not visible to the next when a
+// null forces the tile to render a node at a time; that node is empty, and the
+// other lines still show.
+func TestAVariableAcrossNodesDoesNotTurnANullIntoAnError(t *testing.T) {
+	o := render(t, Spec{
+		HostName: `x`,
+		Tile:     "{{ $s := .sa }}email={{ $s.email }}\nkept=yes",
+	}, `{"sa":null}`)
+	if len(o.Rows) != 1 || o.Rows[0].Label != "kept" {
+		t.Errorf("rows = %+v, want only kept", o.Rows)
 	}
 }

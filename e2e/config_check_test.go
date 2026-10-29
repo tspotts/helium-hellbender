@@ -137,19 +137,49 @@ func TestCheckReportsARepeatedHostName(t *testing.T) {
 	contains(t, r.stdout, `"same"`)
 }
 
-func TestCheckReportsAKeyAndARowEmptyForEveryHost(t *testing.T) {
+func TestCheckReportsAKeyEmptyForEveryHostAndALabelAsAHint(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.invCheckConfig(`"{{ qualified .vars.ansible_host }}"`, `"{{ .vars.ansible_hots }}"`,
-		`value = "{{ .groups | sort }}"`, `value = "{{ .grups }}"`, "optional = true", "optional = false")
+		`{{ range .groups | sort }}group={{ . }}\n{{ end }}`, `group={{ .grups }}\n`)
 	r := e.sampleThenCheck("inv")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
 	}
 	contains(t, r.stdout, "keys[0]")
-	contains(t, r.stdout, `row "group"`)
 	contains(t, r.stdout, "likely typo")
-	contains(t, r.stdout, ".grups")
+	contains(t, r.stdout, ".vars.ansible_hots")
+	contains(t, r.stdout, `inv: hint: tile label "group" is empty for every sampled Host`)
+}
+
+// A label that is empty for every sampled Host is advisory: the Scope may not
+// have that fact, so the check still passes.
+func TestCheckReportsAnEmptyLabelAsAHintThatDoesNotFailTheRun(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.invCheckConfig(`{{ range .groups | sort }}group={{ . }}\n{{ end }}`, `group={{ .grups }}\n`)
+	r := e.sampleThenCheck("inv")
+	if r.code != 0 {
+		t.Fatalf("a hint must not fail the run: %+v", r)
+	}
+	contains(t, r.stdout, `inv: hint: tile label "group" is empty for every sampled Host`)
+	contains(t, r.stdout, "inv: ok")
+	notContains(t, r.stderr, "problem")
+}
+
+// A tile that renders no row for any sampled Host is a problem, with the typo hint.
+func TestCheckReportsATileThatRendersNoRowForEveryHost(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.invCheckConfig(`tile = "{{ range .groups | sort }}group={{ . }}\n{{ end }}{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}\n{{ end }}"`,
+		`tile = "nope={{ .vars.nosuch }}"`)
+	r := e.sampleThenCheck("inv")
+	if r.code != 1 {
+		t.Fatalf("exit = %d: %+v", r.code, r)
+	}
+	contains(t, r.stdout, "tile is empty for every sampled Host")
+	contains(t, r.stdout, "likely typo")
+	contains(t, r.stdout, ".vars.nosuch")
 }
 
 // A path that some sampled Host has is not a typo, however empty it renders.
@@ -170,13 +200,13 @@ func TestCheckDoesNotCallAPathSomeHostHasATypo(t *testing.T) {
 func TestCheckReportsATemplateErrorForAHost(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.invCheckConfig(`value = "{{ .groups | sort }}"`, `value = "{{ lt .name 1 }}"`)
+	e.invCheckConfig(`{{ range .groups | sort }}group={{ . }}\n{{ end }}`, `{{ if lt .name 1 }}x{{ end }}\n`)
 	r := e.sampleThenCheck("inv")
 	if r.code != 1 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
 	}
 	contains(t, r.stdout, "web1.corp.example.com")
-	contains(t, r.stdout, "row[0] value")
+	contains(t, r.stdout, "tile:")
 }
 
 // A Chef Sample is whole nodes, so check must apply `fields` as the server
@@ -185,12 +215,12 @@ func TestCheckAppliesChefFields(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.fakeChef(chefFixture()...)
-	e.writeConfig(e.chefWith("[[source.row]]\nlabel = \"platform_version\"", "[[source.row]]\nlabel = \"platform\"\nvalue = '{{ .platform }}'\n[[source.row]]\nlabel = \"platform_version\""))
+	e.writeConfig(e.chefWith(`tile = "platform_version=`, `tile = "platform={{ .platform }}\nplatform_version=`))
 	r := e.sampleThenCheck("chef")
-	if r.code != 1 {
-		t.Fatalf("exit = %d: %+v", r.code, r)
+	if r.code != 0 {
+		t.Fatalf("an empty label is a hint, not a failure: %+v", r)
 	}
-	contains(t, r.stdout, `row "platform"`)
+	contains(t, r.stdout, `hint: tile label "platform" is empty for every sampled Host`)
 }
 
 func TestCheckAppliesGCPFields(t *testing.T) {
@@ -202,12 +232,11 @@ func TestCheckAppliesGCPFields(t *testing.T) {
 	e.writeConfig("[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [\"p1\"]\n" + tmpl)
 	f.set("p1", 200, gcpItems("", map[string][]string{"z1": {gcpRichInstance("p1", "a-host", "z1", "10.0.0.1")}}))
 	r := e.sampleThenCheck("gcp")
-	if r.code != 1 {
+	if r.code != 0 {
 		t.Fatalf("exit = %d: %+v", r.code, r)
 	}
 	// id was not asked for, so the instance_id row is empty.
-	contains(t, r.stdout, `row "instance_id"`)
-	contains(t, r.stdout, ".id")
+	contains(t, r.stdout, `hint: tile label "instance_id" is empty for every sampled Host`)
 }
 
 func TestConfigRequiresCheckAsItsSubcommand(t *testing.T) {

@@ -31,7 +31,7 @@ func progressRun(t *testing.T, args ...string) (stdout, stderr string, code int)
 	conf := "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + a + "\", \"" + b + "\"]\n" +
 		// Templates that fill for every host: the summary must carry no
 		// "matched nothing" warnings.
-		"host_name = '{{ .name }}'\nkeys = []\n"
+		"host_name = '{{ .name }}'\nkeys = []\ntile = ''\n"
 	if err := os.WriteFile(cfg, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}

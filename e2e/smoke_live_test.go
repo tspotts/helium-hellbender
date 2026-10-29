@@ -214,7 +214,7 @@ func TestScriptsCarryNoCopyOfTheExampleTemplates(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, lit := range []string{"host_name =", "[[source.row]]", "keys = ["} {
+		for _, lit := range []string{"host_name =", "tile =", "keys = ["} {
 			if strings.Contains(string(b), lit) {
 				t.Errorf("%s has a literal copy of Example Templates (%q)", p, lit)
 			}
