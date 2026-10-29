@@ -248,3 +248,16 @@ func TestBuiltinsAcceptAMissingValue(t *testing.T) {
 		})
 	}
 }
+
+// A variable declared in one top-level action is not visible to the next when a
+// null forces the tile to render a node at a time; that node is empty, and the
+// other lines still show.
+func TestAVariableAcrossNodesDoesNotTurnANullIntoAnError(t *testing.T) {
+	o := render(t, Spec{
+		HostName: `x`,
+		Tile:     "{{ $s := .sa }}email={{ $s.email }}\nkept=yes",
+	}, `{"sa":null}`)
+	if len(o.Rows) != 1 || o.Rows[0].Label != "kept" {
+		t.Errorf("rows = %+v, want only kept", o.Rows)
+	}
+}
