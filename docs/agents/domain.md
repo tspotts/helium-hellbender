@@ -4,43 +4,46 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **`GLOSSARY.md`** at the repo root, or
-- **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
+- **`GLOSSARY.md`** at the repo root: the project's terms (Host, Source, Scope, Sync, Cache, Stale, Observation, Template and the Picker UI parts). This is a single-context repo, so there is no `GLOSSARY-MAP.md`.
+- **`docs/adr/`**: read the ADRs that touch the area you are about to work in. Each starts with a `Status:` line. They are:
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+| ADR | Decision |
+| --- | --- |
+| [0001](../adr/0001-hand-written-shell-completion.md) | Hand-written shell completion, no CLI framework |
+| [0002](../adr/0002-native-chef-source-no-knife.md) | The Chef Source queries the Chef Server directly, no `knife` |
+| [0003](../adr/0003-native-gcp-credentials-no-gcloud.md) | The GCP Source reads Application Default Credentials itself, no `gcloud` |
+| [0004](../adr/0004-picker-stays-on-bubbletea-tview-rejected.md) | The Picker stays on bubbletea; a tview rewrite was abandoned |
+| [0005](../adr/0005-picker-draws-its-own-frames.md) | The Picker draws its own frames; bubbletea only reads keys |
+| [0006](../adr/0006-user-templates-are-go-text-template-config-stays-toml.md) | User Templates are Go `text/template`; the config stays TOML |
+| [0007](../adr/0007-addresses-are-merge-keys-kind-from-value.md) | Addresses are Merge keys, and their kind comes from the value |
+| [0008](../adr/0008-source-order-decides-precedence.md) | Source order decides which name and Address wins |
+| [0009](../adr/0009-a-scope-is-all-or-nothing.md) | A Scope is all or nothing; a partial result counts as failed |
+| [0010](../adr/0010-sources-never-override-each-other.md) | Sources never override each other; no `source_priority` |
+| [0011](../adr/0011-the-cache-is-disposable.md) | The Cache is disposable, with no back-compat |
+
+If a file you expect is missing, proceed silently. The `/domain-modeling` skill creates glossary entries and ADRs lazily, when a term or decision is actually resolved.
 
 ## File structure
-
-Single-context repo (most repos):
 
 ```
 /
 ├── GLOSSARY.md
-├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
-└── src/
+├── CODING_STANDARDS.md
+├── docs/
+│   ├── adr/                 ← numbered decisions: NNNN-short-title.md
+│   └── agents/              ← how the skills use this repo (this file, issue-tracker.md, triage-labels.md)
+├── cmd/hh/                  ← the binary's main
+├── internal/                ← one package per concern (cli, config, syncer, cache, merge, search, picker, ...)
+├── e2e/                     ← end-to-end tests that build and run the binary
+├── scripts/                 ← smoke, demo and hook scripts
+└── perf/                    ← the Performance Baseline
 ```
 
-Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
-
-```
-/
-├── GLOSSARY-MAP.md
-├── docs/adr/                          ← system-wide decisions
-└── src/
-    ├── ordering/
-    │   ├── GLOSSARY.md
-    │   └── docs/adr/                  ← context-specific decisions
-    └── billing/
-        ├── GLOSSARY.md
-        └── docs/adr/
-```
+A new ADR takes the next number, starts with a title and a `Status:` line, and links the ADRs it amends or supersedes both ways.
 
 ## Use the glossary's vocabulary
 
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
+When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids. `CODING_STANDARDS.md` lists the few places the code sanctions a collision with an Avoid term.
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
@@ -48,4 +51,4 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
-> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+> _Contradicts ADR 0008 (Source order decides precedence), but worth reopening because…_

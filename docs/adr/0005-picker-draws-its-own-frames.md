@@ -1,5 +1,7 @@
 # The Picker draws its own frames; bubbletea only reads keys
 
+Status: Accepted; partly supersedes [ADR 0004](0004-picker-stays-on-bubbletea-tview-rejected.md) (its "No second renderer").
+
 ADR 0004 kept the Picker on bubbletea, renderer included, and named the renderer's output as the next lever. #282 then measured the cheap levers on the real Cache copy (pty, 160x40, plasma, side-by-side, median of three 30 s runs): width work in `View` 5.4% to 4.9% (#293), `animatedFPS` 25 about 0.1 to 0.3 points (#295), GC tuning nothing measurable (#286). Animated stayed at about 4.5 to 4.8% against the 3% target, with `cursedRenderer.flush` (ultraviolet's parse of every frame into cells, then a diff) over half the profile.
 
 A prototype (#296, branch `prototype/own-renderer-296`) that skipped the renderer and rewrote only changed rows reached 2.5% (`varB` 2.3%), but wrote about 3x the bytes and, in Ghostty, moved the cost: `hh` 5.2% to 2.3%, Ghostty 5.7% to 7.1%. #297 built it properly.
