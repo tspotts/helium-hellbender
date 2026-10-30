@@ -82,6 +82,8 @@ Every `[[source]]` entry writes one `tile` Template, the text of its Source tile
 - A rendered value is read as text, so a value that itself contains a newline starts a new line, and `=` inside a value stays in the value only up to the line it is on. A value such as `[prod]` alone on its line reads as a heading. Keep values on the line that labels them; `hh config check` against a Sample shows what a Host renders.
 - To turn a table into one row for each key, range over it: `{{ range $k, $v := .labels }}{{ $k }}={{ $v }}` and a newline.
 
+[Templates](templates.md) documents the functions and syntax a `tile`, `host_name` or `keys` Template can use, with an example for each.
+
 A Sync warns once for a Scope only when `tile` renders no row for every Host. `hh config check` also lists each label that is empty for every sampled Host as a hint; a hint does not fail the run. The old `[[source.row]]` tables, with their `label`, `value`, `group` and `optional` keys, are gone: an entry that still has them fails to load.
 
 ## `[settings]`
