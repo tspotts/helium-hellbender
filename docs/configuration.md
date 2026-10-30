@@ -213,7 +213,7 @@ Failure is all-or-nothing: an answer that is not HTTP 2xx, has a `status` other 
 
 ## Excluding hosts
 
-Any `[[source]]` may set `exclude_hosts`, a list of regexes. During Sync, an Observation whose name matches one is dropped and never reaches the Cache. `hh sync` counts the drops: `chef: ok (1 scopes, 28 hosts, 2 excluded)`. The [demo](assets/demos/exclude_hosts.gif) excludes the stage web Hosts from a Chef Source: `hh sync` reports `2 excluded`, and `hh search web-04` then finds it only in the inventory.
+Any `[[source]]` may set `exclude_hosts`, a list of regexes. During Sync, an Observation whose name matches one is dropped and never reaches the Cache. `hh sync` counts the drops: `chef: ok (1 scopes, 28 hosts, 2 excluded)`. The [demo](assets/demos/exclude_hosts.gif) excludes the stage web Hosts from a Chef Source: `hh sync` reports `2 excluded`, and `hh search web-04` then finds it only in the other Sources (`ansible,gcp`).
 
 ```toml
 [[source]]
