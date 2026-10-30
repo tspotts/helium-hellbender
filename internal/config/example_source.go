@@ -106,7 +106,7 @@ func ExampleTemplates(typ string) string {
 	var b bytes.Buffer
 	enc := toml.NewEncoder(&b)
 	if s.HostName != "" {
-		enc.Encode(map[string]string{"host_name": s.HostName}) //nolint:errcheck // a bytes.Buffer does not fail
+		enc.Encode(map[string]string{"host_name": s.HostName})
 	}
 	if s.Keys != nil {
 		enc.Encode(map[string][]string{"keys": *s.Keys})
