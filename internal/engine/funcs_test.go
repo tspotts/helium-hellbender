@@ -81,6 +81,18 @@ func TestTemplateFunctions(t *testing.T) {
 		{"match is false", `r={{ match "^db" .n }}`, `{"n":"web1"}`, "false"},
 		{"match of absent", `r={{ match "prod" .n }}`, `{}`, "false"},
 
+		{"values", `{{ range values .m }}r={{ . }}
+{{ end }}`, `{"m":{"b":"2","a":"1"}}`, "1,2"},
+		{"values of absent", `{{ range values .m }}r={{ . }}
+{{ end }}`, `{}`, ""},
+		{"values of a number table", `{{ range values .m | sort_num }}r={{ . }}
+{{ end }}`, `{"m":{"x":10,"y":9}}`, "9,10"},
+
+		{"len counts characters", `r={{ len .s }}`, `{"s":"héllo"}`, "5"},
+		{"slice counts characters", `r={{ slice .s 1 3 }}`, `{"s":"héllo"}`, "él"},
+		{"slice cannot cut a character", `r={{ slice .s 0 2 }}`, `{"s":"éa"}`, "éa"},
+		{"index of text is a character", `r={{ index .s 1 }}`, `{"s":"héllo"}`, "é"},
+
 		{"first", `r={{ first .l }}`, `{"l":["a","b"]}`, "a"},
 		{"first of empty", `r={{ first .l }}`, `{"l":[]}`, ""},
 		{"first of absent", `r={{ first .l }}`, `{}`, ""},
