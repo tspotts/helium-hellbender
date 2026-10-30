@@ -48,11 +48,11 @@ func TestStaleWarningOnTTYOnly(t *testing.T) {
 
 	withTTY(t, true)
 	_, se, _ := run("search", "web1")
-	if n := strings.Count(se, "stale"); n != 1 || strings.Count(se, "\n") != 1 {
+	if strings.Count(se, "\n") != 1 {
 		t.Errorf("want exactly one warning line, got %q", se)
 	}
-	if !strings.HasPrefix(se, "hh: warning:") {
-		t.Errorf("warning = %q", se)
+	if !strings.HasPrefix(se, "hh: warning: inv/") || !strings.Contains(se, "sync failed") {
+		t.Errorf("warning should name the failing Scope and the cause, got %q", se)
 	}
 
 	withTTY(t, false)
