@@ -117,6 +117,7 @@ go tool pprof -top hh-profile cpu.pprof
 
 - [Usage](docs/usage.md): queries, JSON output, connecting, picker keys, exit codes and shell completion.
 - [Configuration](docs/configuration.md): settings, Sources, excluding hosts, narrowing a Chef or Relbase Source and how syncing works.
+- [Templates](docs/templates.md): the functions and syntax for `host_name`, `keys` and `tile` Templates, with examples.
 - [Scheduled background sync](docs/scheduled-sync.md): keep the Cache fresh with cron, launchd or a systemd timer.
 - [Picker UI](docs/ui.md): layouts, tile flow and highlight styles.
 - [Troubleshooting and known issues](docs/troubleshooting.md)
