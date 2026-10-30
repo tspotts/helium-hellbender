@@ -6,18 +6,22 @@ Source scripts/demo/settings.tape
 Set Height 860
 Source scripts/demo/prelude.tape
 
-Type "hh web-03.prod"
+Type "hh"
 Sleep 1800ms
 Enter
+Sleep 1800ms
+Type "web-03.prod"
 Sleep 7900ms
 Escape
-Sleep 700ms
+Sleep 1100ms
 Type "clear"
 Enter
 
-Type "hh mysql-orders-01"
+Type "hh"
 Sleep 1800ms
 Enter
+Sleep 1800ms
+Type "mysql-orders-01"
 Sleep 7900ms
 Escape
 Sleep 700ms

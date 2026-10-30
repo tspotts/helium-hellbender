@@ -157,8 +157,8 @@ func TestNestedGroupsDemoShowsBothBoxesAndIsLinkedFromDocs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contains(t, string(tape), `Type "hh web-03.prod"`)
-	contains(t, string(tape), `Type "hh mysql-orders-01"`)
+	contains(t, string(tape), `Type "web-03.prod"`)
+	contains(t, string(tape), `Type "mysql-orders-01"`)
 	checkDemoGIF(t, "nested_groups.gif", "docs/ui.md")
 }
 
