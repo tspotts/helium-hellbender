@@ -230,12 +230,16 @@ func TestPacmanIsAFunctionOfThePhaseAndHoldsStillWithinAStep(t *testing.T) {
 	}
 }
 
-func TestPacmanInATileIsTheRestingLookAtEveryPhase(t *testing.T) {
+func TestPacmanInATileChasesAcrossTheMatchedCharactersToo(t *testing.T) {
 	marks := []bool{false, true, true, false, true, true}
-	want := highlight("web-01", marks, 6, settings.HighlightShuriken, 0)
-	for phase := 0; phase < 4*pacmanPass; phase++ {
-		if got := highlight("web-01", marks, 6, settings.HighlightPacman, phase); got != want {
-			t.Fatalf("phase %d: got %q, want %q", phase, got, want)
+	matched := []int{1, 2, 4, 5}
+	for step, want := range matched {
+		got := highlight("web-01", marks, 6, settings.HighlightPacman, step*chaseStepPhases)
+		if at := glyphAt(got, 'ᗣ'); at != want {
+			t.Errorf("step %d: ghost at %d in a tile, want %d", step, at, want)
+		}
+		if plain := []rune(ansi.Strip(got)); plain[0] != 'w' || plain[3] != '-' {
+			t.Errorf("step %d: unmatched text was touched: %q", step, string(plain))
 		}
 	}
 }
