@@ -2,11 +2,16 @@ package engine
 
 import (
 	"fmt"
+	"math"
 	"net/netip"
 	"reflect"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"text/template"
+	"unicode/utf8"
 )
 
 // list is a list-valued result. It prints one value per line, which is how a
@@ -108,6 +113,7 @@ func funcs(name string) template.FuncMap {
 			return ""
 		},
 		"lower":    func(v any) string { return strings.ToLower(text(v)) },
+		"upper":    func(v any) string { return strings.ToUpper(text(v)) },
 		"basename": func(v any) string { s := text(v); return s[strings.LastIndex(s, "/")+1:] },
 		// project_of is the ID after "projects/" in a GCP resource URL.
 		"project_of": func(v any) string {
@@ -130,6 +136,15 @@ func funcs(name string) template.FuncMap {
 			m, _ := v.(map[string]any)
 			return toList(sortedKeys(m))
 		},
+		// values is each entry's value, in the order of keys.
+		"values": func(v any) list {
+			m, _ := v.(map[string]any)
+			var out []string
+			for _, k := range sortedKeys(m) {
+				out = append(out, text(m[k]))
+			}
+			return toList(out)
+		},
 		// sort orders case-insensitively, byte order breaking ties.
 		"sort": func(v any) list {
 			s := append([]string(nil), items(v)...)
@@ -138,6 +153,91 @@ func funcs(name string) template.FuncMap {
 				return a < b || a == b && s[i] < s[j]
 			})
 			return toList(s)
+		},
+		// sort_num orders numbers by value, then whatever is not a number as
+		// sort does.
+		"sort_num": func(v any) list {
+			s := append([]string(nil), items(v)...)
+			sort.SliceStable(s, func(i, j int) bool {
+				a, aok := strconv.ParseFloat(strings.TrimSpace(s[i]), 64)
+				b, bok := strconv.ParseFloat(strings.TrimSpace(s[j]), 64)
+				switch {
+				case aok == nil && bok == nil && a != b:
+					return a < b
+				case aok == nil && bok != nil:
+					return true
+				case aok != nil && bok == nil:
+					return false
+				}
+				x, y := strings.ToLower(s[i]), strings.ToLower(s[j])
+				return x < y || x == y && s[i] < s[j]
+			})
+			return toList(s)
+		},
+		"reverse": func(v any) list {
+			s := items(v)
+			out := make([]string, len(s))
+			for i, e := range s {
+				out[len(s)-1-i] = e
+			}
+			return toList(out)
+		},
+		"first": func(v any) string {
+			if s := items(v); len(s) > 0 {
+				return s[0]
+			}
+			return ""
+		},
+		"last": func(v any) string {
+			if s := items(v); len(s) > 0 {
+				return s[len(s)-1]
+			}
+			return ""
+		},
+		"join": func(sep string, v any) string { return strings.Join(items(v), sep) },
+		"split": func(sep string, v any) list {
+			s := text(v)
+			if s == "" {
+				return nil
+			}
+			return toList(strings.Split(s, sep))
+		},
+		"trim_prefix": func(prefix string, v any) string { return strings.TrimPrefix(text(v), prefix) },
+		"trim_suffix": func(suffix string, v any) string { return strings.TrimSuffix(text(v), suffix) },
+		"replace":     func(old, repl string, v any) string { return strings.ReplaceAll(text(v), old, repl) },
+		"contains":    func(sub string, v any) bool { return strings.Contains(text(v), sub) },
+		"has_prefix":  func(prefix string, v any) bool { return strings.HasPrefix(text(v), prefix) },
+		"has_suffix":  func(suffix string, v any) bool { return strings.HasSuffix(text(v), suffix) },
+		// match is an unanchored, case-sensitive RE2 search, the dialect of
+		// exclude_hosts. A pattern that does not compile is a config mistake,
+		// so it is an error and not a missing value.
+		"match": func(pattern string, v any) (bool, error) {
+			re, err := compileOnce(pattern)
+			if err != nil {
+				return false, fmt.Errorf("match: %w", err)
+			}
+			return re.MatchString(text(v)), nil
+		},
+		// int reads a number or numeric text; anything else is 0.
+		"int": func(v any) int {
+			s := strings.TrimSpace(text(v))
+			if n, err := strconv.Atoi(s); err == nil {
+				return n
+			}
+			if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+				return int(f)
+			}
+			return 0
+		},
+		// short_name is the first label of a dotted name, so web1 from
+		// web1.corp.example.com. An IP address is not cut.
+		"short_name": func(v any) string {
+			s := strings.TrimRight(strings.TrimSpace(text(v)), ".")
+			if _, err := netip.ParseAddr(strings.Trim(s, "[]")); err == nil {
+				return s
+			}
+			name, _, _ := strings.Cut(s, ".")
+			return name
 		},
 		"uniq": func(v any) list {
 			var out []string
@@ -151,6 +251,20 @@ func funcs(name string) template.FuncMap {
 			return toList(out)
 		},
 	}
+}
+
+var regexps sync.Map // pattern -> *regexp.Regexp
+
+func compileOnce(pattern string) (*regexp.Regexp, error) {
+	if re, ok := regexps.Load(pattern); ok {
+		return re.(*regexp.Regexp), nil
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, err
+	}
+	regexps.Store(pattern, re)
+	return re, nil
 }
 
 // safeIndex is index that reads a missing value, an absent key or an
@@ -176,7 +290,15 @@ func safeIndex(item any, idx ...any) any {
 				return nil
 			}
 			cur = e.Interface()
-		case reflect.Slice, reflect.Array, reflect.String:
+		case reflect.String:
+			// A position in text is a character, not a byte.
+			r := []rune(v.String())
+			n, ok := asInt(i)
+			if !ok || n < 0 || n >= len(r) {
+				return nil
+			}
+			cur = string(r[n])
+		case reflect.Slice, reflect.Array:
 			n, ok := asInt(i)
 			if !ok || n < 0 || n >= v.Len() {
 				return nil
@@ -196,12 +318,19 @@ func safeSlice(item any, idx ...any) any {
 		return nil
 	}
 	v := reflect.ValueOf(item)
+	var runes []rune
+	size := 0
 	switch v.Kind() {
-	case reflect.Slice, reflect.String:
+	case reflect.Slice:
+		size = v.Len()
+	case reflect.String:
+		// Bounds in text are characters, so a slice never cuts one in half.
+		runes = []rune(v.String())
+		size = len(runes)
 	default:
 		return nil
 	}
-	lo, hi := 0, v.Len()
+	lo, hi := 0, size
 	if len(idx) > 0 {
 		n, ok := asInt(idx[0])
 		if !ok {
@@ -216,8 +345,11 @@ func safeSlice(item any, idx ...any) any {
 		}
 		hi = n
 	}
-	if lo < 0 || hi < lo || hi > v.Len() {
+	if lo < 0 || hi < lo || hi > size {
 		return nil
+	}
+	if v.Kind() == reflect.String {
+		return string(runes[lo:hi])
 	}
 	return v.Slice(lo, hi).Interface()
 }
@@ -228,7 +360,9 @@ func safeLen(item any) int {
 		return 0
 	}
 	switch v := reflect.ValueOf(item); v.Kind() {
-	case reflect.Map, reflect.Slice, reflect.Array, reflect.String:
+	case reflect.String:
+		return utf8.RuneCountInString(v.String())
+	case reflect.Map, reflect.Slice, reflect.Array:
 		return v.Len()
 	}
 	return 0
