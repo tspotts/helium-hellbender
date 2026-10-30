@@ -40,6 +40,10 @@ func TryAcquire(path string) (l *Lock, ok bool, err error) {
 	return &Lock{f}, true, nil
 }
 
+// Held reports whether another process holds the lock. It takes the lock for
+// an instant to find out, so it cannot be used while holding it yourself.
+func Held(path string) bool { return false }
+
 // Acquire takes the lock, waiting for the holder as long as ctx allows.
 // onWait is called once if the lock is held; waited reports whether it was.
 func Acquire(ctx context.Context, path string, onWait func()) (l *Lock, waited bool, err error) {

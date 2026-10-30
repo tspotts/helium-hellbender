@@ -195,6 +195,12 @@ type program struct {
 	// preview a Highlight onto or off an animated one, so the timer follows the
 	// Highlight in force rather than the one the Picker started with.
 	shimmering bool
+
+	// seenHeld is whether the Sync was seen running since it last ended;
+	// spawned is the exit of the background Sync this run started, until that
+	// Sync has been dealt with.
+	seenHeld bool
+	spawned  <-chan struct{}
 }
 
 // blinkMsg toggles the query's caret.
