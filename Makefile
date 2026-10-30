@@ -1,7 +1,12 @@
 .PHONY: build vet test lint check cross hooks smoke demos demos-all perf perf-update
 
+# Matches the goreleaser build: -trimpath drops local paths, -s -w strip the
+# symbol table and DWARF. CGO_ENABLED=0 already makes the binary static, so no
+# -extldflags=-static. For dlv or pprof symbols: make build LDFLAGS=
+LDFLAGS ?= -s -w
+
 build:
-	CGO_ENABLED=0 go build -o hh ./cmd/hh
+	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o hh ./cmd/hh
 
 vet:
 	go vet ./...
