@@ -74,10 +74,6 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 		// The resting look, which is all a tile draws: the Host list adds the star
 		// and the flash through renderShuriken.
 		return boldFg(shurikenSteel).Underline(true).Render(run)
-	case settings.HighlightPacman:
-		// The resting look, which is all a tile draws: the Host list adds the
-		// chase through renderPacman.
-		return boldFg(shurikenSteel).Underline(true).Render(run)
 	case settings.HighlightBlackhole:
 		return renderBlackhole(run, phase)
 	case settings.HighlightFade:

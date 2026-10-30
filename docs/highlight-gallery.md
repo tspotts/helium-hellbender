@@ -271,6 +271,6 @@ The whole match in one bold colour that slowly darkens from white to dark grey o
 
 ### `"pacman"`
 
-A red ghost (`ᗣ`) crosses the matched characters from left to right, and about a second later Pac-Man (`ᗧ`, mouth always open) follows it. The few characters behind each glow red or yellow and cool back to blue. Then the same again from right to left, the two directions taking turns. The glyphs hop from one matched character to the next and replace the characters under them but the width never changes; unmatched characters are never touched. Source tiles show the blue, underlined, without the chase.
+A red ghost (`ᗣ`) crosses the matched characters from left to right, and about a second later Pac-Man (`ᗧ`, mouth always open) follows it. The few characters behind each glow red or yellow and cool back to blue. Then the same again from right to left, the two directions taking turns. The glyphs hop from one matched character to the next and replace the characters under them but the width never changes; unmatched characters are never touched. The Source tiles run the same chase over their matched characters.
 
 ![picker_highlight = "pacman"](assets/demos/highlight/pacman.gif)

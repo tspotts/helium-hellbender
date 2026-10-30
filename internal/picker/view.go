@@ -652,10 +652,13 @@ func highlight(s string, marks []bool, width int, hs settings.Highlight, phase i
 // drawRuns draws rs, already clipped, with the runes marked in marks in style
 // hs at animation step phase, then the "~" that says the text was cut.
 func drawRuns(rs []rune, marks []bool, cut bool, hs settings.Highlight, phase int) string {
-	if hs == settings.HighlightCursor || hs == settings.HighlightSpinline {
+	if hs == settings.HighlightCursor || hs == settings.HighlightSpinline || hs == settings.HighlightPacman {
 		render := renderCursor
-		if hs == settings.HighlightSpinline {
+		switch hs {
+		case settings.HighlightSpinline:
 			render = renderSpinline
+		case settings.HighlightPacman:
+			render = renderPacman
 		}
 		out := render(rs, marks, phase)
 		if cut {
@@ -719,18 +722,10 @@ func shapeRow(s string, marks []bool, width int) rowShape {
 
 // draw is the row in style hs at animation step phase. The one style that
 // draws past the end of its text, shuriken, uses the cells the name leaves
-// free; pacman draws over the whole name, which a tile does not get; every
-// other style is drawn as drawRuns draws it.
+// free; every other style is drawn as drawRuns draws it.
 func (r rowShape) draw(hs settings.Highlight, phase int) string {
 	if !r.ok {
 		return ""
-	}
-	if hs == settings.HighlightPacman {
-		out := renderPacman(r.rs, r.marks, phase)
-		if r.cut {
-			out += "~"
-		}
-		return out
 	}
 	if hs != settings.HighlightShuriken {
 		return drawRuns(r.rs, r.marks, r.cut, hs, phase)
