@@ -113,6 +113,30 @@ func TestPacmanStaysInsideTheMatchedSpan(t *testing.T) {
 	}
 }
 
+func TestPacmanOnlyWalksTheMatchedCharacters(t *testing.T) {
+	// The unmatched "-01." between the two matches is never stepped on, never
+	// glowing, and costs no step: the ghost goes from b to p in one.
+	name := "web-01.prod"
+	marks := []bool{true, true, true, false, false, false, false, true, true, true, true}
+	matched := []int{0, 1, 2, 7, 8, 9, 10}
+	for step := 0; step < 3*(len(matched)+5+4+1); step++ {
+		row := pacmanRow(name, marks, 11, step)
+		if !strings.Contains(row, "-01.") {
+			t.Fatalf("step %d: the unmatched text was touched: %q", step, row)
+		}
+	}
+	for step, want := range matched {
+		if got := glyphAt(pacmanRow(name, marks, 11, step), 'ᗣ'); got != want {
+			t.Errorf("step %d: ghost at %d, want %d", step, got, want)
+		}
+	}
+	for step := 5; step < 5+len(matched); step++ {
+		if got := glyphAt(pacmanRow(name, marks, 11, step), 'ᗧ'); got != matched[step-5] {
+			t.Errorf("step %d: Pac-Man at %d, want %d", step, got, matched[step-5])
+		}
+	}
+}
+
 func TestPacmanWakesAreRedBehindTheGhostAndYellowBehindHimAndCoolToSteel(t *testing.T) {
 	marks := allMatched(pacmanName)
 	// Step 3: the ghost is on d. The cell it just left is fully red, the cells
