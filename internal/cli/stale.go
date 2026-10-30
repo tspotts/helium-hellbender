@@ -21,8 +21,8 @@ func (a *app) warnStale(loaded loadResult) {
 	if !a.cfg.Settings.WarnStale || !isTerminal(a.err) {
 		return
 	}
-	if n := loaded.staleCount; n > 0 {
-		fmt.Fprintf(a.err, "hh: warning: %d scope(s) stale, results may be outdated (run `hh sources` for details)\n", n)
+	if loaded.warning != "" {
+		fmt.Fprintf(a.err, "hh: warning: %s\n", loaded.warning)
 	}
 }
 

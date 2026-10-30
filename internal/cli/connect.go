@@ -30,10 +30,10 @@ var (
 	probeSSH = connect.RunSSH
 	// staleFooter is the picker's footer line; empty for none.
 	staleFooter = func(a *app, loaded loadResult) string {
-		if !a.cfg.Settings.WarnStale || loaded.staleCount == 0 {
+		if !a.cfg.Settings.WarnStale {
 			return ""
 		}
-		return fmt.Sprintf("%d scope(s) stale: results may be outdated (run hh sync)", loaded.staleCount)
+		return loaded.warning
 	}
 )
 
