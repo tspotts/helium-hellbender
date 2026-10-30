@@ -2,7 +2,8 @@
 # Opt-in smoke test against real GCP, Chef and inventory sources.
 # Run by hand: HH_LIVE=1 scripts/smoke-live.sh [path/to/hh]
 # (HH_LIVE_INVENTORY=GLOB adds an inventory to the Example config check;
-# scripts/smoke-inventory.ini is a small one to use when you have no real one.)
+# scripts/smoke-inventory.ini is a small one to use when you have no real one.
+# scripts/smoke-etsy.sh runs this with Etsy's GCP project and Chef server.)
 # Uses your real credentials and a scratch cache. CI runs it only against fakes
 # (e2e/smoke_live_test.go: fake Chef server, gcloud and a curl shim on PATH).
 set -euo pipefail
