@@ -46,7 +46,7 @@ func TestGradientWrapsWithoutASeam(t *testing.T) {
 }
 
 func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
-	for hs := settings.HighlightUnderline; hs <= settings.HighlightFade; hs++ {
+	for hs := settings.HighlightUnderline; hs <= settings.HighlightPacman; hs++ {
 		if Animated(hs) != (hs >= settings.HighlightShimmer) {
 			t.Errorf("style %d: Animated = %v", hs, Animated(hs))
 		}
@@ -207,7 +207,8 @@ func TestEveryHighlightNameHasARendererInThePicker(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		got := highlight("web-01", marks, 6, hs, 3)
-		if hs != settings.HighlightSpinline && ansi.Strip(got) != "web-01" {
+		replaces := hs == settings.HighlightSpinline || hs == settings.HighlightPacman
+		if !replaces && ansi.Strip(got) != "web-01" {
 			t.Errorf("%s: text = %q", name, ansi.Strip(got))
 		}
 		if hs != settings.HighlightUnderline && got == plain {
