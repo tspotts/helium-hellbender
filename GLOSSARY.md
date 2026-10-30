@@ -24,6 +24,10 @@ _Avoid_: Provider, backend, inventory
 The explicit act of pulling hosts from every Source into the Cache.
 _Avoid_: Refresh, import, update
 
+**Running Sync**:
+A Sync that is under way right now, whether the user ran `hh sync`, a run started one in the background, or a schedule did. The Picker shows that one is running and, when it ends, reloads the Hosts and Scope statuses it shows. It says nothing about which Scopes the Sync has fetched so far.
+_Avoid_: In-flight sync, active sync
+
 **Cache**:
 The local store of Hosts that search reads. Search never queries a Source directly. It can be cleared, which removes everything in it; every Scope is then Due, so the next Sync refills it.
 _Avoid_: Database, index, inventory
@@ -218,7 +222,7 @@ A dim line that says some content did not fit: "+N more sources" under the tiles
 _Avoid_: Truncation notice, "more" line
 
 **Footer**:
-The warning line above the Key hints, such as the notice that cached data is Stale. It is absent when there is nothing to warn about.
+The warning line above the Key hints, such as the notice that cached data is Stale. While a Running Sync is under way the Stale notice ends with "(syncing)"; if that Sync fails, the notice comes back without it. It is absent when there is nothing to warn about.
 _Avoid_: Status bar, banner, warning bar
 
 **Choice**:

@@ -16,6 +16,9 @@ type loadResult struct {
 	stale  func(model.ScopeKey) bool
 	// warning is syncer.Freshness.Warning; empty when nothing is Stale.
 	warning string
+	// spawned closes when the background Sync this run started has exited; nil
+	// when it started none.
+	spawned <-chan struct{}
 }
 
 // loadAll syncs on first run if the Cache is empty, then returns every merged
@@ -61,17 +64,32 @@ func (a *app) loadAll() (loadResult, int) {
 		}
 	}
 
-	merged, err := a.cache.Hosts()
+	loaded, due, err := a.readCache()
 	if err != nil {
 		return loadResult{}, a.fail(err)
+	}
+	if a.cfg.Settings.AutoSync && due {
+		loaded.spawned = a.spawnBackgroundSync()
+	}
+	return loaded, ExitOK
+}
+
+// readCache reads the merged Hosts and what is Stale from the Cache, and
+// reports whether a background Sync has work to do. It never starts one: the
+// Picker calls it again when a Sync ends.
+func (a *app) readCache() (loaded loadResult, due bool, err error) {
+	scopes, err := a.cache.Scopes()
+	if err != nil {
+		return loadResult{}, false, err
+	}
+	merged, err := a.cache.Hosts()
+	if err != nil {
+		return loadResult{}, false, err
 	}
 	fresh, err := syncer.LoadFreshness(a.cfg, a.cache, a.now())
 	if err != nil {
-		return loadResult{}, a.fail(err)
-	}
-	if a.cfg.Settings.AutoSync && fresh.BackgroundWork() {
-		a.spawnBackgroundSync()
+		return loadResult{}, false, err
 	}
 	markStale(merged, fresh.ScopeStale)
-	return loadResult{hosts: merged, scopes: scopes, stale: fresh.ScopeStale, warning: fresh.Warning()}, ExitOK
+	return loadResult{hosts: merged, scopes: scopes, stale: fresh.ScopeStale, warning: fresh.Warning()}, fresh.BackgroundWork(), nil
 }
