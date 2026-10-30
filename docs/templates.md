@@ -35,11 +35,11 @@ Each example shows a Template and the `label=value` text it renders, which is wh
 Rules that apply everywhere:
 
 - **Missing is empty.** A key the response lacks, and a JSON `null`, render as empty text, never `<no value>`. An empty `host_name` takes no part in naming, an empty key is dropped and a `tile` line with an empty value shows no row. That is how a path missing for one Host blanks one row without failing anything.
-- **Every function accepts a missing value** and gives empty, `0` or an empty list, never an error. This includes `index`, `slice` and `len`, which `hh` replaces for that reason (see below).
+- **Every function accepts a missing value** and gives empty, `0`, `false` or an empty list, never an error. This includes `index`, `slice` and `len`, which `hh` replaces for that reason (see below). The one error is a [`match`](#match) pattern that does not compile.
 - **Lists print one value per line.** A function that returns a list, and a list from the response such as `.tags`, prints one value on each line when written bare. Put it in a `range` to give every line its own label (see [`range`](#range)); bare, only its first value gets a label.
 - **A single-value Template takes the first non-empty line** of its output. A list-valued one (`keys`) reads one value per line, trimmed, with empty lines and duplicates dropped.
 - **An unknown function is a config error** at load: `function "nosuch" not defined`.
-- **Numbers keep their written digits** and compare as text, not as numbers: see [Comparing](#comparing-eq-ne-lt-le-gt-ge).
+- **Numbers keep their written digits** and compare as text, not as numbers: see [Comparing](#comparing-eq-ne-lt-le-gt-ge) and [`int`](#int).
 
 ## `hh` functions
 
@@ -155,9 +155,24 @@ tier=1
 
 A value that is not a table gives an empty list.
 
+### `values`
+
+`values MAP` is the table's values as a list, in the order of [`keys`](#keys). It is for a flat table of text or numbers; a value that is itself a table prints as Go's `map[...]`, so for a table of tables use [`pluck`](#pluck) to pick one field from each.
+
+```
+{{ range values .labels }}label={{ . }}
+{{ end }}
+```
+
+```
+label=db, 1
+```
+
+A value that is not a table gives an empty list.
+
 ### `sort`
 
-`sort LIST` orders the values case-insensitively, byte order breaking ties, so `A` sorts before `b` and `b` before `C`. The values are read as text, so `10` sorts before `9`.
+`sort LIST` orders the values case-insensitively, byte order breaking ties, so `A` sorts before `b` and `b` before `C`. The values are read as text, so `10` sorts before `9`: use [`sort_num`](#sort_num) for numbers, and [`reverse`](#reverse) after either for a descending order.
 
 ```
 {{ range .tags | sort }}tag={{ . }}
@@ -183,7 +198,7 @@ tag=A, b, c
 
 ### `index`
 
-`index VALUE KEY...` reads into a table by key or a list by position, and repeating keys reads deeper. It replaces Go's `index`, which fails on a missing value: here a missing value, an absent key and a position out of range all give empty. Positions count from 0.
+`index VALUE KEY...` reads into a table by key or a list by position, and repeating keys reads deeper. It replaces Go's `index`, which fails on a missing value: here a missing value, an absent key and a position out of range all give empty. Positions count from 0, and a position in text is a character, so `{{ index "héllo" 1 }}` is `é`.
 
 ```
 first={{ index .tags 0 }}
@@ -205,7 +220,7 @@ Use `index` when a key is not a valid field name, such as `role-kind`: `{{ index
 
 ### `slice`
 
-`slice VALUE [FROM [TO]]` is a part of a list or text, positions counting from 0 and `TO` not included. It replaces Go's `slice`: a missing value or a bound out of range gives empty instead of an error.
+`slice VALUE [FROM [TO]]` is a part of a list or text, positions counting from 0 and `TO` not included. Positions in text are characters, so a slice never cuts one in half. It replaces Go's `slice`: a missing value or a bound out of range gives empty instead of an error.
 
 ```
 {{ range slice .tags 1 3 }}tag={{ . }}
@@ -222,7 +237,7 @@ head=Web1
 
 ### `len`
 
-`len VALUE` is the number of items in a list, entries in a table or characters in text, and `0` for a missing value. It replaces Go's `len`, which fails on a missing value.
+`len VALUE` is the number of items in a list, entries in a table or characters in text (`é` is one), and `0` for a missing value. It replaces Go's `len`, which fails on a missing value.
 
 ```
 tags={{ len .tags }}
@@ -235,6 +250,211 @@ tags=4
 labels=2
 none=0
 ```
+
+### `upper`
+
+`upper VALUE` is the value in upper case. `hh` lower-cases names itself where it matches them, so `upper` is for what you show.
+
+```
+short={{ .short | upper }}
+```
+
+```
+short=WEB1
+```
+
+### `short_name`
+
+`short_name VALUE` is the first label of a dotted name: `web1` from `web1.corp.example.com`. A trailing dot is ignored, a name with no dot comes back as it is, and an IP address is left whole (`10.0.0.5` is not `10`). The case is kept: pipe it through `lower` to match `qualified`.
+
+```
+name={{ short_name .name }}
+ip={{ short_name .ip }}
+```
+
+```
+name=Web1
+ip=10.0.0.5
+```
+
+### `int`
+
+`int VALUE` is a number as a Go number, so it compares with `lt`, `gt` and `eq` (the response's own numbers do not: see [Comparing](#comparing-eq-ne-lt-le-gt-ge)). It reads a number, numeric text such as `"42"` and a fraction (`1.9` is `1`). Anything else, and a missing value, is `0`.
+
+```
+ssh={{ eq (int .port) 22 }}
+unprivileged={{ gt (int .port) 1023 }}
+```
+
+```
+ssh=false
+unprivileged=true
+```
+
+### `reverse`
+
+`reverse LIST` is the list back to front. Put it after [`sort`](#sort) or [`sort_num`](#sort_num) for a descending order.
+
+```
+{{ range .tags | sort | uniq | reverse }}tag={{ . }}
+{{ end }}
+```
+
+```
+tag=c, b, A
+```
+
+### `sort_num`
+
+`sort_num LIST` orders numbers by value, so `9` comes before `10` (`sort` reads them as text and puts `10` first). Values that are not numbers follow, in `sort` order. Numeric text such as `"9"` counts as a number.
+
+```
+{{ range split "," "10,9,100,n/a" | sort_num }}n={{ . }}
+{{ end }}
+```
+
+```
+n=9, 10, 100, n/a
+```
+
+### `first`
+
+`first LIST` is the first value, or empty for an empty or missing list.
+
+```
+lowest={{ .tags | sort | first }}
+```
+
+```
+lowest=A
+```
+
+### `last`
+
+`last LIST` is the last value, or empty for an empty or missing list.
+
+```
+highest={{ .tags | sort | last }}
+```
+
+```
+highest=c
+```
+
+### `join`
+
+`join SEPARATOR LIST` is the values on one line, with the separator between them. Use it for one value that should read as a list. A label written once per value (with `range`) is a row with several values, which the Picker lays out for you.
+
+```
+tags={{ .tags | sort | uniq | join ", " }}
+```
+
+```
+tags=A, b, c
+```
+
+### `split`
+
+`split SEPARATOR VALUE` cuts text at each separator into a list. Empty or missing text is an empty list, not a list of one empty value.
+
+```
+{{ range split "." .name }}part={{ . }}
+{{ end }}
+```
+
+```
+part=Web1, Corp, Example, com
+```
+
+Read one part with `index`: `{{ index (split "." .name) 1 }}` is `Corp`. Use [`short_name`](#short_name) for the first.
+
+### `trim_prefix`
+
+`trim_prefix PREFIX VALUE` is the value without the prefix, if it starts with it. Otherwise it comes back unchanged.
+
+```
+host={{ .name | lower | trim_prefix "web" }}
+```
+
+```
+host=1.corp.example.com
+```
+
+### `trim_suffix`
+
+`trim_suffix SUFFIX VALUE` is the value without the suffix, if it ends with it. Otherwise it comes back unchanged.
+
+```
+host={{ .name | lower | trim_suffix ".corp.example.com" }}
+```
+
+```
+host=web1
+```
+
+### `replace`
+
+`replace OLD NEW VALUE` replaces every OLD in the value with NEW. It matches text, not a pattern.
+
+```
+dashed={{ .name | lower | replace "." "-" }}
+```
+
+```
+dashed=web1-corp-example-com
+```
+
+### `contains`
+
+`contains TEXT VALUE` is `true` when the value has TEXT in it, and `false` for a missing value. The match is case-sensitive.
+
+```
+{{ if contains "Corp" .name }}corp=yes{{ end }}
+```
+
+```
+corp=yes
+```
+
+### `has_prefix`
+
+`has_prefix PREFIX VALUE` is `true` when the value starts with PREFIX, and `false` for a missing value.
+
+```
+{{ if has_prefix "Web" .name }}role=web{{ else }}role=other{{ end }}
+```
+
+```
+role=web
+```
+
+### `has_suffix`
+
+`has_suffix SUFFIX VALUE` is `true` when the value ends with SUFFIX, and `false` for a missing value.
+
+```
+{{ if has_suffix ".com" .name }}public=yes{{ end }}
+```
+
+```
+public=yes
+```
+
+### `match`
+
+`match PATTERN VALUE` is `true` when a regular expression finds a match anywhere in the value, and `false` for a missing value. The syntax is [RE2](https://github.com/google/re2/wiki/Syntax), the one `exclude_hosts` uses, but a pattern is case-sensitive here: start it with `(?i)` to ignore case, and anchor it with `^` and `$` to match the whole value. A pattern that does not compile is a config error that fails the render, so `hh config check` shows it.
+
+```
+{{ if match "^web[0-9]+[.]" (lower .name) }}web=yes{{ end }}
+{{ if match "(?i)^WEB" .name }}insensitive=yes{{ end }}
+```
+
+```
+web=yes
+insensitive=yes
+```
+
+In a TOML literal string (`'...'`) write the pattern as it is; in a basic string (`"..."`) double the backslashes.
 
 ## Go `text/template` features
 
@@ -400,10 +620,11 @@ other=false
 listed=true
 ```
 
-Comparing a missing value with text is `false`, not an error. **Numbers in a response are not Go numbers**: they keep their written digits, so `eq .port 22022` and `lt .port 100` fail with `incompatible types for comparison: json.Number and int`, and the Template fails to render. Compare the text instead:
+Comparing a missing value with text is `false`, not an error. **Numbers in a response are not Go numbers**: they keep their written digits, so `eq .port 22022` and `lt .port 100` fail with `incompatible types for comparison: json.Number and int`, and the Template fails to render. Compare the text, or turn the number into a Go number with [`int`](#int):
 
 ```
 port_is_ssh={{ eq (print .port) "22022" }}
+privileged={{ lt (int .port) 1024 }}
 ```
 
 `len` is a Go number, so comparing a count with a number works: `{{ gt (len .tags) 3 }}` is `true`.
