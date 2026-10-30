@@ -32,7 +32,7 @@ A spike (Go 1.27) of `text/template` over GCP and Chef sample responses showed: 
 
 A prototype of the four default configurations (branch `prototype/config-defaults-235`) changed these points:
 
-- **No `partition` Template.** A GCP response that names unreachable zones or carries a warning fails the whole Scope, and the Cache keeps the Scope's old Observations. There is no Partition term.
+- **No `partition` Template.** A GCP response that names unreachable zones fails the whole Scope, and the Cache keeps the Scope's old Observations. There is no Partition term.
 - **No `scope` or `source` functions.** Nothing hidden is injected into the data. A GCP instance has no project field, so a Template reads the project from its `.zone` URL with `project_of`.
 - **A `fields` key on the Chef and GCP Sources** says what to ask the API for (see Request fields in `GLOSSARY.md`). Chef builds its partial-search body from it; GCP wraps it in the paging it needs.
 - **The function set** began as `host_name` (the rendered name), `qualified`, `basename`, `project_of`, `lower`, `pluck`, `sort` and `uniq`, and has grown to about 29 functions; `docs/templates.md` is the list. Every function accepts a missing value and returns empty, so one path left out of `fields` blanks one tile row and does not fail the render.
