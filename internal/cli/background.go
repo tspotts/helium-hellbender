@@ -20,7 +20,9 @@ func backgroundSyncArgs(cfgPath string, ov config.Overrides) []string {
 var executable = os.Executable
 
 // spawnBackgroundSync starts a detached `hh sync --background`. It is
-// best-effort and never waits: the caller answers from the current Cache.
+// best-effort and never waits: the caller answers from the current Cache. The
+// channel it returns closes when the child exits, which also reaps it; it is
+// nil when the child did not start.
 func (a *app) spawnBackgroundSync() <-chan struct{} {
 	exe, err := executable()
 	if err != nil {
@@ -28,8 +30,13 @@ func (a *app) spawnBackgroundSync() <-chan struct{} {
 	}
 	cmd := exec.Command(exe, backgroundSyncArgs(a.cfgPath, a.overrides)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if cmd.Start() == nil {
-		cmd.Process.Release()
+	if cmd.Start() != nil {
+		return nil
 	}
-	return nil
+	exited := make(chan struct{})
+	go func() {
+		cmd.Wait()
+		close(exited)
+	}()
+	return exited
 }

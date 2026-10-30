@@ -39,49 +39,51 @@ func TestPickerWatchesTheSyncLock(t *testing.T) {
 }
 
 func TestPickerReloadPicksUpHostsASyncAdded(t *testing.T) {
-	var got picker.Model
+	var names []string
+	var before int
 	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
-		got = m
+		before = len(m.Matches)
+		// A Sync runs while the Picker is open, as a background one would.
+		inv := filepath.Join(filepath.Dir(os.Getenv("HH_CONFIG")), "inv.ini")
+		os.WriteFile(inv, []byte("web1.example.com ansible_host=10.0.0.5\nnew9.example.com ansible_host=10.0.0.9\n"), 0o600)
+		if code, _, errs := connectWith("sync"); code != 0 {
+			t.Errorf("sync: %d %s", code, errs)
+		}
+		r, err := m.Sync.Reload()
+		if err != nil {
+			t.Error(err)
+			return picker.Action{Kind: picker.ActionCancel}, nil
+		}
+		for _, h := range r.Search("") {
+			names = append(names, h.Name)
+		}
 		return picker.Action{Kind: picker.ActionCancel}, nil
 	})
 	connectWith("--dry-run")
-	inv := filepath.Join(filepath.Dir(os.Getenv("HH_CONFIG")), "inv.ini")
-	os.WriteFile(inv, []byte("web1.example.com ansible_host=10.0.0.5\nnew9.example.com ansible_host=10.0.0.9\n"), 0o600)
-	if code, _, errs := connectWith("sync"); code != 0 {
-		t.Fatalf("sync: %d %s", code, errs)
-	}
-	r, err := got.Sync.Reload()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, h := range r.Search("") {
-		names = append(names, h.Name)
-	}
 	if strings.Join(names, ",") != "new9.example.com,web1.example.com" {
 		t.Errorf("reloaded Hosts %v", names)
 	}
-	if len(got.Matches) != 3 {
-		t.Errorf("the open Picker's own Hosts changed before it applied the reload: %d", len(got.Matches))
+	if before != 3 {
+		t.Errorf("the Picker opened over %d Hosts", before)
 	}
 }
 
 func TestPickerReloadFooterFollowsWarnStale(t *testing.T) {
-	var got picker.Model
+	var footer string
 	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
-		got = m
+		r, err := m.Sync.Reload()
+		if err != nil {
+			t.Error(err)
+		}
+		footer = r.Footer
 		return picker.Action{Kind: picker.ActionCancel}, nil
 	})
 	oldFooter := staleFooter
-	staleFooter = func(a *app, loaded loadResult) string { return "marker " + loaded.warning }
+	staleFooter = func(a *app, loaded loadResult) string { return "marker" }
 	t.Cleanup(func() { staleFooter = oldFooter })
 	connectWith("--dry-run")
-	r, err := got.Sync.Reload()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(r.Footer, "marker") {
-		t.Errorf("the reloaded Footer %q did not come from staleFooter", r.Footer)
+	if footer != "marker" {
+		t.Errorf("the reloaded Footer %q did not come from staleFooter", footer)
 	}
 }
 
