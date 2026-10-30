@@ -46,7 +46,7 @@ func TestGradientWrapsWithoutASeam(t *testing.T) {
 }
 
 func TestOnlyTheMotionStylesAreAnimated(t *testing.T) {
-	for hs := settings.HighlightUnderline; hs <= settings.HighlightFade; hs++ {
+	for hs := settings.HighlightUnderline; hs <= settings.HighlightPacman; hs++ {
 		if Animated(hs) != (hs >= settings.HighlightShimmer) {
 			t.Errorf("style %d: Animated = %v", hs, Animated(hs))
 		}
