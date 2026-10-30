@@ -5,12 +5,16 @@ A single-user CLI (the `hh` binary) that aggregates host and server metadata fro
 ## Language
 
 **Host**:
-A server the admin can ssh to: the merge of every Observation that refers to the same machine, with a display name, aliases, addresses and metadata.
+A server the admin can ssh to: the merge of every Observation that refers to the same machine, with a display name, aliases, Addresses and metadata. A Host with no Address is unaddressed.
 _Avoid_: Server, node, machine, system
 
 **FQDN**:
-A Host's fully qualified domain name, used as its display name when any Source knows one. A name from Chef, an inventory or Relbase outranks one a Source derives itself, such as GCP's internal DNS name. Connect prefers it over the Host's IP addresses.
+A Host's fully qualified domain name, used as its display name when any Source knows one. A dotted name beats a short one; among dotted names the one from the earliest Source in Source order wins, whatever the Source type and however many dots the names have. A name that renders empty takes no part. The other names stay as aliases. Connect prefers it over the Host's IP addresses.
 _Avoid_: Hostname, display name
+
+**Source order**:
+The order of the `[[source]]` entries in the config file, earlier first. It is the only precedence between Sources: an earlier entry's name and Addresses outrank a later one's. It is not the tile order, which is fixed by Source type and only arranges the Host detail.
+_Avoid_: Priority, rank, tile order (that arranges the screen)
 
 **Source**:
 An external place that knows about hosts (GCP, Ansible inventory, Chef, Relbase). GCP is queried through Google's APIs directly, using credentials the user already has, with no `gcloud` run. Chef is queried through the Chef Server API directly, with no Chef tooling installed. Relbase is Etsy's registry of MySQL/Vitess database hosts.
@@ -41,11 +45,11 @@ The shell offering subcommands and flags when the user presses TAB. It offers no
 _Avoid_: Autocomplete, suggestions
 
 **Stale**:
-A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion, query (Chef and Relbase), chef_server_url (Chef) or url (Relbase) has changed since it was synced.
+A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed (a partial result counts as failed), or whose Source's request, Request fields, Exclusion, query (Chef and Relbase), chef_server_url (Chef), url (Relbase) or any Template has changed since it was synced. A Template edit never applies to cached data, because the Cache holds what the Templates rendered and no raw response. The old Observations stay and show as Stale until a successful Sync replaces them.
 _Avoid_: Expired, outdated
 
 **Stale warning**:
-The one line `hh` shows when any Scope is Stale: on stderr for a terminal, and in the Picker's Footer. It names the one most actionable Scope (a failed Sync, then a partial one, then one that is only old) with how long ago it failed or last succeeded and the cause, and counts the others. It is how a failed scheduled or background Sync reaches the user, who is told on their next run rather than when it fails. `warn_stale = false` turns it off.
+The one line `hh` shows when any Scope is Stale: on stderr for a terminal, and in the Picker's Footer. It names the one most actionable Scope (a failed Sync, which includes a partial result, then one that is only old) with how long ago it failed or last succeeded and the cause, and counts the others. It is how a failed scheduled or background Sync reaches the user, who is told on their next run rather than when it fails. `warn_stale = false` turns it off.
 _Avoid_: Alert, notification
 
 **Due**:
@@ -56,12 +60,24 @@ _Avoid_: Pending, expired
 One Source's record of a Host, tagged with its Source and Scope. Observations are the Cache's source of truth; Hosts are derived from them.
 _Avoid_: Record, entry, row
 
+**Template**:
+A small expression the user writes in config to derive a value from one Source's response for one Host: its name, its Merge keys, or what its Source tile shows. `hh` has no built-in Templates: the user writes every one, and an entry missing a required Template is a config error. The Example config suggests a set.
+_Avoid_: Mapping, formula, rule
+
+**Merge key**:
+A value a Source's Template derives for an Observation to say which Host it describes. Two Observations belong to one Host when they share any Merge key; an Observation may have several. A Merge key is not drawn as a Tile row, because the Host already carries the name and addresses it stands for, except that a tile draws a row for each Address (a Merge key that is an IP or a dotted name). Today's linking by IP address and qualified name is what the Merge keys in the Example config express.
+_Avoid_: Link, identity, join key
+
 **Attribute**:
-A name and one or more values a Source collected about a Host, such as an environment, an OS, an ansible user, an ansible group or the databases on a Relbase host. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and any one of its values.
+A name and one or more values a Source collected about a Host, such as an environment, an OS, an ansible user, an ansible group or the databases on a Relbase host. It is the stored form of a rendered row: the row's label is its name. Attributes stay with the Observation that carried them; they are never merged into one value for the Host. A Filter term matches an Attribute by its name and any one of its values.
 _Avoid_: Field, property, metadata
 
+**Address**:
+A place Connect can ssh to and the `addr` Built-in key matches: a Merge key that is an IP address or a dotted name. There is no separate source for Addresses, so any other Merge key links Observations but is never an Address. Each Address has a kind that follows from its value: `internal` (a private, loopback or link-local IP), `external` (any other IP) or `name` (a dotted name). A Source cannot declare a kind, so there is no `ansible_host` kind. When Connect has several Addresses of one kind it takes the one from the earliest Source in Source order. A Host with no Address is unaddressed.
+_Avoid_: IP (an Address can be a name), endpoint, ssh target
+
 **Label**:
-A `key=value` marker on a GCP instance, as GCP's own API returns it. Only the GCP Source has Labels: every other Source records the same kind of fact, even a set of them, as an Attribute with several values. A Filter term matches a Label by its key and value.
+A `key=value` marker on a GCP instance, as GCP's own API returns it. `hh` stores no Labels of its own: the Example config's GCP entry shows them as a Row group of rows, one `key=value` line each, and a Filter term matches one by its key and value like any other row.
 _Avoid_: Tag
 
 **Exclusion**:
@@ -69,11 +85,23 @@ A Source's list of name patterns. An Observation whose name matches one is dropp
 _Avoid_: Filter, blacklist, ignore list
 
 **Scope**:
-The unit a Sync replaces or retains as a whole: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status.
-_Avoid_: Partition, namespace, shard
+The unit a Sync replaces or retains: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status. A Scope is all or nothing: if a fetch fails or returns only part of the Scope (a GCP response that names zones it could not reach, or a warning), the whole fetch counts as failed and the Cache keeps every Observation the Scope had before.
+_Avoid_: Namespace, shard, partition, zone (GCP's name for a slice of a project)
+
+**Example config**:
+The configuration `hh example-config` prints: every Source type written out in full, with placeholder values, for the user to copy and edit. `hh` never applies it. It is a suggestion, not a default, so a config that leaves out a required Template does not inherit one from it.
+_Avoid_: Default config, starter config, template config (a Template is one expression in it)
+
+**Request fields**:
+A Source's list of the parts of each API response it asks for, written as the `fields` key in config: a list of instance fields for GCP, a list of node paths for Chef. A Chef node path is a string split on `.`, and a Template reads it by that path with each `.` written `_` (`gce.instance.zone` is `.gce_instance_zone`); it addresses the merged node, with no attribute layer in front. A Template can only read what the Request fields list asks for; a path left out renders empty, with no error. A Chef answer is missing only when it is null or the string `ERROR - Attribute does not exist`; a number, list or hash reaches the Template whole, and a number keeps the digits it was written with. Relbase and inventory have none, because their transports return a fixed shape. Not an Attribute: it says what to fetch, not what to show.
+_Avoid_: Select, projection, partial-search body
+
+**Sample**:
+The raw, unsanitized response that `hh sample` saved for a few Hosts of one Source entry, kept in the user's cache directory and used by `hh config check` to render Templates. It is not part of the Cache: clearing the Cache leaves Samples alone. It holds real names, addresses and labels, so it is never committed.
+_Avoid_: Fixture, recording (both are sanitized and live in the repo), dump, snapshot
 
 **Sync duration**:
-How long a Scope's most recent fetch took, whether it succeeded, partly succeeded or failed. It covers the Source fetch only, not writing to the Cache. A Scope that a Sync did not fetch keeps its previous Sync duration.
+How long a Scope's most recent fetch took, whether it succeeded or failed. It covers the Source fetch only, not writing to the Cache. A Scope that a Sync did not fetch keeps its previous Sync duration.
 _Avoid_: Latency, elapsed time
 
 **Setting**:
@@ -106,11 +134,11 @@ One whitespace-delimited piece of a Query. Every Term is either a Filter term or
 _Avoid_: Token, word, keyword
 
 **Filter term**:
-A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value, and the first one in the Term splits them. A Term with a field but no value yet (`env:`) constrains nothing. Its key is a Built-in key, or else an Attribute's or a Label's key.
+A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Either `:` or `=` separates the field from the value, and the first one in the Term splits them. A Term with a field but no value yet (`env:`) constrains nothing. Its key is a Built-in key, or else a row's key: the row's label with case folded and each whitespace character, `:` and `=` turned into `_`, so a row labelled `Machine type` answers to `machine_type`. `-`, `_` and `.` count as the same separator, and a key matches a label that ends with it as whole dot-separated segments.
 _Avoid_: Filter (alone; it collides with Exclusion), facet
 
 **Built-in key**:
-A Filter term key that addresses a part of every Host rather than an Attribute or Label: `name`, `source` or `addr` (`address` and `ip` are aliases of `addr`). It wins over an Attribute or Label of the same name. Each is defined once, in one table, with how its values are read from a Host, whether it is enumerated (matches whole values) and which part of the screen it Highlights.
+A Filter term key that addresses a part of every Host rather than an Attribute: `name`, `source` or `addr` (`address` and `ip` are aliases of `addr`). It wins over an Attribute of the same name, which a Filter term then cannot reach, though it still draws and a Free term still finds it. Each is defined once, in one table, with how its values are read from a Host, whether it is enumerated (matches whole values) and which part of the screen it Highlights.
 _Avoid_: Field
 
 **Free term**:
@@ -150,7 +178,7 @@ Everything, below or beside the Host list, that describes the Selection: the Sou
 _Avoid_: Details pane, metadata, preview
 
 **Source tile**:
-One bordered card for each Source that observed the Selection, showing every Attribute that Source's Observation carries. Sources never override one another: each tile shows its own values as collected, and the Host takes from them only its names, aliases and addresses. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
+One bordered card for each Source that observed the Selection, showing the Tile rows its `tile` Template renders. Sources never override one another: each tile shows its own values as collected, and the Host takes from them only its names, aliases and addresses. A Host seen through several Scopes of the same Source has one tile per Scope. When the Selection has no Source, the Host detail shows a "no sources" line instead of tiles.
 _Avoid_: Metadata tile, provenance tile, card, panel
 
 **Tile flow**:
@@ -170,16 +198,12 @@ The first line of a Source tile: the Source's type in capitals, tinted by type. 
 _Avoid_: Tag, label, type chip
 
 **Tile row**:
-One field and its value inside a Source tile, such as `os` and its value, or an address kind and its address. A `name` address that only repeats the Observation's own name gets no Tile row: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
+One field and its value inside a Source tile, such as `os` and its value. The Source's `tile` Template renders text, and each line of it that names a field and a value is one Tile row, drawn in the order the Template writes them. Lines that name nothing, or give a field no value, are left out. A field written on several lines is one Tile row with the values joined by ", ". Besides the rendered rows, a tile draws one Tile row for each Address its Observation contributed, labelled with the Address's kind and drawn first. This is the one place a Merge key is drawn. A `name` Address that only repeats the Observation's own name gets no row. A Tile row is a part of the screen, not a record: do not confuse it with an Observation.
 _Avoid_: Line, entry, property
 
-**Labels group**:
-A GCP tile's Labels, drawn as their own bordered block nested inside the tile below every Attribute, one line per Label, each drawn as an ordinary Tile row (the key, then the value, in the same colours). With the Attribute group, it is one of the two Tile rows that is not a single field and value.
-_Avoid_: Sub-tile, tag list, labels row
-
-**Attribute group**:
-Attributes a Source type draws together as a nested bordered block under a heading, one line per value, each drawn as an ordinary Tile row (the key, then the value, in the same colours), instead of one Tile row for the key. Only a Relbase tile has one: `db`, `keyrange` and `tablet_type`, under the heading `database`. It looks like the Labels group but holds Attributes, not Labels, and a Filter term still matches each by its Attribute key.
-_Avoid_: Labels group (that is GCP's), sub-tile
+**Row group**:
+Tile rows a Source tile draws together as a nested bordered block under a heading, in place of ordinary rows. The user starts one in the `tile` Template with a heading line, and the rows after it belong to it. The block sits where its heading is, holds one line per value rather than joining them, and each line is drawn as an ordinary Tile row (the key, then the value, in the same colours). A block with no lines is left out, and it counts as one row for the Overflow line. The Example config shows GCP's Labels as a Row group headed `labels` and Relbase's `db`, `keyrange` and `tablet_type` as one headed `database`.
+_Avoid_: Labels group, Attribute group, sub-tile
 
 **Highlight**:
 Emphasis on the characters that matched the Query, in the Host list and the Source tiles. A Free term marks its match anywhere it is drawn; a Filter term marks the matched part of the value, only in a field its key applies to (never the key text, and nothing in a field the Picker does not draw, such as an alias). Bold and underlined unless the `picker_highlight` setting picks a colour, gradient or animated style.

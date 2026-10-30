@@ -79,7 +79,7 @@ func TestProbeSSHConfigFalseDisablesProbing(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[settings]\nprobe_ssh_config = false\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
-		e.writeFile("inv.ini", connectInv) + "\"]\n")
+		e.writeFile("inv.ini", connectInv) + "\"]\n" + invT())
 	bin, _ := e.fakeSSH()
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)

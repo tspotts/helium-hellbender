@@ -11,8 +11,8 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
-// fixtureTiles is every tile of the mixed fixture's Hosts: GCP with a Labels
-// box, Chef, inventory, and a stale Relbase with an Attribute group.
+// fixtureTiles is every tile of the mixed fixture's Hosts: GCP with a Row group,
+// Chef, inventory, and a stale Relbase with a Row group.
 func fixtureTiles() []tile {
 	var out []tile
 	for _, h := range mixedFixture().hosts {
@@ -51,7 +51,7 @@ func TestTileHeightOfBoxedRowsAtSmallWidths(t *testing.T) {
 	hl := hlOf(m)
 	tl := tile{Source: "gcp", Type: "gcp", Scope: "proj", Rows: []tileRow{
 		{Field: "name", Value: "a-fairly-long-attribute-value"},
-		{Field: labelsField, Boxed: true, Pairs: [][2]string{{"team", "storage"}, {"a-long-label-key", "a-long-label-value"}}},
+		{Field: "labels", Boxed: true, Pairs: [][2]string{{"team", "storage"}, {"a-long-label-key", "a-long-label-value"}}},
 		{Field: "empty", Boxed: true},
 	}}
 	for w := 1; w <= 50; w++ {

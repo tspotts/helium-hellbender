@@ -83,7 +83,7 @@ func Open(path string) (*Cache, error) {
 // layout changes whenever what the Cache stores changes in a way that cannot be
 // migrated. A Cache from another layout is emptied, so every Scope is Due and
 // the next Sync refetches everything.
-const layout = "v3"
+const layout = "v4"
 
 // dropOldLayout empties a Cache written under another layout. A new database
 // has nothing to drop and is just stamped.
@@ -194,12 +194,9 @@ func addDurationColumn(db *sql.DB) error {
 }
 
 // ApplyScope records one Scope's sync outcome in a single transaction. A
-// failed outcome keeps the old Observations; ok and partial replace them.
-// A partial outcome keeps the previously stored Observations in its
-// UnreachableZones (the zones that did not answer).
+// failed outcome keeps the old Observations; an ok outcome replaces them.
 func (c *Cache) ApplyScope(source string, res model.ScopeResult, now time.Time) error {
 	scope, status, errMsg, obs := res.Scope, res.Status, res.Err, res.Observations
-	retain := retention(res)
 	durMS := res.Duration.Milliseconds()
 	tx, err := c.db.Begin()
 	if err != nil {
@@ -226,17 +223,6 @@ func (c *Cache) ApplyScope(source string, res model.ScopeResult, now time.Time) 
 	if err != nil {
 		return err
 	}
-	kept := 0
-	if retain != nil {
-		keep, err := retainedIDs(tx, source, scope, retain)
-		if err != nil {
-			return err
-		}
-		kept = len(keep)
-		for id := range keep {
-			delete(removed, id)
-		}
-	}
 	ch, err := c.hosts.Begin(tx, removed)
 	if err != nil {
 		return err
@@ -257,7 +243,7 @@ func (c *Cache) ApplyScope(source string, res model.ScopeResult, now time.Time) 
 		ON CONFLICT(source, scope) DO UPDATE SET status=excluded.status, last_attempt=excluded.last_attempt,
 		  last_success=excluded.last_success, error=excluded.error, host_count=excluded.host_count,
 		  last_duration_ms=excluded.last_duration_ms`,
-		source, scope, status, now.Unix(), now.Unix(), errMsg, len(obs)+kept, durMS); err != nil {
+		source, scope, status, now.Unix(), now.Unix(), errMsg, len(obs), durMS); err != nil {
 		return err
 	}
 	if err := c.hosts.Commit(tx, ch, added); err != nil {
@@ -476,45 +462,6 @@ func readStored(q queryer) ([]stored, error) {
 		out = append(out, s)
 	}
 	return out, rows.Err()
-}
-
-// retainedIDs returns the ids of the Scope's stored Observations that retain
-// selects.
-func retainedIDs(q queryer, source, scope string, retain func(model.Observation) bool) (idSet, error) {
-	rows, err := q.Query(`SELECT id, data FROM observations WHERE source=? AND scope=?`, source, scope)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	keep := idSet{}
-	for rows.Next() {
-		var id int64
-		var d string
-		if err := rows.Scan(&id, &d); err != nil {
-			return nil, err
-		}
-		var o model.Observation
-		if err := json.Unmarshal([]byte(d), &o); err != nil {
-			return nil, err
-		}
-		if retain(o) {
-			keep[id] = true
-		}
-	}
-	return keep, rows.Err()
-}
-
-// retention reports which stored Observations a partial result must keep:
-// those in zones that did not answer. Nil when nothing is retained.
-func retention(r model.ScopeResult) func(model.Observation) bool {
-	if r.Status != model.StatusPartial || len(r.UnreachableZones) == 0 {
-		return nil
-	}
-	zones := map[string]bool{}
-	for _, z := range r.UnreachableZones {
-		zones[z] = true
-	}
-	return func(o model.Observation) bool { return zones[o.Attributes["zone"].String()] }
 }
 
 // Remove deletes the Cache database at path and its WAL and SHM files. It

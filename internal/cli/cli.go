@@ -17,12 +17,12 @@ import (
 
 // Exit codes.
 const (
-	ExitOK      = 0
-	ExitError   = 1
-	ExitUsage   = 2
-	ExitNoMatch = 3
-	ExitMany    = 4
-	ExitPartial = 5
+	ExitOK          = 0
+	ExitError       = 1
+	ExitUsage       = 2
+	ExitNoMatch     = 3
+	ExitMany        = 4
+	ExitScopeFailed = 5
 
 	ExitInterrupted = 130
 )
@@ -45,9 +45,15 @@ commands:
                              uses an internal --background flag)
   search [--json] [query]    search the Cache (never connects)
   sources [--json]           show each Source and Scope: last sync, stale, errors
+  sample <source> [--count N] [--host NAME] [--scope SCOPE]
+                             fetch a Source live and save a Sample of its first
+                             Hosts (default 3); print each path with an example
+  config check               render every Template against the saved Samples and
+                             report problems (offline; exit 1 on any problem)
   clear-cache                delete the Cache (the next sync refills it)
   completion <zsh|bash>      print a shell completion script
-  example-config             print a sample config with every setting
+  example-config [type]      print the Example config, or with a Source type
+                             (inventory, gcp, chef, relbase) one entry to append
   [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
                              connect to the matching Host
 
@@ -60,7 +66,7 @@ run, before or after the command (see docs/configuration.md):
   --auto-sync, --no-auto-sync                 start a background Sync when a Scope is due
   --stale-after DUR, --retry-after DUR        how old data may get; backoff after a failure
   --warn-stale, --no-warn-stale               warn on a terminal about Stale data
-  --address-preference KIND,...               order of ansible_host, internal, external, name
+  --address-preference KIND,...               order of internal, external, name
   --probe-ssh-config, --no-probe-ssh-config   connect by plain name when ssh config has a block
   --picker-layout NAME, --tile-flow NAME      Picker layout; how Source tiles flow
   --picker-highlight NAME                     how the Picker draws the Highlight
@@ -141,6 +147,9 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		fmt.Fprintf(stderr, "hh: %v\n", err)
 		return ExitError
 	}
+	for _, w := range cfg.Warnings() {
+		fmt.Fprintf(stderr, "hh: warning: %s\n", w)
+	}
 	overrides.Apply(&cfg.Settings)
 	a.cfg = cfg
 	a.cfgPath = path
@@ -167,6 +176,10 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.cmdSync(rest[1:])
 		}
 		return a.cmdSearch(rest[1:])
+	case "sample":
+		return a.cmdSample(rest[1:])
+	case "config":
+		return a.cmdConfig(rest[1:])
 	case "connect":
 		return a.cmdConnect(rest[1:])
 	default:

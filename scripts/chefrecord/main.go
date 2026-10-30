@@ -50,6 +50,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	server := fs.String("server-url", getenv("CHEFRECORD_SERVER_URL"), "https URL including /organizations/<org> (env CHEFRECORD_SERVER_URL)")
 	caFile := fs.String("ssl-ca-file", getenv("CHEFRECORD_SSL_CA_FILE"), "extra CA bundle to trust (env CHEFRECORD_SSL_CA_FILE)")
 	probeName := fs.String("probe", "", "run only this probe: "+probeNames())
+	body := fs.String("body", "", "request body to send instead of the default eight-attribute body (raw bytes, not validated)")
+	rows := fs.Int("rows", chef.PageSize, "rows per page")
 	query := fs.String("query", "", "run one probe with this query instead of the fixed probes")
 	apiVersion := fs.String("api-version", "", "X-Ops-Server-API-Version to send and sign (default 1; knife sends 2)")
 	noUA := fs.Bool("no-user-agent", false, "send no User-Agent header (knife sends none)")
@@ -120,8 +122,12 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	signer := chef.Signer{ClientName: *name, Key: key, APIVersion: *apiVersion}
 
 	send := func(p probe) (*http.Response, error) {
-		u := strings.TrimSuffix(*server, "/") + "/search/node?" + chef.SearchQuery(p.q, p.start, chef.PageSize)
-		req, err := http.NewRequest("POST", u, strings.NewReader(chef.SearchBody))
+		u := strings.TrimSuffix(*server, "/") + "/search/node?" + chef.SearchQuery(p.q, p.start, *rows)
+		reqBody := defaultBody
+		if *body != "" {
+			reqBody = *body
+		}
+		req, err := http.NewRequest("POST", u, strings.NewReader(reqBody))
 		if err != nil {
 			return nil, err
 		}
@@ -244,3 +250,10 @@ func countRows(send func(probe) (*http.Response, error), q string, byReceived bo
 	}
 	return w, fmt.Errorf("gave up after %d requests", maxRequests)
 }
+
+// defaultBody is the partial-search body sent when -body is not given: the eight
+// attributes the Example config's Chef `fields` ask for.
+var defaultBody = string(chef.SearchBody(map[string][]string{
+	"name": {"name"}, "fqdn": {"fqdn"}, "ipaddress": {"ipaddress"}, "platform_version": {"platform_version"},
+	"policy_name": {"policy_name"}, "policy_group": {"policy_group"}, "tags": {"tags"}, "roles": {"roles"},
+}))

@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/config"
 )
 
 // The B side of the dev etsy_certs database, as GCP's internal DNS and
@@ -29,17 +31,20 @@ func (e *env) gcpCertsB() string {
 	f := newFakeGCP(e.t)
 	e.gcpEnv(f)
 	f.set("etsy-mysql-dev", 200, gcpItems("", map[string][]string{
-		"us-central1-c": {gcpInstance("devdbcerts001b", "us-central1-c", certsBIP, "dev")},
+		"us-central1-c": {gcpInstanceIn("etsy-mysql-dev", "devdbcerts001b", "us-central1-c", certsBIP, "dev")},
 	}))
-	return "[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [\"etsy-mysql-dev\"]\n"
+	return "[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [\"etsy-mysql-dev\"]\n" + gcpT()
 }
 
-func relbaseSource(url string) string {
-	return "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n"
+// relbaseSource is a relbase [[source]] block at url: extra config lines, then
+// the Example's Relbase Templates, which must come last (they end in rows).
+func relbaseSource(url string, extra ...string) string {
+	return "[[source]]\nname = \"relbase\"\ntype = \"relbase\"\nurl = \"" + url + "\"\n" +
+		strings.Join(extra, "") + config.ExampleTemplates("relbase")
 }
 
 func inventorySource(path string) string {
-	return "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + path + "\"]\n"
+	return "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + path + "\"]\n" + invT()
 }
 
 // tiles is the Host's Source tiles as "type/source", in order.

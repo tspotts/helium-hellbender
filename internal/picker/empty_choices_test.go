@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
@@ -13,7 +14,7 @@ import (
 func envRegionHost(name, env, region string) model.Host {
 	return model.Host{Name: name, Sources: []model.Provenance{{
 		Source: "inv", SourceType: "inventory", Scope: "s",
-		Attributes: map[string]model.Values{"env": {env}, "region": {region}}}}}
+		Rows: modeltest.AttrRows(map[string]model.Values{"env": {env}, "region": {region}})}}}
 }
 
 // narrowing has three prod Hosts (two in a, one in b) and a dev Host in c.
@@ -119,7 +120,7 @@ func TestBuiltInSourceValuesAndKeysCountKeptHosts(t *testing.T) {
 	prod := envRegionHost("h1", "prod", "a")
 	dev := envRegionHost("h2", "dev", "a")
 	dev.Sources = []model.Provenance{{Source: "gcp1", SourceType: "gcp", Scope: "s",
-		Attributes: map[string]model.Values{"env": {"dev"}, "region": {"a"}, "rack": {"r1"}}}}
+		Rows: modeltest.AttrRows(map[string]model.Values{"env": {"dev"}, "region": {"a"}, "rack": {"r1"}})}}
 	hs := []model.Host{prod, dev}
 	m := press(completingWithin(hs, "env:prod source:", settings.EmptyChoicesKeep), KeyTab)
 	want := []search.Completion{{Term: "source:inv", Hosts: 1}, {Term: "source:inventory", Hosts: 1},

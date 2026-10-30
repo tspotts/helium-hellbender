@@ -1,0 +1,142 @@
+{
+  "_note": "Generated from our own code (the Source adapters as they are today), not a recording of an external tool. Inputs: see the test that writes this file.",
+  "observations": [
+    {
+      "source": "corp-chef",
+      "keys": [
+        "192.0.2.1",
+        "node-001.example.internal"
+      ],
+      "rows": [
+        {
+          "label": "platform_version",
+          "values": "22.04"
+        },
+        {
+          "label": "policy_group",
+          "values": "group-2"
+        },
+        {
+          "label": "policy_name",
+          "values": "policy-1"
+        }
+      ],
+      "scope": "corp-chef",
+      "name": "node-001.example.internal",
+      "addresses": [
+        {
+          "kind": "external",
+          "value": "192.0.2.1"
+        },
+        {
+          "kind": "name",
+          "value": "node-001.example.internal"
+        }
+      ]
+    },
+    {
+      "source": "corp-chef",
+      "keys": [
+        "192.0.2.2",
+        "node-002.example.internal"
+      ],
+      "rows": [
+        {
+          "label": "platform_version",
+          "values": "22.04"
+        },
+        {
+          "label": "policy_group",
+          "values": "group-2"
+        },
+        {
+          "label": "policy_name",
+          "values": "policy-3"
+        }
+      ],
+      "scope": "corp-chef",
+      "name": "node-002.example.internal",
+      "addresses": [
+        {
+          "kind": "external",
+          "value": "192.0.2.2"
+        },
+        {
+          "kind": "name",
+          "value": "node-002.example.internal"
+        }
+      ]
+    },
+    {
+      "source": "corp-chef",
+      "keys": [
+        "192.0.2.3",
+        "node-003.example.internal"
+      ],
+      "rows": [
+        {
+          "label": "platform_version",
+          "values": "22.04"
+        },
+        {
+          "label": "policy_group",
+          "values": "group-2"
+        },
+        {
+          "label": "policy_name",
+          "values": "policy-4"
+        }
+      ],
+      "scope": "corp-chef",
+      "name": "node-003.example.internal",
+      "addresses": [
+        {
+          "kind": "external",
+          "value": "192.0.2.3"
+        },
+        {
+          "kind": "name",
+          "value": "node-003.example.internal"
+        }
+      ]
+    },
+    {
+      "source": "corp-chef",
+      "keys": [
+        "node-004.example.internal"
+      ],
+      "rows": [
+        {
+          "label": "policy_group",
+          "values": "group-2"
+        },
+        {
+          "label": "policy_name",
+          "values": "policy-4"
+        }
+      ],
+      "scope": "corp-chef",
+      "name": "node-004.example.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "node-004.example.internal"
+        }
+      ]
+    },
+    {
+      "source": "corp-chef",
+      "keys": [
+        "node-005.example.internal"
+      ],
+      "scope": "corp-chef",
+      "name": "node-005.example.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "node-005.example.internal"
+        }
+      ]
+    }
+  ]
+}

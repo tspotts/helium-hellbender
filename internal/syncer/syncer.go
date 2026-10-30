@@ -8,34 +8,35 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 	stdsync "sync"
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
 // Report summarizes one Source's sync.
 type Report struct {
-	Source  string
-	Scopes  int
-	Failed  int
-	Partial int
-	Hosts   int
+	Source string
+	Scopes int
+	Failed int
+	Hosts  int
 	// Excluded counts the Observations the Source's Exclusion dropped; Hosts
 	// counts only those kept.
 	Excluded int
 	// Duration is the wall-clock time the Source's fetch took; its Scopes may
 	// run concurrently, so it is not the sum of their Sync durations.
 	Duration time.Duration
-	Errors   []string // "<scope>: <message>" for each failed or partial Scope
+	Errors   []string // "<scope>: <message>" for each failed Scope
 	// Warnings are "<scope>: <message>" for Scopes that synced ok with caveats.
 	Warnings []string
 }
 
 // OK reports whether every Scope synced cleanly.
-func (r Report) OK() bool { return r.Failed == 0 && r.Partial == 0 }
+func (r Report) OK() bool { return r.Failed == 0 }
 
 // AllFailed reports whether no Scope of the Source synced.
 func (r Report) AllFailed() bool { return r.Scopes > 0 && r.Failed == r.Scopes }
@@ -137,6 +138,10 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		want[n] = true
 	}
 	var selected []config.Source
+	order := map[string]int{}
+	for i, src := range cfg.Sources {
+		order[src.Name] = i
+	}
 	for _, src := range cfg.Sources {
 		if len(want) == 0 || want[src.Name] {
 			selected = append(selected, src)
@@ -209,9 +214,11 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 			var dropped int
 			res.Observations, dropped = exclusion.apply(res.Observations)
 			rep.Excluded += dropped
-			// The Source type ranks Observations when merging Hosts.
+			// The Source type orders the tiles; the entry's position in the
+			// config is Source order, which decides names and Addresses.
 			for i := range res.Observations {
 				res.Observations[i].SourceType = src.Type
+				res.Observations[i].SourceOrder = order[src.Name]
 			}
 			if err := c.ApplyScope(src.Name, res, now); err != nil {
 				return nil, err
@@ -220,12 +227,14 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 			if res.Status == model.StatusOK && res.Err != "" {
 				rep.Warnings = append(rep.Warnings, res.Scope+": "+res.Err)
 			}
+			if res.Status == model.StatusOK {
+				for _, w := range res.Warnings {
+					rep.Warnings = append(rep.Warnings, res.Scope+": "+w)
+				}
+			}
 			switch res.Status {
 			case model.StatusFailed:
 				rep.Failed++
-				rep.Errors = append(rep.Errors, res.Scope+": "+res.Err)
-			case model.StatusPartial:
-				rep.Partial++
 				rep.Errors = append(rep.Errors, res.Scope+": "+res.Err)
 			}
 		}
@@ -241,7 +250,18 @@ func sync(cfg *config.Config, c *cache.Cache, names []string, now time.Time, fre
 		// Cache files the fingerprint under the Source's Exclusion, the name
 		// it had before query and url joined it; a new key would read every
 		// Source as Stale once.
-		if rep.OK() && rep.Scopes > 0 {
+		// The first Sync of a Source, with nothing recorded yet, also records
+		// when only some Scopes failed: no cached data predates the config, so
+		// the Scopes that did sync are not Stale for it.
+		record := rep.OK()
+		if !record && rep.Failed < rep.Scopes {
+			prior, err := c.SourceExclusion(src.Name)
+			if err != nil {
+				return nil, err
+			}
+			record = prior == ""
+		}
+		if record && rep.Scopes > 0 {
 			if err := c.SetSourceExclusion(src.Name, fetchFingerprint(src)); err != nil {
 				return nil, err
 			}
@@ -303,32 +323,45 @@ func (ex exclusion) matches(name string) bool {
 	return false
 }
 
-// fetchFingerprint identifies what a Sync of the Source fetches and keeps: the
-// Chef search query and chef_server_url, or relbase url and query, that narrow
-// the fetch (the other Chef keys decide who asks, not what comes back), and the
-// Exclusion that drops Observations from it. A Source whose fingerprint has
-// changed since its data was synced is Stale (see FetchChanges). The
-// Exclusion list is a set, so order carries no meaning. Nothing configured
-// gives "", which is also what a Source with no recorded fingerprint reads
-// as: such Sources never look changed. A Source with neither query nor url
-// hashes the list alone, as it always has, and url is hashed only when set
-// (only relbase sets it), so fingerprints recorded before query and url were
-// part of it still match; chef_server_url likewise, so an upgrade does not
-// make an existing Chef Scope Stale.
+// fetchFingerprint identifies what a Sync of the Source fetches and keeps, and
+// how it renders it: the Chef search query and chef_server_url, or relbase
+// url and query, that narrow the fetch (the other Chef keys decide who asks,
+// not what comes back), the Exclusion that drops Observations from it, and the
+// Templates (host_name, keys and tile) and the Request fields (gcp). The
+// Cache holds what the Templates rendered, so an edit to any of them must
+// make the Scope Stale. A Source whose fingerprint has changed since its data
+// was synced is Stale (see FetchChanges). The Exclusion list is a set, so
+// order carries no meaning; key order and the order of the tile's lines do.
+// Nothing configured gives "",
+// which is also what a Source with no recorded fingerprint reads as. A
+// fingerprint recorded by an older build never matches a Source's,
+// which is deliberate: there is no back-compat, the Scope is refetched once.
 func fetchFingerprint(src config.Source) string {
-	if len(src.ExcludeHosts) == 0 && src.Query == "" && src.URL == "" && src.ChefServerURL == "" {
-		return ""
+	v := struct {
+		Exclude  []string `json:"exclude"`
+		Query    string   `json:"query"`
+		URL      string   `json:"url"`
+		Chef     string   `json:"chef_server_url"`
+		HostName string   `json:"host_name"`
+		Keys     []string `json:"keys"`
+		Tile     string   `json:"tile"`
+		Fields   []string `json:"fields"`
+		// Chef's Request fields: paths, so a string path and the same path as an
+		// array hash alike. Absent for the other types.
+		ChefFields map[string][]string `json:"chef_fields,omitempty"`
+	}{Query: src.Query, URL: src.URL, Chef: src.ChefServerURL, HostName: src.HostName}
+	v.Exclude = append([]string{}, src.ExcludeHosts...)
+	sort.Strings(v.Exclude)
+	if src.Keys != nil {
+		v.Keys = *src.Keys
 	}
-	l := append([]string{}, src.ExcludeHosts...)
-	sort.Strings(l)
-	var v any = l
-	if src.Query != "" || src.URL != "" || src.ChefServerURL != "" {
-		v = struct {
-			Exclude []string `json:"exclude"`
-			Query   string   `json:"query"`
-			URL     string   `json:"url,omitempty"`
-			Chef    string   `json:"chef_server_url,omitempty"`
-		}{l, src.Query, src.URL, src.ChefServerURL}
+	if src.Tile != nil {
+		v.Tile = *src.Tile
+	}
+	v.Fields = src.GCPFields()
+	v.ChefFields = src.ChefFields()
+	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && v.Tile == "" && len(v.Fields) == 0 && len(v.ChefFields) == 0 {
+		return ""
 	}
 	b, _ := json.Marshal(v)
 	sum := sha256.Sum256(b)
@@ -350,4 +383,75 @@ func FetchChanges(cfg *config.Config, c *cache.Cache) (map[string]bool, error) {
 		}
 	}
 	return changed, nil
+}
+
+// DroppedBy is the number of dropped Hosts one Scope's Observations were part of.
+type DroppedBy struct {
+	Source, Scope string
+	Hosts         int
+}
+
+// Dropped is the Hosts left out of every listing because no Observation names
+// them (ADR 0008), counted for the Sources of one Sync.
+type Dropped struct {
+	Hosts int
+	By    []DroppedBy // by Source then Scope
+}
+
+// DroppedHosts finds the Hosts the Cache's Observations merge into that no
+// Observation names, among those that involve a Scope of one of the Sources of
+// reports. Sync reports them as one line, on every Sync.
+func DroppedHosts(c *cache.Cache, reports []Report) (Dropped, error) {
+	obs, err := c.Observations()
+	if err != nil {
+		return Dropped{}, err
+	}
+	synced := map[string]bool{}
+	for _, r := range reports {
+		synced[r.Source] = true
+	}
+	var d Dropped
+	type key struct{ source, scope string }
+	counts := map[key]int{}
+	for _, members := range merge.Unnamed(obs) {
+		scopes := map[key]bool{}
+		for _, i := range members {
+			if k := (key{obs[i].Source, obs[i].Scope}); synced[k.source] {
+				scopes[k] = true
+			}
+		}
+		if len(scopes) == 0 {
+			continue
+		}
+		d.Hosts++
+		for k := range scopes {
+			counts[k]++
+		}
+	}
+	for k, n := range counts {
+		d.By = append(d.By, DroppedBy{k.source, k.scope, n})
+	}
+	sort.Slice(d.By, func(i, j int) bool {
+		a, b := d.By[i], d.By[j]
+		return a.Source < b.Source || a.Source == b.Source && a.Scope < b.Scope
+	})
+	return d, nil
+}
+
+// DroppedLine is the warning for dropped Hosts, naming the Source and Scope of
+// each, or "" for none.
+func DroppedLine(d Dropped) string {
+	if d.Hosts == 0 {
+		return ""
+	}
+	var from []string
+	for _, b := range d.By {
+		from = append(from, fmt.Sprintf("Source %s, Scope %s (%d)", b.Source, b.Scope, b.Hosts))
+	}
+	noun, verb := "hosts", "them"
+	if d.Hosts == 1 {
+		noun, verb = "host", "it"
+	}
+	return fmt.Sprintf("warning: %d %s dropped: no Observation names %s (check host_name): %s",
+		d.Hosts, noun, verb, strings.Join(from, "; "))
 }

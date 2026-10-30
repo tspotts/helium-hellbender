@@ -6,18 +6,17 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 )
 
 // mergedPair is one machine seen by all three Source types.
 func mergedPair() []model.Observation {
 	g := gcp("p1", "web1", "10.0.0.1", "34.1.1.1")
-	g.Labels = []string{"env=production", "team=web"}
+	g.Rows = modeltest.LabelRows("env=production", "team=web")
 	c := chef("Web1.Corp.Example.com.", "10.0.0.1")
-	c.Labels = []string{"chef-tag=web", "role=web"}
-	c.Attributes = map[string]model.Values{"run_list": {"role[web]"}}
-	i := inv("web1.example.com", addr(model.KindAnsibleHost, "34.1.1.1"))
-	i.Attributes = map[string]model.Values{"ansible_user": {"admin"}, "environment": {"live"}}
-	i.Labels = []string{"group=web"}
+	c.Rows = modeltest.RowsOf(map[string]model.Values{"run_list": {"role[web]"}}, "chef-tag=web", "role=web")
+	i := inv("web1.example.com", addr(model.KindExternal, "34.1.1.1"))
+	i.Rows = modeltest.RowsOf(map[string]model.Values{"ansible_user": {"admin"}, "environment": {"live"}}, "group=web")
 	return []model.Observation{g, c, i}
 }
 
@@ -36,24 +35,26 @@ func TestMergedHostFields(t *testing.T) {
 			t.Errorf("aliases = %v, want %v", h.Aliases, want)
 		}
 	})
-	t.Run("each Source keeps its own Attributes, never merged", func(t *testing.T) {
+	t.Run("each Source keeps its own rows, never merged", func(t *testing.T) {
+		rowValue := func(src model.Provenance, label string) string {
+			for _, r := range src.Rows {
+				if r.Label == label {
+					return r.Values.String()
+				}
+			}
+			return ""
+		}
 		for _, src := range h.Sources {
 			switch src.SourceType {
 			case "inventory":
-				if src.Attributes["ansible_user"].String() != "admin" || src.Attributes["environment"].String() != "live" {
-					t.Errorf("inventory attributes = %v", src.Attributes)
+				if rowValue(src, "ansible_user") != "admin" || rowValue(src, "environment") != "live" {
+					t.Errorf("inventory rows = %v", src.Rows)
 				}
 			case "chef":
-				if src.Attributes["run_list"].String() != "role[web]" || src.Attributes["ansible_user"].String() != "" {
-					t.Errorf("chef attributes = %v", src.Attributes)
+				if rowValue(src, "run_list") != "role[web]" || rowValue(src, "ansible_user") != "" {
+					t.Errorf("chef rows = %v", src.Rows)
 				}
 			}
-		}
-	})
-	t.Run("labels are one sorted set", func(t *testing.T) {
-		want := []string{"chef-tag=web", "env=production", "group=web", "role=web", "team=web"}
-		if !reflect.DeepEqual(h.Labels, want) {
-			t.Errorf("labels = %v", h.Labels)
 		}
 	})
 	t.Run("sources list every Observation in tile order", func(t *testing.T) {
@@ -64,24 +65,24 @@ func TestMergedHostFields(t *testing.T) {
 		if want := []string{"inventory", "chef", "gcp"}; !reflect.DeepEqual(got, want) {
 			t.Errorf("sources = %v", got)
 		}
-		if h.Sources[1].Attributes["run_list"].String() != "role[web]" {
-			t.Errorf("per-Source attributes lost: %+v", h.Sources[1])
+		if len(h.Sources[1].Rows) == 0 || h.Sources[1].Rows[0].Label != "run_list" {
+			t.Errorf("per-Source rows lost: %+v", h.Sources[1])
 		}
 	})
-	t.Run("sources keep their own addresses and labels", func(t *testing.T) {
+	t.Run("sources keep their own addresses and rows", func(t *testing.T) {
 		gcpSrc := h.Sources[2]
 		if want := []model.Address{addr(model.KindInternal, "10.0.0.1"), addr(model.KindExternal, "34.1.1.1")}; !reflect.DeepEqual(gcpSrc.Addresses, want) {
 			t.Errorf("gcp addresses = %v", gcpSrc.Addresses)
 		}
-		if want := []string{"env=production", "team=web"}; !reflect.DeepEqual(gcpSrc.Labels, want) {
-			t.Errorf("gcp labels = %v", gcpSrc.Labels)
+		if want := modeltest.LabelRows("env=production", "team=web"); !reflect.DeepEqual(gcpSrc.Rows, want) {
+			t.Errorf("gcp rows = %v", gcpSrc.Rows)
 		}
-		if want := []string{"group=web"}; !reflect.DeepEqual(h.Sources[0].Labels, want) {
-			t.Errorf("inventory labels = %v", h.Sources[0].Labels)
+		if want := modeltest.LabelRows("group=web"); !reflect.DeepEqual(h.Sources[0].Rows[2:], want) {
+			t.Errorf("inventory label rows = %v", h.Sources[0].Rows)
 		}
 	})
-	t.Run("addresses ordered by kind: ansible_host, internal, external", func(t *testing.T) {
-		want := []model.Address{addr(model.KindAnsibleHost, "34.1.1.1"), addr(model.KindInternal, "10.0.0.1"), addr(model.KindExternal, "34.1.1.1")}
+	t.Run("addresses ordered by kind: internal, external", func(t *testing.T) {
+		want := []model.Address{addr(model.KindInternal, "10.0.0.1"), addr(model.KindExternal, "34.1.1.1")}
 		if !reflect.DeepEqual(h.Addresses, want) {
 			t.Errorf("addresses = %v", h.Addresses)
 		}
@@ -93,7 +94,7 @@ func TestSourceOrderIsFixedThenSourceScopeName(t *testing.T) {
 		gcp("p2", "web1", "10.0.0.2", "34.1.1.1"),
 		gcp("p1", "web1", "10.0.0.1", "34.1.1.1"),
 		chef("web1", "10.0.0.1"),
-		inv("web1", addr(model.KindAnsibleHost, "34.1.1.1")),
+		inv("web1", addr(model.KindExternal, "34.1.1.1")),
 	}
 	hosts := Hosts(obs)
 	if len(hosts) != 1 {
@@ -132,7 +133,7 @@ func TestMergeIsIndependentOfObservationOrder(t *testing.T) {
 		gcp("p3", "web1", "10.0.0.1", ""),
 		inv("10.0.0.1", addr(model.KindName, "10.0.0.1")),
 		gcp("p1", "db1", "10.0.0.9", "34.1.1.9"),
-		inv("db1.example.com", addr(model.KindAnsibleHost, "34.1.1.9")),
+		inv("db1.example.com", addr(model.KindExternal, "34.1.1.9")),
 		chef("nat-a", "10.5.5.5"), chef("nat-b", "10.5.5.5"),
 		gcp("p4", "api", "10.7.7.7", "35.0.0.1"), gcp("p5", "other", "10.8.8.8", "35.0.0.1"),
 		inv("35.0.0.1", addr(model.KindName, "35.0.0.1")),

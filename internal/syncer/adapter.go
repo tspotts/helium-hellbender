@@ -6,9 +6,12 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/chef"
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/engine"
+	"github.com/tspotts/helium-hellbender/internal/gcp"
 	"github.com/tspotts/helium-hellbender/internal/inventory"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/relbase"
+	"github.com/tspotts/helium-hellbender/internal/sample"
 )
 
 // request is what Sync tells an adapter about one Source's fetch.
@@ -49,7 +52,25 @@ func (r request) reportOne(src config.Source, fetch func() model.Fetched) model.
 // what it returns.
 type adapter interface {
 	fetch(src config.Source, req request) fetched
+	// sample is the fetch-only path of `hh sample`: the same transport, with
+	// the decoded responses kept instead of rendered.
+	sample(src config.Source, req SampleRequest, e *engine.Engine) (SampleResult, error)
+	// checkView is one sampled Host's response as the Templates of src would
+	// see it after a Sync (`hh config check`).
+	checkView(src config.Source, data any) any
+	// pathView is the data a `fields` path addresses, and pathStyle the syntax
+	// the Sample prints those paths in (`hh sample`).
+	pathView(data any) any
+	pathStyle() sample.Style
 }
+
+// plainView is the Sample view of a Source whose Templates see the response
+// itself and whose paths are dotted.
+type plainView struct{}
+
+func (plainView) checkView(_ config.Source, data any) any { return data }
+func (plainView) pathView(data any) any                   { return data }
+func (plainView) pathStyle() sample.Style                 { return sample.Dotted }
 
 // adapters maps a Source type to its adapter. Adding a Source type adds one
 // entry here.
@@ -60,7 +81,13 @@ var adapters = map[string]adapter{
 	"relbase":   relbaseAdapter{},
 }
 
-type gcpAdapter struct{}
+type gcpAdapter struct{ plainView }
+
+func (gcpAdapter) checkView(src config.Source, data any) any {
+	return gcp.Project(data, src.GCPFields())
+}
+
+func (gcpAdapter) pathStyle() sample.Style { return sample.Slashed }
 
 func (gcpAdapter) fetch(src config.Source, req request) fetched {
 	return fetchGCP(src, req)
@@ -71,6 +98,22 @@ func (gcpAdapter) fetch(src config.Source, req request) fetched {
 var resolveChefCredentials = chef.ResolveCredentials
 
 type chefAdapter struct{}
+
+func (chefAdapter) checkView(src config.Source, data any) any {
+	if n, ok := data.(map[string]any); ok {
+		return chef.ApplyFields(chef.NodeView(n), src.ChefFields())
+	}
+	return data
+}
+
+func (c chefAdapter) pathView(data any) any {
+	if n, ok := data.(map[string]any); ok {
+		return chef.NodeView(n)
+	}
+	return data
+}
+
+func (chefAdapter) pathStyle() sample.Style { return sample.Dotted }
 
 func (chefAdapter) fetch(src config.Source, req request) fetched {
 	return fetched{Fetched: req.reportOne(src, func() model.Fetched {
@@ -85,7 +128,12 @@ func (chefAdapter) fetch(src config.Source, req request) fetched {
 		if err != nil {
 			return failedScope(src.Name, err, req.due)
 		}
-		return chef.Fetch(src.Name, chef.Options{Creds: creds, Query: src.Query, Due: req.due})
+		e, err := engine.New(src.TemplateSpec())
+		if err != nil {
+			return failedScope(src.Name, err, req.due)
+		}
+		return chef.Fetch(src.Name, chef.Options{Creds: creds, Query: src.Query, Due: req.due,
+			Fields: src.ChefFields(), Engine: e})
 	})}
 }
 
@@ -101,12 +149,16 @@ func failedScope(source string, err error, due model.ScopeFilter) model.Fetched 
 	return out
 }
 
-type inventoryAdapter struct{}
+type inventoryAdapter struct{ plainView }
 
 func (inventoryAdapter) fetch(src config.Source, req request) fetched {
 	// Reading local files is quick, so the Scopes are planned and finished
 	// together once they are read.
-	f := inventory.Fetch(src.Name, src.Paths, req.due)
+	e, err := engine.New(src.TemplateSpec())
+	if err != nil {
+		return fetched{Fetched: failedScope(src.Name, err, req.due)}
+	}
+	f := inventory.Fetch(src.Name, src.Paths, req.due, e)
 	req.report(model.Progress{Source: src.Name, Planned: len(f.Results)})
 	for _, res := range f.Results {
 		req.report(model.Progress{Source: src.Name, Scope: res})
@@ -114,10 +166,14 @@ func (inventoryAdapter) fetch(src config.Source, req request) fetched {
 	return fetched{Fetched: f}
 }
 
-type relbaseAdapter struct{}
+type relbaseAdapter struct{ plainView }
 
 func (relbaseAdapter) fetch(src config.Source, req request) fetched {
+	e, err := engine.New(src.TemplateSpec())
+	if err != nil {
+		return fetched{Fetched: failedScope(src.Name, err, req.due)}
+	}
 	return fetched{Fetched: req.reportOne(src, func() model.Fetched {
-		return relbase.Fetch(src.Name, relbase.Options{URL: src.URL, Query: src.Query, Due: req.due})
+		return relbase.Fetch(src.Name, relbase.Options{URL: src.URL, Query: src.Query, Due: req.due}, e)
 	})}
 }

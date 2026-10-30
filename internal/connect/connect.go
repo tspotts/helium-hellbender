@@ -14,13 +14,13 @@ import (
 // DefaultPreference is the address_preference default for a Host without an
 // FQDN; with one, Resolve connects to the FQDN unless address_preference is set.
 var DefaultPreference = []string{
-	model.KindAnsibleHost, model.KindInternal, model.KindExternal, model.KindName,
+	model.KindInternal, model.KindExternal, model.KindName,
 }
 
 // Options are the inputs to Resolve besides the Host.
 type Options struct {
 	Preference  []string  // address_preference; empty means DefaultPreference
-	Addr        string    // --addr: a kind (internal|external|name|ansible_host) or a literal address
+	Addr        string    // --addr: a kind (internal|external|name) or a literal address
 	QueryUser   string    // user@ given with the query; always wins
 	Passthrough []string  // arguments after --
 	Probe       ProbeFunc // ssh config probe; nil disables probing
@@ -33,17 +33,25 @@ type Command struct {
 	Passthrough []string
 }
 
-var kinds = map[string]bool{
-	model.KindAnsibleHost: true, model.KindInternal: true,
-	model.KindExternal: true, model.KindName: true,
+// CheckAddr rejects an --addr value that names a retired address kind. Any
+// other value is a kind or a literal address.
+func CheckAddr(addr string) error {
+	if addr == retiredKind {
+		return fmt.Errorf("--addr: unknown address kind %q (want internal, external or name)", addr)
+	}
+	return nil
 }
+
+// retiredKind was an address kind until ADR 0007; a literal host of that name
+// is almost certainly a stale script, so it is an error.
+const retiredKind = "ansible_host"
 
 // Resolve picks the target for h. User and port are left to ssh config.
 func Resolve(h model.Host, o Options) (Command, error) {
 	c := Command{Passthrough: o.Passthrough}
 
 	switch {
-	case o.Addr != "" && kinds[o.Addr]:
+	case o.Addr != "" && model.ValidKind(o.Addr):
 		t, ok := addressOfKind(h, o.Addr)
 		if !ok {
 			return c, fmt.Errorf("host %s has no %s address", h.Name, o.Addr)
@@ -75,7 +83,7 @@ func Resolve(h model.Host, o Options) (Command, error) {
 
 	// Probe-skip rule (spec #13, stories 13 and 78): the probe exists to honour
 	// a name-specific ssh config block, so it runs only when connecting by
-	// name: no --addr, or --addr name. --addr internal|external|ansible_host
+	// name: no --addr, or --addr name. --addr internal|external
 	// and --addr <literal address> (an IP or a hostname) name an explicit
 	// address, and a probe match would replace it with the host name, so they
 	// skip the probe. The picker's choice arrives through the same Addr.

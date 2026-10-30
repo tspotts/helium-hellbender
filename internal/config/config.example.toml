@@ -29,9 +29,9 @@
 # Warn on a terminal when the cached data is Stale.
 #warn_stale = true
 
-# Which address to connect to, in order: ansible_host, internal, external, name.
+# Which address to connect to, in order: internal, external, name.
 # Unset by default: an FQDN is used first, then that order. This is a sample.
-#address_preference = ["ansible_host", "internal", "external", "name"]
+#address_preference = ["internal", "external", "name"]
 
 # Check your ssh config for a block for the host, and connect by plain name
 # when there is one.
@@ -75,6 +75,130 @@ paths = ["~/inventory/*.ini"] # file globs; "~" is expanded
 #stale_after = "6h"
 #exclude_hosts = ["^test-", '\.sandbox\.']
 
+# Templates (Go text/template). There are no built-in defaults: every Source
+# writes its own, and this entry is a suggestion. "." is one host of the
+# inventory: {name, vars, groups, port}, where vars has the group vars applied
+# (and ansible_port, when the host line gave a port).
+#
+# host_name is the host's name. A name that renders empty takes no part in
+# naming; a host that no entry names is dropped.
+host_name = '{{ .name }}'
+
+# keys link entries into one host: any rendered key two entries share merges
+# them, across Sources too. A list result gives several keys. An IP address or a
+# dotted name is also an address Connect can use. qualified renders a short
+# name as empty, so web1 does not link every host called web1.
+keys = [
+  '{{ qualified .vars.ansible_host }}',
+  '{{ qualified host_name }}',
+]
+
+# tile is the text of the host's tile, one line for each row, in this order:
+# "label=value". A line with no "=", no label or no value is left out, so a path
+# that is missing for a host shows no row. A label on several lines is one row
+# with several values, and a list is written one value to a line with range. A
+# line "[heading]" starts a group: the rows after it are drawn together in one
+# box under that heading. Write tile = "" for none. Here: the host's groups, then
+# its variables, one row each.
+tile = '''
+{{ range .groups | sort }}group={{ . }}
+{{ end }}{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
+{{ end }}'''
+
+# Chef Server, queried directly: no Chef tooling is needed. Explicit mode:
+# all three of client_name, client_key and chef_server_url are required, and
+# ~/.chef/credentials is never read.
+#[[source]]
+#name = "chef"
+#type = "chef"
+#client_name = "hh-readonly"
+#client_key = "~/.chef/hh-readonly.pem"   # an unencrypted RSA key
+#chef_server_url = "https://chef.example.com/organizations/etsy" # https only
+#ssl_ca_file = "~/.chef/corp-ca.pem"      # trusted in addition to system roots
+#query = "chef_environment:prod"          # Chef search; default "*:*"
+
+# Chef Templates. There are no built-in defaults and this entry is a suggestion.
+# fields (required) is what to ask the server for: a list of paths into the node
+# as Chef merges its attribute layers, so "ipaddress" and "gce.instance.zone"
+# need no layer prefix. A Template reads each path by its name with every "." written
+# "_": "gce.instance.zone" is .gce_instance_zone. That name must be a plain
+# identifier, and no two paths may give the same one. "." in a Template is one
+# node: each result keeps the server's numbers, lists and hashes whole. A result
+# is missing, and renders empty, when it is null or the server says "ERROR -
+# Attribute does not exist" (a path through a string or a number). A node that
+# lacks a path is null.
+#
+# host_name is the node's name: the fqdn when it has one, else its Chef name.
+# keys link a node to the same machine in another Source: its IP address and its
+# names. qualified renders a short name as empty. A host none of whose keys is an
+# IP address or a dotted name is unaddressed.
+#fields = ["name", "fqdn", "ipaddress", "platform_version", "policy_group", "policy_name", "roles", "tags"]
+#host_name = '{{ if .fqdn }}{{ .fqdn }}{{ else }}{{ .name }}{{ end }}'
+#keys = [
+#'{{ qualified .ipaddress }}',
+#'{{ qualified host_name }}',
+#]
+#tile = '''
+#platform_version={{ .platform_version }}
+#policy_group={{ .policy_group }}
+#policy_name={{ .policy_name }}
+#{{ range .roles }}role={{ . }}
+#{{ end }}{{ range .tags }}tag={{ . }}
+#{{ end }}'''
+
+# Chef Server, credentials from a profile in ~/.chef/credentials. Do not set
+# client_name, client_key or chef_server_url together with profile. Without
+# profile, the CHEF_PROFILE variable, ~/.chef/context and "default" are tried.
+# It takes the same Templates as the entry above, repeated here.
+#[[source]]
+#name = "chef-profile"
+#type = "chef"
+#profile = "prod"
+#query = "role:web"
+#fields = ["name", "fqdn", "ipaddress", "platform_version", "policy_group", "policy_name", "roles", "tags"]
+#host_name = '{{ if .fqdn }}{{ .fqdn }}{{ else }}{{ .name }}{{ end }}'
+#keys = [
+#'{{ qualified .ipaddress }}',
+#'{{ qualified host_name }}',
+#]
+#tile = '''
+#platform_version={{ .platform_version }}
+#policy_group={{ .policy_group }}
+#policy_name={{ .policy_name }}
+#{{ range .roles }}role={{ . }}
+#{{ end }}{{ range .tags }}tag={{ . }}
+#{{ end }}'''
+
+# Relbase, Etsy's registry of MySQL/Vitess database hosts: one anonymous GET of
+# the /mysqld endpoint per sync, with no credentials.
+#[[source]]
+#name = "relbase"
+#type = "relbase"
+#url = "https://relbase.example.com/mysqld"  # the complete /mysqld endpoint
+#query = "db_class=etsy_certs&side=A"        # appended to url after "?"
+#
+# Templates. "." is one row of the answer's data array: host, enabled, side,
+# db_class, dataset, zone, is_vitess_native, dbs (a map keyed by database name)
+# and vitess (a map of tablets, each with vt_keyrange and tablet_type). The
+# other keys work as in the inventory entry above. A line with no value is left
+# out, so a host with no side shows no side row.
+#host_name = '{{ .host }}'
+#keys = ['{{ qualified .host }}']
+#
+#tile = '''
+#dataset={{ .dataset }}
+#db_class={{ .db_class }}
+#enabled={{ .enabled }}
+#is_vitess_native={{ .is_vitess_native }}
+#side={{ .side }}
+#zone={{ .zone }}
+#[database]
+#{{ range keys .dbs }}db={{ . }}
+#{{ end }}{{ range pluck "vt_keyrange" .vitess | uniq | sort }}keyrange={{ . }}
+#{{ end }}{{ range pluck "tablet_type" .vitess | uniq | sort }}tablet_type={{ . }}
+#{{ end }}'''
+
+
 # Google Compute instances, read through Google's APIs with your Application
 # Default Credentials (gcloud auth application-default login). gcloud itself
 # is never run. Set at least one of projects, folders or organizations;
@@ -90,31 +214,27 @@ paths = ["~/inventory/*.ini"] # file globs; "~" is expanded
 #quota_project = "my-billing-project" # project to bill API calls to
 #workers = 8                 # parallel fetches (default 8)
 
-# Chef Server, queried directly: no Chef tooling is needed. Explicit mode:
-# all three of client_name, client_key and chef_server_url are required, and
-# ~/.chef/credentials is never read.
-#[[source]]
-#name = "chef"
-#type = "chef"
-#client_name = "hh-readonly"
-#client_key = "~/.chef/hh-readonly.pem"   # an unencrypted RSA key
-#chef_server_url = "https://chef.example.com/organizations/etsy" # https only
-#ssl_ca_file = "~/.chef/corp-ca.pem"      # trusted in addition to system roots
-#query = "chef_environment:prod"          # Chef search; default "*:*"
-
-# Chef Server, credentials from a profile in ~/.chef/credentials. Do not set
-# client_name, client_key or chef_server_url together with profile. Without
-# profile, the CHEF_PROFILE variable, ~/.chef/context and "default" are tried.
-#[[source]]
-#name = "chef-profile"
-#type = "chef"
-#profile = "prod"
-#query = "role:web"
-
-# Relbase, Etsy's registry of MySQL/Vitess database hosts: one anonymous GET of
-# the /mysqld endpoint per sync, with no credentials.
-#[[source]]
-#name = "relbase"
-#type = "relbase"
-#url = "https://relbase.example.com/mysqld"  # the complete /mysqld endpoint
-#query = "db_class=etsy_certs&side=A"        # appended to url after "?"
+# Templates for gcp. "." is one instance, as the Compute API returns it. An
+# instance has no project field, so project_of reads it from the .zone URL. An
+# instance with no zone is named by its plain name.
+#
+# fields is optional: the parts of each instance to ask Google for, in Google's
+# fields syntax. hh wraps them in the paging it needs, so the list cannot break
+# paging. Leave it out and Google returns whole instances, which is much larger.
+# A Template can only read what the list asks for; a path left out renders empty.
+#fields = ["id", "name", "zone", "machineType", "labels", "networkInterfaces(networkIP,accessConfigs/natIP)"]
+#host_name = '{{ if .zone }}{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal{{ else }}{{ .name }}{{ end }}'
+#keys = [
+#'''{{ range .networkInterfaces }}{{ .networkIP }}
+#{{ range .accessConfigs }}{{ .natIP }}
+#{{ end }}{{ end }}''',
+#'{{ qualified host_name }}',
+#]
+#tile = '''
+#instance_id={{ .id }}
+#machine_type={{ .machineType | basename }}
+#project={{ .zone | project_of }}
+#zone={{ .zone | basename }}
+#[labels]
+#{{ range $k, $v := .labels }}{{ $k }}={{ $v }}
+#{{ end }}'''

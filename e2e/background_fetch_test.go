@@ -47,7 +47,7 @@ retry_after = "0s"
 name = "gcp"
 type = "gcp"
 projects = ["proj-a", "proj-b", "proj-c"]
-`)
+` + gcpT())
 	for _, p := range []string{"proj-a", "proj-b", "proj-c"} {
 		f.set(p, 200, gcpItems("", map[string][]string{"z": {gcpInstance("host-"+p, "z", "10.0.0.1", "prod")}}))
 	}
@@ -73,7 +73,7 @@ func TestExplicitSyncFetchesEveryGCPScope(t *testing.T) {
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
-	e.writeConfig("[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [\"proj-a\", \"proj-b\"]\n")
+	e.writeConfig("[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [\"proj-a\", \"proj-b\"]\n" + gcpT())
 	e.runC("sync")
 	f.resetRequests()
 
@@ -137,7 +137,7 @@ func TestBackgroundSyncFetchesOnlyScopesNotYetInCache(t *testing.T) {
 	for _, p := range []string{"proj-a", "proj-b", "proj-d"} {
 		f.set(p, 200, gcpItems("", map[string][]string{"z": {gcpInstance("host-"+p, "z", "10.0.0.1", "prod")}}))
 	}
-	cfg := "[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [%s]\n"
+	cfg := "[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nprojects = [%s]\n" + gcpT()
 	e.writeConfig(fmt.Sprintf(cfg, `"proj-a", "proj-b"`))
 	e.runC("sync")
 	e.writeConfig(fmt.Sprintf(cfg, `"proj-a", "proj-b", "proj-d"`))
@@ -157,7 +157,7 @@ func TestBackgroundSyncBacksOffAFailedEnumeration(t *testing.T) {
 	e := newEnv(t)
 	f := newFakeGCP(t)
 	e.gcpEnv(f)
-	e.writeConfig("[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nfolders = [\"100\"]\n")
+	e.writeConfig("[[source]]\nname = \"gcp\"\ntype = \"gcp\"\nfolders = [\"100\"]\n" + gcpT())
 	// UNVERIFIED: guessed shape (403 body, as in gcp_test.go)
 	f.set("/v3/projects", 403, `{"error":{"code":403,"message":"denied","errors":[{"reason":"forbidden"}]}}`)
 

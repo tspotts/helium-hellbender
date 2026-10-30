@@ -8,7 +8,7 @@ import (
 
 func (e *env) excludeConfig(path, patterns string) {
 	e.t.Helper()
-	e.writeConfig(fmt.Sprintf("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%q]\nexclude_hosts = [%s]\n", path, patterns))
+	e.writeConfig(fmt.Sprintf("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%q]\nexclude_hosts = [%s]\n%s", path, patterns, invT()))
 }
 
 func TestExcludeHostsKeepsMatchingHostsOutOfTheCache(t *testing.T) {

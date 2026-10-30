@@ -60,7 +60,7 @@ func reporterFixture() goldenFixture {
 			Addresses: []model.Address{{Kind: model.KindInternal, Value: fmt.Sprintf("10.1.0.%d", i)}},
 			Sources: []model.Provenance{{
 				Source: "relbase", SourceType: "relbase", Scope: "prod",
-				Attributes: map[string]model.Values{"role": {"web"}, "release": {fmt.Sprintf("2026.%02d", i)}},
+				Rows: []model.Row{{Label: "release", Values: model.Values{fmt.Sprintf("2026.%02d", i)}}, {Label: "role", Values: model.Values{"web"}}},
 			}},
 		})
 	}
@@ -71,26 +71,30 @@ func reporterFixture() goldenFixture {
 // large tiles, Filter terms, a multibyte name, a Label and a Selection that is
 // not row 0, with matched runs that start above 0.
 func mixedFixture() goldenFixture {
-	attrs := map[string]model.Values{}
+	// Rows are stored in the order the tile draws them: plain rows, then the
+	// Row group.
+	var rows []model.Row
 	for i := 0; i < 5; i++ {
-		attrs[fmt.Sprintf("attr_%02d", i)] = model.Values{fmt.Sprintf("value-%d", i), "second"}
+		rows = append(rows, model.Row{Label: fmt.Sprintf("attr_%02d", i), Values: model.Values{fmt.Sprintf("value-%d", i), "second"}})
 	}
+	rows = append(rows,
+		model.Row{Label: "team", Values: model.Values{"storage"}, Group: "labels"},
+		model.Row{Label: "cluster", Values: model.Values{"db"}, Group: "labels"})
 	gcp := func(scope string) model.Provenance {
 		return model.Provenance{Source: "gcp", SourceType: "gcp", Scope: scope,
-			Addresses:  []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
-			Labels:     []string{"team=storage", "cluster=db"},
-			Attributes: attrs}
+			Addresses: []model.Address{{Kind: model.KindInternal, Value: "10.0.0.9"}},
+			Rows:      rows}
 	}
 	chef := model.Provenance{Source: "chef", SourceType: "chef", Scope: "chef.example.com",
-		Attributes: map[string]model.Values{"policy_group": {"stable"}, "environment": {"prod"}}}
+		Rows: []model.Row{{Label: "environment", Values: model.Values{"prod"}}, {Label: "policy_group", Values: model.Values{"stable"}}}}
 	inv := model.Provenance{Source: "inv", SourceType: "inventory", Scope: "dc1",
-		Attributes: map[string]model.Values{"rack": {"r12"}}}
+		Rows: []model.Row{{Label: "rack", Values: model.Values{"r12"}}}}
 	relbase := model.Provenance{Source: "relbase", SourceType: "relbase", Scope: "prod", Stale: true,
-		Attributes: map[string]model.Values{"release": {"2026.10"}}}
+		Rows: []model.Row{{Label: "release", Values: model.Values{"2026.10"}}}}
 	hs := []model.Host{
-		{Name: "app-db-01.example.com", Labels: []string{"team=storage"}, Sources: []model.Provenance{gcp("proj-a"), chef}},
+		{Name: "app-db-01.example.com", Sources: []model.Provenance{gcp("proj-a"), chef}},
 		{Name: "api-db-02.example.com", Sources: []model.Provenance{gcp("proj-b"), inv}},
-		{Name: "サーバー-db-03.example.com", Labels: []string{"team=storage", "cluster=db"}, Sources: []model.Provenance{gcp("proj-c"), chef, relbase}},
+		{Name: "サーバー-db-03.example.com", Sources: []model.Provenance{gcp("proj-c"), chef, relbase}},
 		{Name: "cache-db-04.example.com", Sources: []model.Provenance{gcp("proj-d")}},
 		{Name: "edge-db-05.example.com", Sources: []model.Provenance{chef, inv}},
 	}

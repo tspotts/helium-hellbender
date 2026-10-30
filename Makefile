@@ -44,7 +44,9 @@ perf:
 	go test -count=1 -tags hhperf ./perf
 
 # Records the Performance Baseline from this machine's run. Commit the diff
-# with the change that moved it, and say why in the PR.
+# with the change that moved it, and say why in the PR. A change to the perf
+# fixture (internal/perfbase) moves the Baseline too, so re-record in the same
+# commit.
 perf-update:
 	go test -count=1 -tags hhperf ./perf -update
 

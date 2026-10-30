@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -176,10 +177,8 @@ func (o Overrides) Args() []string {
 // validateAddressPreference checks each kind of an address_preference list.
 func validateAddressPreference(kinds []string) error {
 	for _, k := range kinds {
-		switch k {
-		case "ansible_host", "internal", "external", "name":
-		default:
-			return fmt.Errorf("address_preference: unknown address kind %q (want ansible_host, internal, external or name)", k)
+		if !model.ValidKind(k) {
+			return fmt.Errorf("address_preference: unknown address kind %q (want internal, external or name)", k)
 		}
 	}
 	return nil

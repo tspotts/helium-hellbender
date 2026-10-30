@@ -25,6 +25,22 @@ stale_after = "12h"
 name = "gcp"
 type = "gcp"
 projects = ["my-project"]
+fields = ["id", "name", "zone", "machineType", "labels", "networkInterfaces(networkIP,accessConfigs/natIP)"]
+host_name = '{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal'
+keys = [
+'''{{ range .networkInterfaces }}{{ .networkIP }}
+{{ range .accessConfigs }}{{ .natIP }}
+{{ end }}{{ end }}''',
+'{{ qualified host_name }}',
+]
+tile = '''
+instance_id={{ .id }}
+machine_type={{ .machineType | basename }}
+project={{ .zone | project_of }}
+zone={{ .zone | basename }}
+[labels]
+{{ range $k, $v := .labels }}{{ $k }}={{ $v }}
+{{ end }}'''
 
 [[source]]
 name = "chef"
@@ -36,13 +52,39 @@ exclude_hosts = ["^test-"]
 name = "ansible"
 type = "inventory"
 paths = ["~/ansible/inventories/*.ini"]
+host_name = '{{ .name }}'
+keys = ['{{ qualified .vars.ansible_host }}', '{{ qualified host_name }}']
+tile = '''
+{{ range .groups | sort }}group={{ . }}
+{{ end }}{{ range sort (keys .vars) }}{{ . }}={{ index $.vars . }}
+{{ end }}'''
 
 [[source]]
 name = "relbase"
 type = "relbase"
 url = "https://relbase.example.com/mysqld"
 query = "db_class=etsy_certs"
+host_name = '{{ .host }}'
+keys = ['{{ qualified .host }}']
+tile = '''
+side={{ .side }}
+# ... the rest of the Example config's relbase lines (hh example-config)
+'''
 ```
+
+### The `tile` Template
+
+Every `[[source]]` entry writes one `tile` Template, the text of its Source tile in the Host detail. It may be empty (`tile = ""`) and is required. It renders to text, one line for each row, and `hh` reads that text line by line:
+
+- Each line is trimmed and blank lines are dropped. A line splits at its first `=` into a label and a value, both trimmed. A line with no `=`, an empty label or an empty value gives no row, so a value that is missing for a Host shows no row.
+- The same label on several lines is one row with several values, in order. Write a list one value to a line: `{{ range .tags }}tag={{ . }}` followed by a newline and `{{ end }}`. A list printed on its own lines puts every value after the first on a line with no `=`, which is dropped.
+- A line `[heading]` with no `=` starts a Row group: every row after it is drawn in one box under that heading, until the next heading. A heading with no rows is left out.
+- A rendered value is read as text, so a value that itself contains a newline starts a new line, and `=` inside a value stays in the value only up to the line it is on. A value such as `[prod]` alone on its line reads as a heading. Keep values on the line that labels them; `hh config check` against a Sample shows what a Host renders.
+- To turn a table into one row for each key, range over it: `{{ range $k, $v := .labels }}{{ $k }}={{ $v }}` and a newline.
+
+[Templates](templates.md) documents the functions and syntax a `tile`, `host_name` or `keys` Template can use, with an example for each.
+
+A Sync warns once for a Scope only when `tile` renders no row for every Host. `hh config check` also lists each label that is empty for every sampled Host as a hint; a hint does not fail the run. The old `[[source.row]]` tables, with their `label`, `value`, `group` and `optional` keys, are gone: an entry that still has them fails to load.
 
 ## `[settings]`
 
@@ -54,7 +96,7 @@ The six Picker keys `picker_layout`, `picker_highlight`, `picker_selection`, `ti
 | `stale_after` | `"12h"` | How old a Scope's data may get before it is Stale. |
 | `retry_after` | `"1h"` | Backoff before retrying a Scope whose last Sync failed. |
 | `warn_stale` | `true` | Warn on a terminal when cached data is Stale. See the [demo](assets/demos/stale_warning.gif). |
-| `address_preference` | unset | Order of `ansible_host`, `internal`, `external`, `name`. Unset means an FQDN first, then that order. See the [demo](assets/demos/address_preference.gif). |
+| `address_preference` | unset | Order of `internal`, `external`, `name`. `ansible_host` is a load error. Unset means an FQDN first, then that order. See the [demo](assets/demos/address_preference.gif). |
 | `probe_ssh_config` | `true` | Check your ssh config for a block for the host, and connect by plain name when one exists. |
 | `picker_layout` | `"stacked"` | Picker Layout: `"stacked"` puts the Host detail below the Host list; `"side-by-side"` puts it in a pane to the right; `"auto"` is side by side when the terminal is at least 100 columns wide and stacked when narrower. See [ui.md](ui.md) for the three values side by side: [stacked](assets/demos/picker_layout_stacked.gif), [side-by-side](assets/demos/picker_layout_side-by-side.gif) and [auto](assets/demos/picker_layout_auto.gif). |
 | `tile_flow` | `"strips"` | How the Host detail arranges Source tiles: `"strips"` draws Tile strips whose tiles share a height; `"columns"` draws every tile at the size it needs in Tile columns, filled in tile order; `"packed-columns"` does the same in columns of balanced height, a later small tile filling a gap under an earlier column. See [ui.md](ui.md#tile-flows) for the three side by side: [strips](assets/demos/tile_flow_strips.gif), [columns](assets/demos/tile_flow_columns.gif) and [packed-columns](assets/demos/tile_flow_packed-columns.gif). |
@@ -85,13 +127,13 @@ hh --no-warn-stale search web
 
 Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef` or `relbase`), an optional `stale_after` override and an optional `exclude_hosts`. A key that belongs to another type is a config error: `source "inv": url not valid for type "inventory"`.
 
-**`inventory`** reads Ansible INI files. `ansible_host`, group vars and children are honoured. Every host var is an Attribute, `ansible_user` and `ansible_port` included; `host:port` entries are reported as `ansible_port`.
+**`inventory`** reads Ansible INI files. Group vars and children are honoured. Each host is handed to the Source's Templates as `{name, vars, groups, port}`, where `vars` has the group vars applied and a `host:port` entry as `ansible_port`. The entry must write `host_name`, `keys` and `tile`; `hh example-config` prints a working set, and the comments there are the reference. There are no built-in defaults.
 
 | Key | Meaning |
 | --- | --- |
 | `paths` | Required. List of file globs; `~` is expanded. |
 
-**`gcp`** lists Compute instances. Set at least one of `projects`, `folders` or `organizations`; folders and organizations are walked recursively.
+**`gcp`** lists Compute instances. A GCP instance has no project field, so a Template reads the project from a resource URL with `project_of` (`{{ .zone | project_of }}`). Design notes and the original spec called this function `project_of_zone`; the shipped name is `project_of`. Set at least one of `projects`, `folders` or `organizations`; folders and organizations are walked recursively.
 
 | Key | Meaning |
 | --- | --- |
@@ -114,6 +156,8 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef`
 | `profile` | A profile in `~/.chef/credentials` to read the three values above from. |
 | `ssl_ca_file` | A PEM file of CA certificates to trust, in addition to the system roots. |
 | `query` | Chef search query. Default `*:*`. See [Narrowing a Chef Source](#narrowing-a-chef-source). |
+| `host_name`, `keys`, `tile` | Templates: the node's name, its Merge keys and the text of its tile. Required (`keys` and `tile` may be empty). `hh example-config` has a full entry. |
+| `fields` | Required. A list of paths into the node as Chef merges its attribute layers, such as `["name", "fqdn", "gce.instance.zone"]`; the search asks for exactly these. A path is a string split on `.`. A Template reads it by its name with each `.` written `_`: `"gce.instance.zone"` is `.gce_instance_zone`. That name must be a plain identifier and no two paths may give the same one. A key that itself contains a `.` cannot be reached. Only `null` and the server's `ERROR - Attribute does not exist` are missing. |
 
 **Explicit mode.** Setting any of `client_name`, `client_key` or `chef_server_url` requires all three, and the credentials file is never read. Combining `profile` with any of them is a config error.
 
@@ -153,7 +197,7 @@ Failure is all-or-nothing: any failed page fails the Scope, keeps the Hosts from
 | `Chef server error (<status>): <server message>` | HTTP 5xx. With no JSON message the line is `Chef server error (503 Service Unavailable)`, the status line only. |
 | `TLS verification failed: <x509 error>; set ssl_ca_file to trust the server's CA` | The certificate is not trusted. |
 | `timed out after 5m0s` | The whole fetch exceeded the deadline. |
-| `chef row <n> has no name` | A node had neither `name` nor `fqdn`. |
+| `chef row <n>: <template>: ...` | A Template failed to run on that node. A node whose `host_name` renders empty is not an error: its Host is dropped. |
 | `chef source: ...` | Credentials could not be resolved: unset keys and where `hh` looked (profile name and file), an unreadable key or CA file (by path), a non-`https://` URL, or a rejected `:verify_none`. |
 
 **`relbase`** reads Relbase's `/mysqld` endpoint (Relbase is Etsy's registry of MySQL/Vitess database hosts) with one anonymous GET per Sync: no tool, no credentials, a 30-second timeout. One Source is one Scope, named after the Source.
@@ -163,7 +207,7 @@ Failure is all-or-nothing: any failed page fails the Scope, keeps the Hosts from
 | `url` | Required. The complete `/mysqld` endpoint: an absolute `http` or `https` URL whose path ends in `/mysqld`, such as `https://relbase.example.com/mysqld`. A base URL, another endpoint or a trailing slash is a config error that names the `.../mysqld` form. The path rule ignores a query string, so a URL with its own query string works when `query` is unset. |
 | `query` | Optional. A plain query string, without the leading `?`, appended to `url`: `db_class=etsy_certs&side=A`. See [Narrowing a Relbase Source](#narrowing-a-relbase-source). |
 
-Every row becomes a Host named by its `host` FQDN, with that name as its one address (`hh` resolves no IPs). Disabled rows are included, with `enabled` as an Attribute, so `enabled:true` keeps the live ones; the A and B sides of a database are separate Hosts. The Attributes are `enabled`, `side`, `db_class`, `dataset`, `zone` and `is_vitess_native`, which each hold one value, and `db`, `keyrange` and `tablet_type`, which hold one value for each database and tablet on the host (listed once, in order); a row with no `vitess` entry has only `db`. Only GCP has Labels. The rest of the row (`mysql_role`, `db_number`, `port`, `vitess_tablet_types`, which `tablet_type` already carries, monitoring counters, read-only flags, freshness dates and so on) is dropped. A host that GCP or Chef also reports under the same FQDN is one Host, named by that FQDN, with a tile per Source.
+Each `data` row of the answer is handed to the Source's Templates as `.`: `host`, `enabled`, `side`, `db_class`, `dataset`, `zone`, `is_vitess_native`, `dbs` (a map keyed by database name), `vitess` (a map of tablets, each with `vt_keyrange` and `tablet_type`) and the rest of the row. The entry must write `host_name`, `keys` and `tile`; `hh example-config` prints a working set, and the comments there are the reference. There are no built-in defaults. The Example names each Host by its `host` FQDN, links on it, shows `enabled`, `side`, `db_class`, `dataset`, `zone` and `is_vitess_native` as rows and groups `db`, `keyrange` and `tablet_type` (one value for each database and tablet on the host) under `database`. Disabled rows are included, so `enabled:true` keeps the live ones; the A and B sides of a database are separate Hosts. A row with no `host` names no Host and is dropped. A host that GCP or Chef also reports under the same FQDN is one Host, with a tile per Source.
 
 Failure is all-or-nothing: an answer that is not HTTP 2xx, has a `status` other than `success`, cannot be parsed, or does not arrive within the timeout fails the Scope, keeps the Hosts from the last good Sync and marks the Scope Stale (`hh sources` shows the error). A `success` answer is authoritative: a host that left Relbase is gone at the next Sync, and one with no rows empties the Scope. `hh sync` reports `relbase: ok (1 scopes, 40 hosts)`, with `, N excluded` when `exclude_hosts` dropped rows.
 
@@ -230,9 +274,14 @@ query = "db_class=etsy_certs&side=A"
 | --- | --- | --- |
 | Config | `~/.config/hh/config.toml` | `--config`, `HH_CONFIG`, `XDG_CONFIG_HOME` |
 | Cache (SQLite) | `~/.cache/hh/cache.db` | `XDG_CACHE_HOME` |
+| Samples (`hh sample`) | `~/.cache/hh/samples/<source>.json` | `XDG_CACHE_HOME` |
 | Background sync log | `~/.local/state/hh/sync.log` | `XDG_STATE_HOME` |
 
 The Cache is disposable. `hh clear-cache` deletes it and `hh sync` refills it. `HH_GCP_ENDPOINT` exists only in test builds; the shipped binary ignores it.
+
+`hh sample <source> [--count N] [--host NAME] [--scope SCOPE]` fetches the Source live and saves a Sample: the raw responses of the first N Hosts (default 3, in name order), or of the one Host `host_name` names `NAME`, from the one Scope named. It prints every path in the Sample with an example value, in the syntax `fields` takes: `a.b.c` for Chef and the other Sources (a path through a key that contains a dot is left out, since `fields` cannot name it), `a/b/c` for GCP, which reads through lists. Chef is asked for whole nodes and the paths are those of the merged node; GCP is asked for whole instances. A Scope that fails is reported and the others are still sampled. The Sample is private (mode 0600), is never part of the Cache, and `hh clear-cache` leaves it.
+
+`hh config check` renders every Template of every Source against that Source's Sample, offline and whatever the Sync state. It applies `fields` first (Chef's whole nodes are cut down to the results, GCP's instances to the listed fields), so a Template reading something `fields` does not ask for is reported. It reports a missing Sample, a `host_name` that is blank or repeated, a Template that fails for a Host, and a key, or a `tile` that renders no row, that is empty for every sampled Host. Where such a Template reads a path that is in no sampled Host it adds "likely typo". Any problem exits 1. A tile label that is empty for every sampled Host is only a hint, printed as `hint: tile label "x" is empty for every sampled Host`, and does not fail the run. `hh example-config <type>` (inventory, gcp, chef or relbase) prints just that type's entry, to append to your config.
 
 ## Upgrading
 
@@ -242,4 +291,4 @@ Merging by FQDN (so that a Relbase row and the GCP instance of that name are one
 
 ## How syncing works
 
-`hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file, one Chef server or one Relbase server) is Stale when its data is older than `stale_after`, its last Sync failed or was partial, or its `exclude_hosts`, its Chef or Relbase `query`, its Chef `chef_server_url`, or its Relbase `url` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.
+`hh search` and the picker read only the Cache, never a Source. A Scope (one GCP project, one inventory file, one Chef server or one Relbase server) is Stale when its data is older than `stale_after`, its last Sync failed, or its `exclude_hosts`, its Chef or Relbase `query`, its Chef `chef_server_url`, or its Relbase `url` changed. With `auto_sync = true`, a detached background Sync refetches due Scopes while you work. Without it, run `hh sync` yourself. If a Sync is already running, `hh sync` waits for it.

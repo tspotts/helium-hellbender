@@ -52,8 +52,6 @@ func TestFreshnessScopes(t *testing.T) {
 		{"failed scope within backoff is stale, not due", freshCfg(src("a")), scope("a", "s", model.StatusFailed, 10*time.Minute, time.Minute), key("a", "s"), true, false},
 		{"failed scope past backoff is due", freshCfg(src("a")), scope("a", "s", model.StatusFailed, 2*time.Hour, time.Minute), key("a", "s"), true, true},
 		{"failed scope exactly at backoff is due", freshCfg(src("a")), scope("a", "s", model.StatusFailed, time.Hour, time.Minute), key("a", "s"), true, true},
-		{"partial scope within backoff is stale, not due", freshCfg(src("a")), scope("a", "s", model.StatusPartial, 10*time.Minute, time.Minute), key("a", "s"), true, false},
-		{"partial scope past backoff is due", freshCfg(src("a")), scope("a", "s", model.StatusPartial, 2*time.Hour, time.Minute), key("a", "s"), true, true},
 		{"never succeeded is stale", freshCfg(src("a")), scope("a", "s", model.StatusOK, 2*time.Hour, never), key("a", "s"), true, true},
 		{"per-source stale_after overrides the default", freshCfg(perSource), scope("fast", "s", model.StatusOK, 2*time.Hour, 2*time.Hour), key("fast", "s"), true, true},
 	}

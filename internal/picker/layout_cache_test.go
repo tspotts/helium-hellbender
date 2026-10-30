@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
@@ -114,8 +115,8 @@ func TestLayoutKeyCoversEveryTileField(t *testing.T) {
 	if n := reflect.TypeOf(tile{}).NumField(); n != 5 {
 		t.Fatalf("tile has %d fields, layoutKey covers 5: extend layoutKey and this test", n)
 	}
-	if n := reflect.TypeOf(tileRow{}).NumField(); n != 5 {
-		t.Fatalf("tileRow has %d fields, layoutKey covers 5: extend layoutKey and this test", n)
+	if n := reflect.TypeOf(tileRow{}).NumField(); n != 6 {
+		t.Fatalf("tileRow has %d fields, layoutKey covers 6: extend layoutKey and this test", n)
 	}
 	base := func() tile {
 		return tile{Source: "s", Type: "t", Scope: "c", Rows: []tileRow{{Field: "f", Value: "v", Pairs: [][2]string{{"k", "x"}}}}}
@@ -131,6 +132,7 @@ func TestLayoutKeyCoversEveryTileField(t *testing.T) {
 		"Stale":   func(tl *tile) { tl.Stale = true },
 		"Field":   func(tl *tile) { tl.Rows[0].Field = "F" },
 		"Value":   func(tl *tile) { tl.Rows[0].Value = "V" },
+		"Values":  func(tl *tile) { tl.Rows[0].Values = []string{"a", "b"} },
 		"Address": func(tl *tile) { tl.Rows[0].Address = true },
 		"Boxed":   func(tl *tile) { tl.Rows[0].Boxed = true },
 		"Pairs":   func(tl *tile) { tl.Rows[0].Pairs[0][1] = "y" },
@@ -140,5 +142,30 @@ func TestLayoutKeyCoversEveryTileField(t *testing.T) {
 		if key(tl) == want {
 			t.Errorf("layoutKey ignores %s", name)
 		}
+	}
+}
+
+// Scrolling the Completion box previews each Choice in the Host list, and the
+// tiles must highlight the Preview, not the Query as typed.
+func TestScrollingCompletionHighlightsThePreviewInTheTiles(t *testing.T) {
+	var hs []model.Host
+	for _, name := range []string{"one", "two", "three"} {
+		hs = append(hs, model.Host{Name: "host-" + name, Sources: []model.Provenance{{
+			Source: "gcp", SourceType: "gcp", Scope: "p",
+			Rows: []model.Row{{Label: "tag", Values: model.Values{"alpha", "bravo", "charlie"}}}}}})
+	}
+	m := completing(hs, "tag:")
+	m.Options.Highlight = settings.HighlightAmber
+	m = press(m, KeyTab)
+	if !m.complete.open {
+		t.Fatal("box did not open")
+	}
+	for range 4 {
+		fresh := m
+		fresh.layouts = nil
+		if got, want := m.View(120, 30), fresh.View(120, 30); got != want {
+			t.Fatalf("Choice %q: cached tiles differ from uncached (stale highlight)", m.complete.selected().Term)
+		}
+		m = press(m, KeyDown)
 	}
 }

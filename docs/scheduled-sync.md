@@ -105,7 +105,7 @@ journalctl --user -u hh-sync.service        # the sync report and any errors
 systemctl --user list-timers hh-sync.timer  # when it last and next runs
 ```
 
-`Persistent=true` runs a missed sync when the machine next boots or wakes. A Scope that fails or is partial makes `hh sync` exit 5, so the unit shows as failed in `systemctl --user status hh-sync.service`. To keep timers running when you are logged out, run `loginctl enable-linger $USER`.
+`Persistent=true` runs a missed sync when the machine next boots or wakes. A Scope that fails makes `hh sync` exit 5, so the unit shows as failed in `systemctl --user status hh-sync.service`. To keep timers running when you are logged out, run `loginctl enable-linger $USER`.
 
 ## When a scheduled sync fails
 
@@ -115,12 +115,12 @@ systemctl --user list-timers hh-sync.timer  # when it last and next runs
 hh: warning: gcp/etsy-prod sync failed 3h ago, last succeeded 2d ago: credentials expired or revoked (...); run `gcloud auth application-default login`
 ```
 
-- A failed or partial Scope is named first. A Scope that is only old reads `inv/a.ini not synced since 13h ago`: no Sync has failed, so the job is probably not running (a stopped timer, a machine that was asleep).
+- A failed Scope (a partial result counts as failed) is named first. A Scope that is only old reads `inv/a.ini not synced since 13h ago`: no Sync has failed, so the job is probably not running (a stopped timer, a machine that was asleep).
 - With several Scopes in trouble, one is named and `(+N more; run `hh sources`)` counts the rest. `hh sources` lists every Scope with its error.
 - Fix the cause, then run `hh sync` (or `hh sync gcp` for one Source). The scheduled job retries on its next run by itself. A login that has expired needs you to sign in again first.
 - The warning shows on a terminal only, never with `--json`, and `warn_stale = false` silences it. `hh connect` still works from the Cache while it shows.
 
-To be told sooner than your next `hh` run, wrap the command and check its exit code (5 when a Scope failed or was partial). This script is **UNVERIFIED**: it has not been run against a real mail setup.
+To be told sooner than your next `hh` run, wrap the command and check its exit code (5 when a Scope failed). This script is **UNVERIFIED**: it has not been run against a real mail setup.
 
 ```sh
 #!/bin/sh
@@ -135,7 +135,7 @@ fi
 
 - `hh sync` refetches every Source (or only those you name: `hh sync chef`), whether or not they are Stale. `stale_after` and `retry_after` only control the warning and `auto_sync`.
 - The log holds one line per Source, such as `chef: ok (3 scopes, 120 hosts, 4 excluded)`. Failures appear there too.
-- `hh sync` exits 5 if any Scope failed or was partial, which cron ignores (systemd marks the unit failed). To be told, use the [wrapper script](#when-a-scheduled-sync-fails) above.
+- `hh sync` exits 5 if any Scope failed, which cron ignores (systemd marks the unit failed). To be told, use the [wrapper script](#when-a-scheduled-sync-fails) above.
 - If another sync is running, `hh sync` waits for it, then exits 0 without syncing again.
 - GCP Sources need your Application Default Credentials (`gcloud auth application-default login`) to be valid when the job runs, and readable by it: `HOME` (or `CLOUDSDK_CONFIG`, or `GOOGLE_APPLICATION_CREDENTIALS`) must point at the right place. `hh` reads the file and never runs `gcloud`. Chef Sources need their client key file readable by the job (and, in profile mode, `~/.chef/credentials`, so `HOME` or `CHEF_HOME` must point at the right place); no tool is involved. Relbase Sources need only network access to the Relbase server: no tool and no credentials.
 - The job runs as you, so it uses your config, your Cache and your credentials. A different user would build a separate Cache.
