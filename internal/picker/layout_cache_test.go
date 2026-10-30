@@ -152,7 +152,7 @@ func TestScrollingCompletionHighlightsThePreviewInTheTiles(t *testing.T) {
 	for _, name := range []string{"one", "two", "three"} {
 		hs = append(hs, model.Host{Name: "host-" + name, Sources: []model.Provenance{{
 			Source: "gcp", SourceType: "gcp", Scope: "p",
-			Attributes: map[string]model.Values{"tag": {"alpha", "bravo", "charlie"}}}}})
+			Rows: []model.Row{{Label: "tag", Values: model.Values{"alpha", "bravo", "charlie"}}}}}})
 	}
 	m := completing(hs, "tag:")
 	m.Options.Highlight = settings.HighlightAmber
