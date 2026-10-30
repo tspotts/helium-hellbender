@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # make smoke against Etsy's real GCP project, Chef server and a small static
 # inventory. Uses your credentials. Any variable set in the environment wins
-# over the default here: HH_LIVE_GCP_PROJECT=other scripts/smoke-etsy.sh
+# over the default here: HH_LIVE_GCP_PROJECT=other HH_LIVE=1 scripts/smoke-etsy.sh
 # Refuses to run without HH_LIVE=1 from the caller.
 set -euo pipefail
 

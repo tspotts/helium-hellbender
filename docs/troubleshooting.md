@@ -6,7 +6,7 @@ Back to the [README](../README.md). Start with `hh sources`: it shows per-Scope 
 
 | Symptom | Fix |
 | --- | --- |
-| `hh` prints a path and `hh example-config`, then exits | Create the config file it names: `hh example-config > <path>`. |
+| `hh` prints a path and `hh example-config`, then exits 1 | The file is missing at a path you named with `--config` or `HH_CONFIG`, which `hh` never creates. Create it: `hh example-config > <path>`. At the default location `hh` writes the Example config itself and carries on. |
 | `hh` runs a different program | Run `type hh`. An alias, or another `hh` earlier on your `PATH`, is shadowing it. Remove the alias or call the binary by its path. |
 | `ssh not found in PATH` | Install OpenSSH, or fix your `PATH`. |
 | GCP Sync fails with an authentication error | Run `gcloud auth application-default login`. `hh sources` names the cause: no credentials found, credentials expired or revoked, a credentials type `hh` does not support (only `authorized_user` and `service_account` are), or a token the API rejected. |

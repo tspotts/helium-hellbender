@@ -44,7 +44,7 @@ Tagging `v*` publishes tar.gz archives for darwin and linux (amd64 and arm64) to
 
 ## Quick start
 
-1. Create `~/.config/hh/config.toml` with at least one Source. `hh example-config` prints a sample with every setting at its default and every Source key, commented out; the same file is [`internal/config/config.example.toml`](internal/config/config.example.toml).
+1. Create `~/.config/hh/config.toml` with at least one Source. `hh example-config` prints a sample with every setting at its default and every Source key, commented out except one live `static` inventory Source that reads `~/inventory/*.ini`; the same file is [`internal/config/config.example.toml`](internal/config/config.example.toml).
 
    ```sh
    mkdir -p ~/.config/hh && hh example-config > ~/.config/hh/config.toml
@@ -59,7 +59,7 @@ Tagging `v*` publishes tar.gz archives for darwin and linux (amd64 and arm64) to
    hh config check    # render every Template against the Samples, offline; exit 1 on any problem
    ```
 
-   If the file is missing, `hh` prints its path and the `hh example-config` command, then exits.
+   You can skip this step: if there is no file at the default location, `hh` writes the Example config there, says so on stderr and carries on with it (edit its `static` Source to point at your hosts). A path you name with `--config` or `HH_CONFIG` is never created: `hh` prints it with the `hh example-config` command and exits 1.
 
 2. For GCP Sources, authenticate once: `gcloud auth application-default login`.
 

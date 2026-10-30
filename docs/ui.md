@@ -133,13 +133,13 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │ ╰─────────────╯
  │ +1 more sources                                   ← Overflow line (no room for another strip)
  │ gcp/etsy-prod sync failed 3h ago, last succeeded 2d ago: credentials expired…  ← Footer (only when there is a warning)
- │ enter: connect  esc: cancel                       ← Key hints
+ │ enter: connect  esc: cancel  ?: help              ← Key hints
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
 While a Sync is running (one you started with `hh sync`, one a run started in the background, or a scheduled one), the Stale warning in the Footer ends with `(syncing)`. The Picker looks every 2 seconds. When the Sync ends it reloads the Hosts, tiles and warning, and keeps the Selection on the same Host if it is still listed. If the Sync fails, the warning comes back without `(syncing)`. With nothing Stale, or with `warn_stale = false`, the Footer stays empty. `hh search` and `hh <query>` that do not open the Picker show nothing about it.
 
-Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row); then its stored rows in config order, with no sorting (a multi-valued one as a single row with its values joined by `, `). Rows that share a `group` draw in one nested box, placed where its first row sits, with the group as its heading and one key and value per line, styled like any other row (the Example config groups GCP's labels under `labels` and Relbase's `db`, `keyrange` and `tablet_type` under `database`).
+Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row); then its stored rows in config order, with no sorting (a multi-valued one as a single row with its values joined by `, `). A Row group counts as one row for the "+N more fields" line, and a group with no lines is left out. Rows that share a `group` draw in one nested box, placed where its first row sits, with the group as its heading and one key and value per line, styled like any other row (the Example config groups GCP's labels under `labels` and Relbase's `db`, `keyrange` and `tablet_type` under `database`).
 
 ![The Host detail of web-03, whose GCP tile has a labels Row group beside its Chef and inventory tiles, then of a Relbase host, whose tile has the database Row group.](assets/demos/nested_groups.gif)
 
@@ -216,10 +216,15 @@ Each tile is as wide as its content needs (badge, rows, Row groups, plus border 
 | Ctrl-D | delete the character under the Caret |
 | Up / Down (Ctrl-P / Ctrl-N) | move the Selection |
 | PgUp / PgDn | move the Selection by one page of Host list rows; stops at the first or last Host |
-| Tab | complete the Filter term at the Caret; see [Completion](#completion-box) |
+| Tab / Shift-Tab | complete the Filter term at the Caret, then step to the next / previous Choice; see [Completion](#completion-box) |
 | Enter | choose the Selection and Connect |
+| `?`, F1 | open the [Help box](#help-box) (`?` only while the Query is empty) |
 | Ctrl-T, F2 | open the [Theme modal](#theme-modal) |
 | Esc, Ctrl-C | cancel: "no host chosen", exit code 1 |
+
+## Help box
+
+`?` (while the Query is empty) or F1 opens the Help box over the Picker: a centred box titled "Keyboard shortcuts", listing the keys in four groups (Choose, Move, Complete, Edit the Query). It takes two columns when the terminal is wide enough and is cut to the lines that fit when it is short. The last Key hint reads `?: help` while the Query is empty and `F1: help` once something is typed, because `?` then goes into the Query; it is hidden while the Completion box is open. Esc, Ctrl-C, F1, `?` or `q` closes the box, and every other key does nothing while it is open.
 
 ## Theme modal
 
@@ -242,7 +247,7 @@ A Filter term is `field:value` or `field=value`. The two separators are intercha
 
 ## Completion box
 
-With `picker_autocomplete` on (the default), Tab completes the Filter term before the Caret, when the Caret is at the end of that term. A grid box under the Query line lists the choices, and the Host list previews the highlighted one. Nothing is offered while you type: `na` should find `name-01`, not offer `name:`.
+With `picker_autocomplete` on (the default), Tab completes the Filter term before the Caret, when the Caret is at the end of that term. A grid box under the Query line lists the choices (three columns of up to six rows, one page at a time), and the Host list previews the highlighted one. Nothing is offered while you type: `na` should find `name-01`, not offer `name:`.
 
 ![Tab offers every key, then the values of region: with counts that drop once policy_group:prod narrows the Hosts; with --no-picker-autocomplete, Tab opens no box.](assets/demos/picker_autocomplete.gif)
 
