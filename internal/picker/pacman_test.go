@@ -13,9 +13,9 @@ import (
 // matched, a pass is 20 steps: the ghost crosses in 10, Pac-Man enters 5 steps
 // behind it, and the wakes take 5 more to cool.
 const (
-	pacmanStepPhases = 2
-	pacmanPass       = 20
-	pacmanName       = "abcdefghij"
+	chaseStepPhases = 2
+	pacmanPass      = 20
+	pacmanName      = "abcdefghij"
 
 	redGhost  = "38;2;255;77;77m"
 	yellowPac = "38;2;255;216;102m"
@@ -32,7 +32,7 @@ func allMatched(s string) []bool {
 
 // pacmanRow is the Host list row for name at the given step of the chase.
 func pacmanRow(name string, marks []bool, width, step int) string {
-	return shapeRow(name, marks, width).draw(settings.HighlightPacman, step*pacmanStepPhases)
+	return shapeRow(name, marks, width).draw(settings.HighlightPacman, step*chaseStepPhases)
 }
 
 // glyphAt is the rune offset of glyph in the row's text, or -1.
@@ -192,15 +192,16 @@ func TestPacmanIsAFunctionOfThePhaseAndHoldsStillWithinAStep(t *testing.T) {
 	draw := func(phase int) string {
 		return shapeRow(pacmanName, marks, 10).draw(settings.HighlightPacman, phase)
 	}
-	for phase := 0; phase < 4*pacmanPass; phase += pacmanStepPhases {
-		if a, b := draw(phase), draw(phase+pacmanStepPhases-1); a != b {
-			t.Fatalf("phase %d and %d drew different frames", phase, phase+pacmanStepPhases-1)
+	for phase := 0; phase < 4*pacmanPass; phase += chaseStepPhases {
+		if a, b := draw(phase), draw(phase+chaseStepPhases-1); a != b {
+			t.Fatalf("phase %d and %d drew different frames", phase, phase+chaseStepPhases-1)
 		}
-		if draw(phase) != draw(phase) {
+		first := draw(phase)
+		if second := draw(phase); first != second {
 			t.Fatalf("phase %d: same phase drew different frames", phase)
 		}
 	}
-	if draw(0) == draw(pacmanStepPhases) {
+	if draw(0) == draw(chaseStepPhases) {
 		t.Error("a step did not move anything")
 	}
 }

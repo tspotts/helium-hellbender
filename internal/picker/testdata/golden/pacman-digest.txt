@@ -1,0 +1,5 @@
+# Golden frame of Model.View, generated from our own View, not a recording of an external tool.
+# ESC is written as ␛. Regenerate: go test ./internal/picker -run Golden -update
+# sha256 of View over the reporter-shaped set at Phase 0..199, per Layout
+stacked b5fa80e85a5f9eaec7dbd4abac05a4b89dab002707fd8a834694f60bc5e052c0
+side-by-side 16bf07c842e2f7988d62541ca86a49e3b46cf3eb82680558bc5fabdde0f4dd9a
