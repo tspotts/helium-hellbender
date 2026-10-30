@@ -617,3 +617,95 @@ func smoothstep(x float64) float64 {
 	x = clamp01(x)
 	return x * x * (3 - 2*x)
 }
+
+const (
+	pacmanGhost  = "#FF4D4D" // the ghost and the wake behind it
+	pacmanYellow = "#FFD866" // Pac-Man and the wake behind him
+
+	pacmanStepPhases = 2 // phases a cell: 160ms at the 80ms phase timer
+	pacmanLag        = 5 // steps after the ghost that Pac-Man enters
+	pacmanWake       = 4 // cells behind a glyph that glow and cool
+)
+
+// The chase's glyphs, all one cell wide: Pac-Man's mouth stays open and he
+// faces the way he goes.
+const (
+	pacmanRight = "ᗧ"
+	pacmanLeft  = "ᗤ"
+	ghostGlyph  = "ᗣ"
+)
+
+// renderPacman draws rs, a Host name, with a red ghost crossing the matched
+// characters only, from the first to the last, one match a step, and Pac-Man
+// crossing the same way pacmanLag steps behind it, his mouth always open and
+// facing the way he goes. The next pass runs the other way. The matches behind
+// each glyph glow red or yellow and cool back to steel blue over pacmanWake
+// matches; the glyphs replace the matched characters they stand on, so the
+// width never changes. Unmatched characters stay plain and are never covered,
+// and with no match there is no chase. Matched characters are bold steel blue.
+func renderPacman(rs []rune, marks []bool, phase int) string {
+	// at[i] is rune i's place among the matched characters, or -1.
+	at := make([]int, len(rs))
+	n := 0
+	for i := range rs {
+		at[i] = -1
+		if marks[i] {
+			at[i] = n
+			n++
+		}
+	}
+	if n == 0 {
+		return string(rs)
+	}
+	// One pass: the ghost crosses in n steps, Pac-Man enters pacmanLag steps
+	// behind it, and his wake takes pacmanWake more to cool; the extra step
+	// leaves the row plain before the next pass starts.
+	period := n + pacmanLag + pacmanWake + 1
+	step := phase / pacmanStepPhases
+	pass, t := step/period, step%period
+	dir := 1
+	if pass%2 == 1 {
+		dir = -1
+	}
+	place := func(k int) int {
+		if dir > 0 {
+			return k
+		}
+		return n - 1 - k
+	}
+	// The glyphs' places run on past the far end so a wake finishes cooling.
+	ghostAt, pacAt := place(t), place(t-pacmanLag)
+	pacOn := t >= pacmanLag
+	pacGlyph := pacmanRight
+	if dir < 0 {
+		pacGlyph = pacmanLeft
+	}
+	var b strings.Builder
+	for i, r := range rs {
+		if at[i] < 0 {
+			b.WriteRune(r)
+			continue
+		}
+		ghostBehind, pacBehind := (ghostAt-at[i])*dir, (pacAt-at[i])*dir
+		inGhost := ghostBehind > 0 && ghostBehind <= pacmanWake
+		inPac := pacOn && pacBehind > 0 && pacBehind <= pacmanWake
+		// A glyph pads to the width of the character it replaces, so a
+		// double-width one does not shift the rest of the row.
+		pad := func() string { return strings.Repeat(" ", max(runeCells(r)-1, 0)) }
+		// A glyph beats any wake, Pac-Man beats the ghost, and the fresher
+		// wake beats the older.
+		switch {
+		case pacOn && at[i] == pacAt:
+			b.WriteString(boldFg(pacmanYellow).Render(pacGlyph) + pad())
+		case at[i] == ghostAt:
+			b.WriteString(boldFg(pacmanGhost).Render(ghostGlyph) + pad())
+		case inPac && (!inGhost || pacBehind <= ghostBehind):
+			b.WriteString(boldFg(blend(pacmanYellow, shurikenSteel, float64(pacBehind-1)/pacmanWake)).Render(string(r)))
+		case inGhost:
+			b.WriteString(boldFg(blend(pacmanGhost, shurikenSteel, float64(ghostBehind-1)/pacmanWake)).Render(string(r)))
+		default:
+			b.WriteString(boldFg(shurikenSteel).Render(string(r)))
+		}
+	}
+	return b.String()
+}

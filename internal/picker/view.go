@@ -652,10 +652,13 @@ func highlight(s string, marks []bool, width int, hs settings.Highlight, phase i
 // drawRuns draws rs, already clipped, with the runes marked in marks in style
 // hs at animation step phase, then the "~" that says the text was cut.
 func drawRuns(rs []rune, marks []bool, cut bool, hs settings.Highlight, phase int) string {
-	if hs == settings.HighlightCursor || hs == settings.HighlightSpinline {
+	if hs == settings.HighlightCursor || hs == settings.HighlightSpinline || hs == settings.HighlightPacman {
 		render := renderCursor
-		if hs == settings.HighlightSpinline {
+		switch hs {
+		case settings.HighlightSpinline:
 			render = renderSpinline
+		case settings.HighlightPacman:
+			render = renderPacman
 		}
 		out := render(rs, marks, phase)
 		if cut {
