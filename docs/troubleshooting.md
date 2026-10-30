@@ -15,7 +15,7 @@ Back to the [README](../README.md). Start with `hh sources`: it shows per-Scope 
 | `unknown config keys: ...` | A key is misspelled, or belongs to a different Source `type`. |
 | A host is missing | Run `hh sources` to see per-Scope errors. Check `exclude_hosts`, Chef or Relbase `query` and GCP `include`/`exclude`. |
 | `hh sync` exits 5 | At least one Scope failed or was partial. `hh sources` shows which, and why. |
-| The stale warning keeps appearing | Run `hh sync`, set `auto_sync = true`, or raise `stale_after`. Turn the warning off with `warn_stale = false`. |
+| The stale warning keeps appearing | It names the Scope and the cause: "sync failed" means fix that cause, then run `hh sync`; "not synced since" means no Sync has failed but none has run (check the scheduler, or set `auto_sync = true`, or raise `stale_after`). See [when a scheduled sync fails](scheduled-sync.md#when-a-scheduled-sync-fails). Turn the warning off with `warn_stale = false`. |
 | Background Sync seems to do nothing | For `auto_sync`, read `~/.local/state/hh/sync.log`; it is overwritten on each run. For a scheduled job, read the log you redirected to (or `journalctl --user -u hh-sync.service`). |
 | The scheduled job fails but the same command works in your shell | Cron, launchd and systemd all start with a minimal `PATH`. Use absolute paths. Sync needs no tool on `PATH`, but GCP credentials are found through `HOME`, so check that the job's `HOME` is yours. |
 | `several matches` and exit 4 | There is no terminal for the picker. Refine the query or pipe `hh search --json`. |

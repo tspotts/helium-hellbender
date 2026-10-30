@@ -14,8 +14,8 @@ type loadResult struct {
 	hosts  []model.Host
 	scopes []cache.ScopeStatus
 	stale  func(model.ScopeKey) bool
-	// staleCount is the number of Scopes for which stale is true.
-	staleCount int
+	// warning is syncer.Freshness.Warning; empty when nothing is Stale.
+	warning string
 }
 
 // loadAll syncs on first run if the Cache is empty, then returns every merged
@@ -73,5 +73,5 @@ func (a *app) loadAll() (loadResult, int) {
 		a.spawnBackgroundSync()
 	}
 	markStale(merged, fresh.ScopeStale)
-	return loadResult{hosts: merged, scopes: scopes, stale: fresh.ScopeStale, staleCount: fresh.StaleCount()}, ExitOK
+	return loadResult{hosts: merged, scopes: scopes, stale: fresh.ScopeStale, warning: fresh.Warning()}, ExitOK
 }

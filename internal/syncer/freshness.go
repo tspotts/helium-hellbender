@@ -1,6 +1,9 @@
 package syncer
 
 import (
+	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
@@ -96,6 +99,78 @@ func (f *Freshness) StaleCount() int {
 		}
 	}
 	return n
+}
+
+// Warning is the one-line account of why cached data may be outdated, or ""
+// when no Scope is Stale. It names the most actionable Scope in full (a failed
+// Sync before a partial one before one that is only old, then the oldest last
+// success) and counts the rest. The CLI and the Picker both print it.
+func (f *Freshness) Warning() string {
+	var stale []model.ScopeKey
+	for _, k := range f.order {
+		if f.ScopeStale(k) {
+			stale = append(stale, k)
+		}
+	}
+	if len(stale) == 0 {
+		return ""
+	}
+	sort.SliceStable(stale, func(i, j int) bool {
+		a, b := f.scopes[stale[i]], f.scopes[stale[j]]
+		if ra, rb := warnRank(a.Status), warnRank(b.Status); ra != rb {
+			return ra < rb
+		}
+		return a.LastSuccess.Before(b.LastSuccess)
+	})
+	msg := f.describe(f.scopes[stale[0]])
+	if n := len(stale) - 1; n > 0 {
+		msg += fmt.Sprintf(" (+%d more; run `hh sources`)", n)
+	}
+	return msg
+}
+
+// warnRank orders Scope statuses for Warning: failed, then partial, then the
+// rest.
+func warnRank(status string) int {
+	switch status {
+	case model.StatusFailed:
+		return 0
+	case model.StatusPartial:
+		return 1
+	}
+	return 2
+}
+
+// describe is Warning's sentence for one Stale Scope.
+func (f *Freshness) describe(s cache.ScopeStatus) string {
+	name := s.Source + "/" + s.Scope
+	since := "never succeeded"
+	if !s.LastSuccess.IsZero() {
+		since = "last succeeded " + f.age(s.LastSuccess) + " ago"
+	}
+	cause := strings.Join(strings.Fields(s.Error), " ")
+	switch s.Status {
+	case model.StatusFailed:
+		return fmt.Sprintf("%s sync failed %s ago, %s: %s", name, f.age(s.LastAttempt), since, cause)
+	case model.StatusPartial:
+		return fmt.Sprintf("%s sync was partial %s ago, %s: %s", name, f.age(s.LastAttempt), since, cause)
+	}
+	if s.LastSuccess.IsZero() {
+		return name + " has never synced"
+	}
+	return fmt.Sprintf("%s not synced since %s ago", name, f.age(s.LastSuccess))
+}
+
+// age renders how long before now t was, in its largest whole unit.
+func (f *Freshness) age(t time.Time) string {
+	d := f.now.Sub(t)
+	switch {
+	case d >= 24*time.Hour:
+		return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
+	case d >= time.Hour:
+		return fmt.Sprintf("%dh", int(d/time.Hour))
+	}
+	return fmt.Sprintf("%dm", int(d/time.Minute))
 }
 
 // BackgroundWork reports whether a background Sync has anything to do: some
