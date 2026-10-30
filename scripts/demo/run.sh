@@ -75,7 +75,7 @@ else
 fi
 
 max="${DEMO_MAX_BYTES:-1500000}"
-style_max="${DEMO_STYLE_MAX_BYTES:-150000}"
+style_max="${DEMO_STYLE_MAX_BYTES:-175000}"
 outdir="${DEMO_OUT_DIR:-docs/assets/demos}"
 galdir="$outdir/highlight"
 mkdir -p "$outdir"

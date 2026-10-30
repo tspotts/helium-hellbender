@@ -12,12 +12,14 @@ Sleep 6750ms
 Type "clear"
 Enter
 
-Type "hh --picker-layout side-by-side --tile-flow columns web-01.prod"
+Type "hh --picker-layout side-by-side --tile-flow columns"
 Sleep 1800ms
 Enter
+Sleep 1800ms
+Type "web-01.prod"
 Sleep 7900ms
 Escape
-Sleep 700ms
+Sleep 1100ms
 Type "clear"
 Enter
 
