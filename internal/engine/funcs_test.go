@@ -37,6 +37,10 @@ func TestTemplateFunctions(t *testing.T) {
 		{"trim_suffix that does not match", `r={{ .n | trim_suffix ".internal" }}`, `{"n":"web1.corp"}`, "web1.corp"},
 		{"trim_suffix of absent", `r={{ .n | trim_suffix ".internal" }}`, `{}`, ""},
 
+		{"trim_prefix", `r={{ .n | trim_prefix "www." }}`, `{"n":"www.web1"}`, "web1"},
+		{"trim_prefix that does not match", `r={{ .n | trim_prefix "www." }}`, `{"n":"web1"}`, "web1"},
+		{"trim_prefix of absent", `r={{ .n | trim_prefix "www." }}`, `{}`, ""},
+
 		{"replace", `r={{ .n | replace "." "-" }}`, `{"n":"a.b.c"}`, "a-b-c"},
 		{"replace of absent", `r={{ .n | replace "." "-" }}`, `{}`, ""},
 
