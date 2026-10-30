@@ -16,7 +16,7 @@ Type "clear"
 Enter
 Show
 
-Type "head -4 $HOME/excluding.toml"
+Type "grep -B2 -A1 exclude_hosts $HOME/excluding.toml"
 Sleep 1100ms
 Enter
 Sleep 5600ms
