@@ -79,8 +79,10 @@ type Model struct {
 	Matches  []model.Host
 	Cursor   int
 	Footer   string // e.g. the stale warning; empty for none
-	CaretOn  bool   // draw the query's caret; the driver blinks it
-	HelpOpen bool   // the Help box is drawn over the Picker and takes the keys
+	Syncing  bool   // a Sync is running; the Footer says so
+	Sync     *SyncWatch
+	CaretOn  bool // draw the query's caret; the driver blinks it
+	HelpOpen bool // the Help box is drawn over the Picker and takes the keys
 
 	// Options are the resolved enum settings; the zero value is the defaults.
 	Options settings.PickerOptions
