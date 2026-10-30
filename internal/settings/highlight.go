@@ -50,6 +50,7 @@ const (
 	HighlightSpinline            // animated: a green ─ \ │ / spinner bouncing along the matched text, turning as it goes
 	HighlightBlackhole           // animated: the match is pulled apart toward its middle, redshifts, goes dark and leaves one star
 	HighlightFade                // animated: the match slowly darkens from white to dark grey, then brightens again
+	HighlightPacman              // animated: Pac-Man chases a red ghost across the match, both leaving a glowing wake
 
 	// highlightCount ends the list; it is not a Highlight.
 	highlightCount
@@ -102,6 +103,7 @@ var highlightNames = [highlightCount]string{
 	HighlightSpinline:  "spinline",
 	HighlightBlackhole: "blackhole",
 	HighlightFade:      "fade",
+	HighlightPacman:    "pacman",
 }
 
 // String is the Highlight's picker_highlight name; empty for a value that is not a Highlight.

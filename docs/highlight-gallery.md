@@ -268,3 +268,9 @@ A fall into a black hole, about every two seconds. The match brightens from blue
 The whole match in one bold colour that slowly darkens from white to dark grey over about three seconds, then brightens again quickly. At its darkest the match is hard to see on a dark theme. Unmatched characters are never touched.
 
 ![picker_highlight = "fade"](assets/demos/highlight/fade.gif)
+
+### `"pacman"`
+
+A red ghost (`ᗣ`) crosses the matched characters from left to right, and about a second later Pac-Man (`ᗧ`, mouth always open) follows it. The few characters behind each glow red or yellow and cool back to blue. Then the same again from right to left, the two directions taking turns. The glyphs replace the characters under them but the width never changes, and nothing outside the first to last match is touched. Source tiles show the blue, underlined, without the chase.
+
+![picker_highlight = "pacman"](assets/demos/highlight/pacman.gif)

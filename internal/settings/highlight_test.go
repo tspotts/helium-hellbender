@@ -14,8 +14,8 @@ func TestHighlightNamesAreTheDocumentedList(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(recordedHighlightNames, ",") {
 		t.Errorf("HighlightNames = %v", got)
 	}
-	if len(got) != 41 {
-		t.Errorf("%d highlight names, want 41", len(got))
+	if len(got) != 42 {
+		t.Errorf("%d highlight names, want 42", len(got))
 	}
 }
 
