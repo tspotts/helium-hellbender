@@ -1,5 +1,7 @@
 # Native GCP credentials: read Application Default Credentials directly, no gcloud
 
+Status: Accepted
+
 The GCP Source already called the Compute and Resource Manager APIs in-process; only the access token came from `gcloud auth application-default print-access-token`. It will now read the user's Application Default Credentials itself and exchange them at Google's token endpoint, like the Chef Source signs its own requests (ADR 0002). `hh` no longer needs `gcloud` installed, or on the `PATH` of a cron, launchd or systemd job, to Sync a GCP Scope. The Observations, Scope and `quota_project` handling are unchanged, so an upgrade does not make a GCP Scope Stale and the config needs no edit.
 
 Decisions that are hard to reverse and surprising without context:

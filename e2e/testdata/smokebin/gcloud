@@ -1,3 +1,4 @@
 #!/bin/sh
+# UNVERIFIED: guessed shape (the real gcloud may print more than the token)
 [ "$1 $2 $3" = "auth application-default print-access-token" ] || exit 9
 echo fake-adc-token

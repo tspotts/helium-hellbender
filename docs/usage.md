@@ -24,11 +24,45 @@ hh search --json policy_group:prod  # machine-readable output
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
+hh sources --json          # the same, machine-readable
+hh sample chef             # fetch a Source live and save a Sample of its first Hosts
+hh config check            # render every Template against the Samples, offline
 hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
 hh example-config          # print a sample config.toml with every setting
+hh --help                  # the commands and flags (-h works too)
 hh --version
 ```
+
+`hh sync --background` is internal: it is how `auto_sync` starts a detached Sync, and you do not run it yourself. `hh sample` and `hh config check` are described under [Files and environment](configuration.md#files-and-environment).
+
+`hh sources --json` prints an array with one object for each Source, with its Scopes nested:
+
+```json
+[
+  {
+    "name": "chef",
+    "type": "chef",
+    "stale": false,
+    "hosts": 2179,
+    "last_sync": "2026-10-30T13:20:06-04:00",
+    "last_duration_ms": 8960,
+    "scopes": [
+      {
+        "scope": "chef",
+        "status": "ok",
+        "stale": false,
+        "hosts": 2179,
+        "last_attempt": "2026-10-30T13:20:06-04:00",
+        "last_sync": "2026-10-30T13:20:06-04:00",
+        "last_duration_ms": 8960
+      }
+    ]
+  }
+]
+```
+
+A Source's `last_sync` is the oldest last success across its Scopes and its `last_duration_ms` the sum of theirs; either is `null` when unknown. A Scope's `last_sync` is `null` if it has never succeeded, and its `error` is present only when its last Sync failed.
 
 Every `[settings]` key also has a flag that replaces it for one run, before or after the command:
 
@@ -55,7 +89,7 @@ eval "$(hh completion zsh)"    # ~/.zshrc
 eval "$(hh completion bash)"   # ~/.bashrc
 ```
 
-Host names come from the Cache only, so TAB never starts a Sync, calls GCP, Chef, Relbase or an inventory, or prints a warning. With no Cache yet it offers nothing. At most 300 Hosts are offered, matched by prefix. If you `alias hh=hstr`, run `unalias hh` first.
+The scripts offer only subcommands and flags. They never read the config or the Cache, so TAB never starts a Sync, calls GCP, Chef, Relbase or an inventory, or prints a warning, and Host names are not completed (see [ADR 0001](adr/0001-hand-written-shell-completion.md)). If you `alias hh=hstr`, run `unalias hh` first.
 
 ## Queries
 
@@ -64,7 +98,7 @@ A query is split on whitespace into terms, and a Host must satisfy every term.
 **Filter terms** name a field and a value, as `key:value` or `key=value`. The first `:` or `=` splits the field from the value, so `policy=a:b` has the value `a:b` and `url:http://x=y` has the value `http://x=y`. A term with no separator, an empty field or an empty value is a free term instead.
 
 - Built-in keys: `name` (the name or an alias), `addr`, `address` and `ip` (any address) and `source` (a Source's name or type). A built-in key wins over a row label with the same name.
-- Any other key matches the label of a row a Source's tile shows (a name and one or more values; a term matches a row if it matches any one of its values), such as `policy_group:prod`, `ansible_user:deploy`, `db_class:etsy_certs` or `tablet_type=master`. `-`, `_` and `.` count as the same separator in a key, and a key matches the end of a longer one by whole dot-separated segments: `policy-name` and `policy_name` both find the row `policy_name`. A Source adds no prefix to its keys: the keys are the labels of the lines of the `tile` Template in your config (the Example config's, printed by `hh example-config`, give Chef's `platform_version`, `policy_group` and `policy_name`, an inventory's `group`, and so on; see [configuration.md](configuration.md#source)), and the Host detail draws the rows as stored.
+- Any other key matches the label of a row a Source's tile shows (a name and one or more values; a term matches a row if it matches any one of its values), such as `policy_group:prod`, `ansible_user:deploy`, `db_class:etsy_certs` or `tablet_type=master`. A row's key is its label with case folded and each whitespace character, `:` and `=` turned into `_`, so a row labelled `Machine type` answers to `machine_type`. `-`, `_` and `.` count as the same separator in a key, and a key matches the end of a longer one by whole dot-separated segments: `policy-name` and `policy_name` both find the row `policy_name`. A Source adds no prefix to its keys: the keys are the labels of the lines of the `tile` Template in your config (the Example config's, printed by `hh example-config`, give Chef's `platform_version`, `policy_group` and `policy_name`, an inventory's `group`, and so on; see [configuration.md](configuration.md#source)), and the Host detail draws the rows as stored.
 - Values match case-insensitively as substrings, except `source`, which matches the whole value. End a value with `$` to require a whole-value match for any key: `name:web1$`, `environment:prod$` (without it, `environment:prod` also finds `preprod`).
 - A key that no built-in key or row label in the Cache has is reported on stderr, with the nearest known key when one is close: `hh: unknown filter key "policy-nmae" (did you mean "policy_name"?)`. The picker shows the same wording (without the `hh: ` prefix) on the query line once the term has a separator and a value character. An empty Cache reports nothing.
 
@@ -122,8 +156,11 @@ A Host has a name, aliases, addresses and `sources` (plus `"unaddressed": true` 
 | Type, Backspace, Delete | Edit the query; the search re-runs on every edit |
 | Up / Down, Ctrl-P / Ctrl-N | Move the selection |
 | PgUp / PgDn | Move the selection by one page; stops at the first or last host |
-| Enter | Connect to the selected host |
-| Esc, Ctrl-C | Cancel (exit 1) |
+| Enter | Connect to the selected host (or accept the highlighted Choice while the Completion box is open) |
+| Tab / Shift-Tab | Complete the Filter term at the caret, then step to the next / previous Choice |
+| Esc, Ctrl-C | Cancel (exit 1); Esc first closes the Completion box |
+| `?` or F1 | Open the Help box, a list of these keys (`?` only while the query is empty; the last Key hint reads `?: help`, or `F1: help` once you have typed) |
+| Ctrl-T / F2 | Open the [Theme modal](ui.md#theme-modal) |
 | Ctrl-W | Delete the previous term |
 | Ctrl-D | Delete the character under the caret |
 | Ctrl-U / Ctrl-K | Delete to the start / end of the line |

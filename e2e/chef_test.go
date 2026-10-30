@@ -279,6 +279,7 @@ func TestChefSourceCapturesNodeFields(t *testing.T) {
 func TestChefSourceKeepsNodesWithNullAttributes(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
+	// UNVERIFIED: guessed shape (nodes with null attributes)
 	e.fakeChef(
 		map[string]any{"name": "async-worker.example.test", "fqdn": nil, "ipaddress": "192.0.2.37", "platform": nil, "chef_environment": "stable", "run_list": []string{"recipe[base_init::default]"}, "tags": []string{}},
 		map[string]any{"name": "ubuntu-builder.example.test", "fqdn": nil, "ipaddress": nil, "platform": nil, "chef_environment": "stable", "run_list": []string{}, "tags": []string{}},
@@ -514,6 +515,7 @@ func TestChefWrongCAViaSSLCAFileFailsWithAHint(t *testing.T) {
 	}
 }
 
+// UNVERIFIED: guessed shape (generated nodes with only name, fqdn, ipaddress)
 func chefNodes(n int) []map[string]any {
 	var nodes []map[string]any
 	for i := 0; i < n; i++ {
@@ -577,6 +579,7 @@ func TestChefToleratesATotalThatChangesBetweenPages(t *testing.T) {
 func TestChefRowWithNoNameIsDroppedNotFailed(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
+	// UNVERIFIED: guessed shape (nodes missing attributes)
 	e.fakeChef(
 		map[string]any{"name": "a", "fqdn": "a.example.com"},
 		map[string]any{"name": "b", "fqdn": "b.example.com"},

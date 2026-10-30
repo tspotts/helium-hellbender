@@ -142,7 +142,7 @@ func TestNoConfigAtTheDefaultPathWritesTheExampleConfig(t *testing.T) {
 	e := newEnv(t)
 	r := e.run("sources")
 	path := filepath.Join(e.root, "xdg-config", "hh", "config.toml")
-	contains(t, r.stderr, "wrote a default config to "+path)
+	contains(t, r.stderr, "wrote the Example config to "+path)
 	notContains(t, r.stderr, "no config file found")
 	got, err := os.ReadFile(path)
 	if err != nil {
@@ -151,7 +151,7 @@ func TestNoConfigAtTheDefaultPathWritesTheExampleConfig(t *testing.T) {
 	if string(got) != config.Example {
 		t.Error("the config written is not the example config")
 	}
-	if again := e.run("sources"); strings.Contains(again.stderr, "wrote a default config") {
+	if again := e.run("sources"); strings.Contains(again.stderr, "wrote the Example config") {
 		t.Errorf("a second run wrote the config again: %q", again.stderr)
 	}
 }

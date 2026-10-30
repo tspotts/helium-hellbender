@@ -260,8 +260,8 @@ func TestViewDrawsOneTilePerSource(t *testing.T) {
 	if strings.Count(v, "STALE") != 1 {
 		t.Errorf("only the stale Source's tile is badged:\n%s", v)
 	}
-	if strings.Count(v, "╭") != 3 { // two Source tiles plus gcp's labels sub-tile
-		t.Errorf("want two tiles and a sub-tile:\n%s", v)
+	if strings.Count(v, "╭") != 3 { // two Source tiles plus gcp's labels Row group
+		t.Errorf("want two tiles and a Row group:\n%s", v)
 	}
 }
 
@@ -460,7 +460,7 @@ func TestViewDrawsLabelsInTheirOwnSubTile(t *testing.T) {
 	var in bool
 	for _, line := range strings.Split(v, "\n") {
 		if strings.Contains(line, "team storage") {
-			in = strings.Count(line, "│") >= 4 // outer tile edge plus the sub-tile's own edges
+			in = strings.Count(line, "│") >= 4 // outer tile edge plus the Row group's own edges
 		}
 	}
 	if !in {
@@ -784,7 +784,7 @@ func TestViewDrawsAMultiValuedAttributeAsOneRowAndGivesNoLabelsGroupToANonGCPTil
 		t.Errorf("want one group row holding both values:\n%s", v)
 	}
 	if strings.Contains(v, "labels") || strings.Count(v, "╭") != 1 {
-		t.Errorf("a tile with no Labels draws no Labels group:\n%s", v)
+		t.Errorf("a tile with no Labels draws no Row group:\n%s", v)
 	}
 }
 

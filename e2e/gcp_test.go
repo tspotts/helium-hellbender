@@ -72,6 +72,7 @@ func newFakeGCP(t *testing.T) *fakeGCP {
 			st, body := f.status[r.URL.Path], f.body[r.URL.Path]
 			f.mu.Unlock()
 			if st == 0 {
+				// UNVERIFIED: guessed shape (empty /v3 list)
 				st, body = 200, "{}"
 			}
 			w.WriteHeader(st)
@@ -114,6 +115,7 @@ func gcpInstance(name, zone, ip, env string) string {
 
 // gcpInstanceIn is an instance of the project, which its zone URL names; the
 // Example's host_name reads the project from there.
+// UNVERIFIED: guessed shape (instance and aggregated list, zone URL shortened)
 func gcpInstanceIn(project, name, zone, ip, env string) string {
 	return fmt.Sprintf(`{"name":%q,"status":"RUNNING","zone":"https://x/projects/%s/zones/%s","labels":{"env":%q},"networkInterfaces":[{"networkIP":%q}]}`,
 		name, project, zone, env, ip)
