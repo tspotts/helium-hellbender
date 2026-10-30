@@ -12,6 +12,7 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/connect"
+	"github.com/tspotts/helium-hellbender/internal/lock"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/picker"
 	"github.com/tspotts/helium-hellbender/internal/search"
@@ -36,6 +37,24 @@ var (
 		return loaded.warning
 	}
 )
+
+// pickerData is what the Picker takes from one read of the Cache.
+func (a *app) pickerData(loaded loadResult) picker.Reloaded {
+	// The Vocabulary is built on the first Tab, so a Picker that never
+	// completes (or has it off until the Theme modal turns it on) pays nothing.
+	var vocab *search.Vocabulary
+	return picker.Reloaded{
+		Search: func(q string) []model.Host { return searchHosts(loaded.hosts, q) },
+		Hint:   unknownKeyHinter(loaded.hosts),
+		Complete: func(term, rest string) []search.Completion {
+			if vocab == nil {
+				vocab = search.NewVocabulary(loaded.hosts)
+			}
+			return vocab.CompleteIn(term, rest)
+		},
+		Footer: staleFooter(a, loaded),
+	}
+}
 
 var userAtQuery = regexp.MustCompile(`^([^@\s:]+)@(\S.*)$`)
 
@@ -106,22 +125,26 @@ func (a *app) cmdConnect(args []string) int {
 			writeTable(a.out, hosts)
 			return ExitMany
 		}
-		m := picker.New(func(q string) []model.Host { return searchHosts(loaded.hosts, q) }, strings.Join(terms, " "))
+		data := a.pickerData(loaded)
+		m := picker.New(data.Search, strings.Join(terms, " "))
 		pickerRan = true
 		m.Options = a.cfg.Settings.PickerOptions()
-		m.Footer = staleFooter(a, loaded)
-		m.SetHint(unknownKeyHinter(loaded.hosts))
+		m.Footer = data.Footer
+		m.SetHint(data.Hint)
 		m.SaveTheme = a.saveTheme
-		// The Vocabulary is built on the first Tab, so a Picker that never
-		// completes (or has it off until the Theme modal turns it on) pays nothing.
-		var vocab *search.Vocabulary
-		m.SetComplete(func(term, rest string) []search.Completion {
-			if vocab == nil {
-				vocab = search.NewVocabulary(loaded.hosts)
-			}
-			return vocab.CompleteIn(term, rest)
-		})
+		m.SetComplete(data.Complete)
 		m.SetAutocomplete(a.cfg.Settings.PickerAutocomplete)
+		m.Sync = &picker.SyncWatch{
+			Probe:   func() bool { return lock.Held(lockPath()) },
+			Spawned: loaded.spawned,
+			Reload: func() (picker.Reloaded, error) {
+				reread, _, err := a.readCache()
+				if err != nil {
+					return picker.Reloaded{}, err
+				}
+				return a.pickerData(reread), nil
+			},
+		}
 		act, err := runPicker(m)
 		if err != nil || act.Kind != picker.ActionChoose {
 			fmt.Fprintln(a.err, "hh: no host chosen")
