@@ -623,7 +623,6 @@ func smoothstep(x float64) float64 {
 }
 
 const (
-	pacmanBase   = "#888888" // unmatched characters inside the match, where a wake cools to
 	pacmanGhost  = "#FF4D4D" // the ghost and the wake behind it
 	pacmanYellow = "#FFD866" // Pac-Man and the wake behind him
 
@@ -641,27 +640,27 @@ const (
 )
 
 // renderPacman draws rs, a Host name, with a red ghost crossing the matched
-// characters from the first to the last, one cell a step, and Pac-Man crossing
-// the same way pacmanLag steps behind it, his mouth always open and facing the
-// way he goes. The next pass runs the other way. The cells behind each glyph
-// glow red or yellow and cool back to their own colour over pacmanWake cells;
-// the glyphs replace the characters under them and nothing outside the first
-// to last match is touched, so the width never changes. With no match there is
-// no chase. Matched characters are bold steel blue.
+// characters only, from the first to the last, one match a step, and Pac-Man
+// crossing the same way pacmanLag steps behind it, his mouth always open and
+// facing the way he goes. The next pass runs the other way. The matches behind
+// each glyph glow red or yellow and cool back to steel blue over pacmanWake
+// matches; the glyphs replace the matched characters they stand on, so the
+// width never changes. Unmatched characters stay plain and are never covered,
+// and with no match there is no chase. Matched characters are bold steel blue.
 func renderPacman(rs []rune, marks []bool, phase int) string {
-	lo, hi := -1, -1
+	// at[i] is rune i's place among the matched characters, or -1.
+	at := make([]int, len(rs))
+	n := 0
 	for i := range rs {
+		at[i] = -1
 		if marks[i] {
-			if lo < 0 {
-				lo = i
-			}
-			hi = i
+			at[i] = n
+			n++
 		}
 	}
-	if lo < 0 {
+	if n == 0 {
 		return string(rs)
 	}
-	n := hi - lo + 1
 	// One pass: the ghost crosses in n steps, Pac-Man enters pacmanLag steps
 	// behind it, and his wake takes pacmanWake more to cool; the extra step
 	// leaves the row plain before the next pass starts.
@@ -672,14 +671,14 @@ func renderPacman(rs []rune, marks []bool, phase int) string {
 	if pass%2 == 1 {
 		dir = -1
 	}
-	cell := func(k int) int {
+	place := func(k int) int {
 		if dir > 0 {
-			return lo + k
+			return k
 		}
-		return hi - k
+		return n - 1 - k
 	}
-	// The glyphs' positions run on past the far end so a wake finishes cooling.
-	ghostAt, pacAt := cell(t), cell(t-pacmanLag)
+	// The glyphs' places run on past the far end so a wake finishes cooling.
+	ghostAt, pacAt := place(t), place(t-pacmanLag)
 	pacOn := t >= pacmanLag
 	pacGlyph := pacmanRight
 	if dir < 0 {
@@ -687,33 +686,29 @@ func renderPacman(rs []rune, marks []bool, phase int) string {
 	}
 	var b strings.Builder
 	for i, r := range rs {
-		ghostBehind, pacBehind := (ghostAt-i)*dir, (pacAt-i)*dir
+		if at[i] < 0 {
+			b.WriteRune(r)
+			continue
+		}
+		ghostBehind, pacBehind := (ghostAt-at[i])*dir, (pacAt-at[i])*dir
 		inGhost := ghostBehind > 0 && ghostBehind <= pacmanWake
 		inPac := pacOn && pacBehind > 0 && pacBehind <= pacmanWake
-		base := pacmanBase
-		if marks[i] {
-			base = shurikenSteel
-		}
 		// A glyph pads to the width of the character it replaces, so a
 		// double-width one does not shift the rest of the row.
 		pad := func() string { return strings.Repeat(" ", max(runeCells(r)-1, 0)) }
-		// Outside the match nothing is touched; a glyph beats any wake, Pac-Man
-		// beats the ghost, and the fresher wake beats the older.
+		// A glyph beats any wake, Pac-Man beats the ghost, and the fresher
+		// wake beats the older.
 		switch {
-		case i < lo || i > hi:
-			b.WriteRune(r)
-		case pacOn && i == pacAt:
+		case pacOn && at[i] == pacAt:
 			b.WriteString(boldFg(pacmanYellow).Render(pacGlyph) + pad())
-		case i == ghostAt:
+		case at[i] == ghostAt:
 			b.WriteString(boldFg(pacmanGhost).Render(ghostGlyph) + pad())
 		case inPac && (!inGhost || pacBehind <= ghostBehind):
-			b.WriteString(boldFg(blend(pacmanYellow, base, float64(pacBehind-1)/pacmanWake)).Render(string(r)))
+			b.WriteString(boldFg(blend(pacmanYellow, shurikenSteel, float64(pacBehind-1)/pacmanWake)).Render(string(r)))
 		case inGhost:
-			b.WriteString(boldFg(blend(pacmanGhost, base, float64(ghostBehind-1)/pacmanWake)).Render(string(r)))
-		case marks[i]:
-			b.WriteString(boldFg(shurikenSteel).Render(string(r)))
+			b.WriteString(boldFg(blend(pacmanGhost, shurikenSteel, float64(ghostBehind-1)/pacmanWake)).Render(string(r)))
 		default:
-			b.WriteRune(r)
+			b.WriteString(boldFg(shurikenSteel).Render(string(r)))
 		}
 	}
 	return b.String()
