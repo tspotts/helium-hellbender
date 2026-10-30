@@ -363,7 +363,7 @@ func (m Model) sideBySide(q search.Query, width, room int, head, tail []string) 
 // tile fits. It has no caption of its own; the Selection row names the Host.
 func (m Model) detail(h model.Host, width, budget int, q search.Query) []string {
 	tiles := sourceTiles(h)
-	key := layoutKey(tiles, width, budget, m.Options.TileFlow, m.Query, m.Options.Highlight)
+	key := layoutKey(tiles, width, budget, m.Options.TileFlow, m.shownQuery(), m.Options.Highlight)
 	draw := m.highlight
 	return m.layouts.detailLines(key, m.Phase, func(rec *runRecorder) []string {
 		hl := func(f search.Field, value string, room int) string {
