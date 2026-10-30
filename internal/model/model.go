@@ -21,7 +21,7 @@ func ValidKind(k string) bool {
 	return k == KindInternal || k == KindExternal || k == KindName
 }
 
-// Values are the one or more values of an Attribute. They are a JSON string
+// Values are the one or more values of a Tile row. They are a JSON string
 // when there is one value and a JSON array when there are several.
 type Values []string
 
@@ -133,7 +133,7 @@ func AddressOfKey(key string) (Address, bool) {
 	return Address{}, false
 }
 
-// Observation is one Source's record of a Host, tagged with Source and Scope.
+// Observation is one Source's account of a Host, tagged with Source and Scope.
 //
 // The Template engine renders it: Keys are its Merge keys (Merge links
 // Observations through them alone), Addresses the Keys that are an IP address

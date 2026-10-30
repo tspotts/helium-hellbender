@@ -27,6 +27,26 @@ func goEnv(t *testing.T) []string {
 	return out
 }
 
+func TestSmokeEtsyRefusesWithoutOptIn(t *testing.T) {
+	t.Parallel()
+	bin := t.TempDir()
+	ran := filepath.Join(bin, "make-ran")
+	fake := "#!/bin/sh\ntouch '" + ran + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "make"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(filepath.Join(repoRoot(t), "scripts/smoke-etsy.sh"))
+	cmd.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("smoke-etsy.sh ran without HH_LIVE=1:\n%s", out)
+	}
+	contains(t, string(out), "HH_LIVE=1")
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("smoke-etsy.sh reached make without the opt-in")
+	}
+}
+
 // smokeChefEnv is the credentials the smoke script's Chef section takes (the
 // chefrecord variables) for the fake Chef Server f.
 func smokeChefEnv(t *testing.T, f *chefFake) []string {

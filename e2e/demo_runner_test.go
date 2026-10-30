@@ -78,3 +78,18 @@ func TestDemoRunnerReusesItsOwnScratchDir(t *testing.T) {
 		t.Error("old scratch contents survived the rebuild")
 	}
 }
+
+func TestDemoEnvRefusesWithoutOptIn(t *testing.T) {
+	t.Parallel()
+	dir, keep := foreignDir(t)
+	cmd := exec.Command(filepath.Join(repoRoot(t), "scripts/demo/env.sh"), dir, "/nonexistent/hh")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("env.sh ran without HH_DEMOS=1:\n%s", out)
+	}
+	contains(t, string(out), "HH_DEMOS=1")
+	if _, err := os.Stat(keep); err != nil {
+		t.Errorf("env.sh touched DIR without the opt-in: %v", err)
+	}
+}

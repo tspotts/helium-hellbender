@@ -46,7 +46,7 @@ func TestDemoEnvHasAllFourSourcesAndSyncsOffline(t *testing.T) {
 }
 
 // The detail view of a host that Chef, inventory and GCP all observe shows
-// three tiles, and the GCP one carries Labels (the Labels group).
+// three tiles, and the GCP one carries Labels (a Row group).
 func TestDemoGCPHostsShowChefInventoryAndGCPTiles(t *testing.T) {
 	t.Parallel()
 	merged := 0
@@ -150,7 +150,7 @@ func TestDemoEnvServesGCPThroughADCFileAndEndpointOverride(t *testing.T) {
 }
 
 // The nested_groups demo is the picture of both nested boxes: a host whose
-// GCP tile has a Labels group, and a Relbase host's Attribute group.
+// GCP tile has a Row group of Labels, and a Relbase host's tile has one for its database.
 func TestNestedGroupsDemoShowsBothBoxesAndIsLinkedFromDocs(t *testing.T) {
 	t.Parallel()
 	tape, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/assets/demos/nested_groups.tape"))

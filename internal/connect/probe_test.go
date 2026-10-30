@@ -155,6 +155,32 @@ func TestProbeSSHConfigMatrix(t *testing.T) {
 	}
 }
 
+func TestProbeArgv(t *testing.T) {
+	cases := []struct {
+		name        string
+		queryUser   string
+		passthrough []string
+		want        []string
+	}{
+		{"bare name ends options with --", "", nil,
+			[]string{"ssh", "-G", "--", "web"}},
+		{"user@ prefixes the target", "alice", nil,
+			[]string{"ssh", "-G", "--", "alice@web"}},
+		{"passthrough follows the target and drops --", "", []string{"-J", "bastion"},
+			[]string{"ssh", "-G", "web", "-J", "bastion"}},
+		{"user@ and passthrough together", "alice", []string{"-l", "carol", "-p", "2200"},
+			[]string{"ssh", "-G", "alice@web", "-l", "carol", "-p", "2200"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := probeArgv("web", c.queryUser, c.passthrough)
+			if strings.Join(got, "\x00") != strings.Join(c.want, "\x00") {
+				t.Errorf("got %q want %q", got, c.want)
+			}
+		})
+	}
+}
+
 func countingProbe(p ProbeFunc, n *int) ProbeFunc {
 	return func(argv []string) ([]byte, error) { *n++; return p(argv) }
 }

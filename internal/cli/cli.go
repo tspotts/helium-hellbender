@@ -136,7 +136,7 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			fmt.Fprintf(stderr, "hh: no config file found at %s, and writing one failed: %v\n", path, err)
 			return ExitError
 		}
-		fmt.Fprintf(stderr, "hh: wrote a default config to %s; add your Sources to it\n", path)
+		fmt.Fprintf(stderr, "hh: wrote the Example config to %s; add your Sources to it\n", path)
 		cfg, err = config.Load(path)
 	}
 	if errors.Is(err, config.ErrNotFound) {

@@ -133,6 +133,7 @@ func fakeProbe(t *testing.T, matchName string) *[]string {
 	var probed []string
 	old := probeSSH
 	probeSSH = func(argv []string) ([]byte, error) {
+		// UNVERIFIED: guessed shape (a short `ssh -G` output)
 		// argv is ssh -G ... <name>; the name is the last non-passthrough arg.
 		name := argv[len(argv)-1]
 		probed = append(probed, name)

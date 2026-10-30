@@ -10,7 +10,8 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
-const disabledAPIBody = `{"error":{"code":403,"message":"Compute Engine API has not been used in project 123 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/compute.googleapis.com/overview?project=123",
+// UNVERIFIED: guessed shape (the three error bodies below)
+const disabledAPIBody =`{"error":{"code":403,"message":"Compute Engine API has not been used in project 123 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/compute.googleapis.com/overview?project=123",
 "errors":[{"message":"Compute Engine API has not been used in project 123 before or it is disabled.","domain":"usageLimits","reason":"accessNotConfigured","extendedHelp":"https://console.developers.google.com"}],
 "status":"PERMISSION_DENIED",
 "details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"SERVICE_DISABLED","domain":"googleapis.com"}]}}`
@@ -73,7 +74,8 @@ func TestPersistentRateLimitFailsAsRateLimitedNotNoAccess(t *testing.T) {
 
 func TestOtherStatusesFailWithMessage(t *testing.T) {
 	f := newFake(t)
-	f.json(instancesPath("proj-a"), 404, `{"error":{"code":404,"message":"The resource 'projects/proj-a' was not found"}}`)
+	// UNVERIFIED: guessed shape (404 body)
+	f.json(instancesPath("proj-a"), 404,`{"error":{"code":404,"message":"The resource 'projects/proj-a' was not found"}}`)
 	sc := fetchOne(t, f)
 	if sc.Status != model.StatusFailed || !strings.Contains(sc.Err, "404") || !strings.Contains(sc.Err, "was not found") {
 		t.Errorf("%+v", sc)

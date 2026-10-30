@@ -78,7 +78,7 @@ func parseFilter(t string) (filter, bool) {
 const (
 	tierNameSubstring   = iota // substring of the name or an alias
 	tierNameSubsequence        // subsequence of the name or an alias
-	tierMetaSubstring          // substring of an address, row, Source or Attribute
+	tierMetaSubstring          // substring of an address, row or Source
 	tierNameTypo               // within one edit of part of the name or an alias
 )
 

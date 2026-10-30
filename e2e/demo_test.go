@@ -62,7 +62,7 @@ func demoShellIn(t *testing.T, dir, script string, extraEnv ...string) (string, 
 	root := repoRoot(t)
 	cmd := exec.Command("sh", "-c", `eval "$("$ROOT/scripts/demo/env.sh" "$DIR" "$HH")" && `+script)
 	cmd.Env = append([]string{
-		"ROOT=" + root, "DIR=" + dir, "HH=" + binPath,
+		"ROOT=" + root, "DIR=" + dir, "HH=" + binPath, "HH_DEMOS=1",
 		"PATH=" + os.Getenv("PATH"), "HOME=/nonexistent-real-home",
 		"DEMO_CHEF_BIN=" + demoChefBin(t),
 		"DEMO_GCP_BIN=" + demoFakeBin(t, "gcp"),
