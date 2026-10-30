@@ -52,7 +52,7 @@ func NewFreshness(cfg *config.Config, scopes []cache.ScopeStatus, now time.Time)
 }
 
 // ScopeStale reports whether a Scope is Stale: older than its threshold, its
-// last Sync failed or was partial, or its Source's Exclusion, query or url
+// last Sync failed, or its Source's Exclusion, query or url
 // changed since. A Scope not in the Cache is not Stale.
 func (f *Freshness) ScopeStale(k model.ScopeKey) bool {
 	s, ok := f.scopes[k]
@@ -103,8 +103,7 @@ func (f *Freshness) StaleCount() int {
 
 // Warning is the one-line account of why cached data may be outdated, or ""
 // when no Scope is Stale. It names the most actionable Scope in full (a failed
-// Sync before a partial one before one that is only old, then the oldest last
-// success) and counts the rest. The CLI and the Picker both print it.
+// Sync before one that is only old, then the oldest last success) and counts the rest. The CLI and the Picker both print it.
 func (f *Freshness) Warning() string {
 	var stale []model.ScopeKey
 	for _, k := range f.order {
@@ -117,8 +116,8 @@ func (f *Freshness) Warning() string {
 	}
 	sort.SliceStable(stale, func(i, j int) bool {
 		a, b := f.scopes[stale[i]], f.scopes[stale[j]]
-		if ra, rb := warnRank(a.Status), warnRank(b.Status); ra != rb {
-			return ra < rb
+		if af, bf := a.Status == model.StatusFailed, b.Status == model.StatusFailed; af != bf {
+			return af
 		}
 		return a.LastSuccess.Before(b.LastSuccess)
 	})
@@ -129,18 +128,6 @@ func (f *Freshness) Warning() string {
 	return msg
 }
 
-// warnRank orders Scope statuses for Warning: failed, then partial, then the
-// rest.
-func warnRank(status string) int {
-	switch status {
-	case model.StatusFailed:
-		return 0
-	case model.StatusPartial:
-		return 1
-	}
-	return 2
-}
-
 // describe is Warning's sentence for one Stale Scope.
 func (f *Freshness) describe(s cache.ScopeStatus) string {
 	name := s.Source + "/" + s.Scope
@@ -149,11 +136,8 @@ func (f *Freshness) describe(s cache.ScopeStatus) string {
 		since = "last succeeded " + f.age(s.LastSuccess) + " ago"
 	}
 	cause := strings.Join(strings.Fields(s.Error), " ")
-	switch s.Status {
-	case model.StatusFailed:
+	if s.Status == model.StatusFailed {
 		return fmt.Sprintf("%s sync failed %s ago, %s: %s", name, f.age(s.LastAttempt), since, cause)
-	case model.StatusPartial:
-		return fmt.Sprintf("%s sync was partial %s ago, %s: %s", name, f.age(s.LastAttempt), since, cause)
 	}
 	if s.LastSuccess.IsZero() {
 		return name + " has never synced"

@@ -78,7 +78,7 @@ func parseFilter(t string) (filter, bool) {
 const (
 	tierNameSubstring   = iota // substring of the name or an alias
 	tierNameSubsequence        // subsequence of the name or an alias
-	tierMetaSubstring          // substring of an address, label, Source or Attribute
+	tierMetaSubstring          // substring of an address, row, Source or Attribute
 	tierNameTypo               // within one edit of part of the name or an alias
 )
 
@@ -224,9 +224,6 @@ func haystack(h model.Host) []field {
 	for _, a := range h.Addresses {
 		out = append(out, field{fold(a.Value), false})
 	}
-	for _, l := range h.Labels {
-		out = append(out, field{fold(l), false})
-	}
 	for _, s := range h.Sources {
 		out = append(out, field{fold(s.Source), false}, field{fold(s.Name), true})
 	}
@@ -236,18 +233,37 @@ func haystack(h model.Host) []field {
 	return out
 }
 
-// attributePairs is every Attribute of the Host, as each Source collected it.
+// attributePairs is every label and value of the Host's Sources, one pair for
+// each value, from the stored rows in order. The label is as stored; a Filter
+// term key is rowKey of it.
 func attributePairs(h model.Host) [][2]string {
 	var out [][2]string
 	for _, s := range h.Sources {
-		for k, vs := range s.Attributes {
-			for _, v := range vs {
-				out = append(out, [2]string{k, v})
+		for _, r := range s.Rows {
+			for _, v := range r.Values {
+				out = append(out, [2]string{r.Label, v})
 			}
 		}
 	}
 	return out
 }
+
+// rowKey is the Filter key of a row's label: case folded, with each whitespace
+// character, ":" and "=" turned into "_", so "Machine type" answers to
+// machine_type.
+func rowKey(label string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || r == ':' || r == '=' {
+			return '_'
+		}
+		return unicode.ToLower(r)
+	}, label)
+}
+
+// ShadowedByBuiltin reports whether a row labelled label has a Filter key that
+// is a Built-in key, which then wins: the row still draws and a Free term
+// still finds it, but a Filter term cannot reach it.
+func ShadowedByBuiltin(label string) bool { return isBuiltin(rowKey(label)) }
 
 // fold is the one case folding Parse, Run and Highlight share.
 func fold(s string) string { return strings.Map(unicode.ToLower, s) }
@@ -331,7 +347,7 @@ type builtinKey struct {
 }
 
 // builtinKeys is every Built-in key. Adding one is one entry here. Built-in
-// keys win over labels and Attributes of the same name.
+// keys win over row labels of the same name.
 var builtinKeys = []builtinKey{
 	{
 		name:        "name",
@@ -390,7 +406,7 @@ func (f filter) span(value string) (at, n int, ok bool) {
 }
 
 // filterMatches reports whether h satisfies the Filter term: the built-in key,
-// or any label or Attribute whose key ends with the term's key.
+// or any row whose label key ends with the term's key.
 func filterMatches(h model.Host, f filter) bool {
 	eq := func(s string) bool { _, _, ok := f.span(s); return ok }
 	if b, ok := lookupBuiltin(f.key); ok {
@@ -402,21 +418,13 @@ func filterMatches(h model.Host, f filter) bool {
 		return false
 	}
 	key := normalizeKey(f.key)
-	for _, l := range h.Labels {
-		if k, v, ok := cutLabel(fold(l)); ok && keyMatches(k, key) && eq(v) {
-			return true
-		}
-	}
 	for _, kv := range attributePairs(h) {
-		if keyMatches(fold(kv[0]), key) && eq(fold(kv[1])) {
+		if keyMatches(rowKey(kv[0]), key) && eq(fold(kv[1])) {
 			return true
 		}
 	}
 	return false
 }
-
-// cutLabel splits a label, "key=value", into its key and value.
-func cutLabel(label string) (key, value string, ok bool) { return strings.Cut(label, "=") }
 
 // normalizeKey treats "-", "_" and "." as the same separator.
 func normalizeKey(k string) string {
@@ -440,6 +448,10 @@ func keyMatches(key, want string) bool {
 type Field struct {
 	kind fieldKind
 	key  string
+	// vals is the values of a row drawn joined with ", ", separated by NUL,
+	// so Highlight can mark each one apart from the joiner. Empty for a field
+	// with one value.
+	vals string
 }
 
 type fieldKind int
@@ -460,8 +472,20 @@ var (
 	AddrField = Field{kind: addrField}
 )
 
-// AttributeField is the value of the Attribute or Label with the given key.
-func AttributeField(key string) Field { return Field{kind: attributeField, key: key} }
+// AttributeField is the value of the row with the given
+// key or label.
+func AttributeField(key string) Field { return Field{kind: attributeField, key: rowKey(key)} }
+
+// RowField is the text of the row labelled label whose values are drawn joined
+// with ", ". A Filter term matches each value alone and Highlight never marks
+// across the ", ".
+func RowField(label string, values []string) Field {
+	f := AttributeField(label)
+	if len(values) > 1 {
+		f.vals = strings.Join(values, "\x00")
+	}
+	return f
+}
 
 // Highlight marks, per rune of text, the characters the query matched in the
 // field f. A fuzzy term marks its first substring occurrence; failing that, and
@@ -470,6 +494,20 @@ func AttributeField(key string) Field { return Field{kind: attributeField, key: 
 // field its key applies to: the whole value for an exact match, the substring
 // otherwise. Keys are never marked.
 func (q Query) Highlight(text string, f Field) []bool {
+	if f.vals != "" {
+		if vals := strings.Split(f.vals, "\x00"); strings.Join(vals, ", ") == text {
+			f.vals = ""
+			var marks []bool
+			for i, v := range vals {
+				if i > 0 {
+					marks = append(marks, false, false)
+				}
+				marks = append(marks, q.Highlight(v, f)...)
+			}
+			return marks
+		}
+		f.vals = ""
+	}
 	subsequence := f.kind == nameField
 	lower := []rune(fold(text))
 	marks := make([]bool, len(lower))
@@ -534,7 +572,7 @@ func indexRunes(hay, needle []rune) int {
 	return -1
 }
 
-// UnknownKey is a Filter term key that no built-in key, label or Attribute of
+// UnknownKey is a Filter term key that no built-in key or row label of
 // any Host matches, with the nearest known key when one is close.
 type UnknownKey struct {
 	Key        string
@@ -577,13 +615,8 @@ func UnknownKeys(hosts []model.Host, q Query) []UnknownKey {
 		}
 	}
 	for _, h := range hosts {
-		for _, l := range h.Labels {
-			if k, _, ok := cutLabel(fold(l)); ok {
-				add(k)
-			}
-		}
 		for _, kv := range attributePairs(h) {
-			add(fold(kv[0]))
+			add(rowKey(kv[0]))
 		}
 	}
 	var out []UnknownKey

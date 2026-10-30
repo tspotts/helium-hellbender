@@ -15,7 +15,7 @@ func (e *env) settingsConfig(settings string, paths ...string) {
 	for i, p := range paths {
 		q[i] = fmt.Sprintf("%q", p)
 	}
-	e.writeConfig(fmt.Sprintf("[settings]\n%s\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%s]\n", settings, strings.Join(q, ", ")))
+	e.writeConfig(fmt.Sprintf("[settings]\n%s\n[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%s]\n%s", settings, strings.Join(q, ", "), invT()))
 }
 
 func TestBackgroundSyncSkipsRecentlyFailedScopeButExplicitSyncTries(t *testing.T) {
@@ -119,8 +119,8 @@ func TestAutoSyncPicksUpSourceAddedAfterFirstSync(t *testing.T) {
 	e.runC("sync")
 
 	e.writeConfig(fmt.Sprintf("[settings]\nauto_sync = true\n"+
-		"[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%q]\n"+
-		"[[source]]\nname = \"inv2\"\ntype = \"inventory\"\npaths = [%q]\n", a, b))
+		"[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [%q]\n%s"+
+		"[[source]]\nname = \"inv2\"\ntype = \"inventory\"\npaths = [%q]\n%s", a, invT(), b, invT()))
 
 	notContains(t, e.runC("search").stdout, "bravo")
 	waitFor(t, "background sync of the new Source", func() bool {

@@ -30,15 +30,15 @@ type syncProgress struct {
 	// Render emits full colour; paint downsamples it to w's profile, so the
 	// styles honour NO_COLOR and drop to plain text when w is not a colour
 	// terminal.
-	profile                        colorprofile.Profile
-	ok, partial, failed, dim, fill lipgloss.Style
+	profile               colorprofile.Profile
+	ok, failed, dim, fill lipgloss.Style
 }
 
 func newSyncProgress(w io.Writer, now func() time.Time) *syncProgress {
 	fg := func(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
 	return &syncProgress{
 		w: w, now: now, start: now(), profile: colorprofile.Detect(w, os.Environ()),
-		ok: fg("2"), partial: fg("3"), failed: fg("1"), fill: fg("6"),
+		ok: fg("2"), failed: fg("1"), fill: fg("6"),
 		dim: lipgloss.NewStyle().Faint(true),
 	}
 }
@@ -61,8 +61,6 @@ func (p *syncProgress) update(ev model.Progress) {
 		switch ev.Scope.Status {
 		case model.StatusFailed:
 			mark, note = p.paint(p.failed, "✗"), ev.Scope.Err
-		case model.StatusPartial:
-			mark, note = p.paint(p.partial, "!"), ev.Scope.Err
 		}
 		fmt.Fprintf(p.w, "%s %-10s %-20s %s\n", mark, ev.Source, ev.Scope.Scope, p.paint(p.dim, note))
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 )
 
 func gcpHost() model.Host {
@@ -25,7 +26,7 @@ func shortHost() model.Host {
 
 func TestFQDNBeatsEveryIPByDefault(t *testing.T) {
 	h := gcpHost()
-	h.Addresses = append(h.Addresses, model.Address{Kind: model.KindAnsibleHost, Value: "192.168.0.9"})
+	h.Addresses = append(h.Addresses, model.Address{Kind: model.KindExternal, Value: "192.168.0.9"})
 	c, err := Resolve(h, Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -60,15 +61,6 @@ func TestDefaultPreferencePicksInternalBeforeExternalWithoutFQDN(t *testing.T) {
 	}
 }
 
-func TestAnsibleHostBeatsInternalWithoutFQDN(t *testing.T) {
-	h := shortHost()
-	h.Addresses = append(h.Addresses, model.Address{Kind: model.KindAnsibleHost, Value: "192.168.0.9"})
-	c, _ := Resolve(h, Options{})
-	if c.Target != "192.168.0.9" {
-		t.Errorf("target = %q", c.Target)
-	}
-}
-
 func TestCustomPreferenceAndNameFallback(t *testing.T) {
 	c, _ := Resolve(gcpHost(), Options{Preference: []string{"external"}})
 	if c.Target != "34.1.1.1" {
@@ -96,7 +88,7 @@ func hostWithAnsibleVars() model.Host {
 	h := shortHost()
 	h.Sources = []model.Provenance{{
 		Source: "inv", SourceType: "inventory",
-		Attributes: map[string]model.Values{"ansible_user": {"deploy"}, "ansible_port": {"2222"}},
+		Rows: modeltest.AttrRows(map[string]model.Values{"ansible_user": {"deploy"}, "ansible_port": {"2222"}}),
 	}}
 	return h
 }

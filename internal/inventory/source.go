@@ -8,13 +8,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
 // Fetch reads every inventory file matched by paths. Each file is a Scope;
 // a missing or unreadable file fails only its own Scope. When due is set,
-// files it rejects are not read; they still count as existing.
-func Fetch(source string, paths []string, due model.ScopeFilter) model.Fetched {
+// files it rejects are not read; they still count as existing. Each host is
+// rendered by the Templates in e.
+func Fetch(source string, paths []string, due model.ScopeFilter, e *engine.Engine) model.Fetched {
 	var files []string
 	seen := map[string]bool{}
 	add := func(p string) {
@@ -50,17 +52,29 @@ func Fetch(source string, paths []string, due model.ScopeFilter) model.Fetched {
 			out.Results = append(out.Results, res)
 			continue
 		}
-		obs, warns, err := Parse(fh)
+		hosts, warns, err := Parse(fh)
 		fh.Close()
+		var obs []model.Observation
+		cov := e.NewCoverage()
+		for _, h := range hosts {
+			if err != nil {
+				break
+			}
+			var o model.Observation
+			if o, err = cov.Render(h.data()); err != nil {
+				err = fmt.Errorf("host %s: %w", h.Name, err)
+				break
+			}
+			o.Source, o.Scope = source, f
+			obs = append(obs, o)
+		}
 		res.Duration = time.Since(start)
 		switch {
 		case err != nil:
 			res.Status, res.Err = model.StatusFailed, err.Error()
 		default:
-			for i := range obs {
-				obs[i].Source, obs[i].Scope = source, f
-			}
 			res.Observations = obs
+			res.Warnings = cov.Warnings()
 			if len(warns) > 0 {
 				// Skipped lines are a warning, not a failure: the Scope stays
 				// ok (not Stale) and the warning is recorded in its error.

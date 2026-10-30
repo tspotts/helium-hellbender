@@ -174,7 +174,7 @@ func withSettingFlags(own string) string {
 // and the scripts never run hh to find candidates.
 func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 	t.Parallel()
-	const subs = "sync search sources connect clear-cache completion example-config"
+	const subs = "sync search sources sample config connect clear-cache completion example-config"
 	for _, shell := range []string{"bash", "zsh"} {
 		complete := completer(t, shell)
 		for _, tc := range []struct {
@@ -186,11 +186,13 @@ func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 			{"", []string{"hh", "connect", "web"}},
 			{"", []string{"hh", "search", ""}},
 			{"", []string{"hh", "clear-cache", ""}},
-			{"", []string{"hh", "example-config", ""}},
+			{"inventory gcp chef relbase", []string{"hh", "example-config", ""}},
 			{"", []string{"hh", "sources", ""}},
 			{"zsh bash", []string{"hh", "completion", ""}},
 			{withSettingFlags("--config"), []string{"hh", "sync", "-"}},
 			{withSettingFlags("--json --config"), []string{"hh", "search", "-"}},
+			{withSettingFlags("--count --host --scope --config"), []string{"hh", "sample", "-"}},
+			{"", []string{"hh", "sample", "--count", ""}},
 			{withSettingFlags("--addr --dry-run --config"), []string{"hh", "connect", "-"}},
 		} {
 			if got := complete(tc.words...); got != tc.want {
@@ -198,7 +200,7 @@ func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 			}
 		}
 	}
-	if got := completer(t, "bash")("hh", "s"); got != "sync search sources" {
+	if got := completer(t, "bash")("hh", "s"); got != "sync search sources sample" {
 		t.Errorf("bash first word = %q", got)
 	}
 }

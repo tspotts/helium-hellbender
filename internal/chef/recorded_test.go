@@ -58,15 +58,16 @@ func TestRecordedFirstPageBecomesObservations(t *testing.T) {
 		t.Fatalf("observations = %d, want 5", len(r.Observations))
 	}
 	full, noAddr, bare := r.Observations[0], r.Observations[3], r.Observations[4]
-	if full.Name != "node-001.example.internal" || len(full.Addresses) != 1 || full.Addresses[0].Value != "192.0.2.1" ||
-		full.Attributes["platform_version"].String() != "22.04" || full.Attributes["policy_name"].String() != "policy-1" {
+	if full.Name != "node-001.example.internal" || len(full.Addresses) != 2 || full.Addresses[0].Value != "192.0.2.1" ||
+		rowValue(full, "platform_version") != "22.04" || rowValue(full, "policy_name") != "policy-1" {
 		t.Errorf("full row = %+v", full)
 	}
 	// ipaddress and platform_version are null on about a fifth of real nodes.
-	if len(noAddr.Addresses) != 0 || noAddr.Attributes["platform_version"].String() != "" {
+	// The node's name is dotted, so it is an Address (difference 1).
+	if len(noAddr.Addresses) != 1 || noAddr.Addresses[0].Kind != model.KindName || rowValue(noAddr, "platform_version") != "" {
 		t.Errorf("row with null address = %+v", noAddr)
 	}
-	if len(bare.Addresses) != 0 || bare.Attributes["policy_name"].String() != "" || bare.Attributes["policy_group"].String() != "" {
+	if len(bare.Rows) != 0 {
 		t.Errorf("row with every attribute null = %+v", bare)
 	}
 }

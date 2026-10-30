@@ -4,10 +4,10 @@
 _hh_complete() {
 	local cur=${COMP_WORDS[COMP_CWORD]} prev=""
 	local sub="" skip=0 i w flags=""
-	local subcommands=$'sync\nsearch\nsources\nconnect\nclear-cache\ncompletion\nexample-config'
+	local subcommands=$'sync\nsearch\nsources\nsample\nconfig\nconnect\nclear-cache\ncompletion\nexample-config'
 	# Setting flags; the ones in valueflags take a value in the next word.
 	local settingflags="--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices --picker-selection"
-	local valueflags=" --stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices --picker-selection "
+	local valueflags=" --count --host --scope --stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices --picker-selection "
 	COMPREPLY=()
 	((COMP_CWORD > 0)) && prev=${COMP_WORDS[COMP_CWORD - 1]}
 
@@ -38,7 +38,8 @@ _hh_complete() {
 		sync) flags="--config" ;;
 		search) flags="--json --config" ;;
 		sources) flags="--json --config" ;;
-		clear-cache | completion | example-config) flags="--config" ;;
+		sample) flags="--count --host --scope --config" ;;
+		clear-cache | completion | config | example-config) flags="--config" ;;
 		*) flags="--addr --dry-run --config" ;; # connect, or a bare Query
 		esac
 		# shellcheck disable=SC2207
@@ -47,7 +48,17 @@ _hh_complete() {
 	fi
 
 	case $sub in
-	clear-cache | example-config | sources) return ;;
+	clear-cache | sources) return ;;
+	config)
+		# shellcheck disable=SC2207
+		COMPREPLY=($(compgen -W "check" -- "$cur"))
+		return
+		;;
+	example-config)
+		# shellcheck disable=SC2207
+		COMPREPLY=($(compgen -W "inventory gcp chef relbase" -- "$cur"))
+		return
+		;;
 	completion)
 		# shellcheck disable=SC2207
 		COMPREPLY=($(compgen -W "zsh bash" -- "$cur"))

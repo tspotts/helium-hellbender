@@ -183,10 +183,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if start < 0 {
 		start = 0
 	}
+	fields := requestedFields(body)
 	rows := []map[string]any{}
 	for i := start; i < len(nodes) && i < start+PageSize; i++ {
 		// Recorded shape: rows[].url and data, total and start as numbers.
-		rows = append(rows, map[string]any{"url": fmt.Sprintf("%s/organizations/%s/nodes/%v", s.URL, s.cfg.Org, nodes[i]["name"]), "data": nodes[i]})
+		data := nodes[i]
+		if fields != nil {
+			data = partial(nodes[i], fields)
+		}
+		rows = append(rows, map[string]any{"url": fmt.Sprintf("%s/organizations/%s/nodes/%v", s.URL, s.cfg.Org, nodes[i]["name"]), "data": data})
 	}
 	reply(200, mustJSON(map[string]any{"total": len(nodes), "start": start, "rows": rows}))
 }
@@ -239,4 +244,48 @@ func mustJSON(v any) string {
 		panic(err)
 	}
 	return string(b)
+}
+
+// missing is what the server answers for a path through a string or a number.
+const missing = "ERROR - Attribute does not exist"
+
+// requestedFields is the partial-search body as result names to paths, or nil
+// when the body is not a non-empty object of arrays of strings: the server then
+// answers whole nodes, as it does for {}.
+func requestedFields(body []byte) map[string][]string {
+	var f map[string][]string
+	if json.Unmarshal(body, &f) != nil || len(f) == 0 {
+		return nil
+	}
+	return f
+}
+
+// partial answers a partial search as the recordings in e2e/testdata/chef/
+// recorded-partial show: each path walks the node's hashes. A path that ends at
+// a missing key or goes through a list is null; one that goes through a string
+// or a number is the string "ERROR - Attribute does not exist".
+func partial(node map[string]any, fields map[string][]string) map[string]any {
+	var tree any
+	if b, err := json.Marshal(node); err == nil {
+		_ = json.Unmarshal(b, &tree)
+	}
+	out := make(map[string]any, len(fields))
+	for name, path := range fields {
+		out[name] = walk(tree, path)
+	}
+	return out
+}
+
+func walk(v any, path []string) any {
+	for _, k := range path {
+		switch x := v.(type) {
+		case map[string]any:
+			v = x[k]
+		case nil, []any:
+			return nil
+		default:
+			return missing
+		}
+	}
+	return v
 }

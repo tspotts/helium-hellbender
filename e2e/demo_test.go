@@ -239,7 +239,7 @@ func TestNewDemosShowTheirCommandsAndAreLinkedFromDocs(t *testing.T) {
 		{"sync_progress", []string{"hh sync"}, []string{"docs/usage.md"}},
 		{"stale_warning", []string{"--stale-after=1s search", "--stale-after=1s --no-warn-stale search"}, []string{"docs/configuration.md"}},
 		{"exclude_hosts", []string{"hh --config $HOME/excluding.toml sync", "exclude_hosts"}, []string{"docs/configuration.md"}},
-		{"address_preference", []string{"hh web-01.prod", "hh --address-preference ansible_host web-01.prod"}, []string{"docs/configuration.md", "docs/usage.md"}},
+		{"address_preference", []string{"hh web-01.prod", "hh --address-preference internal web-01.prod"}, []string{"docs/configuration.md", "docs/usage.md"}},
 	}
 	for _, c := range cases {
 		b, err := os.ReadFile(filepath.Join(root, "docs/assets/demos", c.name+".tape"))

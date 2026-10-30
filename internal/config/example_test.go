@@ -3,6 +3,7 @@ package config
 import (
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -93,8 +94,28 @@ func TestExampleSourceBlocksLoad(t *testing.T) {
 func TestExampleShowsEveryKey(t *testing.T) {
 	text := uncomment(Example)
 	for _, k := range append(tomlKeys(Settings{}), tomlKeys(Source{})...) {
-		if !regexp.MustCompile(`(?m)^` + k + ` *=`).MatchString(text) {
+		// A key shows as `key =`, as [source.key] for a table or, for a list of
+		// tables, as [[source.key]].
+		if !regexp.MustCompile(`(?m)^(` + k + ` *=|\[\[?source\.` + k + `\]\]?)`).MatchString(text) {
 			t.Errorf("the Example never shows %q", k)
 		}
+	}
+}
+
+// ADR 0008: the Example config lists inventory, chef, relbase, gcp, and
+// SourceTypes (what `hh example-config` accepts) names them in that order.
+func TestExampleSourceOrderFollowsADR0008(t *testing.T) {
+	var got []string
+	for _, s := range ExampleSources() {
+		if !slices.Contains(got, s.Type) {
+			got = append(got, s.Type)
+		}
+	}
+	want := []string{"inventory", "chef", "relbase", "gcp"}
+	if !slices.Equal(got, want) {
+		t.Errorf("Example entry order = %v, want %v", got, want)
+	}
+	if !slices.Equal(SourceTypes, want) {
+		t.Errorf("SourceTypes = %v, want %v", SourceTypes, want)
 	}
 }

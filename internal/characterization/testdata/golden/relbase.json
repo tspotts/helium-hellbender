@@ -1,0 +1,278 @@
+{
+  "_note": "Generated from our own code (the Source adapters as they are today), not a recording of an external tool. Inputs: see the test that writes this file.",
+  "observations": [
+    {
+      "source": "relbase",
+      "keys": [
+        "devdbcarts001b.us-central1-c.c.acme-mysql-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "acme_carts"
+        },
+        {
+          "label": "db_class",
+          "values": "acme_carts"
+        },
+        {
+          "label": "enabled",
+          "values": "true"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "false"
+        },
+        {
+          "label": "side",
+          "values": "B"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-c"
+        },
+        {
+          "label": "db",
+          "values": "acme_carts_B",
+          "group": "database"
+        },
+        {
+          "label": "keyrange",
+          "values": "-",
+          "group": "database"
+        },
+        {
+          "label": "tablet_type",
+          "values": "master",
+          "group": "database"
+        }
+      ],
+      "scope": "relbase",
+      "name": "devdbcarts001b.us-central1-c.c.acme-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbcarts001b.us-central1-c.c.acme-mysql-dev.internal"
+        }
+      ]
+    },
+    {
+      "source": "relbase",
+      "keys": [
+        "devdbcarts001a.us-central1-a.c.acme-mysql-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "acme_carts"
+        },
+        {
+          "label": "db_class",
+          "values": "acme_carts"
+        },
+        {
+          "label": "enabled",
+          "values": "false"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "false"
+        },
+        {
+          "label": "side",
+          "values": "A"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-a"
+        },
+        {
+          "label": "db",
+          "values": "acme_carts_A",
+          "group": "database"
+        },
+        {
+          "label": "keyrange",
+          "values": "-",
+          "group": "database"
+        },
+        {
+          "label": "tablet_type",
+          "values": "replica",
+          "group": "database"
+        }
+      ],
+      "scope": "relbase",
+      "name": "devdbcarts001a.us-central1-a.c.acme-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbcarts001a.us-central1-a.c.acme-mysql-dev.internal"
+        }
+      ]
+    },
+    {
+      "source": "relbase",
+      "keys": [
+        "devdbordershard001a.us-central1-a.c.acme-vitess-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "acme_order_shard_-55"
+        },
+        {
+          "label": "db_class",
+          "values": "acme_order_shard"
+        },
+        {
+          "label": "enabled",
+          "values": "true"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "true"
+        },
+        {
+          "label": "side",
+          "values": "A"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-a"
+        },
+        {
+          "label": "db",
+          "values": "vitess_native__acme_order_shard__-55_A",
+          "group": "database"
+        },
+        {
+          "label": "keyrange",
+          "values": "-55",
+          "group": "database"
+        },
+        {
+          "label": "tablet_type",
+          "values": "master",
+          "group": "database"
+        }
+      ],
+      "scope": "relbase",
+      "name": "devdbordershard001a.us-central1-a.c.acme-vitess-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbordershard001a.us-central1-a.c.acme-vitess-dev.internal"
+        }
+      ]
+    },
+    {
+      "source": "relbase",
+      "keys": [
+        "devdbfallback001b.us-central1-c.c.acme-mysql-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "acme_fallback_shard_001-003"
+        },
+        {
+          "label": "db_class",
+          "values": "acme_fallback_shard"
+        },
+        {
+          "label": "enabled",
+          "values": "true"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "false"
+        },
+        {
+          "label": "side",
+          "values": "B"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-c"
+        },
+        {
+          "label": "db",
+          "values": [
+            "acme_fallback_shard_001_B",
+            "acme_fallback_shard_002_B",
+            "acme_fallback_shard_003_B"
+          ],
+          "group": "database"
+        },
+        {
+          "label": "keyrange",
+          "values": [
+            "-56",
+            "56-ab",
+            "ab-"
+          ],
+          "group": "database"
+        },
+        {
+          "label": "tablet_type",
+          "values": "master",
+          "group": "database"
+        }
+      ],
+      "scope": "relbase",
+      "name": "devdbfallback001b.us-central1-c.c.acme-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbfallback001b.us-central1-c.c.acme-mysql-dev.internal"
+        }
+      ]
+    },
+    {
+      "source": "relbase",
+      "keys": [
+        "devdbvoucher001a.us-central1-a.c.acme-mysql-dev.internal"
+      ],
+      "rows": [
+        {
+          "label": "dataset",
+          "values": "acme_voucher"
+        },
+        {
+          "label": "db_class",
+          "values": "acme_voucher"
+        },
+        {
+          "label": "enabled",
+          "values": "true"
+        },
+        {
+          "label": "is_vitess_native",
+          "values": "false"
+        },
+        {
+          "label": "side",
+          "values": "A"
+        },
+        {
+          "label": "zone",
+          "values": "us-central1-a"
+        },
+        {
+          "label": "db",
+          "values": "acme_voucher2_A",
+          "group": "database"
+        }
+      ],
+      "scope": "relbase",
+      "name": "devdbvoucher001a.us-central1-a.c.acme-mysql-dev.internal",
+      "addresses": [
+        {
+          "kind": "name",
+          "value": "devdbvoucher001a.us-central1-a.c.acme-mysql-dev.internal"
+        }
+      ]
+    }
+  ]
+}

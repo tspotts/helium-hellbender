@@ -66,9 +66,9 @@ func TestSyncThenSearchAnsibleDocsInventory(t *testing.T) {
 	if labels, _ := src["labels"].([]any); len(labels) != 0 {
 		t.Errorf("Source labels = %v, want none", labels)
 	}
-	groups, ok := src["attributes"].(map[string]any)["group"].([]any)
+	groups, ok := rowsOf(src)["group"].([]any)
 	if !ok || strings.Join(toStrings(groups), ",") != "atlanta,raleigh" {
-		t.Errorf("group = %v, want [atlanta raleigh]", src["attributes"].(map[string]any)["group"])
+		t.Errorf("group = %v, want [atlanta raleigh]", rowsOf(src)["group"])
 	}
 }
 
@@ -103,7 +103,7 @@ func TestInventoryUserPortAndIPOnlyEntries(t *testing.T) {
 		t.Fatalf("%v %s", err, r.stdout)
 	}
 	h := hosts[0]
-	attrs := h["sources"].([]any)[0].(map[string]any)["attributes"].(map[string]any)
+	attrs := rowsOf(h["sources"].([]any)[0].(map[string]any))
 	if attrs["ansible_user"] != "dba" || attrs["ansible_port"] != "2222" {
 		t.Errorf("user/port attributes: %v", attrs)
 	}
@@ -115,14 +115,14 @@ func TestInventoryUserPortAndIPOnlyEntries(t *testing.T) {
 
 	r = e.runC("search", "--json", "db2")
 	json.Unmarshal([]byte(r.stdout), &hosts)
-	if hosts[0]["sources"].([]any)[0].(map[string]any)["attributes"].(map[string]any)["ansible_port"] != "2200" {
+	if rowsOf(hosts[0]["sources"].([]any)[0].(map[string]any))["ansible_port"] != "2200" {
 		t.Errorf("host:port: %v", hosts[0])
 	}
 
 	r = e.runC("search", "--json", "::1")
 	json.Unmarshal([]byte(r.stdout), &hosts)
 	if len(hosts) != 1 || hosts[0]["name"] != "::1" ||
-		hosts[0]["sources"].([]any)[0].(map[string]any)["attributes"].(map[string]any)["ansible_port"] != "2022" {
+		rowsOf(hosts[0]["sources"].([]any)[0].(map[string]any))["ansible_port"] != "2022" {
 		t.Errorf("ipv6: %v", hosts)
 	}
 }
