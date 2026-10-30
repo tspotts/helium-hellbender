@@ -39,6 +39,7 @@ func TestIncludeExcludeGlobsFilterProjectIDs(t *testing.T) {
 
 func TestFolderEnumerationRecursesAndMergesWithExplicitProjects(t *testing.T) {
 	f := newFake(t)
+	// UNVERIFIED: guessed shape (the /v3/projects and /v3/folders bodies)
 	f.handle("/v3/projects", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("parent") {
 		case "folders/100":

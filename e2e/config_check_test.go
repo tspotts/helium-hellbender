@@ -321,6 +321,7 @@ func TestExampleGCPHostNameWorksForAnInstanceWithoutAZone(t *testing.T) {
 	e.gcpEnv(f)
 	e.writeConfig(exampleSource("gcp", "gcp", "projects = [\"p1\"]\n"))
 	f.set("p1", 200, gcpItems("", map[string][]string{"z1": {
+		// UNVERIFIED: guessed shape (an instance with no zone field)
 		`{"id":"1","name":"nozone","status":"RUNNING","machineType":"https://x/machineTypes/n2","labels":{"a":"b"},"networkInterfaces":[{"networkIP":"10.0.0.7"}]}`,
 		gcpRichInstance("p1", "zoned", "z1", "10.0.0.8"),
 	}}))

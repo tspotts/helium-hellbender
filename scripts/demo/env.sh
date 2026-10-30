@@ -21,7 +21,14 @@
 # binaries (default: built with `go build`).
 # DIR/bin/hh is a thin wrapper that hands DEMO_CHEF_DELAY (seconds, default 0)
 # to the server before running hh, so a Sync has time to show its progress bar.
+# Refuses to run without HH_DEMOS=1 (it deletes parts of DIR); scripts/demo/run.sh
+# passes its own through.
 set -euo pipefail
+
+if [[ "${HH_DEMOS:-}" != "1" ]]; then
+  echo "HH_DEMOS=1 is not set; refusing to run (it deletes parts of DIR). Use make demos." >&2
+  exit 1
+fi
 
 dir="${1:?usage: env.sh DIR HH}"
 hh="${2:?usage: env.sh DIR HH}"

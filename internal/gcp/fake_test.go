@@ -71,6 +71,7 @@ func instancesPath(project string) string {
 	return "/compute/v1/projects/" + project + "/aggregated/instances"
 }
 
+// UNVERIFIED: guessed shape (an instance as the Compute API returns it)
 func instance(name, zone, ip string) map[string]any {
 	return map[string]any{
 		"name": name, "status": "RUNNING",
