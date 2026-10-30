@@ -101,7 +101,7 @@ func (f *Freshness) StaleCount() int {
 	return n
 }
 
-// Warning is the one-line account of why cached data may be outdated, or ""
+// Warning is the one-line account of why cached data may be Stale, or ""
 // when no Scope is Stale. It names the most actionable Scope in full (a failed
 // Sync before one that is only old, then the oldest last success) and counts the rest. The CLI and the Picker both print it.
 func (f *Freshness) Warning() string {

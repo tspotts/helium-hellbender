@@ -1,5 +1,7 @@
 # User-facing Templates are Go text/template; the config stays TOML
 
+Status: Accepted, amended 2026-10-27 (#235, #312) and 2026-10-28 (#344); see the Amended sections below.
+
 The map for configurable Source mappings (#230) first aimed at TOML dotted paths, then briefly at YAML with Jinja2, so that a user could derive a Host's name, its Merge keys and its Tile rows from each Source's response. It settled on Go's `text/template` with the config left as TOML.
 
 ## Decision
@@ -30,17 +32,17 @@ A spike (Go 1.27) of `text/template` over GCP and Chef sample responses showed: 
 
 A prototype of the four default configurations (branch `prototype/config-defaults-235`) changed these points:
 
-- **No `partition` Template.** A GCP response that names unreachable zones or carries a warning fails the whole Scope, and the Cache keeps the Scope's old Observations. There is no Partition term.
+- **No `partition` Template.** A GCP response that names unreachable zones fails the whole Scope, and the Cache keeps the Scope's old Observations. There is no Partition term.
 - **No `scope` or `source` functions.** Nothing hidden is injected into the data. A GCP instance has no project field, so a Template reads the project from its `.zone` URL with `project_of`.
 - **A `fields` key on the Chef and GCP Sources** says what to ask the API for (see Request fields in `GLOSSARY.md`). Chef builds its partial-search body from it; GCP wraps it in the paging it needs.
-- **The function set** is `host_name` (the rendered name), `qualified`, `basename`, `project_of`, `lower`, `pluck`, `sort` and `uniq`. Every function accepts a missing value and returns empty, so one path left out of `fields` blanks one tile row and does not fail the render.
+- **The function set** began as `host_name` (the rendered name), `qualified`, `basename`, `project_of`, `lower`, `pluck`, `sort` and `uniq`, and has grown to about 29 functions; `docs/templates.md` is the list. Every function accepts a missing value and returns empty, so one path left out of `fields` blanks one tile row and does not fail the render.
 - **Validation at load:** `host_name` is required and not blank; `keys` is required but may be empty (`keys = []`).
 
 ## Amended 2026-10-27 (#312)
 
 There are no built-in default Templates. The user writes every Template, and `hh example-config` only suggests a configuration (the Example config in `GLOSSARY.md`). This replaces the "ships default Templates" and "a user's Template replaces the default" wording above.
 
-- **A missing required Template is a config error at load.** The error names the entry and the key and says to run `hh example-config`. `host_name` is required and not blank; `keys` and `rows` are required but may be empty (`keys = []`, `rows = []`); `fields` is required for Chef. A config written before this change must gain Templates before it loads.
+- **A missing required Template is a config error at load.** The error names the entry and the key and says to run `hh example-config`. `host_name` is required and not blank; `keys` and `tile` are required but may be empty (`keys = []`, `tile = ""`; the `rows` this first named became `tile` in #344, below); `fields` is required for Chef. A config written before this change must gain Templates before it loads.
 - **`hh` never reconciles a config with a newer Example config.** A release that changes the suggested entries says so in its notes. A Template that calls an unknown function is a load error naming the entry and the function.
 - **The Example config must pass `hh config check`** against the recorded fixtures, so the suggestion reproduces today's linking and tiles.
 

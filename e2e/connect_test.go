@@ -19,6 +19,9 @@ func (e *env) fakeSSH() (binDir, argvFile string) {
 	// `ssh -G` probes are logged to probes.txt and answered from gconf/<target>
 	// (appended to a bare "hostname <target>" line); they never touch argv.txt.
 	// $FAKE_SSH_PROBE_FAIL makes probes fail with that message.
+	// UNVERIFIED: guessed shape (the `ssh -G` output is a bare "hostname" line
+	// plus gconf lines; the real one lists every keyword). internal/connect's
+	// scratchSSH tests run the real `ssh -G`.
 	gconf := filepath.Join(e.root, "gconf")
 	probes := filepath.Join(e.root, "probes.txt")
 	script := `#!/bin/sh

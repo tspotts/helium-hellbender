@@ -106,16 +106,16 @@ func ExampleTemplates(typ string) string {
 	var b bytes.Buffer
 	enc := toml.NewEncoder(&b)
 	if s.HostName != "" {
-		enc.Encode(map[string]string{"host_name": s.HostName}) //nolint:errcheck // a bytes.Buffer does not fail
+		enc.Encode(map[string]string{"host_name": s.HostName})
 	}
 	if s.Keys != nil {
-		enc.Encode(map[string][]string{"keys": *s.Keys}) //nolint:errcheck
+		enc.Encode(map[string][]string{"keys": *s.Keys})
 	}
 	if s.Tile != nil {
-		enc.Encode(map[string]string{"tile": *s.Tile}) //nolint:errcheck
+		enc.Encode(map[string]string{"tile": *s.Tile})
 	}
 	if s.Fields != nil { // a list: gcp instance fields, or chef node paths
-		enc.Encode(map[string]any{"fields": s.Fields}) //nolint:errcheck
+		enc.Encode(map[string]any{"fields": s.Fields})
 	}
 	return b.String()
 }

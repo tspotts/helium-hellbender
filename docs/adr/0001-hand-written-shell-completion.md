@@ -1,6 +1,8 @@
 # Hand-written shell completion, no CLI framework
 
-`hh` needs shell Completion for zsh and bash. We print hand-written scripts from `hh completion <shell>` and offer only subcommands and flags, rather than adopting cobra, which generates both. Cobra would mean rewriting the argument parsing in `internal/cli`, and it handles the bare `hh [query]` form (a free-text Query with no subcommand), the `--` passthrough to ssh and our exit codes and usage text awkwardly. The scripts for four commands and a handful of flags are small.
+Status: Accepted
+
+`hh` needs shell Completion for zsh and bash. We print hand-written scripts from `hh completion <shell>` and offer only subcommands and flags, rather than adopting cobra, which generates both. Cobra would mean rewriting the argument parsing in `internal/cli`, and it handles the bare `hh [query]` form (a free-text Query with no subcommand), the `--` passthrough to ssh and our exit codes and usage text awkwardly. The scripts for nine commands (`sync`, `search`, `sources`, `sample`, `config check`, `clear-cache`, `completion`, `example-config` and `connect`) and a handful of flags are still small.
 
 ## Consequences
 

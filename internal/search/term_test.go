@@ -45,10 +45,10 @@ func TestTermAt(t *testing.T) {
 
 func TestTermAtClampsCaret(t *testing.T) {
 	if start, end := search.TermAt("web", 99); start != 0 || end != 3 {
-		t.Fatalf("TermAt past the end = %d, %d; want 0, 3", start, end)
+		t.Errorf("TermAt past the end = %d, %d; want 0, 3", start, end)
 	}
 	if start, end := search.TermAt("web", -1); start != 0 || end != 3 {
-		t.Fatalf("TermAt before the start = %d, %d; want 0, 3", start, end)
+		t.Errorf("TermAt before the start = %d, %d; want 0, 3", start, end)
 	}
 }
 

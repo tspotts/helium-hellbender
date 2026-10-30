@@ -1,5 +1,7 @@
 # Native Chef Source: query the Chef Server directly, no knife
 
+Status: Accepted
+
 The Chef Source used to run `knife search node`. It now signs and sends the Chef Server partial-search request itself, in-process, like the Relbase and GCP Sources. We chose a self-contained binary over knife's auto-discovery and ecosystem: `hh` no longer depends on a third-party tool being installed, on the `PATH` of a cron or launchd job, or on a config it cannot see, and its tests drive a real HTTP server instead of a fake binary. The Observations, query semantics and Scope are unchanged, so an upgrade does not make a Chef Scope Stale.
 
 Decisions that are hard to reverse and surprising without context:
