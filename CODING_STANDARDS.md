@@ -46,7 +46,7 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 
 - One registry per concern. Adding a Source type touches each concern's registry once, and a second `switch` on `src.Type` is a defect. The sanctioned places are `adapters` (`internal/syncer/adapter.go`, fetching), `typedKeys` (`internal/config`, which keys belong to which type), `SourceTypes` (`internal/config`, the Example config), `tileOrder` (`internal/merge`, Tile order) and the colour table (`internal/picker/view.go`, the Tile badge tints). The `switch s.Type` in `internal/config/config.go` that validates each type's keys stays.
 - Keep shell scripts under `scripts/` clean under `shellcheck` and make them refuse to run without their opt-in variable (`HH_LIVE=1`, `HH_DEMOS=1`), with a test that they do.
-- Do not ship test hooks in the production binary. Environment variables that only tests or profiling use belong behind a build tag: `hhtest` (`HH_GCP_ENDPOINT`), `hhprofile` (`HH_CPUPROFILE`) and `hhperf` (the Performance Baseline test). `make check` vets and lints all three.
+- Do not ship test hooks in the production binary. Environment variables that only tests or profiling use belong behind a build tag: `hhtest` (`HH_GCP_ENDPOINT`), `hhprofile` (`HH_CPUPROFILE`) and `hhperf` (the Performance Baseline test). `make check` vets and lints all three and tests `hhtest` and `hhprofile`; `make perf` runs `hhperf`.
 - A removed config key becomes an unknown-key error, with no migration and no ignored key (ADR 0011).
 
 ## Process

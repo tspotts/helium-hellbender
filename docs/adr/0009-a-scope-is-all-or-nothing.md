@@ -8,7 +8,7 @@ Status: Accepted; reverses story 30 of the sshf v1 spec (#13).
 
 A Scope is the unit a Sync replaces or retains, and it is replaced whole or not at all.
 
-- **A partial result is a failed fetch.** A GCP response that names `unreachables` zones, or carries a warning, fails the Scope. So does a Chef page that fails, a Relbase answer whose `status` is not `success`, and any error or timeout.
+- **A partial result is a failed fetch.** A GCP response that names `unreachables` zones fails the Scope. (A Template-coverage warning does not: it comes back on a successful result.) So does a Chef page that fails, a Relbase answer whose `status` is not `success`, and any error or timeout.
 - **A failed Scope keeps every Observation it had.** The Cache is not touched for that Scope, so the Hosts from the last good Sync stay, and the Scope is Stale until a Sync succeeds. `hh sync` exits 5 and `hh sources` shows the cause.
 - **A successful fetch is authoritative.** A Host that left the Source is gone at the next Sync, and an empty answer empties the Scope. This is only safe because a partial answer never counts as success.
 

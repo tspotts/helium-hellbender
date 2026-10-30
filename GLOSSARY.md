@@ -96,7 +96,7 @@ A Source's list of name patterns. An Observation whose name matches one is dropp
 _Avoid_: Filter, blacklist, ignore list
 
 **Scope**:
-The unit a Sync replaces or retains: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status. A Scope is all or nothing: if a fetch fails or returns only part of the Scope (a GCP response that names zones it could not reach, or a warning), the whole fetch counts as failed and the Cache keeps every Observation the Scope had before.
+The unit a Sync replaces or retains: one GCP project, one inventory file, one Chef server, or one Relbase server. Each Scope has its own status. A Scope is all or nothing: if a fetch fails or returns only part of the Scope (a GCP response that names zones it could not reach), the whole fetch counts as failed and the Cache keeps every Observation the Scope had before.
 _Avoid_: Namespace, shard, partition, zone (GCP's name for a slice of a project)
 
 **Example config**:
