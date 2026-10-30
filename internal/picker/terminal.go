@@ -25,6 +25,7 @@ import (
 func Run(m Model, in *os.File, out io.Writer) (Action, error) {
 	m.CaretOn = true
 	p := &program{m: m, w: 80, h: 24, sink: &frameSink{fw: newFrameWriter(), out: colorprofile.NewWriter(out, os.Environ())}}
+	p.startSync()
 	if old, err := term.MakeRaw(in.Fd()); err == nil {
 		defer term.Restore(in.Fd(), old)
 	}
@@ -195,6 +196,12 @@ type program struct {
 	// preview a Highlight onto or off an animated one, so the timer follows the
 	// Highlight in force rather than the one the Picker started with.
 	shimmering bool
+
+	// seenHeld is whether the Sync was seen running since it last ended;
+	// spawned is the exit of the background Sync this run started, until that
+	// Sync has been dealt with.
+	seenHeld bool
+	spawned  <-chan struct{}
 }
 
 // blinkMsg toggles the query's caret.
@@ -214,11 +221,15 @@ func shimmer() tea.Cmd {
 }
 
 func (p *program) Init() tea.Cmd {
+	cmds := []tea.Cmd{blink()}
 	if Animated(p.m.Options.Highlight) {
 		p.shimmering = true
-		return tea.Batch(blink(), shimmer())
+		cmds = append(cmds, shimmer())
 	}
-	return blink()
+	if p.m.Sync != nil {
+		cmds = append(cmds, syncTick())
+	}
+	return tea.Batch(cmds...)
 }
 
 func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -239,6 +250,12 @@ func (p *program) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return p, nil
 		}
 		return p, shimmer()
+	case syncMsg:
+		if p.m.Sync == nil {
+			return p, nil
+		}
+		p.checkSync()
+		return p, syncTick()
 	case tea.WindowSizeMsg:
 		if msg.Width > 0 && msg.Height > 0 { // bubbletea starts us with 0x0, see Run
 			p.w, p.h = msg.Width, msg.Height

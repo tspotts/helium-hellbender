@@ -149,7 +149,7 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 	}
 	tail = []string{dimStyle.Render(clip(hints, width))}
 	if m.Footer != "" && height >= 4 {
-		tail = append([]string{clip(m.Footer, width)}, tail...)
+		tail = append([]string{m.footerLine(width)}, tail...)
 	}
 	if height < 4 {
 		head = head[:1]
