@@ -192,6 +192,7 @@ func funcs(name string) template.FuncMap {
 			}
 			return toList(strings.Split(s, sep))
 		},
+		"trim_prefix": func(prefix string, v any) string { return strings.TrimPrefix(text(v), prefix) },
 		"trim_suffix": func(suffix string, v any) string { return strings.TrimSuffix(text(v), suffix) },
 		"replace":     func(old, repl string, v any) string { return strings.ReplaceAll(text(v), old, repl) },
 		"contains":    func(sub string, v any) bool { return strings.Contains(text(v), sub) },

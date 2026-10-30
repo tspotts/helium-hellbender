@@ -353,6 +353,18 @@ part=Web1, Corp, Example, com
 
 Read one part with `index`: `{{ index (split "." .name) 1 }}` is `Corp`. Use [`short_name`](#short_name) for the first.
 
+### `trim_prefix`
+
+`trim_prefix PREFIX VALUE` is the value without the prefix, if it starts with it. Otherwise it comes back unchanged.
+
+```
+host={{ .name | lower | trim_prefix "web" }}
+```
+
+```
+host=1.corp.example.com
+```
+
 ### `trim_suffix`
 
 `trim_suffix SUFFIX VALUE` is the value without the suffix, if it ends with it. Otherwise it comes back unchanged.
