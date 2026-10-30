@@ -155,6 +155,21 @@ tier=1
 
 A value that is not a table gives an empty list.
 
+### `values`
+
+`values MAP` is the table's values as a list, in the order of [`keys`](#keys). It is for a flat table of text or numbers; a value that is itself a table prints as Go's `map[...]`, so for a table of tables use [`pluck`](#pluck) to pick one field from each.
+
+```
+{{ range values .labels }}label={{ . }}
+{{ end }}
+```
+
+```
+label=db, 1
+```
+
+A value that is not a table gives an empty list.
+
 ### `sort`
 
 `sort LIST` orders the values case-insensitively, byte order breaking ties, so `A` sorts before `b` and `b` before `C`. The values are read as text, so `10` sorts before `9`: use [`sort_num`](#sort_num) for numbers, and [`reverse`](#reverse) after either for a descending order.
@@ -183,7 +198,7 @@ tag=A, b, c
 
 ### `index`
 
-`index VALUE KEY...` reads into a table by key or a list by position, and repeating keys reads deeper. It replaces Go's `index`, which fails on a missing value: here a missing value, an absent key and a position out of range all give empty. Positions count from 0.
+`index VALUE KEY...` reads into a table by key or a list by position, and repeating keys reads deeper. It replaces Go's `index`, which fails on a missing value: here a missing value, an absent key and a position out of range all give empty. Positions count from 0, and a position in text is a character, so `{{ index "héllo" 1 }}` is `é`.
 
 ```
 first={{ index .tags 0 }}
@@ -205,7 +220,7 @@ Use `index` when a key is not a valid field name, such as `role-kind`: `{{ index
 
 ### `slice`
 
-`slice VALUE [FROM [TO]]` is a part of a list or text, positions counting from 0 and `TO` not included. It replaces Go's `slice`: a missing value or a bound out of range gives empty instead of an error.
+`slice VALUE [FROM [TO]]` is a part of a list or text, positions counting from 0 and `TO` not included. Positions in text are characters, so a slice never cuts one in half. It replaces Go's `slice`: a missing value or a bound out of range gives empty instead of an error.
 
 ```
 {{ range slice .tags 1 3 }}tag={{ . }}
@@ -222,7 +237,7 @@ head=Web1
 
 ### `len`
 
-`len VALUE` is the number of items in a list, entries in a table or characters in text, and `0` for a missing value. It replaces Go's `len`, which fails on a missing value.
+`len VALUE` is the number of items in a list, entries in a table or characters in text (`é` is one), and `0` for a missing value. It replaces Go's `len`, which fails on a missing value.
 
 ```
 tags={{ len .tags }}

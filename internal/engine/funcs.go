@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"text/template"
+	"unicode/utf8"
 )
 
 // list is a list-valued result. It prints one value per line, which is how a
@@ -134,6 +135,15 @@ func funcs(name string) template.FuncMap {
 		"keys": func(v any) list {
 			m, _ := v.(map[string]any)
 			return toList(sortedKeys(m))
+		},
+		// values is each entry's value, in the order of keys.
+		"values": func(v any) list {
+			m, _ := v.(map[string]any)
+			var out []string
+			for _, k := range sortedKeys(m) {
+				out = append(out, text(m[k]))
+			}
+			return toList(out)
 		},
 		// sort orders case-insensitively, byte order breaking ties.
 		"sort": func(v any) list {
@@ -280,7 +290,15 @@ func safeIndex(item any, idx ...any) any {
 				return nil
 			}
 			cur = e.Interface()
-		case reflect.Slice, reflect.Array, reflect.String:
+		case reflect.String:
+			// A position in text is a character, not a byte.
+			r := []rune(v.String())
+			n, ok := asInt(i)
+			if !ok || n < 0 || n >= len(r) {
+				return nil
+			}
+			cur = string(r[n])
+		case reflect.Slice, reflect.Array:
 			n, ok := asInt(i)
 			if !ok || n < 0 || n >= v.Len() {
 				return nil
@@ -300,12 +318,19 @@ func safeSlice(item any, idx ...any) any {
 		return nil
 	}
 	v := reflect.ValueOf(item)
+	var runes []rune
+	size := 0
 	switch v.Kind() {
-	case reflect.Slice, reflect.String:
+	case reflect.Slice:
+		size = v.Len()
+	case reflect.String:
+		// Bounds in text are characters, so a slice never cuts one in half.
+		runes = []rune(v.String())
+		size = len(runes)
 	default:
 		return nil
 	}
-	lo, hi := 0, v.Len()
+	lo, hi := 0, size
 	if len(idx) > 0 {
 		n, ok := asInt(idx[0])
 		if !ok {
@@ -320,8 +345,11 @@ func safeSlice(item any, idx ...any) any {
 		}
 		hi = n
 	}
-	if lo < 0 || hi < lo || hi > v.Len() {
+	if lo < 0 || hi < lo || hi > size {
 		return nil
+	}
+	if v.Kind() == reflect.String {
+		return string(runes[lo:hi])
 	}
 	return v.Slice(lo, hi).Interface()
 }
@@ -332,7 +360,9 @@ func safeLen(item any) int {
 		return 0
 	}
 	switch v := reflect.ValueOf(item); v.Kind() {
-	case reflect.Map, reflect.Slice, reflect.Array, reflect.String:
+	case reflect.String:
+		return utf8.RuneCountInString(v.String())
+	case reflect.Map, reflect.Slice, reflect.Array:
 		return v.Len()
 	}
 	return 0
