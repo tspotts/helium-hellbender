@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
@@ -141,5 +142,30 @@ func TestLayoutKeyCoversEveryTileField(t *testing.T) {
 		if key(tl) == want {
 			t.Errorf("layoutKey ignores %s", name)
 		}
+	}
+}
+
+// Scrolling the Completion box previews each Choice in the Host list, and the
+// tiles must highlight the Preview, not the Query as typed.
+func TestScrollingCompletionHighlightsThePreviewInTheTiles(t *testing.T) {
+	var hs []model.Host
+	for _, name := range []string{"one", "two", "three"} {
+		hs = append(hs, model.Host{Name: "host-" + name, Sources: []model.Provenance{{
+			Source: "gcp", SourceType: "gcp", Scope: "p",
+			Attributes: map[string]model.Values{"tag": {"alpha", "bravo", "charlie"}}}}})
+	}
+	m := completing(hs, "tag:")
+	m.Options.Highlight = settings.HighlightAmber
+	m = press(m, KeyTab)
+	if !m.complete.open {
+		t.Fatal("box did not open")
+	}
+	for range 4 {
+		fresh := m
+		fresh.layouts = nil
+		if got, want := m.View(120, 30), fresh.View(120, 30); got != want {
+			t.Fatalf("Choice %q: cached tiles differ from uncached (stale highlight)", m.complete.selected().Term)
+		}
+		m = press(m, KeyDown)
 	}
 }
