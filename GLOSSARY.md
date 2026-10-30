@@ -40,6 +40,10 @@ _Avoid_: Autocomplete, suggestions
 A Scope whose data in the Cache is older than its staleness threshold, whose last Sync failed or was partial, or whose Source's Exclusion, query (Chef and Relbase), chef_server_url (Chef) or url (Relbase) has changed since it was synced.
 _Avoid_: Expired, outdated
 
+**Stale warning**:
+The one line `hh` shows when any Scope is Stale: on stderr for a terminal, and in the Picker's Footer. It names the one most actionable Scope (a failed Sync, then a partial one, then one that is only old) with how long ago it failed or last succeeded and the cause, and counts the others. It is how a failed scheduled or background Sync reaches the user, who is told on their next run rather than when it fails. `warn_stale = false` turns it off.
+_Avoid_: Alert, notification
+
 **Due**:
 A Scope a background Sync should fetch now: it is Stale and not within its retry backoff after a recent failure, or it has never been cached. A Scope that was never cached is Due but not Stale.
 _Avoid_: Pending, expired

@@ -131,7 +131,7 @@ The Picker appears only when a Query matches more than one Host and stdin is a t
  │ │ a 1         │
  │ ╰─────────────╯
  │ +1 more sources                                   ← Overflow line (no room for another strip)
- │ 1 scope(s) stale: results may be outdated (run hh sync)  ← Footer (only when there is a warning)
+ │ gcp/etsy-prod sync failed 3h ago, last succeeded 2d ago: credentials expired…  ← Footer (only when there is a warning)
  │ enter: connect  esc: cancel                       ← Key hints
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
