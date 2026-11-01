@@ -101,7 +101,7 @@ func TestDemoFleetHasGCPOnlyHosts(t *testing.T) {
 	}
 }
 
-// A Relbase host's tile has the database Row group: db, keyrange and
+// A Relbase host's tile has a Row group for each database: db, keyrange and
 // tablet_type. At least two hosts serve several databases.
 func TestDemoFleetHasRelbaseDatabaseHosts(t *testing.T) {
 	t.Parallel()
@@ -115,18 +115,24 @@ func TestDemoFleetHasRelbaseDatabaseHosts(t *testing.T) {
 			t.Errorf("%s: tiles %v, want relbase only", h.Name, sourceTypes(h))
 			continue
 		}
-		rows := relRows(h)
-		for _, k := range []string{"db", "keyrange", "tablet_type"} {
-			if rows[k] == nil {
-				t.Errorf("%s: no %s row: %v", h.Name, k, rows)
+		groups := relGroups(h)
+		if len(groups) == 0 {
+			t.Errorf("%s: no database Row group: %v", h.Name, relRows(h))
+		}
+		for _, g := range groups {
+			rows := relGroup(h, g)
+			for _, k := range []string{"db", "keyrange", "tablet_type"} {
+				if rows[k] == nil {
+					t.Errorf("%s: group %s has no %s row: %v", h.Name, g, k, rows)
+				}
 			}
 		}
-		if dbs, ok := rows["db"].([]any); ok && len(dbs) > 1 {
+		if len(groups) > 1 {
 			several++
 		}
 	}
 	if several < 2 {
-		t.Errorf("%d Relbase hosts with several db values, want at least 2", several)
+		t.Errorf("%d Relbase hosts with several database groups, want at least 2", several)
 	}
 }
 
@@ -150,7 +156,7 @@ func TestDemoEnvServesGCPThroughADCFileAndEndpointOverride(t *testing.T) {
 }
 
 // The nested_groups demo is the picture of both nested boxes: a host whose
-// GCP tile has a Row group of Labels, and a Relbase host's tile has one for its database.
+// GCP tile has a Row group of Labels, and a Relbase host's tile has one for each database.
 func TestNestedGroupsDemoShowsBothBoxesAndIsLinkedFromDocs(t *testing.T) {
 	t.Parallel()
 	tape, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/assets/demos/nested_groups.tape"))
