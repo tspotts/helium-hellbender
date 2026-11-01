@@ -33,18 +33,23 @@
         },
         {
           "label": "db",
-          "values": "etsy_certs_B",
-          "group": "database"
-        },
-        {
-          "label": "keyrange",
-          "values": "-",
-          "group": "database"
+          "values": "etsy_certs",
+          "group": "etsy_certs_B"
         },
         {
           "label": "tablet_type",
           "values": "master",
-          "group": "database"
+          "group": "etsy_certs_B"
+        },
+        {
+          "label": "keyrange",
+          "values": "-",
+          "group": "etsy_certs_B"
+        },
+        {
+          "label": "vttablet_port",
+          "values": "15306",
+          "group": "etsy_certs_B"
         }
       ],
       "scope": "relbase",
@@ -88,18 +93,23 @@
         },
         {
           "label": "db",
-          "values": "etsy_certs_A",
-          "group": "database"
-        },
-        {
-          "label": "keyrange",
-          "values": "-",
-          "group": "database"
+          "values": "etsy_certs",
+          "group": "etsy_certs_A"
         },
         {
           "label": "tablet_type",
           "values": "replica",
-          "group": "database"
+          "group": "etsy_certs_A"
+        },
+        {
+          "label": "keyrange",
+          "values": "-",
+          "group": "etsy_certs_A"
+        },
+        {
+          "label": "vttablet_port",
+          "values": "15306",
+          "group": "etsy_certs_A"
         }
       ],
       "scope": "relbase",
@@ -143,18 +153,23 @@
         },
         {
           "label": "db",
-          "values": "vitess_native__etsy_index_shard__-55_A",
-          "group": "database"
-        },
-        {
-          "label": "keyrange",
-          "values": "-55",
-          "group": "database"
+          "values": "etsy_index_shard",
+          "group": "vitess_native__etsy_index_shard__-55_A"
         },
         {
           "label": "tablet_type",
           "values": "master",
-          "group": "database"
+          "group": "vitess_native__etsy_index_shard__-55_A"
+        },
+        {
+          "label": "keyrange",
+          "values": "-55",
+          "group": "vitess_native__etsy_index_shard__-55_A"
+        },
+        {
+          "label": "vttablet_port",
+          "values": "15306",
+          "group": "vitess_native__etsy_index_shard__-55_A"
         }
       ],
       "scope": "relbase",
@@ -198,26 +213,63 @@
         },
         {
           "label": "db",
-          "values": [
-            "etsy_failover_shard_001_B",
-            "etsy_failover_shard_002_B",
-            "etsy_failover_shard_003_B"
-          ],
-          "group": "database"
-        },
-        {
-          "label": "keyrange",
-          "values": [
-            "-56",
-            "56-ab",
-            "ab-"
-          ],
-          "group": "database"
+          "values": "etsy_failover_shard_001",
+          "group": "etsy_failover_shard_001_B"
         },
         {
           "label": "tablet_type",
           "values": "master",
-          "group": "database"
+          "group": "etsy_failover_shard_001_B"
+        },
+        {
+          "label": "keyrange",
+          "values": "-56",
+          "group": "etsy_failover_shard_001_B"
+        },
+        {
+          "label": "vttablet_port",
+          "values": "15306",
+          "group": "etsy_failover_shard_001_B"
+        },
+        {
+          "label": "db",
+          "values": "etsy_failover_shard_002",
+          "group": "etsy_failover_shard_002_B"
+        },
+        {
+          "label": "tablet_type",
+          "values": "master",
+          "group": "etsy_failover_shard_002_B"
+        },
+        {
+          "label": "keyrange",
+          "values": "56-ab",
+          "group": "etsy_failover_shard_002_B"
+        },
+        {
+          "label": "vttablet_port",
+          "values": "15307",
+          "group": "etsy_failover_shard_002_B"
+        },
+        {
+          "label": "db",
+          "values": "etsy_failover_shard_003",
+          "group": "etsy_failover_shard_003_B"
+        },
+        {
+          "label": "tablet_type",
+          "values": "master",
+          "group": "etsy_failover_shard_003_B"
+        },
+        {
+          "label": "keyrange",
+          "values": "ab-",
+          "group": "etsy_failover_shard_003_B"
+        },
+        {
+          "label": "vttablet_port",
+          "values": "15308",
+          "group": "etsy_failover_shard_003_B"
         }
       ],
       "scope": "relbase",
@@ -261,8 +313,8 @@
         },
         {
           "label": "db",
-          "values": "etsy_tickets2_A",
-          "group": "database"
+          "values": "etsy_tickets",
+          "group": "etsy_tickets2_A"
         }
       ],
       "scope": "relbase",
