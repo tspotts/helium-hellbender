@@ -19,15 +19,6 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agen
 - `make build` writes `./hh`. Config lives at `~/.config/hh/config.toml` (override with `--config` or `HH_CONFIG`).
 - `make smoke HH=/path/to/hh` runs `scripts/smoke-live.sh` against real GCP, Chef and inventory. It needs your credentials; CI runs the same script only against fakes (`e2e/smoke_live_test.go`, fakes in `e2e/testdata/smokebin`).
 
-## CI is disabled (since 2026-10-21)
-
-The GitHub Actions free-tier quota is used up, so the `CI` and `Release` workflows are disabled and nothing runs on push or PR. Text elsewhere that says "CI runs ..." (the README release line, `scripts/smoke-live.sh`) describes the normal state, not the current one. Do not wait on or cite CI status.
-
-- Before pushing, `make check` and `make cross` must pass locally. `make hooks` installs a `pre-push` hook that first hands every push to `git lfs pre-push` (so `git-lfs` is required; `make hooks` fails without it), then runs both (skipped for markdown/`docs/`/`LICENSE`-only pushes; `--no-verify` bypasses it).
-- PRs are still used. State "verified locally via `make check`" in the body instead of linking CI.
-- Releases are cut locally with `goreleaser release --clean` (needs `GITHUB_TOKEN`); `--snapshot --skip=publish` is a dry run.
-- To restore CI: `gh workflow enable CI` and `gh workflow enable Release`, then delete this section. The hook can stay.
-
 ## Coding standards
 
 See `CODING_STANDARDS.md`. Fixtures of external tools must be recordings or marked `UNVERIFIED`, and tests of commands we run must assert the argv we build.
