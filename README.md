@@ -40,7 +40,13 @@ Move `./hh` somewhere on your `PATH`, for example `mv hh ~/.local/bin/`.
 
 ### Prebuilt binaries
 
-Tagging `v*` publishes tar.gz archives for darwin and linux (amd64 and arm64) to [GitHub Releases](https://github.com/tspotts/helium-hellbender/releases), named `hh_<version>_<os>_<arch>.tar.gz`. No release has been published yet, so build from source for now.
+Tagging `v*` publishes tar.gz archives for darwin and linux (amd64 and arm64) to [GitHub Releases](https://github.com/tspotts/helium-hellbender/releases), named `hh_<version>_<os>_<arch>.tar.gz`. The repository is private, so the release page and its download links need repository access; fetch an archive with the `gh` CLI instead:
+
+```sh
+gh release download v1.0.0 -R tspotts/helium-hellbender -p 'hh_*_darwin_arm64.tar.gz' -p checksums.txt
+shasum -a 256 -c --ignore-missing checksums.txt
+tar xzf hh_*_darwin_arm64.tar.gz hh
+```
 
 ## Quick start
 
