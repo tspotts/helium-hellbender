@@ -179,9 +179,11 @@ tile = '''
 #
 # Templates. "." is one row of the answer's data array: host, enabled, side,
 # db_class, dataset, zone, is_vitess_native, dbs (a map keyed by database name)
-# and vitess (a map of tablets, each with vt_keyrange and tablet_type). The
-# other keys work as in the inventory entry above. A line with no value is left
-# out, so a host with no side shows no side row.
+# and vitess (a map of tablets, each with vt_keyrange, vttablet_port and
+# tablet_type, under the same key as in dbs). The other keys work as in the
+# inventory entry above. A line with no value is left out, so a host with no
+# side shows no side row. Each database is its own heading, so a host serving
+# three shows three boxes; one with no vitess entry shows only its db.
 #host_name = '{{ .host }}'
 #keys = ['{{ qualified .host }}']
 #
@@ -192,11 +194,12 @@ tile = '''
 #is_vitess_native={{ .is_vitess_native }}
 #side={{ .side }}
 #zone={{ .zone }}
-#[database]
-#{{ range keys .dbs }}db={{ . }}
-#{{ end }}{{ range pluck "vt_keyrange" .vitess | uniq | sort }}keyrange={{ . }}
-#{{ end }}{{ range pluck "tablet_type" .vitess | uniq | sort }}tablet_type={{ . }}
-#{{ end }}'''
+#{{ range $key, $db := .dbs }}[{{ $key }}]
+#db={{ $db }}
+#{{ with index $.vitess $key }}tablet_type={{ .tablet_type }}
+#keyrange={{ .vt_keyrange }}
+#vttablet_port={{ .vttablet_port }}
+#{{ end }}{{ end }}'''
 
 
 # Google Compute instances, read through Google's APIs with your Application

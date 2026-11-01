@@ -341,12 +341,32 @@ func (e *env) relbaseHosts() map[string]jsonHost {
 	return out
 }
 
-// relRows is the first Source's stored rows as label to value (a string, or a
-// list when the row has several values).
+// relRows is the first Source's stored rows outside any Row group, as label to
+// value (a string, or a list when the row has several values).
 func relRows(h jsonHost) map[string]any {
+	return relGroup(h, "")
+}
+
+// relGroup is the first Source's stored rows in the Row group, as label to
+// value; the group "" is the rows outside any group.
+func relGroup(h jsonHost, group string) map[string]any {
 	out := map[string]any{}
 	for _, r := range h.Sources[0].Rows {
-		out[r.Label] = r.Values
+		if r.Group == group {
+			out[r.Label] = r.Values
+		}
+	}
+	return out
+}
+
+// relGroups is the names of the first Source's Row groups, in the order the
+// tile draws them.
+func relGroups(h jsonHost) []string {
+	var out []string
+	for _, r := range h.Sources[0].Rows {
+		if r.Group != "" && !slices.Contains(out, r.Group) {
+			out = append(out, r.Group)
+		}
 	}
 	return out
 }
@@ -356,18 +376,6 @@ func relRows(h jsonHost) map[string]any {
 func (h jsonHost) relRow(label string) string {
 	s, _ := relRows(h)[label].(string)
 	return s
-}
-
-// relRowList is the values of the multi-valued row label, nil unless it is a
-// JSON array.
-func (h jsonHost) relRowList(label string) []string {
-	vs, _ := relRows(h)[label].([]any)
-	var out []string
-	for _, v := range vs {
-		s, _ := v.(string)
-		out = append(out, s)
-	}
-	return out
 }
 
 func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
@@ -394,9 +402,10 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 
 	// An enabled legacy row: the name is the FQDN, its one Address is that
 	// name, and its Attributes are the six single values the adapter keeps plus
-	// db, keyrange and tablet_type: mysql_role, db_number and port are not
-	// among them, and neither is vitess_tablet_types, which tablet_type carries.
-	// Only GCP has Labels, so no Relbase Host has any.
+	// one Row group for the database, headed by its key in dbs and holding db,
+	// tablet_type, keyrange and vttablet_port: mysql_role, db_number and port are
+	// not among them, and neither is vitess_tablet_types, which tablet_type
+	// carries. Only GCP has Labels, so no Relbase Host has any.
 	h := hs["devdbcarts001b"]
 	if h.Name != certsB {
 		t.Errorf("name = %q, want %q", h.Name, certsB)
@@ -410,10 +419,13 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	wantRows := map[string]any{
 		"enabled": "true", "side": "B", "db_class": "acme_carts",
 		"dataset": "acme_carts", "zone": "us-central1-c", "is_vitess_native": "false",
-		"db": "acme_carts_B", "keyrange": "-", "tablet_type": "master",
 	}
 	if got := relRows(h); !reflect.DeepEqual(got, wantRows) {
 		t.Errorf("rows = %v, want exactly %v", got, wantRows)
+	}
+	wantGroup := map[string]any{"db": "acme_carts", "keyrange": "-", "tablet_type": "master", "vttablet_port": "15306"}
+	if got := relGroup(h, "acme_carts_B"); !reflect.DeepEqual(got, wantGroup) {
+		t.Errorf("acme_carts_B group = %v, want exactly %v", got, wantGroup)
 	}
 	for name, h := range hs {
 		if len(h.Labels) != 0 || len(h.Sources[0].Labels) != 0 {
@@ -426,51 +438,50 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if h.relRow("enabled") != "false" || h.relRow("side") != "A" || h.relRow("vitess_tablet_types") != "" {
 		t.Errorf("disabled row rows = %v", relRows(h))
 	}
-	if h.relRow("db") != "acme_carts_A" || h.relRow("tablet_type") != "replica" {
-		t.Errorf("disabled row rows = %v", relRows(h))
+	if g := relGroup(h, "acme_carts_A"); g["db"] != "acme_carts" || g["tablet_type"] != "replica" {
+		t.Errorf("disabled row group = %v", g)
 	}
 
-	// Vitess-native row.
+	// Vitess-native row: the heading is the key in dbs, db the name it maps to.
 	h = hs["devdbordershard001a"]
 	if h.relRow("is_vitess_native") != "true" || h.relRow("dataset") != "acme_order_shard_-55" || h.relRow("db_number") != "" {
 		t.Errorf("vitess-native rows = %v", relRows(h))
 	}
-	if h.relRow("db") != "vitess_native__acme_order_shard__-55_A" || h.relRow("keyrange") != "-55" || h.relRow("tablet_type") != "master" {
-		t.Errorf("vitess-native rows = %v", relRows(h))
+	wantGroup = map[string]any{"db": "acme_order_shard", "keyrange": "-55", "tablet_type": "master", "vttablet_port": "15306"}
+	if got := relGroup(h, "vitess_native__acme_order_shard__-55_A"); !reflect.DeepEqual(got, wantGroup) {
+		t.Errorf("vitess-native group = %v, want exactly %v", got, wantGroup)
 	}
 
-	// Three databases on one host: db and keyrange each hold three values, in
-	// order, as a JSON array. tablet_type has one, so it stays a string.
+	// Three databases on one host: one Row group each, in key order, with its
+	// own keyrange and vttablet_port, and none of them in the flat rows.
 	h = hs["devdbfallback001b"]
-	if got := h.relRowList("db"); !slices.Equal(got, []string{"acme_fallback_shard_001_B", "acme_fallback_shard_002_B", "acme_fallback_shard_003_B"}) {
-		t.Errorf("three-database db = %v", got)
+	if got, want := relGroups(h), []string{"acme_fallback_shard_001_B", "acme_fallback_shard_002_B", "acme_fallback_shard_003_B"}; !slices.Equal(got, want) {
+		t.Errorf("three-database groups = %v, want %v", got, want)
 	}
-	if got := h.relRowList("keyrange"); !slices.Equal(got, []string{"-56", "56-ab", "ab-"}) {
-		t.Errorf("three-database keyrange = %v", got)
+	wantGroup = map[string]any{"db": "acme_fallback_shard_002", "keyrange": "56-ab", "tablet_type": "master", "vttablet_port": "15307"}
+	if got := relGroup(h, "acme_fallback_shard_002_B"); !reflect.DeepEqual(got, wantGroup) {
+		t.Errorf("three-database group 002 = %v, want exactly %v", got, wantGroup)
 	}
-	if h.relRow("tablet_type") != "master" {
-		t.Errorf("three-database tablet_type = %v", relRows(h)["tablet_type"])
+	if _, ok := relRows(h)["db"]; ok {
+		t.Errorf("three-database rows = %v, want db only inside the groups", relRows(h))
 	}
 	if h.relRow("dataset") != "acme_fallback_shard_001-003" {
 		t.Errorf("three-database dataset = %q", h.relRow("dataset"))
 	}
 
-	// No vitess key: the Host is still there, with a db and no keyrange or
-	// tablet_type row.
+	// No vitess key: the Host is still there, with a group that holds the db and
+	// no keyrange, tablet_type or vttablet_port row.
 	h = hs["devdbvoucher001a"]
-	if h.relRow("db") != "acme_voucher2_A" {
-		t.Errorf("no-vitess db = %v", relRows(h)["db"])
-	}
-	if _, ok := relRows(h)["keyrange"]; ok {
-		t.Errorf("no-vitess rows = %v, want no keyrange", relRows(h))
+	if got, want := relGroup(h, "acme_voucher2_A"), map[string]any{"db": "acme_voucher"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("no-vitess group = %v, want exactly %v", got, want)
 	}
 	if h.relRow("db_class") != "acme_voucher" || h.relRow("vitess_tablet_types") != "" {
 		t.Errorf("no-vitess rows = %v", relRows(h))
 	}
 
-	// Filter terms reach the rows, and a multi-valued one matches any of
-	// its values.
-	for q, n := range map[string]int{"db_class:acme_carts": 2, "enabled:true": 4, "tablet_type=master": 3, "side:A": 3, "keyrange:56-ab": 1, "db:acme_fallback_shard_002_B": 1} {
+	// Filter terms reach the rows, including those inside a Row group, and a
+	// label that repeats in several groups matches any of them.
+	for q, n := range map[string]int{"db_class:acme_carts": 2, "enabled:true": 4, "tablet_type=master": 3, "side:A": 3, "keyrange:56-ab": 1, "db:acme_fallback_shard_002": 1} {
 		if got := len(e.searchJSON(q)); got != n {
 			t.Errorf("search %q matched %d Hosts, want %d", q, got, n)
 		}
