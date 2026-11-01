@@ -156,7 +156,7 @@ func TestDemoEnvServesGCPThroughADCFileAndEndpointOverride(t *testing.T) {
 }
 
 // The nested_groups demo is the picture of both nested boxes: a host whose
-// GCP tile has a Row group of Labels, and a Relbase host's tile has one for its database.
+// GCP tile has a Row group of Labels, and a Relbase host's tile has one for each database.
 func TestNestedGroupsDemoShowsBothBoxesAndIsLinkedFromDocs(t *testing.T) {
 	t.Parallel()
 	tape, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/assets/demos/nested_groups.tape"))

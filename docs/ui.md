@@ -141,7 +141,7 @@ While a Sync is running (one you started with `hh sync`, one a run started in th
 
 Source tile colour follows the Source type (GCP blue, Chef orange, inventory green, Relbase cyan, other grey). A Stale tile has a grey border and a red STALE mark after the Tile badge. A tile draws its Source's addresses, except a `name` address that only repeats the Observation's own name (Relbase and inventory Observations carry one: it is the Observation's name, which the Host already carries as its name or an alias, not an address worth a row); then its stored rows in config order, with no sorting (a multi-valued one as a single row with its values joined by `, `). A Row group counts as one row for the "+N more fields" line, and a group with no lines is left out. Rows that share a `group` draw in one nested box, placed where its first row sits, with the group as its heading and one key and value per line, styled like any other row (the Example config groups GCP's labels under `labels` and gives each Relbase database its own group, headed by its key, with `db`, `tablet_type`, `keyrange` and `vttablet_port`).
 
-![The Host detail of web-03, whose GCP tile has a labels Row group beside its Chef and inventory tiles, then of a Relbase host, whose tile has the database Row group.](assets/demos/nested_groups.gif)
+![The Host detail of web-03, whose GCP tile has a labels Row group beside its Chef and inventory tiles, then of a Relbase host, whose tile has one Row group for each database.](assets/demos/nested_groups.gif)
 
 ## Tile flows
 
