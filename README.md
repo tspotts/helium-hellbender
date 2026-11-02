@@ -28,6 +28,15 @@
 
 ## Install
 
+### Homebrew
+
+```sh
+brew tap tspotts/hh
+brew install hh
+```
+
+This works on macOS and Linux. The repository is private, so Homebrew needs your GitHub access: run `gh auth login` first, or export `HOMEBREW_GITHUB_API_TOKEN`. Upgrade with `brew upgrade hh`. See [ADR 0012](docs/adr/0012-homebrew-via-private-tap.md).
+
 ### Build from source
 
 ```sh
