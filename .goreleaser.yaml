@@ -48,12 +48,18 @@ homebrew_casks:
     url:
       template: "https://github.com/tspotts/helium-hellbender/releases/download/{{ .Tag }}/{{ .ArtifactName }}"
       using: GitHubPrivateRepositoryReleaseDownloadStrategy
+    # The binary is unsigned and Homebrew quarantines cask downloads, so
+    # Gatekeeper refuses to run it on macOS. Clear the flag after install.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ `{{staged_path}}` }}/hh"]
+          end
     custom_block: |
       class GitHubPrivateRepositoryReleaseDownloadStrategy < CurlDownloadStrategy
-        RELEASE_URL = %r{\Ahttps://github\.com/([^/]+)/([^/]+)/releases/download/([^/]+)/(\S+)\z}
-
         def initialize(url, name, version, **meta)
-          match = url.match(RELEASE_URL)
+          match = url.match(%r{\Ahttps://github\.com/([^/]+)/([^/]+)/releases/download/([^/]+)/(\S+)\z})
           raise CurlDownloadStrategyError, "Not a GitHub release URL: #{url}" unless match
 
           owner, repo, tag, file = match.captures
