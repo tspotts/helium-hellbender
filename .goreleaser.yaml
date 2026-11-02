@@ -32,3 +32,59 @@ changelog:
 
 release:
   draft: false
+
+# The repository is private, so the cask downloads with a custom strategy
+# defined in custom_block (ADR 0012). UNVERIFIED against a real private
+# release until the first install by hand.
+homebrew_casks:
+  - name: hh
+    binaries: [hh]
+    repository:
+      owner: tspotts
+      name: homebrew-hh
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    homepage: https://github.com/tspotts/helium-hellbender
+    description: Search hosts from several sources and ssh to them
+    url:
+      template: "https://github.com/tspotts/helium-hellbender/releases/download/{{ .Tag }}/{{ .ArtifactName }}"
+      using: GitHubPrivateRepositoryReleaseDownloadStrategy
+    custom_block: |
+      class GitHubPrivateRepositoryReleaseDownloadStrategy < CurlDownloadStrategy
+        RELEASE_URL = %r{\Ahttps://github\.com/([^/]+)/([^/]+)/releases/download/([^/]+)/(\S+)\z}
+
+        def initialize(url, name, version, **meta)
+          match = url.match(RELEASE_URL)
+          raise CurlDownloadStrategyError, "Not a GitHub release URL: #{url}" unless match
+
+          owner, repo, tag, file = match.captures
+          token = github_token
+          asset = asset_id(owner, repo, tag, file, token)
+          headers = ["Accept: application/octet-stream", "Authorization: token #{token}"]
+          super("https://api.github.com/repos/#{owner}/#{repo}/releases/assets/#{asset}",
+                name, version, **meta, headers:)
+        end
+
+        private
+
+        # Homebrew hides HOMEBREW_GITHUB_API_TOKEN while the cask is evaluated,
+        # so read it here, at download time. Fall back to the gh login.
+        def github_token
+          token = ENV.fetch("HOMEBREW_GITHUB_API_TOKEN", nil).presence
+          gh = which("gh")
+          token ||= Utils.popen_read(gh.to_s, "auth", "token").chomp.presence if gh
+          return token if token
+
+          raise CurlDownloadStrategyError,
+                "Set HOMEBREW_GITHUB_API_TOKEN or run `gh auth login` to install from a private repository."
+        end
+
+        def asset_id(owner, repo, tag, file, token)
+          json = Utils.safe_popen_read("curl", "--fail", "--silent", "--location",
+                                       "--header", "Authorization: token #{token}",
+                                       "https://api.github.com/repos/#{owner}/#{repo}/releases/tags/#{tag}")
+          asset = JSON.parse(json).fetch("assets").find { |a| a["name"] == file }
+          raise CurlDownloadStrategyError, "No asset #{file} in release #{tag}" unless asset
+
+          asset.fetch("id")
+        end
+      end
