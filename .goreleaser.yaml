@@ -67,11 +67,13 @@ homebrew_casks:
         private
 
         # Homebrew hides HOMEBREW_GITHUB_API_TOKEN while the cask is evaluated,
-        # so read it here, at download time. Fall back to the gh login.
+        # so read it here, at download time. Fall back to the gh login. brew
+        # runs with a trimmed PATH, so look for gh on the user's original one,
+        # and name ::Utils because a cask resolves Utils to Cask::Utils.
         def github_token
           token = ENV.fetch("HOMEBREW_GITHUB_API_TOKEN", nil).presence
-          gh = which("gh")
-          token ||= Utils.popen_read(gh.to_s, "auth", "token").chomp.presence if gh
+          gh = which("gh", ORIGINAL_PATHS)
+          token ||= ::Utils.popen_read(gh.to_s, "auth", "token").chomp.presence if gh
           return token if token
 
           raise CurlDownloadStrategyError,
@@ -79,7 +81,7 @@ homebrew_casks:
         end
 
         def asset_id(owner, repo, tag, file, token)
-          json = Utils.safe_popen_read("curl", "--fail", "--silent", "--location",
+          json = ::Utils.safe_popen_read("curl", "--fail", "--silent", "--location",
                                        "--header", "Authorization: token #{token}",
                                        "https://api.github.com/repos/#{owner}/#{repo}/releases/tags/#{tag}")
           asset = JSON.parse(json).fetch("assets").find { |a| a["name"] == file }
