@@ -54,7 +54,7 @@ homebrew_casks:
       post:
         install_steps: |
           on_macos do
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{staged_path}}/hh"]
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ `{{staged_path}}` }}/hh"]
           end
     custom_block: |
       class GitHubPrivateRepositoryReleaseDownloadStrategy < CurlDownloadStrategy
