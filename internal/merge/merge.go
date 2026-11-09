@@ -3,11 +3,11 @@
 package merge
 
 import (
-	"encoding/json"
 	"net/netip"
 	"sort"
 	"strings"
 
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -90,8 +90,8 @@ func lessHost(a, b model.Host) bool {
 	// Distinct Hosts can share a key; break the tie on content so the order
 	// never depends on which Observations were merged together. A Host is
 	// plain data, so Marshal cannot fail.
-	ja, _ := json.Marshal(a)
-	jb, _ := json.Marshal(b)
+	ja, _ := jsonx.Marshal(a)
+	jb, _ := jsonx.Marshal(b)
 	return string(ja) < string(jb)
 }
 
@@ -151,7 +151,7 @@ func canonical(in []model.Observation) ([]model.Observation, []int) {
 	ks := make([]keyed, len(in))
 	for i, o := range in {
 		o.Name = normName(o.Name)
-		b, _ := json.Marshal(o) // map keys marshal sorted
+		b, _ := jsonx.Marshal(o) // map keys marshal sorted
 		ks[i] = keyed{o, string(b), i}
 	}
 	sort.SliceStable(ks, func(i, j int) bool { return ks[i].k < ks[j].k })

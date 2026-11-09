@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/pem"
 	"strings"
 	"testing"
@@ -73,8 +73,11 @@ func TestGCPSyncExchangesAServiceAccountKeyForAToken(t *testing.T) {
 		t.Errorf("JWT header = %s, want %s", got, want)
 	}
 	var claims struct {
-		Iss, Scope, Aud string
-		Iat, Exp        int64
+		Iss   string `json:"iss"`
+		Scope string `json:"scope"`
+		Aud   string `json:"aud"`
+		Iat   int64  `json:"iat"`
+		Exp   int64  `json:"exp"`
 	}
 	if err := json.Unmarshal(segment(parts[1]), &claims); err != nil {
 		t.Fatal(err)

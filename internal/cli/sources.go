@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"text/tabwriter"
 	"time"
@@ -88,9 +87,7 @@ func (a *app) cmdSources(args []string) int {
 	}
 
 	if asJSON {
-		enc := json.NewEncoder(a.out)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(views); err != nil {
+		if err := writeJSON(a.out, views); err != nil {
 			return a.fail(err)
 		}
 		return ExitOK

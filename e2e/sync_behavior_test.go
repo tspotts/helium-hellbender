@@ -1,7 +1,7 @@
 package e2e
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"os"
 	"strings"
 	"testing"
@@ -198,11 +198,16 @@ func TestSearchJSONShapeAndNoWarningLine(t *testing.T) {
 	r := e.runC("search", "--json", "web1")
 	var hosts []struct {
 		Name      string `json:"name"`
-		Addresses []struct{ Kind, Value string }
-		Sources   []struct {
-			Source, Scope, Name string
-			Stale               bool
-		}
+		Addresses []struct {
+			Kind  string `json:"kind"`
+			Value string `json:"value"`
+		} `json:"addresses"`
+		Sources []struct {
+			Source string `json:"source"`
+			Scope  string `json:"scope"`
+			Name   string `json:"name"`
+			Stale  bool   `json:"stale"`
+		} `json:"sources"`
 	}
 	if err := json.Unmarshal([]byte(r.stdout), &hosts); err != nil {
 		t.Fatalf("stdout is not pure JSON: %v\n%s", err, r.stdout)

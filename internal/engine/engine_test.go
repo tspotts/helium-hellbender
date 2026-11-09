@@ -1,11 +1,11 @@
 package engine
 
 import (
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -13,10 +13,8 @@ import (
 // numbers keep their written digits.
 func decode(t *testing.T, s string) any {
 	t.Helper()
-	dec := json.NewDecoder(strings.NewReader(s))
-	dec.UseNumber()
 	var v any
-	if err := dec.Decode(&v); err != nil {
+	if err := jsonx.UnmarshalRead(strings.NewReader(s), &v); err != nil {
 		t.Fatal(err)
 	}
 	return v

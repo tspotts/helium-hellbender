@@ -1,7 +1,7 @@
 package gcp_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"strings"
 	"testing"
@@ -30,7 +30,7 @@ func TestRequestFieldsAreWrappedInThePagingFields(t *testing.T) {
 			f.handle(instancesPath("proj-a"), func(w http.ResponseWriter, r *http.Request) {
 				got = r.URL.Query().Get("fields")
 				_, present = r.URL.Query()["fields"]
-				json.NewEncoder(w).Encode(map[string]any{"items": zoneItems("z1", instance("one", "z1", "10.0.0.1"))})
+				json.MarshalWrite(w, map[string]any{"items": zoneItems("z1", instance("one", "z1", "10.0.0.1"))})
 			})
 			res := fetch(t, gcp.Options{Projects: []string{"proj-a"}, Fields: tc.fields}, f.client())
 			if res.Scopes[0].Status != "ok" {
@@ -88,10 +88,10 @@ func TestRequestShapeAndPagination(t *testing.T) {
 		q["_quota"] = r.Header.Get("X-Goog-User-Project")
 		queries = append(queries, q)
 		if r.URL.Query().Get("pageToken") == "" {
-			json.NewEncoder(w).Encode(map[string]any{"items": zoneItems("z1", instance("one", "z1", "10.0.0.1")), "nextPageToken": "tok2"})
+			json.MarshalWrite(w, map[string]any{"items": zoneItems("z1", instance("one", "z1", "10.0.0.1")), "nextPageToken": "tok2"})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"items": zoneItems("z2", instance("two", "z2", "10.0.0.2"))})
+		json.MarshalWrite(w, map[string]any{"items": zoneItems("z2", instance("two", "z2", "10.0.0.2"))})
 	})
 
 	res := fetch(t, gcp.Options{Projects: []string{"proj-a"}, QuotaProject: "billing-proj"}, f.client())
