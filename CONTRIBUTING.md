@@ -4,7 +4,7 @@
 2. Branch from `main` with a topic name such as `docs/...` or `ci/...`, and use conventional commit prefixes (`feat:`, `fix:`, `docs:`, `ci:`).
 3. Write the failing test first, then the fix.
 4. Run `make check`. It runs `go vet`, `go test -count=1 ./...`, `gofmt -l`, `golangci-lint` and `shellcheck`. `golangci-lint` must be v2.15 or newer and built with at least the Go in `go.mod`, or it refuses to load the module; its rules are in `.golangci.yml`. Always use `-count=1`: the e2e tests build the binary, and Go's test cache cannot see source changes.
-5. Open a PR. CI is currently disabled (see `CLAUDE.md`), so run `make check` and `make cross` locally and say "verified locally via `make check`" in the PR body.
+5. Open a PR. CI runs on every PR (see `CLAUDE.md`); run `make check` and `make cross` locally first so it has nothing to find.
 
 House rules, from [CODING_STANDARDS.md](CODING_STANDARDS.md):
 
