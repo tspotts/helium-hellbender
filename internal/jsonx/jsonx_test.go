@@ -53,3 +53,32 @@ func TestDuplicateNamesAndBadUTF8AreRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestUnmarshalRefusesAnUntaggedExportedField(t *testing.T) {
+	type tagged struct {
+		ProjectID string `json:"projectId"`
+		Skip      string `json:"-"`
+		note      string
+	}
+	type untagged struct{ ProjectID string }
+	type nested struct {
+		Items []map[string]*untagged `json:"items"`
+	}
+	if err := Unmarshal([]byte(`{"projectId":"p"}`), &tagged{}); err != nil {
+		t.Errorf("tagged struct: %v", err)
+	}
+	for name, v := range map[string]any{
+		"direct": &untagged{},
+		"nested": &nested{},
+		"slice":  &[]untagged{},
+	} {
+		err := Unmarshal([]byte(`{}`), v)
+		if err == nil || !strings.Contains(err.Error(), "no json tag") {
+			t.Errorf("%s: err = %v, want a no-json-tag error", name, err)
+		}
+	}
+	var n int
+	if err := Unmarshal([]byte(`1`), &n); err != nil {
+		t.Errorf("a type that is not a struct: %v", err)
+	}
+}

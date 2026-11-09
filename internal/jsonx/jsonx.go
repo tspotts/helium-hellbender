@@ -5,10 +5,14 @@
 package jsonx
 
 import (
+	"encoding"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
+	"reflect"
+	"sync"
 )
 
 // Number is a JSON number as written, like v1's json.Number. It marshals back
@@ -51,11 +55,81 @@ func init() {
 
 // Unmarshal parses b into v. An any, anywhere in v, holds a Number for a JSON
 // number, a map[string]any for an object and a []any for an array. Like v2's
-// own, it rejects duplicate object names and invalid UTF-8.
-func Unmarshal(b []byte, v any) error { return json.Unmarshal(b, v, opts) }
+// own, it rejects duplicate object names and invalid UTF-8. It refuses a v with
+// an exported struct field that has no json tag; see checkTagged.
+func Unmarshal(b []byte, v any) error {
+	if err := checkTagged(reflect.TypeOf(v)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v, opts)
+}
 
 // UnmarshalRead is Unmarshal from a reader.
-func UnmarshalRead(r io.Reader, v any) error { return json.UnmarshalRead(r, v, opts) }
+func UnmarshalRead(r io.Reader, v any) error {
+	if err := checkTagged(reflect.TypeOf(v)); err != nil {
+		return err
+	}
+	return json.UnmarshalRead(r, v, opts)
+}
+
+// checked caches checkTagged's answer per type: a nil or a non-nil error.
+var checked sync.Map
+
+// checkTagged returns an error for a struct reachable from t with an exported
+// field that has no json tag. v1 matched a JSON name to a field ignoring case,
+// so projectId filled ProjectID. v2 matches case-sensitively and leaves the
+// field empty without an error. A tag, even json:"-", says the name was chosen.
+func checkTagged(t reflect.Type) error {
+	if t == nil {
+		return nil
+	}
+	if cached, ok := checked.Load(t); ok {
+		err, _ := cached.(error)
+		return err
+	}
+	err := walkTagged(t, map[reflect.Type]bool{})
+	checked.Store(t, err)
+	return err
+}
+
+var (
+	unmarshalerType     = reflect.TypeFor[json.Unmarshaler]()
+	unmarshalerFromType = reflect.TypeFor[json.UnmarshalerFrom]()
+	textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
+)
+
+func walkTagged(t reflect.Type, seen map[reflect.Type]bool) error {
+	if seen[t] {
+		return nil
+	}
+	seen[t] = true
+	if p := reflect.PointerTo(t); p.Implements(unmarshalerType) || p.Implements(unmarshalerFromType) || p.Implements(textUnmarshalerType) {
+		return nil
+	}
+	switch t.Kind() {
+	case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+		return walkTagged(t.Elem(), seen)
+	case reflect.Struct:
+		for f := range t.Fields() {
+			if f.Anonymous {
+				if err := walkTagged(f.Type, seen); err != nil {
+					return err
+				}
+				continue
+			}
+			if !f.IsExported() {
+				continue
+			}
+			if _, ok := f.Tag.Lookup("json"); !ok {
+				return fmt.Errorf("jsonx: %v.%s has no json tag; v2 matches names case-sensitively", t, f.Name)
+			}
+			if err := walkTagged(f.Type, seen); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 func decodeAny(dec *jsontext.Decoder, v *any) error {
 	switch dec.PeekKind() {
