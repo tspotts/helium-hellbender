@@ -27,24 +27,24 @@ type themeRow struct {
 }
 
 var themeRows = []themeRow{
-	{"picker_layout", settings.LayoutNames(), true,
-		func(m Model) string { return m.Options.Layout.String() },
-		func(m *Model, n string) { m.Options.Layout, _ = settings.ParseLayout(n) }},
-	{"picker_highlight", settings.HighlightNames(), true,
-		func(m Model) string { return m.Options.Highlight.String() },
-		func(m *Model, n string) { m.Options.Highlight, _ = settings.ParseHighlight(n) }},
-	{"picker_selection", settings.SelectionStyleNames(), true,
-		func(m Model) string { return m.Options.SelectionStyle.String() },
-		func(m *Model, n string) { m.Options.SelectionStyle, _ = settings.ParseSelectionStyle(n) }},
 	{"tile_flow", settings.TileFlowNames(), true,
 		func(m Model) string { return m.Options.TileFlow.String() },
 		func(m *Model, n string) { m.Options.TileFlow, _ = settings.ParseTileFlow(n) }},
-	{"picker_empty_choices", settings.EmptyChoicesNames(), true,
-		func(m Model) string { return m.Options.EmptyChoices.String() },
-		func(m *Model, n string) { m.Options.EmptyChoices, _ = settings.ParseEmptyChoices(n) }},
+	{"picker_layout", settings.LayoutNames(), true,
+		func(m Model) string { return m.Options.Layout.String() },
+		func(m *Model, n string) { m.Options.Layout, _ = settings.ParseLayout(n) }},
+	{"picker_selection", settings.SelectionStyleNames(), true,
+		func(m Model) string { return m.Options.SelectionStyle.String() },
+		func(m *Model, n string) { m.Options.SelectionStyle, _ = settings.ParseSelectionStyle(n) }},
+	{"picker_highlight", settings.HighlightNames(), true,
+		func(m Model) string { return m.Options.Highlight.String() },
+		func(m *Model, n string) { m.Options.Highlight, _ = settings.ParseHighlight(n) }},
 	{"picker_autocomplete", []string{"true", "false"}, false,
 		func(m Model) string { return strconv.FormatBool(m.Autocomplete()) },
 		func(m *Model, n string) { m.SetAutocomplete(n == "true") }},
+	{"picker_empty_choices", settings.EmptyChoicesNames(), true,
+		func(m Model) string { return m.Options.EmptyChoices.String() },
+		func(m *Model, n string) { m.Options.EmptyChoices, _ = settings.ParseEmptyChoices(n) }},
 }
 
 // themeBlurbs say what a value does, by "key=value". The picker_highlight
