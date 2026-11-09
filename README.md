@@ -101,7 +101,8 @@ hh completion zsh          # print a shell completion script (zsh or bash)
 hh example-config          # print a sample config.toml with every setting
 hh example-config gcp      # print one Source type's entry, to append to your config
 hh config check            # check every Template against the Samples (run hh sample first)
-hh --version
+hh --version               # one line: hh (helium-hellbender) <version> (<commit>, <date>)
+hh version                 # the build facts: commit, date, Go version, platform, repo (and the Wordmark on a terminal)
 ```
 
 ## Performance Baseline

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/colorprofile"
+	"github.com/tspotts/helium-hellbender/internal/buildinfo"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -36,7 +37,7 @@ func progressRun(t *testing.T, args ...string) (stdout, stderr string, code int)
 		t.Fatal(err)
 	}
 	var so, se bytes.Buffer
-	code = Run(append([]string{"--config", cfg}, args...), &so, &se, "test")
+	code = Run(append([]string{"--config", cfg}, args...), &so, &se, buildinfo.Collect("test", "", "", nil))
 	return so.String(), se.String(), code
 }
 

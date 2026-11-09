@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/buildinfo"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/picker"
 )
@@ -29,7 +30,7 @@ func pickerEnvInv(t *testing.T, contents string, stub func(picker.Model) (picker
 	os.WriteFile(cfg, []byte("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\""+inv+"\"]\n"+invT()), 0o600)
 	t.Setenv("HH_CONFIG", cfg)
 	var out, errb bytes.Buffer
-	if code := Run([]string{"sync"}, &out, &errb, "test"); code != 0 {
+	if code := Run([]string{"sync"}, &out, &errb, buildinfo.Collect("test", "", "", nil)); code != 0 {
 		t.Fatalf("sync: %d %s", code, errb.String())
 	}
 	oldTTY, oldPick := isTTY, runPicker
@@ -39,7 +40,7 @@ func pickerEnvInv(t *testing.T, contents string, stub func(picker.Model) (picker
 
 func connectWith(args ...string) (int, string, string) {
 	var out, errb bytes.Buffer
-	code := Run(args, &out, &errb, "test")
+	code := Run(args, &out, &errb, buildinfo.Collect("test", "", "", nil))
 	return code, out.String(), errb.String()
 }
 

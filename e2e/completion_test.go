@@ -174,7 +174,7 @@ func withSettingFlags(own string) string {
 // and the scripts never run hh to find candidates.
 func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 	t.Parallel()
-	const subs = "sync search sources sample config connect clear-cache completion example-config"
+	const subs = "sync search sources sample config connect clear-cache completion example-config version"
 	for _, shell := range []string{"bash", "zsh"} {
 		complete := completer(t, shell)
 		for _, tc := range []struct {
@@ -186,6 +186,7 @@ func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 			{"", []string{"hh", "connect", "web"}},
 			{"", []string{"hh", "search", ""}},
 			{"", []string{"hh", "clear-cache", ""}},
+			{"", []string{"hh", "version", ""}},
 			{"inventory gcp chef relbase", []string{"hh", "example-config", ""}},
 			{"", []string{"hh", "sources", ""}},
 			{"zsh bash", []string{"hh", "completion", ""}},
