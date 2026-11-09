@@ -3,7 +3,7 @@ package cache
 
 import (
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +11,7 @@ import (
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver for sql.Open
 
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/materialize"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
@@ -122,7 +123,7 @@ func (c *Cache) Hosts() ([]model.Host, error) { return c.hosts.Hosts(c.db) }
 // insertObservation stores one Observation. Its links are written by the
 // materializer when the change commits.
 func insertObservation(q queryer, source, scope string, o model.Observation) (stored, error) {
-	b, err := json.Marshal(o)
+	b, err := jsonx.Marshal(o)
 	if err != nil {
 		return stored{}, err
 	}

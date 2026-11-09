@@ -12,7 +12,7 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"net"
@@ -71,7 +71,7 @@ func run(args []string) error {
 			}
 			cur["instances"] = append(cur["instances"].([]map[string]any), in)
 		}
-		json.NewEncoder(w).Encode(map[string]any{"items": items})
+		json.MarshalWrite(w, map[string]any{"items": items})
 	})
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

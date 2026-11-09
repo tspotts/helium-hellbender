@@ -5,7 +5,8 @@
 package sample
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/url"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 )
 
 // Doc is a saved Sample.
@@ -42,10 +45,8 @@ func Load(dir, source string) (Doc, error) {
 		return Doc{}, err
 	}
 	defer f.Close()
-	dec := json.NewDecoder(f)
-	dec.UseNumber()
 	var doc Doc
-	if err := dec.Decode(&doc); err != nil {
+	if err := jsonx.UnmarshalRead(f, &doc); err != nil {
 		return Doc{}, fmt.Errorf("read Sample of %s: %w", source, err)
 	}
 	return doc, nil
@@ -59,7 +60,7 @@ func Path(dir, source string) string {
 // Save writes doc to Path(dir, doc.Source), replacing an earlier Sample. The
 // directory is private to the user and the file is mode 0600.
 func Save(dir string, doc Doc) (string, error) {
-	b, err := json.MarshalIndent(doc, "", "  ")
+	b, err := json.Marshal(doc, jsontext.WithIndent("  "), json.FormatNilSliceAsNull(true))
 	if err != nil {
 		return "", err
 	}
@@ -183,7 +184,7 @@ func scalar(v any) string {
 		return "null"
 	case string:
 		return t
-	case json.Number:
+	case jsonx.Number:
 		return t.String()
 	default:
 		return fmt.Sprint(t)

@@ -2,7 +2,7 @@ package gcp_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -54,7 +54,7 @@ func (f *fakeAPI) json(path string, status int, body any) {
 			w.Write([]byte(s))
 			return
 		}
-		json.NewEncoder(w).Encode(body)
+		json.MarshalWrite(w, body)
 	})
 }
 

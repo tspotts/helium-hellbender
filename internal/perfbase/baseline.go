@@ -1,7 +1,8 @@
 package perfbase
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"sort"
@@ -49,7 +50,7 @@ func Load(path string) (File, error) {
 
 // Save writes f to path, scenarios in name order, for a reviewable diff.
 func (f File) Save(path string) error {
-	b, err := json.MarshalIndent(f, "", "  ")
+	b, err := json.Marshal(f, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}

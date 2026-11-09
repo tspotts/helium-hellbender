@@ -1,7 +1,7 @@
 package e2e
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +24,11 @@ func scopeStale(t *testing.T, e *env) bool {
 	if r.code != 0 {
 		t.Fatalf("sources: %+v", r)
 	}
-	var srcs []struct{ Scopes []struct{ Stale bool } }
+	var srcs []struct {
+		Scopes []struct {
+			Stale bool `json:"stale"`
+		} `json:"scopes"`
+	}
 	if err := json.Unmarshal([]byte(r.stdout), &srcs); err != nil {
 		t.Fatalf("json: %v\n%s", err, r.stdout)
 	}

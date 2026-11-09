@@ -9,7 +9,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/engine"
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -40,11 +42,8 @@ const missingAttribute = "ERROR - Attribute does not exist"
 // is never empty (config load requires a field), because an empty {} returns
 // whole nodes. Result names go out in sorted order.
 func SearchBody(fields map[string][]string) []byte {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.Encode(fields) //nolint:errcheck // a map of string slices always encodes
-	return bytes.TrimSpace(b.Bytes())
+	b, _ := json.Marshal(fields, json.Deterministic(true)) // a map of string slices always encodes
+	return b
 }
 
 // maxBody caps how much of one response is read.
@@ -119,7 +118,7 @@ func run(source string, opts Options, cov *engine.Coverage) ([]model.Observation
 	var obs []model.Observation
 	seen := map[string]bool{}
 	row := 0
-	err := scan(opts, SearchBody(opts.Fields), PageSize, func(raw json.RawMessage) (bool, error) {
+	err := scan(opts, SearchBody(opts.Fields), PageSize, func(raw jsontext.Value) (bool, error) {
 		row++
 		r, err := decodeRow[searchRow](raw)
 		if err != nil {
@@ -155,7 +154,7 @@ func FetchNodes(opts Options, limit int) ([]map[string]any, error) {
 		rows = limit
 	}
 	var nodes []map[string]any
-	err := scan(opts, []byte("{}"), rows, func(raw json.RawMessage) (bool, error) {
+	err := scan(opts, []byte("{}"), rows, func(raw jsontext.Value) (bool, error) {
 		n, err := decodeRow[map[string]any](raw)
 		if err != nil {
 			return false, errors.New("cannot parse the Chef search response")
@@ -172,18 +171,16 @@ func FetchNodes(opts Options, limit int) ([]map[string]any, error) {
 }
 
 // decodeRow decodes one search row, keeping numbers as written.
-func decodeRow[T any](raw json.RawMessage) (T, error) {
+func decodeRow[T any](raw jsontext.Value) (T, error) {
 	var v T
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	err := dec.Decode(&v)
+	err := jsonx.Unmarshal(raw, &v)
 	return v, err
 }
 
 // scan sends the search with body, rows at a time, and hands each answer row
 // to each until it says stop or the rows run out. One deadline covers every
 // page.
-func scan(opts Options, body []byte, rows int, each func(json.RawMessage) (stop bool, err error)) error {
+func scan(opts Options, body []byte, rows int, each func(jsontext.Value) (stop bool, err error)) error {
 	timeout := opts.Timeout
 	if timeout == 0 {
 		timeout = DefaultTimeout
@@ -245,7 +242,7 @@ type fetcher struct {
 
 type pageResult struct {
 	total int
-	rows  []json.RawMessage
+	rows  []jsontext.Value
 }
 
 type searchRow struct {
@@ -326,12 +323,10 @@ func (f fetcher) page(ctx context.Context, start int) (pageResult, error) {
 	}
 	// Recorded shape: {"total":N,"start":N,"rows":[{"url":…,"data":{…}}]}.
 	var doc struct {
-		Total int               `json:"total"`
-		Rows  []json.RawMessage `json:"rows"`
+		Total int              `json:"total"`
+		Rows  []jsontext.Value `json:"rows"`
 	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber() // a 19-digit id must not become a float
-	if err := dec.Decode(&doc); err != nil {
+	if err := jsonx.Unmarshal(body, &doc); err != nil { // a 19-digit id must not become a float
 		return pageResult{}, errors.New("cannot parse the Chef search response")
 	}
 	return pageResult{total: doc.Total, rows: doc.Rows}, nil

@@ -1,7 +1,8 @@
 package e2e
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -601,13 +602,13 @@ func TestRelbaseFailuresKeepCachedHostsAndMarkTheScopeStale(t *testing.T) {
 func relbaseFixtureWithout(t *testing.T, prefix string) string {
 	t.Helper()
 	var doc struct {
-		Status string            `json:"status"`
-		Data   []json.RawMessage `json:"data"`
+		Status string           `json:"status"`
+		Data   []jsontext.Value `json:"data"`
 	}
 	if err := json.Unmarshal([]byte(relbaseFixture), &doc); err != nil {
 		t.Fatal(err)
 	}
-	var kept []json.RawMessage
+	var kept []jsontext.Value
 	for _, raw := range doc.Data {
 		var r struct {
 			Host string `json:"host"`
