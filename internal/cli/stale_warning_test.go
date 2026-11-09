@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/buildinfo"
 )
 
 // staleSetup syncs an inventory file, deletes it and syncs again so the
@@ -28,7 +30,7 @@ func staleSetup(t *testing.T, settings string) func(args ...string) (stdout, std
 	}
 	run := func(args ...string) (string, string, int) {
 		var so, se bytes.Buffer
-		code := Run(append([]string{"--config", cfg}, args...), &so, &se, "test")
+		code := Run(append([]string{"--config", cfg}, args...), &so, &se, buildinfo.Collect("test", "", "", nil))
 		return so.String(), se.String(), code
 	}
 	run("sync")
