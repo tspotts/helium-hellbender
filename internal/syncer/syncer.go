@@ -4,7 +4,6 @@ package syncer
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
@@ -363,7 +363,7 @@ func fetchFingerprint(src config.Source) string {
 	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && v.Tile == "" && len(v.Fields) == 0 && len(v.ChefFields) == 0 {
 		return ""
 	}
-	b, _ := json.Marshal(v)
+	b, _ := jsonx.Marshal(v)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }

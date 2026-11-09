@@ -2,7 +2,7 @@
 package model
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/netip"
 	"strings"
 	"time"
@@ -144,7 +144,7 @@ type Observation struct {
 	// SourceOrder is the position of the Source's [[source]] entry in the
 	// config, earliest first, stamped by Sync. It decides whose name and
 	// Address win (Source order).
-	SourceOrder int       `json:"source_order,omitempty"`
+	SourceOrder int       `json:"source_order,omitzero"`
 	Keys        []string  `json:"keys,omitempty"`
 	Rows        []Row     `json:"rows,omitempty"`
 	Scope       string    `json:"scope"`
@@ -173,7 +173,7 @@ type Host struct {
 	Aliases     []string     `json:"aliases"`
 	Addresses   []Address    `json:"addresses"`
 	Sources     []Provenance `json:"sources"`
-	Unaddressed bool         `json:"unaddressed,omitempty"`
+	Unaddressed bool         `json:"unaddressed,omitzero"`
 }
 
 // PrimaryAddress is the first address, or the name when none exists.

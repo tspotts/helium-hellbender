@@ -10,9 +10,10 @@ package materialize
 
 import (
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
@@ -91,7 +92,7 @@ func (m *Materializer) insertMerged(q DB, from []Stored) error {
 		obs[i] = s.Obs
 	}
 	for _, m := range merge.Merge(obs) {
-		b, err := json.Marshal(m.Host)
+		b, err := jsonx.Marshal(m.Host)
 		if err != nil {
 			return err
 		}

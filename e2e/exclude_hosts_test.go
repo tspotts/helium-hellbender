@@ -1,7 +1,7 @@
 package e2e
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"testing"
 )
@@ -53,7 +53,9 @@ func TestEditingExcludeHostsMakesSourcesStaleUntilNextSync(t *testing.T) {
 			t.Fatalf("sources: %+v", r)
 		}
 		var srcs []struct {
-			Scopes []struct{ Stale bool }
+			Scopes []struct {
+				Stale bool `json:"stale"`
+			} `json:"scopes"`
 		}
 		if err := json.Unmarshal([]byte(r.stdout), &srcs); err != nil {
 			t.Fatalf("json: %v\n%s", err, r.stdout)
