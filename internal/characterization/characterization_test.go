@@ -11,7 +11,7 @@ package characterization
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"flag"
 	"net/http"
 	"net/http/httptest"
@@ -28,6 +28,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/gcp"
 	"github.com/tspotts/helium-hellbender/internal/inventory"
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/merge"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/relbase"
@@ -53,7 +54,7 @@ func checkGolden(t *testing.T, name string, obs []model.Observation) {
 		Note         string              `json:"_note"`
 		Observations []model.Observation `json:"observations"`
 	}{goldenNote, obs}
-	got, err := json.MarshalIndent(doc, "", "  ")
+	got, err := jsonx.Marshal(doc, jsontext.WithIndent("  "))
 	if err != nil {
 		t.Fatal(err)
 	}

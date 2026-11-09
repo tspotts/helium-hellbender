@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"sort"
 	"strings"
 	"time"
@@ -12,6 +12,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/engine"
 	"github.com/tspotts/helium-hellbender/internal/gcp"
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -72,7 +73,7 @@ func discoveryHash(src config.Source) string {
 		sort.Strings(l)
 		return l
 	}
-	b, _ := json.Marshal([][]string{sorted(src.Folders), sorted(src.Organizations), sorted(src.Include), sorted(src.Exclude)})
+	b, _ := jsonx.Marshal([][]string{sorted(src.Folders), sorted(src.Organizations), sorted(src.Include), sorted(src.Exclude)})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }

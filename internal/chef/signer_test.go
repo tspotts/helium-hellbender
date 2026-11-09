@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"crypto/rsa"
 	"crypto/x509"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/pem"
 	"fmt"
 	"io"
@@ -213,7 +213,9 @@ func TestBadSignatureGets401(t *testing.T) {
 	if resp.StatusCode != 401 {
 		t.Fatalf("status %d, want 401", resp.StatusCode)
 	}
-	var e struct{ Error []string }
+	var e struct {
+		Error []string `json:"error"`
+	}
 	if err := json.Unmarshal([]byte(body), &e); err != nil || len(e.Error) != 1 ||
 		!strings.Contains(e.Error[0], "Failed to authenticate as hh-test") {
 		t.Errorf("401 body %q", body)
@@ -320,9 +322,11 @@ func TestFakechefPagesInThousands(t *testing.T) {
 			t.Fatalf("%d: %s", resp.StatusCode, body)
 		}
 		var out struct {
-			Total int
-			Start int
-			Rows  []struct{ Data map[string]any }
+			Total int `json:"total"`
+			Start int `json:"start"`
+			Rows  []struct {
+				Data map[string]any `json:"data"`
+			} `json:"rows"`
 		}
 		if err := json.Unmarshal([]byte(body), &out); err != nil {
 			t.Fatal(err)

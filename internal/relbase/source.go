@@ -3,8 +3,6 @@
 package relbase
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/engine"
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -91,9 +90,7 @@ func parse(source string, body []byte, e *engine.Coverage) ([]model.Observation,
 		Status string           `json:"status"`
 		Data   []map[string]any `json:"data"`
 	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	if err := dec.Decode(&doc); err != nil {
+	if err := jsonx.Unmarshal(body, &doc); err != nil {
 		return nil, fmt.Errorf("parse relbase response: %w", err)
 	}
 	// Only a success answer is authoritative; anything else must not empty

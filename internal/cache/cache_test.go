@@ -2,7 +2,7 @@ package cache
 
 import (
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"math/rand"
 	"path/filepath"

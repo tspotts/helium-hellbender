@@ -3,9 +3,9 @@
 package gcp
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/engine"
+	"github.com/tspotts/helium-hellbender/internal/jsonx"
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
@@ -231,7 +232,10 @@ func (c *Client) enumerate(ctx context.Context, parent, quotaProject string) ([]
 		queue = queue[1:]
 		err := c.pages(ctx, "/v3/projects", cur, quotaProject, func(body []byte) error {
 			var r struct {
-				Projects []struct{ ProjectID, State string } `json:"projects"`
+				Projects []struct {
+					ProjectID string `json:"projectId"`
+					State     string `json:"state"`
+				} `json:"projects"`
 			}
 			if err := json.Unmarshal(body, &r); err != nil {
 				return err
@@ -246,7 +250,9 @@ func (c *Client) enumerate(ctx context.Context, parent, quotaProject string) ([]
 		if err == nil {
 			err = c.pages(ctx, "/v3/folders", cur, quotaProject, func(body []byte) error {
 				var r struct {
-					Folders []struct{ Name string } `json:"folders"`
+					Folders []struct {
+						Name string `json:"name"`
+					} `json:"folders"`
 				}
 				if err := json.Unmarshal(body, &r); err != nil {
 					return err
@@ -274,7 +280,7 @@ func (c *Client) pages(ctx context.Context, endpointPath, parent, quotaProject s
 		if token != "" {
 			q.Set("pageToken", token)
 		}
-		var raw json.RawMessage
+		var raw jsontext.Value
 		if err := c.get(ctx, c.crmBase()+endpointPath+"?"+q.Encode(), quotaProject, &raw); err != nil {
 			return err
 		}
@@ -442,9 +448,7 @@ func (c *Client) send(ctx context.Context, u, quotaProject, tok string, out any)
 	}
 	if resp.StatusCode == http.StatusOK {
 		// Numbers keep the digits they were written with, for the Templates.
-		dec := json.NewDecoder(bytes.NewReader(body))
-		dec.UseNumber()
-		return resp.StatusCode, false, dec.Decode(out)
+		return resp.StatusCode, false, jsonx.Unmarshal(body, out)
 	}
 	rateLimited, err = classify(resp.StatusCode, body)
 	return resp.StatusCode, rateLimited, err

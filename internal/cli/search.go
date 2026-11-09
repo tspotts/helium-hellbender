@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -37,9 +36,7 @@ func (a *app) cmdSearch(args []string) int {
 		if hosts == nil {
 			hosts = []model.Host{}
 		}
-		enc := json.NewEncoder(a.out)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(hosts); err != nil {
+		if err := writeJSON(a.out, hosts); err != nil {
 			return a.fail(err)
 		}
 	} else if len(hosts) > 0 {
