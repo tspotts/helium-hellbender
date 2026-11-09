@@ -257,3 +257,17 @@ func TestPreviewingAnAnimatedHighlightStartsThePhaseTimer(t *testing.T) {
 		t.Fatal("the Phase timer kept running on a static Highlight")
 	}
 }
+
+// The Theme modal's rows run from how the Host detail is built to how the
+// Picker is driven; docs/configuration.md and the Example list them the same way.
+func TestThemeRowsOrder(t *testing.T) {
+	want := []string{"tile_flow", "picker_layout", "picker_selection", "picker_highlight",
+		"picker_autocomplete", "picker_empty_choices"}
+	var got []string
+	for _, r := range themeRows {
+		got = append(got, r.key)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("themeRows keys = %v, want %v", got, want)
+	}
+}

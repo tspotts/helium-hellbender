@@ -119,3 +119,16 @@ func TestExampleSourceOrderFollowsADR0008(t *testing.T) {
 		t.Errorf("SourceTypes = %v, want %v", SourceTypes, want)
 	}
 }
+
+// The Example lists the Picker settings in the order of the Theme modal's rows.
+func TestExamplePickerSettingsFollowThemeOrder(t *testing.T) {
+	want := []string{"tile_flow", "picker_layout", "picker_selection", "picker_highlight",
+		"picker_autocomplete", "picker_empty_choices"}
+	var got []string
+	for _, m := range regexp.MustCompile(`(?m)^#(tile_flow|picker_\w+) =`).FindAllStringSubmatch(Example, -1) {
+		got = append(got, m[1])
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Example picker settings = %v, want %v", got, want)
+	}
+}
