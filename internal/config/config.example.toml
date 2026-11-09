@@ -37,22 +37,22 @@
 # when there is one.
 #probe_ssh_config = true
 
+# How the host detail arranges Source tiles:
+# "strips", "columns" or "packed-columns".
+#tile_flow = "strips"
+
 # How the Picker lays out the host list and the host detail:
 # "stacked" (detail below the list), "side-by-side" (detail in a pane to the
 # right) or "auto" (side by side when the terminal is 100 columns or wider).
 #picker_layout = "stacked"
 
-# How the host detail arranges Source tiles:
-# "strips", "columns" or "packed-columns".
-#tile_flow = "strips"
+# How the host list draws the selected host: "marker", "bar", "focus", "tint"
+# or "arrows". docs/ui.md shows what each looks like.
+#picker_selection = "marker"
 
 # How the Picker draws the characters your query matched. "underline" works
 # without colour; docs/ui.md lists the colours, gradients and animated styles.
 #picker_highlight = "underline"
-
-# How the host list draws the selected host: "marker", "bar", "focus", "tint"
-# or "arrows". docs/ui.md shows what each looks like.
-#picker_selection = "marker"
 
 # Tab in the Picker completes the filter term at the cursor.
 #picker_autocomplete = true
