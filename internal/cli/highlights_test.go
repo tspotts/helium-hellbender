@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tspotts/helium-hellbender/internal/buildinfo"
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
@@ -12,7 +13,7 @@ import (
 // which styles are animated, so the scripts keep no list of their own.
 func TestHighlightsListsEveryStyleWithItsMotion(t *testing.T) {
 	var out, errOut bytes.Buffer
-	if code := Run([]string{"__highlights"}, &out, &errOut, "test"); code != ExitOK {
+	if code := Run([]string{"__highlights"}, &out, &errOut, buildinfo.Collect("test", "", "", nil)); code != ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, errOut.String())
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/buildinfo"
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
@@ -54,12 +55,13 @@ commands:
   completion <zsh|bash>      print a shell completion script
   example-config [type]      print the Example config, or with a Source type
                              (inventory, gcp, chef, relbase) one entry to append
+  version                    print the build facts (with the Wordmark on a terminal)
   [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
                              connect to the matching Host
 
 flags:
   --config FILE   config file (default ~/.config/hh/config.toml, or $HH_CONFIG)
-  --version       print version
+  --version       print the one-line version
 
 Setting flags replace the matching [settings] key of the config file for one
 run, before or after the command (see docs/configuration.md):
@@ -77,7 +79,7 @@ run, before or after the command (see docs/configuration.md):
 `
 
 // Run executes hh with args (excluding argv[0]) and returns the exit code.
-func Run(args []string, stdout, stderr io.Writer, version string) int {
+func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 	a := &app{out: stdout, err: stderr, now: time.Now}
 	defer startCPUProfile(stderr)()
 
@@ -91,7 +93,7 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 		}
 		switch args[i] {
 		case "--version":
-			fmt.Fprintf(stdout, "hh %s\n", version)
+			fmt.Fprintln(stdout, info.Line())
 			return ExitOK
 		case "--help", "-h":
 			fmt.Fprint(stdout, usageText)
@@ -123,6 +125,8 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 			return a.cmdCompletion(rest[1:])
 		case "example-config":
 			return a.cmdExampleConfig(rest[1:])
+		case "version":
+			return a.cmdVersion(rest[1:], info)
 		case "__highlights":
 			return a.cmdHighlights()
 		}

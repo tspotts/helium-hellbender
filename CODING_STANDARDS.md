@@ -51,5 +51,5 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 
 ## Process
 
-- Run `make check` and `make cross` before pushing. CI is disabled (see `CLAUDE.md`), so the `pre-push` hook from `make hooks` runs both.
+- Run `make check` and `make cross` before pushing. The `pre-push` hook from `make hooks` runs both; CI repeats them on every PR (see `CLAUDE.md`).
 - An ADR in `docs/adr/` starts with a `Status:` line (Accepted, or Superseded by or Amends another ADR), and links the ADRs it changes both ways.

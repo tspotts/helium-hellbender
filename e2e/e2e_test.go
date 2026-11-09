@@ -130,9 +130,27 @@ func notContains(t *testing.T, got, bad string) {
 func TestVersion(t *testing.T) {
 	t.Parallel()
 	r := newEnv(t).run("--version")
-	if r.code != 0 || !strings.HasPrefix(r.stdout, "hh ") {
+	if r.code != 0 || !strings.HasPrefix(r.stdout, "hh (helium-hellbender) ") {
 		t.Fatalf("got %+v", r)
 	}
+	if strings.Count(r.stdout, "\n") != 1 {
+		t.Errorf("--version is not one line:\n%s", r.stdout)
+	}
+}
+
+// Piped, `hh version` prints the report and no Wordmark.
+func TestVersionCommandPrintsTheBuildFactsWithoutArtWhenPiped(t *testing.T) {
+	t.Parallel()
+	r := newEnv(t).run("version")
+	if r.code != 0 || r.stderr != "" {
+		t.Fatalf("got %+v", r)
+	}
+	for _, want := range []string{"hh (helium-hellbender) ", "go:       go", "platform: ", "repo:     https://github.com/tspotts/helium-hellbender"} {
+		contains(t, r.stdout, want)
+	}
+	notContains(t, r.stdout, "| |__")
+	// The e2e binary is built with -tags hhtest.
+	contains(t, r.stdout, "tags:     hhtest")
 }
 
 // With no config at the default path, hh writes the example config there, says

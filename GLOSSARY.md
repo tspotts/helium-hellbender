@@ -4,6 +4,14 @@ A single-user CLI (the `hh` binary) that aggregates host and server metadata fro
 
 ## Language
 
+**hh**:
+The command-line program the admin runs; the binary and the name it answers to in a terminal.
+_Avoid_: helium-hellbender (that is the project), the tool, the app
+
+**helium-hellbender**:
+The project that builds `hh`: the repository, its releases and its documentation. It is how the program introduces itself in version output.
+_Avoid_: hh (that is the command), the product
+
 **Host**:
 A server the admin can ssh to: the merge of every Observation that refers to the same machine, with a display name, aliases, Addresses and metadata. A Host with no Address is unaddressed.
 _Avoid_: Server, node, machine, system
