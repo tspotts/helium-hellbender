@@ -228,7 +228,7 @@ Each tile is as wide as its content needs (badge, rows, Row groups, plus border 
 
 ## Theme modal
 
-Ctrl-T or F2 opens the Theme modal over the Picker, so the Layout, Highlight style, Selection style, Tile flow, Empty Choice mode and Tab completion can be tried without editing the config file. It has a row for each of `picker_layout`, `picker_highlight`, `picker_selection`, `tile_flow`, `picker_empty_choices` and `picker_autocomplete`, and a `●` marks every row that differs from when it opened.
+Ctrl-T or F2 opens the Theme modal over the Picker, so the Tile flow, Layout, Selection style, Highlight style, Tab completion and Empty Choice mode can be tried without editing the config file. It has a row for each of `tile_flow`, `picker_layout`, `picker_selection`, `picker_highlight`, `picker_autocomplete` and `picker_empty_choices`, and a `●` marks every row that differs from when it opened.
 
 | Key | Effect |
 | --- | --- |
