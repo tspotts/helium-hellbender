@@ -12,12 +12,12 @@ import (
 
 // themeRows are the Theme modal's rows, top to bottom.
 const (
-	rowLayout = iota
-	rowHighlight
+	rowTileFlow = iota
+	rowLayout
 	rowSelection
-	rowTileFlow
-	rowEmptyChoices
+	rowHighlight
 	rowAutocomplete
+	rowEmptyChoices
 )
 
 // themeModel is a Picker with the Theme modal open on its first row and a
@@ -79,17 +79,20 @@ func TestArrowKeysPreviewASettingAtOnce(t *testing.T) {
 	var saved [][]settings.Change
 	m := themeModel(&saved)
 	m = press(m, KeyRight)
+	if m.Options.TileFlow != settings.TileFlowColumns {
+		t.Fatalf("TileFlow = %v, want columns", m.Options.TileFlow)
+	}
+	m = press(m, KeyDown, KeyRight)
 	if m.Options.Layout != settings.LayoutSideBySide {
 		t.Fatalf("Layout = %v, want side-by-side", m.Options.Layout)
 	}
-	m = press(m, KeyDown, KeyRight)
-	if m.Options.Highlight != settings.HighlightAmber {
-		t.Fatalf("Highlight = %v, want amber", m.Options.Highlight)
-	}
-	m = press(m, KeyDown, KeyRight, KeyDown, KeyRight, KeyDown, KeyRight)
+	m = press(m, KeyDown, KeyRight, KeyDown, KeyRight)
 	if m.Options.SelectionStyle != settings.SelectionStyleBar ||
-		m.Options.TileFlow != settings.TileFlowColumns ||
-		m.Options.EmptyChoices != settings.EmptyChoicesHide {
+		m.Options.Highlight != settings.HighlightAmber {
+		t.Fatalf("Options = %+v", m.Options)
+	}
+	m = press(m, KeyDown, KeyDown, KeyRight)
+	if m.Options.EmptyChoices != settings.EmptyChoicesHide {
 		t.Fatalf("Options = %+v", m.Options)
 	}
 }
@@ -106,7 +109,7 @@ func TestPreviewShowsInTheFrameBehindTheModal(t *testing.T) {
 
 func TestValuesWrapAtEitherEnd(t *testing.T) {
 	var saved [][]settings.Change
-	m := press(themeModel(&saved), KeyLeft)
+	m := press(onRow(themeModel(&saved), rowLayout), KeyLeft)
 	if m.Options.Layout != settings.LayoutAuto {
 		t.Fatalf("Left from the first value: Layout = %v, want auto", m.Options.Layout)
 	}
@@ -121,7 +124,7 @@ func TestEscRevertsEveryPreviewedSetting(t *testing.T) {
 	m := themeModel(&saved)
 	before, autocomplete := m.Options, m.Autocomplete()
 	m = press(m, KeyRight, KeyDown, KeyRight, KeyDown, KeyRight)
-	m = press(m, KeyDown, KeyDown, KeyDown, KeyRight) // from the selection row to autocomplete: off
+	m = press(m, KeyDown, KeyDown, KeyRight) // from the selection row to autocomplete: off
 	m = press(m, KeyEsc)
 	if m.Options != before || m.Autocomplete() != autocomplete {
 		t.Fatalf("Options = %+v autocomplete=%v, want %+v %v", m.Options, m.Autocomplete(), before, autocomplete)
@@ -150,7 +153,7 @@ func TestEnterSavesOnlyWhatChanged(t *testing.T) {
 		saved = append(saved, c)
 		return "/cfg/config.toml", nil
 	}
-	m = press(m, KeyTheme, KeyRight, KeyDown, KeyRight)
+	m = press(m, KeyTheme, KeyDown, KeyRight, KeyDown, KeyDown, KeyRight)
 	m, act := m.Update(Key{Kind: KeyEnter})
 	want := [][]settings.Change{{
 		{Key: "picker_layout", Value: `"side-by-side"`},
@@ -198,7 +201,7 @@ func TestSavingTheAutocompleteSettingWritesABareBool(t *testing.T) {
 func TestAFailedSaveKeepsTheModalAndThePreview(t *testing.T) {
 	m := New(engine, "web")
 	m.SaveTheme = func([]settings.Change) (string, error) { return "", errors.New("disk full") }
-	m = press(m, KeyTheme, KeyRight, KeyEnter)
+	m = press(m, KeyTheme, KeyDown, KeyRight, KeyEnter)
 	if !m.ThemeOpen() || m.Options.Layout != settings.LayoutSideBySide {
 		t.Fatalf("ThemeOpen=%v Layout=%v", m.ThemeOpen(), m.Options.Layout)
 	}
@@ -240,7 +243,7 @@ func TestHelpBoxListsTheThemeKeys(t *testing.T) {
 func TestPreviewingAnAnimatedHighlightStartsThePhaseTimer(t *testing.T) {
 	var saved [][]settings.Change
 	p := &program{m: themeModel(&saved), w: 100, h: 30}
-	_, cmd := p.apply([]Key{{Kind: KeyDown}, {Kind: KeyRight}}) // amber: static
+	_, cmd := p.apply([]Key{{Kind: KeyDown}, {Kind: KeyDown}, {Kind: KeyDown}, {Kind: KeyRight}}) // amber: static
 	if cmd != nil {
 		t.Fatal("a static Highlight started the Phase timer")
 	}
