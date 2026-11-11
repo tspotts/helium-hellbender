@@ -40,7 +40,7 @@ func Load(path string) (File, error) {
 	var f File
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return f, fmt.Errorf("performance baseline: %w (record it with make perf-update)", err)
+		return f, fmt.Errorf("performance baseline: %w (record it with just perf-update)", err)
 	}
 	if err := json.Unmarshal(b, &f); err != nil {
 		return f, fmt.Errorf("performance baseline %s: %w", path, err)
