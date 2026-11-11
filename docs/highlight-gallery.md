@@ -274,3 +274,16 @@ The whole match in one bold colour that slowly darkens from white to dark grey o
 A red ghost (`ᗣ`) crosses the matched characters from left to right, and about a second later Pac-Man (`ᗧ`, mouth always open) follows it. The few characters behind each glow red or yellow and cool back to blue. Then the same again from right to left, the two directions taking turns. The glyphs hop from one matched character to the next and replace the characters under them but the width never changes; unmatched characters are never touched. The Source tiles run the same chase over their matched characters.
 
 ![picker_highlight = "pacman"](assets/demos/highlight/pacman.gif)
+
+
+### `"melt"`
+
+Every matched character melts from the top down: it sinks into a bar that gets lower (`▇▆▅▄▃▂▁`) until it is gone, in lilac fading to indigo, then rises again. Characters let go one at a time, loosely from left to right, about every five seconds. The width never changes; unmatched characters are never touched.
+
+![picker_highlight = "melt"](assets/demos/highlight/melt.gif)
+
+### `"drip"`
+
+The same melt in braille: each matched character drips away as a braille cell that loses its top row of dots (`⣿⣶⣤⣀⡀`), in ice blue fading to navy, then rises again.
+
+![picker_highlight = "drip"](assets/demos/highlight/drip.gif)
