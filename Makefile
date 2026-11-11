@@ -62,11 +62,12 @@ smoke: build
 
 # Manual, outside check and cross: re-records every docs/assets/demos/*.tape
 # against the offline demo fleet, skipping what no input changed (demos-all
-# records everything). Needs vhs (brew install vhs).
+# records everything). make demos ONLY="melt drip" records just those tapes and
+# gallery styles. Needs vhs (brew install vhs).
 VHS ?= vhs
 demos:
 	@command -v $(VHS) >/dev/null || { echo "vhs not found: brew install vhs (it needs ffmpeg and ttyd)" >&2; exit 1; }
-	HH_DEMOS=1 VHS=$(VHS) scripts/demo/run.sh
+	HH_DEMOS=1 VHS=$(VHS) DEMO_ONLY="$(ONLY)" scripts/demo/run.sh
 
 demos-all:
 	@command -v $(VHS) >/dev/null || { echo "vhs not found: brew install vhs (it needs ffmpeg and ttyd)" >&2; exit 1; }
