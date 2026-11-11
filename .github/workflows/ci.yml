@@ -47,6 +47,10 @@ jobs:
           # cross-compile would start cold every run. Use one cache per OS that
           # is saved after the cross-compile has run.
           cache: false
+      # The e2e tests run just (justfile recipes, ADR 0014).
+      - uses: extractions/setup-just@v4
+        with:
+          just-version: "1.59.0"
       - id: gocache
         run: |
           echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
