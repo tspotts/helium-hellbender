@@ -51,6 +51,8 @@ const (
 	HighlightBlackhole           // animated: the match is pulled apart toward its middle, redshifts, goes dark and leaves one star
 	HighlightFade                // animated: the match slowly darkens from white to dark grey, then brightens again
 	HighlightPacman              // animated: Pac-Man chases a red ghost across the match, both leaving a glowing wake
+	HighlightMelt                // animated: each matched character sinks into a shrinking bar, top first, until it is gone, then re-forms
+	HighlightDrip                // animated: each matched character drips away in braille dots, top rows first, until it is gone, then re-forms
 
 	// highlightCount ends the list; it is not a Highlight.
 	highlightCount
@@ -104,6 +106,8 @@ var highlightNames = [highlightCount]string{
 	HighlightBlackhole: "blackhole",
 	HighlightFade:      "fade",
 	HighlightPacman:    "pacman",
+	HighlightMelt:      "melt",
+	HighlightDrip:      "drip",
 }
 
 // String is the Highlight's picker_highlight name; empty for a value that is not a Highlight.
