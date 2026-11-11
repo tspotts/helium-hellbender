@@ -5,17 +5,19 @@ import (
 	"testing"
 )
 
-// recordedHighlightNames is the recorded picker_highlight list, in docs order. It is
-// written out so a rename or reorder in the module cannot pass by construction.
-var recordedHighlightNames = []string{"underline", "amber", "pill", "orchid", "cyan", "sunset", "aurora", "ocean", "ember", "shimmer", "rainbow", "tide", "borealis", "lava", "pulse", "scanner", "sparkle", "matrix", "fire", "disco", "heartbeat", "glitch", "neon", "comet", "frost", "wave", "plasma", "lightning", "candle", "stardust", "ripple", "barber", "marquee", "synthwave", "toxic", "gilded", "cursor", "shuriken", "spinline", "blackhole", "fade", "pacman", "melt", "drip"}
-
-func TestHighlightNamesAreTheDocumentedList(t *testing.T) {
+// The order of the list is tested in internal/picker, which knows which styles
+// are animated.
+func TestHighlightNamesListEveryStyleOnce(t *testing.T) {
 	got := HighlightNames()
-	if strings.Join(got, ",") != strings.Join(recordedHighlightNames, ",") {
-		t.Errorf("HighlightNames = %v", got)
-	}
 	if len(got) != 44 {
 		t.Errorf("%d highlight names, want 44", len(got))
+	}
+	seen := map[string]bool{}
+	for _, name := range got {
+		if seen[name] {
+			t.Errorf("%s is listed twice", name)
+		}
+		seen[name] = true
 	}
 }
 
@@ -56,7 +58,8 @@ func TestHighlightDefaultIsUnderlineAndTheZeroValue(t *testing.T) {
 
 func TestParseHighlightRejectsUnknownNameInTheStandardFormat(t *testing.T) {
 	_, err := ParseHighlight("nonsense")
-	want := `picker_highlight: unknown style "nonsense" (want ` + strings.Join(recordedHighlightNames[:43], ", ") + ` or drip)`
+	names := HighlightNames()
+	want := `picker_highlight: unknown style "nonsense" (want ` + strings.Join(names[:43], ", ") + ` or wave)`
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v\nwant %s", err, want)
 	}

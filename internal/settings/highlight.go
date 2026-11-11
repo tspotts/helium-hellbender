@@ -5,7 +5,9 @@ package settings
 // styles; the Picker owns how each is drawn.
 type Highlight int
 
-// The Highlight styles, each commented below.
+// The Highlight styles, each commented below. The values are not the docs
+// order (see highlightOrder): HighlightUnderline must stay the zero value, which
+// is the default.
 const (
 	// HighlightUnderline is bold and underlined, which survives terminals and
 	// themes where colour does not.
@@ -61,8 +63,7 @@ const (
 // DefaultHighlight is the Highlight when picker_highlight is not set.
 const DefaultHighlight = HighlightUnderline
 
-// highlightNames are the picker_highlight names, indexed by Highlight, in docs
-// order.
+// highlightNames are the picker_highlight names, indexed by Highlight.
 var highlightNames = [highlightCount]string{
 	HighlightUnderline: "underline",
 	HighlightAmber:     "amber",
@@ -118,9 +119,31 @@ func (h Highlight) String() string {
 	return highlightNames[h]
 }
 
+// highlightOrder is the docs order of the Highlights, which is also the order
+// the Theme modal cycles through: the static styles, then the animated ones,
+// each group alphabetical. picker.Animated says which group a style is in, and
+// a test there keeps this list in step with it.
+var highlightOrder = [highlightCount]Highlight{
+	// static
+	HighlightAmber, HighlightAurora, HighlightCyan, HighlightEmber, HighlightOcean,
+	HighlightOrchid, HighlightPill, HighlightSunset, HighlightUnderline,
+	// animated
+	HighlightBarber, HighlightBlackhole, HighlightBorealis, HighlightCandle, HighlightComet,
+	HighlightCursor, HighlightDisco, HighlightDrip, HighlightFade, HighlightFire,
+	HighlightFrost, HighlightGilded, HighlightGlitch, HighlightHeartbeat, HighlightLava,
+	HighlightLightning, HighlightMarquee, HighlightMatrix, HighlightMelt, HighlightNeon,
+	HighlightPacman, HighlightPlasma, HighlightPulse, HighlightRainbow, HighlightRipple,
+	HighlightScanner, HighlightShimmer, HighlightShuriken, HighlightSparkle, HighlightSpinline,
+	HighlightStardust, HighlightSynthwave, HighlightTide, HighlightToxic, HighlightWave,
+}
+
 // HighlightNames are the valid picker_highlight values, in docs order.
 func HighlightNames() []string {
-	return append([]string(nil), highlightNames[:]...)
+	names := make([]string, len(highlightOrder))
+	for i, h := range highlightOrder {
+		names[i] = highlightNames[h]
+	}
+	return names
 }
 
 // ParseHighlight resolves a picker_highlight name.
@@ -130,5 +153,5 @@ func ParseHighlight(name string) (Highlight, error) {
 			return Highlight(h), nil
 		}
 	}
-	return DefaultHighlight, unknown("picker_highlight", "style", name, highlightNames[:])
+	return DefaultHighlight, unknown("picker_highlight", "style", name, HighlightNames())
 }

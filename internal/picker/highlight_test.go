@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"sort"
 	"strings"
 	"testing"
 
@@ -230,5 +231,29 @@ func TestAnimatedIsExactlyTheSweepingAndFlickeringStyles(t *testing.T) {
 		if got, want := Animated(h), !static[name]; got != want {
 			t.Errorf("animated(%s) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+// The picker_highlight list is two groups, static styles then animated ones,
+// each sorted alphabetically: the order of the Theme modal, `hh __highlights`
+// and the docs.
+func TestHighlightNamesAreStaticThenAnimatedEachAlphabetical(t *testing.T) {
+	var static, animated []string
+	for _, name := range settings.HighlightNames() {
+		h, err := settings.ParseHighlight(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if Animated(h) {
+			animated = append(animated, name)
+		} else {
+			static = append(static, name)
+		}
+	}
+	sort.Strings(static)
+	sort.Strings(animated)
+	want := append(static, animated...)
+	if got := settings.HighlightNames(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("HighlightNames = %v\nwant static first, then animated, each A-Z: %v", got, want)
 	}
 }
