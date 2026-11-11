@@ -20,6 +20,13 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agen
 - `make build` writes `./hh`. Config lives at `~/.config/hh/config.toml` (override with `--config` or `HH_CONFIG`).
 - `make smoke HH=/path/to/hh` runs `scripts/smoke-live.sh` against real GCP, Chef and inventory. It needs your credentials; CI runs the same script only against fakes (`e2e/smoke_live_test.go`, fakes in `e2e/testdata/smokebin`).
 
+## Recording demos
+
+Recording is slow and costly. Name what you want: `make demos ONLY="melt drip"` records just those gallery styles and tapes (tape names are the file names without `.tape`), whatever the stamps say, prints the rest as skipped, and fails on an unknown name.
+
+- For a new or changed style or tape, always use `ONLY=`. Never run bare `make demos` or `make demos-all` for it: a fresh worktree has no stamps in `.cache/demos`, and the stamp hash includes the built `hh`, so any code change makes every image stale. Bare `make demos` there re-records about 60 demos.
+- Afterwards run `git status` and restore anything unintended (`git restore <path>`), so the diff holds only the images you meant to change.
+
 ## Coding standards
 
 See `CODING_STANDARDS.md`. Fixtures of external tools must be recordings or marked `UNVERIFIED`, and tests of commands we run must assert the argv we build.
