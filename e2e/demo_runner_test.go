@@ -182,13 +182,13 @@ func TestDemoOnlyFailsOnAnUnknownNameBeforeRecording(t *testing.T) {
 	}
 }
 
-func TestMakeDemosPassesOnlyToTheRunner(t *testing.T) {
+func TestJustDemosPassesOnlyToTheRunner(t *testing.T) {
 	t.Parallel()
-	cmd := exec.Command("make", "-n", "demos", "ONLY=pill shimmer")
+	cmd := exec.Command("just", "--dry-run", "demos", "pill shimmer")
 	cmd.Dir = repoRoot(t)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("make -n demos: %v\n%s", err, out)
+		t.Fatalf("just --dry-run demos: %v\n%s", err, out)
 	}
 	contains(t, string(out), `DEMO_ONLY="pill shimmer"`)
 }
