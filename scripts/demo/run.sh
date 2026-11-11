@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rewrites every demo GIF. Run through `make demos`; needs vhs (ffmpeg, ttyd).
+# Rewrites every demo GIF. Run through `just demos`; needs vhs (ffmpeg, ttyd).
 # usage: scripts/demo/run.sh [TAPE.tape... | highlights]
 #   default: docs/assets/demos/*.tape, then the Highlight gallery (highlights),
 #   one image per picker_highlight style from scripts/demo/highlight.tape.tmpl.
@@ -14,17 +14,17 @@
 # template and style), the shared settings and prelude, env.sh, the fleet and
 # fakes, the size caps and the built hh are hashed into a stamp in DEMO_STAMP_DIR
 # (default .cache/demos, untracked), written when the job succeeds. A missing
-# image is recorded again too. DEMO_FORCE=1 records everything (make demos-all).
+# image is recorded again too. DEMO_FORCE=1 records everything (just demos-all).
 # DEMO_STYLES limits the gallery to some styles; DEMO_STYLE_MAX_BYTES caps each image.
-# DEMO_ONLY="melt drip" (make demos ONLY="melt drip") records just the named
+# DEMO_ONLY="melt drip" (just demos "melt drip") records just the named
 # tapes and gallery styles, whatever the stamps say, prints the rest as skipped,
 # and fails on an unknown name before recording. It cannot be combined with tape
 # arguments or DEMO_STYLES.
-# Refuses to run without HH_DEMOS=1 (`make demos` sets it), and refuses a DEMO_DIR it did not make.
+# Refuses to run without HH_DEMOS=1 (`just demos` sets it), and refuses a DEMO_DIR it did not make.
 # VHS names the vhs binary; DEMO_DIR is the scratch dir (default /tmp/hh-demo); DEMO_MAX_BYTES is the per-GIF size cap.
 #
 # Adding a demo: drop NAME.tape in docs/assets/demos/ (see teaser.tape for the
-# two Source lines) and run `make demos`. No script or Makefile edit needed.
+# two Source lines) and run `just demos`. No script or justfile edit needed.
 # A demo shows its Setting as a flag (`hh --picker-layout side-by-side`) over
 # the one unchanged demo config, the Highlight gallery below included. A tape
 # that needs another config (exclude_hosts.tape) writes its own copy and a
@@ -36,7 +36,7 @@
 set -euo pipefail
 
 if [[ "${HH_DEMOS:-}" != "1" ]]; then
-  echo "HH_DEMOS=1 is not set; refusing to run (it deletes DEMO_DIR). Use make demos." >&2
+  echo "HH_DEMOS=1 is not set; refusing to run (it deletes DEMO_DIR). Use just demos." >&2
   exit 1
 fi
 

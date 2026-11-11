@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local stand-in for CI while GitHub Actions is disabled. Install with
-# `make hooks`; bypass with `git push --no-verify`.
+# `just hooks`; bypass with `git push --no-verify`.
 set -euo pipefail
 
 zero=0000000000000000000000000000000000000000
@@ -9,7 +9,7 @@ run=0
 
 # Hand every push to LFS first, before any docs-only skip, so a push of only
 # new images never leaves pointer files on the remote without their objects.
-# `make hooks` installs LFS filters with --skip-repo so LFS never overwrites
+# `just hooks` installs LFS filters with --skip-repo so LFS never overwrites
 # this hook; this call is the pre-push step it would have run.
 input=$(cat)
 printf '%s\n' "$input" | git lfs pre-push "$@"
@@ -33,5 +33,5 @@ if [ "$run" = 0 ]; then
 fi
 
 cd "$(git rev-parse --show-toplevel)"
-make check
-make cross
+just check
+just cross
