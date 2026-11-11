@@ -16,6 +16,10 @@
 # (default .cache/demos, untracked), written when the job succeeds. A missing
 # image is recorded again too. DEMO_FORCE=1 records everything (make demos-all).
 # DEMO_STYLES limits the gallery to some styles; DEMO_STYLE_MAX_BYTES caps each image.
+# DEMO_ONLY="melt drip" (make demos ONLY="melt drip") records just the named
+# tapes and gallery styles, whatever the stamps say, prints the rest as skipped,
+# and fails on an unknown name before recording. It cannot be combined with tape
+# arguments or DEMO_STYLES.
 # Refuses to run without HH_DEMOS=1 (`make demos` sets it), and refuses a DEMO_DIR it did not make.
 # VHS names the vhs binary; DEMO_DIR is the scratch dir (default /tmp/hh-demo); DEMO_MAX_BYTES is the per-GIF size cap.
 #
@@ -65,7 +69,20 @@ eval "$(scripts/demo/env.sh "$scratch/env" "$scratch/hh")"
 
 gallery=0
 tapes=()
-if [[ $# -gt 0 ]]; then
+# DEMO_ONLY: the names to record, commas or spaces between them. Empty is off.
+only_names=()
+only_list="${DEMO_ONLY:-}"
+read -ra only_names <<<"${only_list//,/ }" || true
+only=""
+[[ "${#only_names[@]}" -eq 0 ]] || only=" ${only_names[*]} "
+if [[ -n "$only" && ( $# -gt 0 || -n "${DEMO_STYLES:-}" ) ]]; then
+  echo "DEMO_ONLY already says what to record; do not combine it with tape arguments or DEMO_STYLES" >&2
+  exit 1
+fi
+if [[ -n "$only" ]]; then
+  tapes=(docs/assets/demos/*.tape)
+  gallery=1
+elif [[ $# -gt 0 ]]; then
   for arg in "$@"; do
     if [[ "$arg" == highlights ]]; then gallery=1; else tapes+=("$arg"); fi
   done
@@ -153,7 +170,7 @@ job_hash() {
 # unchanged ID HASH IMG: true when ID was recorded with exactly these inputs and
 # its image is still there.
 unchanged() {
-  [[ "${DEMO_FORCE:-}" != 1 && -f "$3" && "$(cat "$stamps/$1" 2>/dev/null)" == "$2" ]]
+  [[ -z "$only" && "${DEMO_FORCE:-}" != 1 && -f "$3" && "$(cat "$stamps/$1" 2>/dev/null)" == "$2" ]]
 }
 
 # check_size IMG CAP: fails when the image is over the cap.
@@ -209,14 +226,37 @@ run_style() {
   check_size "$img" "$style_max" "shorten scripts/demo/highlight.tape.tmpl or lower its size"
 }
 
+# skipped_by_only NAME LABEL: true, after printing LABEL as skipped, when
+# DEMO_ONLY is set and does not name NAME.
+skipped_by_only() {
+  [[ -n "$only" && "$only" != *" $1 "* ]] && { echo "== $2: not selected, skipped"; return 0; }
+  return 1
+}
+
+# The gallery's "NAME static|animated" lines, from the code's own list.
+highlight_list="$("$scratch/hh" __highlights)"
+
+# DEMO_ONLY must name only tapes and gallery styles that exist; check before
+# anything records, so a typo costs nothing.
+if [[ -n "$only" ]]; then
+  known=" "
+  for tape in docs/assets/demos/*.tape; do known="$known$(basename "$tape" .tape) "; done
+  while read -r style _; do known="$known$style "; done <<<"$highlight_list"
+  for name in "${only_names[@]}"; do
+    [[ "$known" == *" $name "* ]] || { echo "DEMO_ONLY: unknown name \"$name\" (a tape in docs/assets/demos or a gallery style)" >&2; exit 1; }
+  done
+fi
+
 # The queue: "weight position hash kind name arg" lines, sorted heaviest first.
-# A recording that is unchanged (see the header) is reported and left out.
+# A recording that is unchanged (see the header) or not named by DEMO_ONLY is
+# reported and left out.
 shared="$(shared_hash)"
 queue="$scratch/queue"
 : >"$queue"
 pos=0
 for tape in ${tapes[@]+"${tapes[@]}"}; do
   name="$(basename "$tape" .tape)"
+  if skipped_by_only "$name" "$tape"; then continue; fi
   hash="$(job_hash "$tape")"
   if unchanged "tape-$name" "$hash" "$(tape_img "$tape")"; then echo "== $tape: unchanged, skipped"; continue; fi
   pos=$((pos + 1))
@@ -226,12 +266,13 @@ if [[ "$gallery" -eq 1 ]]; then
   mkdir -p "$galdir"
   while read -r style motion; do
     if [[ -n "${DEMO_STYLES:-}" && " $DEMO_STYLES " != *" $style "* ]]; then continue; fi
+    if skipped_by_only "$style" "highlight $style ($motion)"; then continue; fi
     hash="$(job_hash scripts/demo/highlight.tape.tmpl "$style $motion")"
     if unchanged "style-$style" "$hash" "$(style_img "$style" "$motion")"; then echo "== highlight $style ($motion): unchanged, skipped"; continue; fi
     pos=$((pos + 1))
     w=8; [[ "$motion" == animated ]] && w=15
     printf '%s %s %s style %s %s\n' "$w" "$pos" "$hash" "$style" "$motion" >>"$queue"
-  done < <("$scratch/hh" __highlights)
+  done <<<"$highlight_list"
 fi
 q_hash=(); q_kind=(); q_name=(); q_arg=()
 while read -r _ _ hash kind name arg; do
