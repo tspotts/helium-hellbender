@@ -78,6 +78,10 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 		return renderBlackhole(run, phase)
 	case settings.HighlightFade:
 		return renderFade(run, phase)
+	case settings.HighlightMelt:
+		return renderMelt(run, start, phase, meltInkRamp, meltBars)
+	case settings.HighlightDrip:
+		return renderMelt(run, start, phase, dripIceRamp, dripDots)
 	case settings.HighlightPulse:
 		// One colour for the whole run, breathing with a 24-step cycle.
 		w := (1 + math.Sin(2*math.Pi*float64(phase)/24)) / 2
@@ -616,6 +620,79 @@ func renderFade(run string, phase int) string {
 func smoothstep(x float64) float64 {
 	x = clamp01(x)
 	return x * x * (3 - 2*x)
+}
+
+const (
+	meltCycle  = 64 // phases from one melt to the next: five seconds at the 80ms phase timer
+	meltHold   = 10 // phases the match rests solid before the first character lets go
+	meltSpread = 14 // phases between the first character letting go and the last
+	meltLen    = 18 // phases one character takes to melt
+	meltGone   = 52 // phase the characters start to re-form
+	meltForm   = 8  // phases one character takes to re-form
+)
+
+// meltRamp is the colours of a melting character: whole, half melted and
+// nearly gone.
+type meltRamp struct{ solid, half, gone string }
+
+var (
+	meltInkRamp = meltRamp{"#EBD9FF", "#A56BFF", "#2A1A5A"}
+	dripIceRamp = meltRamp{"#CFEFFF", "#4FB8F0", "#1E4E7A"}
+)
+
+// The glyphs a character sinks through, between the character and a blank
+// cell. A cell cannot scale a glyph, so each step is a glyph that is shorter
+// at the top: a bar that gets lower, or a braille cell that loses its top row
+// of dots.
+var (
+	meltBars = []rune("▇▆▅▄▃▂▁")
+	dripDots = []rune("⣿⣶⣤⣀⡀")
+)
+
+// meltProgress is how far the character at cell, i-th of n in its run, has
+// melted at phase t of the cycle: 0 whole, 1 gone. Characters let go in a
+// loose left-to-right order, each with a jitter of its own.
+func meltProgress(cell, i, n, t int) float64 {
+	jitter := float64(cellHash(cell, 7)%100) / 99
+	delay := (0.55*float64(i)/float64(max(n-1, 1)) + 0.45*jitter) * meltSpread
+	if t < meltGone {
+		return clamp01((float64(t-meltHold) - delay) / meltLen)
+	}
+	return 1 - clamp01((float64(t-meltGone)-delay*0.3)/meltForm)
+}
+
+// renderMelt draws one matched run as each character melting from the top
+// down: it sinks through ladder to a blank cell, eased in so it sags and then
+// drops, and darkens along ramp. The characters then re-form, rising back up
+// the ladder. Width never changes: a character that is not one cell wide goes
+// blank in one step, in the cells it had.
+func renderMelt(run string, start, phase int, ramp meltRamp, ladder []rune) string {
+	t := phase % meltCycle
+	rs := []rune(run)
+	stages := len(ladder) + 2 // the character, the ladder, a blank cell
+	var b strings.Builder
+	for i, r := range rs {
+		p := meltProgress(start+i, i, len(rs), t)
+		p *= p
+		colour := blend(ramp.solid, ramp.half, clamp01(p*2))
+		colour = blend(colour, ramp.gone, clamp01(p*2-1))
+		cells := max(runeCells(r), 0)
+		switch idx := min(int(p*float64(stages)), stages-1); {
+		case r == ' ' || cells != 1:
+			if p < 0.5 || r == ' ' {
+				b.WriteString(renderBoldCell(colour, r))
+			} else {
+				b.WriteString(strings.Repeat(" ", cells))
+			}
+		case idx == 0:
+			b.WriteString(renderBoldCell(colour, r))
+		case idx == stages-1:
+			b.WriteString(renderBoldCell(colour, ' '))
+		default:
+			b.WriteString(renderBoldCell(colour, ladder[idx-1]))
+		}
+	}
+	return b.String()
 }
 
 const (
