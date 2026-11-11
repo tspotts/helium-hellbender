@@ -23,6 +23,11 @@ jobs:
         run: |
           git fetch --force origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
           git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" > "${RUNNER_TEMP}/release-notes.md"
+          cat "${RUNNER_TEMP}/release-notes.md"
+          if [ ! -s "${RUNNER_TEMP}/release-notes.md" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} has no message; the release would have no notes"
+            exit 1
+          fi
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
@@ -30,3 +35,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      # v1.0.1 to v1.1.0 were published with an empty body although this file
+      # held the notes, so set the body explicitly rather than trust the flag.
+      - name: Set the release notes
+        run: gh release edit "${GITHUB_REF_NAME}" --notes-file "${RUNNER_TEMP}/release-notes.md"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
