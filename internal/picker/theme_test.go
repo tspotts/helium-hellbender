@@ -88,7 +88,7 @@ func TestArrowKeysPreviewASettingAtOnce(t *testing.T) {
 	}
 	m = press(m, KeyDown, KeyRight, KeyDown, KeyRight)
 	if m.Options.SelectionStyle != settings.SelectionStyleBar ||
-		m.Options.Highlight != settings.HighlightAmber {
+		m.Options.Highlight != settings.HighlightBarber { // underline is last of the static styles
 		t.Fatalf("Options = %+v", m.Options)
 	}
 	m = press(m, KeyDown, KeyDown, KeyRight)
@@ -157,7 +157,7 @@ func TestEnterSavesOnlyWhatChanged(t *testing.T) {
 	m, act := m.Update(Key{Kind: KeyEnter})
 	want := [][]settings.Change{{
 		{Key: "picker_layout", Value: `"side-by-side"`},
-		{Key: "picker_highlight", Value: `"amber"`},
+		{Key: "picker_highlight", Value: `"barber"`},
 	}}
 	if !reflect.DeepEqual(saved, want) {
 		t.Fatalf("saved %v, want %v", saved, want)
@@ -165,7 +165,7 @@ func TestEnterSavesOnlyWhatChanged(t *testing.T) {
 	if m.ThemeOpen() || act.Kind != ActionNone {
 		t.Fatalf("after Enter: ThemeOpen=%v act=%+v", m.ThemeOpen(), act)
 	}
-	if m.Options.Layout != settings.LayoutSideBySide || m.Options.Highlight != settings.HighlightAmber {
+	if m.Options.Layout != settings.LayoutSideBySide || m.Options.Highlight != settings.HighlightBarber {
 		t.Fatalf("the saved look was not kept: %+v", m.Options)
 	}
 	if !strings.Contains(m.Footer, "/cfg/config.toml") {
@@ -243,7 +243,7 @@ func TestHelpBoxListsTheThemeKeys(t *testing.T) {
 func TestPreviewingAnAnimatedHighlightStartsThePhaseTimer(t *testing.T) {
 	var saved [][]settings.Change
 	p := &program{m: themeModel(&saved), w: 100, h: 30}
-	_, cmd := p.apply([]Key{{Kind: KeyDown}, {Kind: KeyDown}, {Kind: KeyDown}, {Kind: KeyRight}}) // amber: static
+	_, cmd := p.apply([]Key{{Kind: KeyDown}, {Kind: KeyDown}, {Kind: KeyDown}, {Kind: KeyLeft}}) // sunset: static
 	if cmd != nil {
 		t.Fatal("a static Highlight started the Phase timer")
 	}
