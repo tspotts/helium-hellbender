@@ -114,3 +114,50 @@ func TestAFilterTermHighlightsTheRowItsLabelNamesAndNotTheJoiner(t *testing.T) {
 		t.Errorf("zone is highlighted: %q", plain)
 	}
 }
+
+// boxWidths is the width of each nested box's top border in the stripped tile
+// lines, trailing padding left out.
+func boxWidths(out string) []int {
+	var ws []int
+	for _, l := range strings.Split(out, "\n") {
+		if i := strings.Index(l, "╭"); i >= 0 {
+			ws = append(ws, ansi.StringWidth(strings.TrimRight(l[i:], " ")))
+		}
+	}
+	return ws
+}
+
+func TestARowGroupIsOnlyAsWideAsItsWidestLineNotTheTile(t *testing.T) {
+	out := tileText(t, rowsHost(nil,
+		r("a_rather_long_label", "", "a rather long value that makes the tile wide"),
+		r("team", "labels", "db"),
+		r("env", "labels", "prod"),
+	))
+	// widest line "team db" or "env prod": 8 cells, plus 4 of border and padding
+	if ws := boxWidths(out); len(ws) != 1 || ws[0] != 12 {
+		t.Errorf("want one box 12 cells wide, got %v:\n%s", ws, out)
+	}
+}
+
+func TestEachRowGroupInATileSizesToItsOwnContent(t *testing.T) {
+	out := tileText(t, rowsHost(nil,
+		r("a_rather_long_label", "", "a rather long value that makes the tile wide"),
+		r("k", "one", "v"),
+		r("longer_key", "two", "longer_value"),
+	))
+	if ws := boxWidths(out); len(ws) != 2 || ws[0] != 7 || ws[1] != 27 {
+		t.Errorf("want boxes 7 and 27 cells wide, got %v:\n%s", ws, out)
+	}
+}
+
+func TestARowGroupWithAWrappedPairKeepsTheTilesFullWidth(t *testing.T) {
+	long := strings.Repeat("x", 60)
+	h := rowsHost(nil, r("k", "", "v"), r("label", "labels", long))
+	tl := sourceTiles(h)[0]
+	m := New(fixedHosts(h), "")
+	w := 30
+	out := ansi.Strip(strings.Join(tileBody(tl, w, 100, hlOf(m)), "\n"))
+	if ws := boxWidths(out); len(ws) != 1 || ws[0] != w-tileChrome {
+		t.Errorf("want one box %d cells wide, got %v:\n%s", w-tileChrome, ws, out)
+	}
+}
