@@ -30,9 +30,9 @@ func goEnv(t *testing.T) []string {
 func TestSmokeEtsyRefusesWithoutOptIn(t *testing.T) {
 	t.Parallel()
 	bin := t.TempDir()
-	ran := filepath.Join(bin, "make-ran")
+	ran := filepath.Join(bin, "just-ran")
 	fake := "#!/bin/sh\ntouch '" + ran + "'\n"
-	if err := os.WriteFile(filepath.Join(bin, "make"), []byte(fake), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "just"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(filepath.Join(repoRoot(t), "scripts/smoke-etsy.sh"))
@@ -43,7 +43,7 @@ func TestSmokeEtsyRefusesWithoutOptIn(t *testing.T) {
 	}
 	contains(t, string(out), "HH_LIVE=1")
 	if _, err := os.Stat(ran); err == nil {
-		t.Error("smoke-etsy.sh reached make without the opt-in")
+		t.Error("smoke-etsy.sh reached just without the opt-in")
 	}
 }
 

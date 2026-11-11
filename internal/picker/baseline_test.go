@@ -7,8 +7,8 @@ import (
 )
 
 // A Picker frame must not allocate more than the Performance Baseline allows.
-// Allocations are deterministic, so this runs on every make check; the time
-// and heap limits are in make perf.
+// Allocations are deterministic, so this runs on every just check; the time
+// and heap limits are in just perf.
 func TestFrameAllocationsStayWithinThePerformanceBaseline(t *testing.T) {
 	base, err := perfbase.Load("../../perf/baseline.json")
 	if err != nil {
@@ -18,7 +18,7 @@ func TestFrameAllocationsStayWithinThePerformanceBaseline(t *testing.T) {
 		t.Run(f.Name, func(t *testing.T) {
 			rec, ok := base.Scenarios[f.Name]
 			if !ok {
-				t.Fatalf("%s is not in the Performance Baseline (make perf-update)", f.Name)
+				t.Fatalf("%s is not in the Performance Baseline (just perf-update)", f.Name)
 			}
 			i := 0
 			got := testing.AllocsPerRun(50, func() { f.Draw(i); i++ })

@@ -11,7 +11,7 @@ To try a style for one run without editing the file, use the flag: `hh --picker-
 
 Static styles show a still; animated styles show a short loop. The flickering styles (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) flicker at their real speed in the loops below, at most about six changes a second; pick a steady style if that bothers you. `"shuriken"` flashes red every three seconds or so, so the same goes for it. The reference table, with how each style is drawn, is in [ui.md](ui.md#highlight-styles).
 
-The images are rendered by `make demos` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); the style list and which styles are animated come from the code. Every image types the flag over the one unchanged demo config. The typing is slowed down to be easy to follow, but the animations run at real speed so they match a real terminal.
+The images are rendered by `just demos` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); the style list and which styles are animated come from the code. Every image types the flag over the one unchanged demo config. The typing is slowed down to be easy to follow, but the animations run at real speed so they match a real terminal.
 
 ## Static styles
 

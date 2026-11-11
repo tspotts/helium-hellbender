@@ -2,8 +2,8 @@
 
 // Package perf holds the Performance Baseline check: every scenario in
 // perfbase is measured and held to the limits in baseline.json. It is outside
-// make check because benchmarks are slow and their time is noisy; run it with
-// make perf, and re-record the Baseline with make perf-update.
+// just check because benchmarks are slow and their time is noisy; run it with
+// just perf, and re-record the Baseline with just perf-update.
 package perf
 
 import (
@@ -44,7 +44,7 @@ func TestPerformanceBaseline(t *testing.T) {
 	for _, name := range base.Names() {
 		rec, g := base.Scenarios[name], got[name]
 		if _, ok := got[name]; !ok {
-			t.Errorf("%s is in the Baseline but no longer measured (make perf-update)", name)
+			t.Errorf("%s is in the Baseline but no longer measured (just perf-update)", name)
 			continue
 		}
 		check := func(what string, got, rec int64, pct int) {
@@ -58,7 +58,7 @@ func TestPerformanceBaseline(t *testing.T) {
 	}
 	for name := range got {
 		if _, ok := base.Scenarios[name]; !ok {
-			t.Errorf("%s is measured but not in the Baseline (make perf-update)", name)
+			t.Errorf("%s is measured but not in the Baseline (just perf-update)", name)
 		}
 	}
 	if limit := perfbase.Ceiling(base.HeapBytes, perfbase.HeapMarginPct); heap > limit {

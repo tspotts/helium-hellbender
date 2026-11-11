@@ -28,7 +28,7 @@ func TestEveryHighlightStyleHasADemoInTheGallery(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(filepath.Join(dir, galleryAsset(h))); err != nil {
-			t.Errorf("style %s has no demo: %v (run make demos)", name, err)
+			t.Errorf("style %s has no demo: %v (run just demos)", name, err)
 		}
 	}
 }

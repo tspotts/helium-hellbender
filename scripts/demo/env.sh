@@ -26,7 +26,7 @@
 set -euo pipefail
 
 if [[ "${HH_DEMOS:-}" != "1" ]]; then
-  echo "HH_DEMOS=1 is not set; refusing to run (it deletes parts of DIR). Use make demos." >&2
+  echo "HH_DEMOS=1 is not set; refusing to run (it deletes parts of DIR). Use just demos." >&2
   exit 1
 fi
 
