@@ -224,15 +224,19 @@ Tile rows a Source tile draws together as a nested bordered block under a headin
 _Avoid_: Labels group, Attribute group, sub-tile
 
 **Highlight**:
-Emphasis on the characters that matched the Query, in the Host list and the Source tiles. A Free term marks its match anywhere it is drawn; a Filter term marks the matched part of the value, only in a field its key applies to (never the key text, and nothing in a field the Picker does not draw, such as an alias). Bold and underlined unless the `picker_highlight` setting picks a colour, gradient or animated style.
+Emphasis on the characters that matched the Query, in the Host list and the Source tiles. A Free term marks its match anywhere it is drawn; a Filter term marks the matched part of the value, only in a field its key applies to (never the key text, and nothing in a field the Picker does not draw, such as an alias). Bold and underlined unless the `picker_highlight` setting picks another static or an animated style.
 _Avoid_: Match marking, bolding
 
 **Highlight style**:
-One of the looks the `picker_highlight` setting gives the Highlight: underline, a colour, a gradient or an Animated Highlight. docs/ui.md lists them.
+One of the looks the `picker_highlight` setting gives the Highlight. Every style is either a Static Highlight or an Animated Highlight; the docs and the Theme modal list the static ones first, then the animated ones, each group in alphabetical order. docs/ui.md lists them.
 _Avoid_: Theme (the Theme modal changes more than this), colour scheme
 
+**Static Highlight**:
+A Highlight style whose look never changes: an underline, a colour or a gradient, chosen by the `picker_highlight` setting. The Picker draws it once and needs no redraw of its own.
+_Avoid_: Plain highlight
+
 **Animated Highlight**:
-A Highlight style whose colours change over time, chosen by the `picker_highlight` setting. The Picker redraws it on its own, with no key press, so it costs more to show than a static style.
+A Highlight style whose colours change over time, chosen by the `picker_highlight` setting. The Picker redraws it on its own, with no key press, so it costs more to show than a Static Highlight.
 _Avoid_: Moving highlight
 
 **Phase**:
