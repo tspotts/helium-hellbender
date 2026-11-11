@@ -588,6 +588,17 @@ func tileBox(t tile, w int, lines []string, height int) string {
 		Padding(0, 1).Width(w).Height(height).Render(strings.Join(lines, "\n"))
 }
 
+// boxWidth is the width of the nested box r in a tile of inner width: its
+// widest pair on one line plus border and padding, or all of inner when a pair
+// has to wrap.
+func boxWidth(r tileRow, inner int) int {
+	w := 0
+	for _, kv := range r.Pairs {
+		w = max(w, ansi.StringWidth(kv[0])+1+ansi.StringWidth(kv[1])+labelBoxChrome)
+	}
+	return min(max(w, labelBoxChrome), inner)
+}
+
 // rowLines is the lines one row of tile t takes, in a tile of inner width.
 func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 	if r.Boxed {
@@ -597,7 +608,7 @@ func rowLines(t tile, r tileRow, inner int, hl hlFunc) []string {
 			lines = append(lines, rowLines(t, tileRow{Field: kv[0], Value: kv[1]}, inner-4, hl)...)
 		}
 		box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#555555")).
-			Padding(0, 1).Width(inner).
+			Padding(0, 1).Width(boxWidth(r, inner)).
 			Render(strings.Join(lines, "\n"))
 		return append([]string{dimStyle.Render(r.Field)}, strings.Split(box, "\n")...)
 	}

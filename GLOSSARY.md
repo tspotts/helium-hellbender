@@ -220,7 +220,7 @@ One label and its one or more values inside a Source tile, such as `os` and its 
 _Avoid_: Attribute, line, entry, property, metadata
 
 **Row group**:
-Tile rows a Source tile draws together as a nested bordered block under a heading. The user starts one in the `tile` Template with a heading line (docs/configuration.md#the-tile-template). The Example config shows GCP's Labels as one headed `labels` and Relbase's `db`, `tablet_type`, `keyrange` and `vttablet_port` as one group for each database, headed by its key.
+Tile rows a Source tile draws together as a nested bordered block under a heading. The user starts one in the `tile` Template with a heading line (docs/configuration.md#the-tile-template). The block is only as wide as its widest line needs, left-aligned in the tile; it fills the tile's width only when a line has to wrap. The Example config shows GCP's Labels as one headed `labels` and Relbase's `db`, `tablet_type`, `keyrange` and `vttablet_port` as one group for each database, headed by its key.
 _Avoid_: Labels group, Attribute group, sub-tile
 
 **Highlight**:
