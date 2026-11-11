@@ -42,7 +42,7 @@ This works on macOS and Linux. The repository is private, so Homebrew needs your
 ```sh
 git clone https://github.com/tspotts/helium-hellbender.git
 cd helium-hellbender
-make build        # writes ./hh
+just build        # writes ./hh; needs just (brew install just), or run: go build ./cmd/hh
 ```
 
 Move `./hh` somewhere on your `PATH`, for example `mv hh ~/.local/bin/`.
@@ -110,11 +110,11 @@ hh version                 # the build facts: commit, date, Go version, platform
 `perf/baseline.json` records what the Picker frame, Search, the merge and a Cache load cost on 600 Hosts, and the heap a loaded Cache holds.
 
 ```sh
-make perf          # holds those to the Baseline; run before goreleaser release
-make perf-update   # re-records the Baseline from this machine
+just perf          # holds those to the Baseline; run before goreleaser release
+just perf-update   # re-records the Baseline from this machine
 ```
 
-Allocations and bytes may pass 10% over the Baseline; time may pass 100% over it, as a tripwire for gross regressions only. The time figures were recorded on the machine named in the file, so re-record on yours before trusting a time failure. A Picker frame's allocations are also checked by `make check`. A change that moves the Baseline on purpose commits the `make perf-update` diff and says why in the PR.
+Allocations and bytes may pass 10% over the Baseline; time may pass 100% over it, as a tripwire for gross regressions only. The time figures were recorded on the machine named in the file, so re-record on yours before trusting a time failure. A Picker frame's allocations are also checked by `just check`. A change that moves the Baseline on purpose commits the `just perf-update` diff and says why in the PR.
 
 ## Profiling the picker
 

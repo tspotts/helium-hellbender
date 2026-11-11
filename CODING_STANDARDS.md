@@ -30,7 +30,7 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 <!-- Adapted from https://bitfieldconsulting.com/posts/crisp-code -->
 <!-- Google Go Style Guide: https://google.github.io/styleguide/go/ (CC BY 3.0), linked, not copied -->
 
-- Follow the [Google Go Style Guide](https://google.github.io/styleguide/go/): the Style Guide and Style Decisions bind, Best Practices is advisory and a review must not flag it. Where it conflicts with a rule in this file, this file wins. It applies to new and changed code; do not rewrite existing code to match it. `make lint` checks `gofmt` and the linters in `.golangci.yml` (`revive`, `staticcheck`, `errorlint`, `nakedret`); a finding is a defect to fix, not to suppress.
+- Follow the [Google Go Style Guide](https://google.github.io/styleguide/go/): the Style Guide and Style Decisions bind, Best Practices is advisory and a review must not flag it. Where it conflicts with a rule in this file, this file wins. It applies to new and changed code; do not rewrite existing code to match it. `just lint` checks `gofmt` and the linters in `.golangci.yml` (`revive`, `staticcheck`, `errorlint`, `nakedret`); a finding is a defect to fix, not to suppress.
 - A `//nolint` comment names the linter and gives a reason. Do not add one for a linter that is off (`errcheck` is).
 - Overrides and exceptions:
   - Extract a helper at the third caller, not earlier (see below).
@@ -46,10 +46,10 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 
 - One registry per concern. Adding a Source type touches each concern's registry once, and a second `switch` on `src.Type` is a defect. The sanctioned places are `adapters` (`internal/syncer/adapter.go`, fetching), `typedKeys` (`internal/config`, which keys belong to which type), `SourceTypes` (`internal/config`, the Example config), `tileOrder` (`internal/merge`, Tile order) and the colour table (`internal/picker/view.go`, the Tile badge tints). The `switch s.Type` in `internal/config/config.go` that validates each type's keys stays.
 - Keep shell scripts under `scripts/` clean under `shellcheck` and make them refuse to run without their opt-in variable (`HH_LIVE=1`, `HH_DEMOS=1`), with a test that they do.
-- Do not ship test hooks in the production binary. Environment variables that only tests or profiling use belong behind a build tag: `hhtest` (`HH_GCP_ENDPOINT`), `hhprofile` (`HH_CPUPROFILE`) and `hhperf` (the Performance Baseline test). `make check` vets and lints all three and tests `hhtest` and `hhprofile`; `make perf` runs `hhperf`.
+- Do not ship test hooks in the production binary. Environment variables that only tests or profiling use belong behind a build tag: `hhtest` (`HH_GCP_ENDPOINT`), `hhprofile` (`HH_CPUPROFILE`) and `hhperf` (the Performance Baseline test). `just check` vets and lints all three and tests `hhtest` and `hhprofile`; `just perf` runs `hhperf`.
 - A removed config key becomes an unknown-key error, with no migration and no ignored key (ADR 0011).
 
 ## Process
 
-- Run `make check` and `make cross` before pushing. The `pre-push` hook from `make hooks` runs both; CI repeats them on every PR (see `CLAUDE.md`).
+- Run `just check` and `just cross` before pushing. The `pre-push` hook from `just hooks` runs both; CI repeats them on every PR (see `CLAUDE.md`).
 - An ADR in `docs/adr/` starts with a `Status:` line (Accepted, or Superseded by or Amends another ADR), and links the ADRs it changes both ways.
