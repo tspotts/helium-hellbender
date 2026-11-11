@@ -18,7 +18,7 @@ func repoRoot(t *testing.T) string {
 }
 
 // cleanGitEnv is os.Environ without GIT_* variables. `git push` runs the
-// pre-push hook, and so `make check`, with GIT_DIR and GIT_INDEX_FILE set;
+// pre-push hook, and so `just check`, with GIT_DIR and GIT_INDEX_FILE set;
 // leaking them would make these tests commit into the real repository.
 func cleanGitEnv() []string {
 	var env []string
@@ -125,18 +125,18 @@ func TestPrePushAbortsWhenLFSUploadFails(t *testing.T) {
 	notContains(t, out, "docs-only, skipping checks")
 }
 
-func makeHooks(t *testing.T, path string) (string, error) {
+func justHooks(t *testing.T, path string) (string, error) {
 	t.Helper()
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "-q")
-	b, err := os.ReadFile(filepath.Join(repoRoot(t), "Makefile"))
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "justfile"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, "Makefile"), b, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, "justfile"), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("make", "hooks")
+	cmd := exec.Command("just", "hooks")
 	cmd.Dir = repo
 	cmd.Env = append(cleanGitEnv(), "PATH="+path)
 	out, err := cmd.CombinedOutput()
@@ -146,9 +146,9 @@ func makeHooks(t *testing.T, path string) (string, error) {
 	return string(out) + "\nhooksPath=" + gitIn(t, repo, "config", "core.hooksPath"), nil
 }
 
-func TestMakeHooksFailsClearlyWithoutGitLFS(t *testing.T) {
+func TestJustHooksFailsClearlyWithoutGitLFS(t *testing.T) {
 	bin := t.TempDir()
-	for _, tool := range []string{"git", "make"} {
+	for _, tool := range []string{"git", "just"} {
 		p, err := exec.LookPath(tool)
 		if err != nil {
 			t.Skip(tool + " not installed")
@@ -157,19 +157,19 @@ func TestMakeHooksFailsClearlyWithoutGitLFS(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := makeHooks(t, bin)
+	out, err := justHooks(t, bin)
 	if err == nil {
-		t.Fatalf("make hooks succeeded without git-lfs:\n%s", out)
+		t.Fatalf("just hooks succeeded without git-lfs:\n%s", out)
 	}
 	contains(t, out, "git-lfs not found")
 	contains(t, out, "brew install git-lfs")
 }
 
-func TestMakeHooksInstallsLFSFiltersWithoutTouchingHooks(t *testing.T) {
+func TestJustHooksInstallsLFSFiltersWithoutTouchingHooks(t *testing.T) {
 	dir, log := fakeLFS(t, "0")
-	out, err := makeHooks(t, dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	out, err := justHooks(t, dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if err != nil {
-		t.Fatalf("make hooks: %v\n%s", err, out)
+		t.Fatalf("just hooks: %v\n%s", err, out)
 	}
 	contains(t, out, "hooksPath=scripts/hooks")
 	b, _ := os.ReadFile(log)

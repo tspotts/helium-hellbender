@@ -148,26 +148,27 @@ func TestDemoTeaserQueryNarrowsToTeaserHostFirst(t *testing.T) {
 	}
 }
 
-func TestMakeDemosFailsClearlyWithoutVHS(t *testing.T) {
+func TestJustDemosFailsClearlyWithoutVHS(t *testing.T) {
 	t.Parallel()
-	cmd := exec.Command("make", "demos", "VHS=no-such-vhs-binary")
+	cmd := exec.Command("just", "demos")
 	cmd.Dir = repoRoot(t)
+	cmd.Env = append(os.Environ(), "VHS=no-such-vhs-binary")
 	out, err := cmd.CombinedOutput()
 	if err == nil {
-		t.Fatalf("make demos succeeded without vhs:\n%s", out)
+		t.Fatalf("just demos succeeded without vhs:\n%s", out)
 	}
 	contains(t, string(out), "vhs not found")
 	contains(t, string(out), "brew install vhs")
 }
 
-func TestMakeDemosIsOutsideCheckAndCross(t *testing.T) {
+func TestJustDemosIsOutsideCheckAndCross(t *testing.T) {
 	t.Parallel()
 	for _, target := range []string{"check", "cross"} {
-		cmd := exec.Command("make", "-n", target)
+		cmd := exec.Command("just", "--dry-run", target)
 		cmd.Dir = repoRoot(t)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			t.Fatalf("make -n %s: %v\n%s", target, err, out)
+			t.Fatalf("just --dry-run %s: %v\n%s", target, err, out)
 		}
 		notContains(t, string(out), "vhs")
 		notContains(t, string(out), "demo/run.sh")
@@ -342,7 +343,7 @@ const demoGIFMaxBytes = 1_500_000
 // checkDemoGIF checks that docs/assets/demos/name exists, is under the size
 // cap, and is referenced by every file in docs (paths relative to the repo
 // root). The cap is vacuous on a pointer-only checkout, where the file is a
-// tiny LFS pointer; `make demos` enforces it on the real recording. Do not
+// tiny LFS pointer; `just demos` enforces it on the real recording. Do not
 // read the file's bytes here.
 func checkDemoGIF(t *testing.T, name string, docs ...string) {
 	t.Helper()
