@@ -77,6 +77,23 @@ func TestTTEHighlightRewindsToTheSameFirstFrame(t *testing.T) {
 	}
 }
 
+func TestRadarAndCrtAnimateAndKeepTheRunsText(t *testing.T) {
+	const run = "web-prod"
+	for _, s := range []settings.Highlight{settings.HighlightRadar, settings.HighlightCrt} {
+		seen := map[string]bool{}
+		for phase := range 120 {
+			out := renderHighlight(s, run, 3, phase)
+			seen[out] = true
+			if got := ansi.Strip(out); got != run {
+				t.Fatalf("%s phase %d: drew %q, want %q", s, phase, got, run)
+			}
+		}
+		if len(seen) < 20 {
+			t.Errorf("%s drew %d distinct frames in 120 phases, want at least 20", s, len(seen))
+		}
+	}
+}
+
 func TestTTEHighlightFallsBackToPlainOnWideRunes(t *testing.T) {
 	for _, s := range tteStyles {
 		if got, want := renderHighlight(s, "日本", 0, 3), hlStyle.Render("日本"); got != want {
