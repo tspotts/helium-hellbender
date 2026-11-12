@@ -79,16 +79,23 @@ func TestDemoImagesAreLFSButMascotIsNot(t *testing.T) {
 // runs the repo's pre-push hook for that push with lfsDir first on PATH.
 func docsOnlyPush(t *testing.T, lfsDir string) (string, error) {
 	t.Helper()
+	return pushOf(t, lfsDir, "topic", "docs/a.md")
+}
+
+// pushOf builds a repo whose second commit adds file, and runs the repo's
+// pre-push hook for a push of branch with lfsDir first on PATH.
+func pushOf(t *testing.T, lfsDir, branch, file string) (string, error) {
+	t.Helper()
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "-q")
 	gitIn(t, repo, "config", "user.email", "t@example.com")
 	gitIn(t, repo, "config", "user.name", "t")
 	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
 	base := gitIn(t, repo, "rev-parse", "HEAD")
-	if err := os.MkdirAll(filepath.Join(repo, "docs"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(repo, file)), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, "docs", "a.md"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, file), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	gitIn(t, repo, "add", ".")
@@ -98,7 +105,8 @@ func docsOnlyPush(t *testing.T, lfsDir string) (string, error) {
 	cmd := exec.Command(filepath.Join(repoRoot(t), "scripts", "hooks", "pre-push"), "origin", "git@example.com:o/r.git")
 	cmd.Dir = repo
 	cmd.Env = append(cleanGitEnv(), "PATH="+lfsDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	cmd.Stdin = strings.NewReader("refs/heads/topic " + head + " refs/heads/topic " + base + "\n")
+	ref := "refs/heads/" + branch
+	cmd.Stdin = strings.NewReader(ref + " " + head + " " + ref + " " + base + "\n")
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -109,11 +117,22 @@ func TestPrePushHandsDocsOnlyPushToLFSFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hook failed: %v\n%s", err, out)
 	}
-	contains(t, out, "docs-only, skipping checks")
+	contains(t, out, "docs-only or prototype/*, skipping checks")
 	b, _ := os.ReadFile(log)
 	got := string(b)
 	contains(t, got, "ARGV: pre-push origin git@example.com:o/r.git\n")
 	contains(t, got, "STDIN: refs/heads/topic ")
+}
+
+func TestPrePushSkipsChecksForPrototypeBranchesWithCode(t *testing.T) {
+	dir, log := fakeLFS(t, "0")
+	out, err := pushOf(t, dir, "prototype/fx", "internal/x.go")
+	if err != nil {
+		t.Fatalf("hook failed: %v\n%s", err, out)
+	}
+	contains(t, out, "docs-only or prototype/*, skipping checks")
+	b, _ := os.ReadFile(log)
+	contains(t, string(b), "STDIN: refs/heads/prototype/fx ")
 }
 
 func TestPrePushAbortsWhenLFSUploadFails(t *testing.T) {
@@ -122,7 +141,7 @@ func TestPrePushAbortsWhenLFSUploadFails(t *testing.T) {
 	if err == nil {
 		t.Fatalf("hook succeeded despite LFS failure:\n%s", out)
 	}
-	notContains(t, out, "docs-only, skipping checks")
+	notContains(t, out, "skipping checks")
 }
 
 func justHooks(t *testing.T, path string) (string, error) {
