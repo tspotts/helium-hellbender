@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -208,7 +209,7 @@ func TestEveryHighlightNameHasARendererInThePicker(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		got := highlight("web-01", marks, 6, hs, 3)
-		replaces := hs == settings.HighlightSpinline || hs == settings.HighlightPacman
+		replaces := hs == settings.HighlightSpinline || hs == settings.HighlightPacman || slices.Contains(tteStyles, hs)
 		if !replaces && ansi.Strip(got) != "web-01" {
 			t.Errorf("%s: text = %q", name, ansi.Strip(got))
 		}
