@@ -1,0 +1,86 @@
+package picker
+
+import (
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/tspotts/helium-hellbender/internal/settings"
+)
+
+// tteStyles are the Highlights played by a tuiffects effect.
+var tteStyles = []settings.Highlight{
+	settings.HighlightDecrypt, settings.HighlightVhstape, settings.HighlightUnstable,
+	settings.HighlightSweep, settings.HighlightMatrix,
+}
+
+func TestTTEHighlightsAreAnimated(t *testing.T) {
+	for _, s := range tteStyles {
+		if !Animated(s) {
+			t.Errorf("%s is not Animated", s)
+		}
+	}
+}
+
+func TestTTEHighlightKeepsTheRunsWidthAtEveryPhase(t *testing.T) {
+	const run = "web-prod"
+	for _, s := range tteStyles {
+		for phase := range 200 {
+			got := ansi.Strip(renderHighlight(s, run, 0, phase))
+			if w := ansi.StringWidth(got); w != len(run) {
+				t.Fatalf("%s phase %d: drew %d cells, want %d: %q", s, phase, w, len(run), got)
+			}
+		}
+	}
+}
+
+func TestTTEHighlightAnimatesAndSettlesOnTheRunText(t *testing.T) {
+	const run = "web-prod"
+	for _, s := range tteStyles {
+		seen := map[string]bool{}
+		settled := false
+		for phase := range 200 {
+			out := renderHighlight(s, run, 0, phase)
+			seen[out] = true
+			settled = settled || ansi.Strip(out) == run
+		}
+		if len(seen) < 5 {
+			t.Errorf("%s drew %d distinct frames in 200 phases, want at least 5", s, len(seen))
+		}
+		if !settled {
+			t.Errorf("%s never showed the run's own text", s)
+		}
+	}
+}
+
+func TestTTEHighlightIsTheSameFrameAtTheSamePhase(t *testing.T) {
+	for _, s := range tteStyles {
+		for phase := range 40 {
+			a := renderHighlight(s, "web-prod", 0, phase)
+			b := renderHighlight(s, "web-prod", 0, phase)
+			if a != b {
+				t.Fatalf("%s phase %d: two draws differ:\n%q\n%q", s, phase, a, b)
+			}
+		}
+	}
+}
+
+func TestTTEHighlightRewindsToTheSameFirstFrame(t *testing.T) {
+	for _, s := range tteStyles {
+		first := renderHighlight(s, "rewind-me", 0, 0)
+		for phase := 1; phase < 60; phase++ {
+			renderHighlight(s, "rewind-me", 0, phase)
+		}
+		if again := renderHighlight(s, "rewind-me", 0, 0); again != first {
+			t.Errorf("%s: phase 0 after phase 59 differs from the first phase 0:\n%q\n%q", s, first, again)
+		}
+	}
+}
+
+func TestTTEHighlightFallsBackToPlainOnWideRunes(t *testing.T) {
+	for _, s := range tteStyles {
+		if got, want := renderHighlight(s, "日本", 0, 3), hlStyle.Render("日本"); got != want {
+			t.Errorf("%s: wide run drew %q, want the plain highlight %q", s, got, want)
+		}
+	}
+}
