@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Local stand-in for CI while GitHub Actions is disabled. Install with
-# `just hooks`; bypass with `git push --no-verify`.
+# Runs `just check` and `just cross` before a push, so CI rarely fails on what
+# a laptop would have caught. Install with `just hooks`; bypass with
+# `git push --no-verify`. Pushes of only docs, or only prototype/* branches
+# (throwaway, never merged), skip the checks.
 set -euo pipefail
 
 zero=0000000000000000000000000000000000000000
@@ -14,8 +16,9 @@ run=0
 input=$(cat)
 printf '%s\n' "$input" | git lfs pre-push "$@"
 
-while read -r _ local_sha _ remote_sha; do
+while read -r _ local_sha remote_ref remote_sha; do
 	[ "$local_sha" = "$zero" ] && continue # branch deletion
+	[ "${remote_ref#refs/heads/prototype/}" != "$remote_ref" ] && continue
 	base=$remote_sha
 	if [ "$base" = "$zero" ]; then
 		base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
@@ -28,7 +31,7 @@ while read -r _ local_sha _ remote_sha; do
 done <<<"$input"
 
 if [ "$run" = 0 ]; then
-	echo "pre-push: markdown/docs-only, skipping checks"
+	echo "pre-push: docs-only or prototype/*, skipping checks"
 	exit 0
 fi
 
