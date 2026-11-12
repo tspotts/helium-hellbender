@@ -36,7 +36,7 @@ const (
 	tteGapMax = 64
 	// tteCacheMax bounds the simulations kept: every Query that matches a new run
 	// text adds one. The cache is emptied when it is full.
-	tteCacheMax = 256
+	tteCacheMax = 1024
 
 	tteDim = "#8A8F98" // a cell the effect has not drawn yet: the run's own text, dim
 )
@@ -54,6 +54,7 @@ type tteSim struct {
 
 type tteKey struct {
 	style settings.Highlight
+	salt  uint64
 	run   string
 }
 
@@ -64,12 +65,13 @@ var tteSims = struct {
 
 // renderTTE draws run at phase with the tuiffects effect of style s. A run with
 // a character that is not one cell wide is drawn in the plain highlight: the
-// canvas is one column per byte.
-func renderTTE(s settings.Highlight, run string, phase int) string {
+// canvas is one column per byte. salt tells apart rows that match the same text
+// (see tteSalt), so each plays its own glyphs.
+func renderTTE(s settings.Highlight, run string, phase int, salt uint64) string {
 	if len(run) != utf8.RuneCountInString(run) {
 		return hlStyle.Render(run)
 	}
-	key := tteKey{s, run}
+	key := tteKey{s, salt, run}
 	tteSims.Lock()
 	defer tteSims.Unlock()
 	sim := tteSims.byKey[key]
@@ -90,6 +92,25 @@ func renderTTE(s settings.Highlight, run string, phase int) string {
 	return sim.out
 }
 
+// isTTE reports whether s is played by a tuiffects effect.
+func isTTE(s settings.Highlight) bool {
+	switch s {
+	case settings.HighlightDecrypt, settings.HighlightVhstape, settings.HighlightUnstable,
+		settings.HighlightSweep, settings.HighlightMatrix:
+		return true
+	}
+	return false
+}
+
+// tteSalt is the salt of the row whose text is rs: renderHighlight sees only a
+// matched run, so without it every row that matches "web" would play the same
+// glyphs.
+func tteSalt(rs []rune) uint64 {
+	h := fnv.New64a()
+	h.Write([]byte(string(rs)))
+	return h.Sum64()
+}
+
 // newTTESim starts the effect of key.style over key.run, on its cycle'th play,
 // at phase.
 func newTTESim(key tteKey, cycle uint64, phase int) *tteSim {
@@ -97,7 +118,7 @@ func newTTESim(key tteKey, cycle uint64, phase int) *tteSim {
 		Width: len(key.run), Height: tteRows, AnchorText: tuiffects.AnchorC,
 	})
 	h := fnv.New64a()
-	fmt.Fprintf(h, "%d/%s", key.style, key.run)
+	fmt.Fprintf(h, "%d/%d/%s", key.style, key.salt, key.run)
 	e := tuiffects.NewEngine(term, tuiffects.NewRng(h.Sum64()+cycle))
 	fx := tteEffect(key.style)
 	sim := &tteSim{engine: e, effect: fx, live: fx.Build(e) == nil, phase: phase, cycle: cycle}
