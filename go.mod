@@ -15,6 +15,7 @@ require (
 )
 
 require (
+	github.com/Gaurav-Gosain/tuiffects v0.7.1 // indirect
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect
