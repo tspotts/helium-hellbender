@@ -24,7 +24,8 @@ import (
 const (
 	// tteFramesPerPhase is how many tuiffects frames one Phase (80ms) plays: the
 	// effects are written for 60fps, which is five frames in 80ms.
-	tteFramesPerPhase = 5
+	tteFramesPerPhase       = 5
+	tteMatrixFramesPerPhase = 4
 	// tteHoldPhases is how long a finished effect shows its settled text before
 	// it plays again.
 	tteHoldPhases = 10
@@ -92,6 +93,15 @@ func renderTTE(s settings.Highlight, run string, phase int, salt uint64) string 
 	return sim.out
 }
 
+// framesPerPhase is how many frames of style s's effect one Phase plays. Matrix
+// runs a little slower than the rest: at five it is over in a second and a half.
+func framesPerPhase(s settings.Highlight) int {
+	if s == settings.HighlightMatrix {
+		return tteMatrixFramesPerPhase
+	}
+	return tteFramesPerPhase
+}
+
 // isTTE reports whether s is played by a tuiffects effect.
 func isTTE(s settings.Highlight) bool {
 	switch s {
@@ -134,7 +144,7 @@ func (t *tteSim) step(key tteKey) {
 			return
 		}
 	} else {
-		for range tteFramesPerPhase {
+		for range framesPerPhase(key.style) {
 			if !t.effect.Advance(t.engine) {
 				t.live = false
 				break

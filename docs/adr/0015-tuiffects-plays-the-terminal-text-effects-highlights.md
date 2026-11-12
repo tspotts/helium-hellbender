@@ -23,6 +23,6 @@ The five effects come from `github.com/Gaurav-Gosain/tuiffects`, a Go port of Te
 
 - The binary grows from 15,212,434 to 16,009,026 bytes (+5.2%, `-trimpath -s -w`, darwin/arm64), for the library's 35 effects of which five are used.
 - `renderHighlight` has no row, so rows that match the same text ("web" in every row) first shared one simulation and showed the same glyphs. The key and the seed now also carry a hash of the row's whole text (`drawRuns` computes it), so each row plays its own. Two rows with identical text still play alike, and every row costs a cache entry, hence the cache holds 1024.
-- Playing times: `decrypt` about 10s, `vhstape` about 11s, `unstable` and `sweep` about 3.6s, `matrix` about 1.6s, each followed by 0.8s of rest. They are the prototype's speeds, which were judged in a terminal there; nothing here has been watched at the Picker's real tick.
+- Playing times: `decrypt` about 10s, `vhstape` about 11s, `unstable` and `sweep` about 3.6s, `matrix` about 2s (four frames a Phase instead of five, which was 1.6s and too fast), each followed by 0.8s of rest. They are the prototype's speeds, which were judged in a terminal there; nothing here has been watched at the Picker's real tick.
 - A style that is not drawn for a while (a Query that no longer matches) leaves its simulation in the cache until it is emptied.
 - tuiffects is a young library (v0.7.1). Its API is used through `Engine`, `Effect` and the per-effect `Default…Config`, so a new version is one place to fix.

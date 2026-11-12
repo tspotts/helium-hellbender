@@ -194,7 +194,7 @@ Chaser lights running along the text.
 
 ### `"matrix"`
 
-Green code rains down over the match and resolves into the text, which settles in greens from dark to pale mint. It takes about a second and a half, rests a moment, and plays again.
+Green code rains down over the match and resolves into the text, which settles in greens from dark to pale mint. It takes about two seconds, rests a moment, and plays again.
 
 ![picker_highlight = "matrix"](assets/demos/highlight/matrix.gif)
 
