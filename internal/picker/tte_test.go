@@ -77,6 +77,25 @@ func TestTTEHighlightRewindsToTheSameFirstFrame(t *testing.T) {
 	}
 }
 
+// Two rows that match the same text must not play the same glyphs.
+func TestTTEHighlightDiffersBetweenRowsThatMatchTheSameText(t *testing.T) {
+	marks := []bool{true, true, true, false, false, false}
+	for _, s := range tteStyles {
+		if s == settings.HighlightSweep {
+			continue // a colour wipe: it draws no random glyphs to tell apart
+		}
+		differs := false
+		for phase := range 60 {
+			a := highlight("web-01", marks, 6, s, phase)
+			b := highlight("web-02", marks, 6, s, phase)
+			differs = differs || ansi.Strip(a)[:3] != ansi.Strip(b)[:3]
+		}
+		if !differs {
+			t.Errorf("%s: web-01 and web-02 drew the same glyphs at every phase", s)
+		}
+	}
+}
+
 func TestRadarAndCrtAnimateAndKeepTheRunsText(t *testing.T) {
 	const run = "web-prod"
 	for _, s := range []settings.Highlight{settings.HighlightRadar, settings.HighlightCrt} {
