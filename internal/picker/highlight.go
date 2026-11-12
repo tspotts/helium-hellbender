@@ -101,9 +101,26 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 		})
 	}
 	switch s {
-	case settings.HighlightMatrix:
+	case settings.HighlightDecrypt, settings.HighlightVhstape, settings.HighlightUnstable,
+		settings.HighlightSweep, settings.HighlightMatrix:
+		return renderTTE(s, run, phase, 0) // drawRuns salts it per row
+	case settings.HighlightRadar:
+		// A sweep crosses the match every 40 cells' worth of steps; each cell glows
+		// as it passes and decays behind it.
+		sweep := math.Mod(float64(phase)*1.5, 40)
 		return perRune(run, func(i int) string {
-			return blend("#0B4F1A", "#B6FFB0", float64(cellHash(start+i, phase/3)%100)/99)
+			age := sweep - float64(start+i)
+			if age < 0 {
+				age += 40
+			}
+			return ramp(radarRamp, math.Exp(-age/7))
+		})
+	case settings.HighlightCrt:
+		// A band of light rolls along the text; each cell flickers a little.
+		return perRune(run, func(i int) string {
+			d := math.Mod(float64(phase)*0.1-float64(start+i)*0.35+3, 3) - 1.5
+			flicker := (float64(cellHash(start+i, phase)%100)/99 - 0.5) * 0.16
+			return blend("#38E8B0", "#E8FFF6", clamp01(math.Exp(-d*d*4)+flicker))
 		})
 	case settings.HighlightFire:
 		return perRune(run, func(i int) string {
@@ -328,6 +345,17 @@ func perRune(run string, colour func(i int) string) string {
 		out.WriteString(renderBoldCell(colour(i), r))
 	}
 	return out.String()
+}
+
+// radarRamp is the phosphor's glow, from dark to the white-hot sweep.
+var radarRamp = []string{"#06200F", "#0E6B2E", "#3DDC84", "#D6FFE4"}
+
+// ramp is the colour at t (0 to 1) along stops, blended between the two
+// nearest.
+func ramp(stops []string, t float64) string {
+	x := clamp01(t) * float64(len(stops)-1)
+	i := min(int(x), len(stops)-2)
+	return blend(stops[i], stops[i+1], x-float64(i))
 }
 
 // blend mixes hex colours a and b in RGB; t=0 is a, t=1 is b.

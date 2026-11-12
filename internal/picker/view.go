@@ -678,12 +678,18 @@ func drawRuns(rs []rune, marks []bool, cut bool, hs settings.Highlight, phase in
 		return out
 	}
 	var b strings.Builder
+	var salt uint64
+	if isTTE(hs) {
+		salt = tteSalt(rs)
+	}
 	for i := 0; i < len(rs); {
 		j := i
 		for j < len(rs) && marks[j] == marks[i] {
 			j++
 		}
-		if marks[i] {
+		if marks[i] && isTTE(hs) {
+			b.WriteString(renderTTE(hs, string(rs[i:j]), phase, salt))
+		} else if marks[i] {
 			b.WriteString(renderHighlight(hs, string(rs[i:j]), i, phase))
 		} else {
 			b.WriteString(string(rs[i:j]))

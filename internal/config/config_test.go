@@ -174,8 +174,8 @@ func TestPickerHighlightDefaultsToUnderlineAndAcceptsEveryStyle(t *testing.T) {
 func TestPickerHighlightRejectsUnknownStyle(t *testing.T) {
 	_, err := load(t, "[settings]\npicker_highlight=\"nonsense\"\n")
 	want := `picker_highlight: unknown style "nonsense" (want amber, aurora, cyan,`
-	if err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), ", toxic or wave)") {
-		t.Errorf("err = %v, want it to contain %s and end with \"toxic or wave)\"", err, want)
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), ", vhstape or wave)") {
+		t.Errorf("err = %v, want it to contain %s and end with \"vhstape or wave)\"", err, want)
 	}
 }
 

@@ -9,7 +9,7 @@ picker_highlight = "sunset"
 
 To try a style for one run without editing the file, use the flag: `hh --picker-highlight sunset` (see [Overriding a setting with a flag](configuration.md#overriding-a-setting-with-a-flag)). The [flag demo](assets/demos/flag_overrides.gif) runs it with `shuriken`, and every image below is made that way.
 
-Static styles show a still; animated styles show a short loop. The flickering styles (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) flicker at their real speed in the loops below, at most about six changes a second; pick a steady style if that bothers you. `"shuriken"` flashes red every three seconds or so, so the same goes for it. The reference table, with how each style is drawn, is in [ui.md](ui.md#highlight-styles).
+Static styles show a still; animated styles show a short loop. The flickering styles (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"lightning"`, `"stardust"`) flicker at their real speed in the loops below, at most about six changes a second; pick a steady style if that bothers you. `"decrypt"`, `"matrix"`, `"sweep"`, `"unstable"` and `"vhstape"` play an effect, rest a moment and play it again; a loop that is short may show only part of one. `"shuriken"` flashes red every three seconds or so, so the same goes for it. The reference table, with how each style is drawn, is in [ui.md](ui.md#highlight-styles).
 
 The images are rendered by `just demos` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); the style list and which styles are animated come from the code. Every image types the flag over the one unchanged demo config. The typing is slowed down to be easy to follow, but the animations run at real speed so they match a real terminal.
 
@@ -107,11 +107,23 @@ A white-hot head with a fading orange tail, looping along the text.
 
 ![picker_highlight = "comet"](assets/demos/highlight/comet.gif)
 
+### `"crt"`
+
+A band of light rolls along the text in teal and white, with each character flickering a little, like a scan line on an old monitor.
+
+![picker_highlight = "crt"](assets/demos/highlight/crt.gif)
+
 ### `"cursor"`
 
 A deep green block cursor bouncing along the matched characters only, which are bold green. Unmatched characters are never covered.
 
 ![picker_highlight = "cursor"](assets/demos/highlight/cursor.gif)
+
+### `"decrypt"`
+
+The matched characters scramble into random symbols, then decrypt one by one into the text, settling in the `"sunset"` colours. The effect is [Terminal Text Effects](https://chrisbuilds.github.io/terminaltexteffects/)' decrypt, played through its Go port. It takes about ten seconds, rests a moment, and plays again.
+
+![picker_highlight = "decrypt"](assets/demos/highlight/decrypt.gif)
 
 ### `"disco"`
 
@@ -182,7 +194,7 @@ Chaser lights running along the text.
 
 ### `"matrix"`
 
-Green characters flickering in brightness, like falling code.
+Green code rains down over the match and resolves into the text, which settles in greens from dark to pale mint. It takes about two seconds, rests a moment, and plays again.
 
 ![picker_highlight = "matrix"](assets/demos/highlight/matrix.gif)
 
@@ -215,6 +227,12 @@ Two drifting sine waves interfering, in every hue.
 The whole match breathes between dim violet and gold.
 
 ![picker_highlight = "pulse"](assets/demos/highlight/pulse.gif)
+
+### `"radar"`
+
+A green phosphor sweep passes over the match, each character glowing white-hot as it passes and fading to dark green behind it.
+
+![picker_highlight = "radar"](assets/demos/highlight/radar.gif)
 
 ### `"rainbow"`
 
@@ -266,6 +284,12 @@ Violet with gold and white stars.
 
 ![picker_highlight = "stardust"](assets/demos/highlight/stardust.gif)
 
+### `"sweep"`
+
+A bright edge sweeps over the match and leaves it settled in blue, ice blue and white. It takes about three and a half seconds, rests a moment, and plays again.
+
+![picker_highlight = "sweep"](assets/demos/highlight/sweep.gif)
+
 ### `"synthwave"`
 
 Gradient from pink through purple to blue, moving along the text.
@@ -283,6 +307,18 @@ The `"ocean"` gradient, moving along the text.
 Gradient from lime through green to violet, moving along the text.
 
 ![picker_highlight = "toxic"](assets/demos/highlight/toxic.gif)
+
+### `"unstable"`
+
+The match shakes itself apart and snaps back together, settling in red, orange and cream. It takes about three and a half seconds, rests a moment, and plays again.
+
+![picker_highlight = "unstable"](assets/demos/highlight/unstable.gif)
+
+### `"vhstape"`
+
+The match tears and rewinds like a worn VHS tape, then settles in pink, violet and cyan. It takes about eleven seconds, rests a moment, and plays again.
+
+![picker_highlight = "vhstape"](assets/demos/highlight/vhstape.gif)
 
 ### `"wave"`
 

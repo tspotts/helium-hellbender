@@ -82,7 +82,9 @@ The Picker redraws these on its own, so they change over time.
 | `"borealis"` | The `"aurora"` gradient, moving along the text. |
 | `"candle"` | A warm orange glow that wavers smoothly. |
 | `"comet"` | A white-hot head with a fading orange tail, looping along the text. |
+| `"crt"` | A band of light rolls along the text in teal and white, with each character flickering a little, like a scan line on an old monitor. |
 | `"cursor"` | A deep green block cursor bouncing along the matched characters only, which are bold green. Unmatched characters are never covered. |
+| `"decrypt"` | The matched characters scramble into random symbols, then decrypt one by one into the text, settling in the `"sunset"` colours (lilac, coral, gold). About ten seconds, then a short rest and again. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
 | `"disco"` | Every character jumps to a new hue about four times a second. |
 | `"drip"` | The same melt drawn in braille: each matched character drips away as a braille cell that loses its top row of dots (`⣿⣶⣤⣀⡀`), from pale ice blue through sky blue to navy, then rises again. Same timing as `"melt"`. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
 | `"fade"` | The whole match in one bold colour that slowly darkens from white to dark grey over about three seconds, then brightens again quickly. Unmatched characters are never touched. |
@@ -94,12 +96,13 @@ The Picker redraws these on its own, so they change over time.
 | `"lava"` | The `"ember"` gradient, moving the other way. |
 | `"lightning"` | Dim storm blue with sudden white flashes. |
 | `"marquee"` | Chaser lights running along the text. |
-| `"matrix"` | Green characters flickering in brightness, like falling code. |
+| `"matrix"` | Green code rains down over the match and resolves into the text, which settles in greens from dark to pale mint. About two seconds, then a short rest and again. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
 | `"melt"` | Every matched character melts from the top down, about every five seconds. Each one sinks into a bar that gets lower (`▇▆▅▄▃▂▁`) until it is gone, easing in so it sags and then drops, and darkens from pale lilac through violet to deep indigo. Characters let go at their own times, loosely from left to right, and stay gone for a moment before they rise again. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
 | `"neon"` | A pink sign that now and then flickers dim. |
 | `"pacman"` | A red ghost (`ᗣ`) crosses the matched characters from left to right, and about a second later Pac-Man (`ᗧ`, mouth always open) follows it. The few characters behind each glow red or yellow and cool back to blue. Then the same again from right to left, the two directions taking turns. The glyphs hop from one matched character to the next and replace the characters under them but the width never changes; unmatched characters are never touched. The Source tiles run the same chase over their matched characters. |
 | `"plasma"` | Two drifting sine waves interfering, in every hue. |
 | `"pulse"` | The whole match breathes between dim violet and gold. |
+| `"radar"` | A green phosphor sweep passes over the match, each character glowing white-hot as it passes and fading to dark green behind it. |
 | `"rainbow"` | Every hue, moving along the text. |
 | `"ripple"` | Rings of light spreading from the middle of the match. |
 | `"scanner"` | A white spotlight sweeps back and forth across a violet match. |
@@ -108,12 +111,15 @@ The Picker redraws these on its own, so they change over time.
 | `"sparkle"` | Amber, with characters twinkling white. |
 | `"spinline"` | A bare light-green spinner glyph (`─ \ │ /`) bouncing along the matched characters only, which are bold green, drawn in place of the matched character it is on. It moves one match about every 0.1 second and turns one frame each step: clockwise heading right, counterclockwise heading left. Unmatched characters are never covered. |
 | `"stardust"` | Violet with gold and white stars. |
+| `"sweep"` | A bright edge sweeps over the match and leaves it settled in blue, ice blue and white. About three and a half seconds, then a short rest and again. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
 | `"synthwave"` | Gradient from pink through purple to blue, moving along the text. |
 | `"tide"` | The `"ocean"` gradient, moving along the text. |
 | `"toxic"` | Gradient from lime through green to violet, moving along the text. |
+| `"unstable"` | The match shakes itself apart and snaps back together, settling in red, orange and cream. About three and a half seconds, then a short rest and again. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
+| `"vhstape"` | The match tears and rewinds like a worn VHS tape, then settles in pink, violet and cyan. About eleven seconds, then a short rest and again. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
 | `"wave"` | A swell of gold brightness travelling along the text. |
 
-The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"matrix"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you. `"shuriken"` flashes red every three seconds or so, and `"blackhole"` replaces the matched characters with lines and then blanks them about every two seconds, for as long as the Picker is open; pick a steady style if that bothers you. `"fade"` darkens the match to dark grey about every three seconds; on a dark theme the match is hard to see at its darkest, so pick a steady style if that bothers you. `"pacman"` keeps two glyphs crossing the match, covering the characters under them, for as long as the Picker is open; pick a steady style if that bothers you. `"melt"` and `"drip"` replace the matched characters with bars or braille dots and then blank them, about every five seconds, for as long as the Picker is open; pick a steady style if that bothers you. On a dark theme the last steps of both are hard to see.
+The animated styles redraw the screen on a tick while the Picker is open. The flickering ones (`"disco"`, `"neon"`, `"glitch"`, `"sparkle"`, `"fire"`, `"lightning"`, `"stardust"`) change at most about six times a second, but pick a steady style if flicker bothers you. `"decrypt"`, `"matrix"`, `"sweep"`, `"unstable"` and `"vhstape"` play an effect over the match, rest briefly and play it again, for as long as the Picker is open, and `"crt"` flickers a little; pick a steady style if that bothers you. Each row plays its own glyphs, even where the matched text is the same. `"shuriken"` flashes red every three seconds or so, and `"blackhole"` replaces the matched characters with lines and then blanks them about every two seconds, for as long as the Picker is open; pick a steady style if that bothers you. `"fade"` darkens the match to dark grey about every three seconds; on a dark theme the match is hard to see at its darkest, so pick a steady style if that bothers you. `"pacman"` keeps two glyphs crossing the match, covering the characters under them, for as long as the Picker is open; pick a steady style if that bothers you. `"melt"` and `"drip"` replace the matched characters with bars or braille dots and then blank them, about every five seconds, for as long as the Picker is open; pick a steady style if that bothers you. On a dark theme the last steps of both are hard to see.
 
 Gradients need a colour terminal; on fewer colours the terminal approximates them.
 

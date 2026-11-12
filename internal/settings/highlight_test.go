@@ -9,8 +9,8 @@ import (
 // are animated.
 func TestHighlightNamesListEveryStyleOnce(t *testing.T) {
 	got := HighlightNames()
-	if len(got) != 44 {
-		t.Errorf("%d highlight names, want 44", len(got))
+	if len(got) != 50 {
+		t.Errorf("%d highlight names, want 50", len(got))
 	}
 	seen := map[string]bool{}
 	for _, name := range got {
@@ -59,7 +59,7 @@ func TestHighlightDefaultIsUnderlineAndTheZeroValue(t *testing.T) {
 func TestParseHighlightRejectsUnknownNameInTheStandardFormat(t *testing.T) {
 	_, err := ParseHighlight("nonsense")
 	names := HighlightNames()
-	want := `picker_highlight: unknown style "nonsense" (want ` + strings.Join(names[:43], ", ") + ` or wave)`
+	want := `picker_highlight: unknown style "nonsense" (want ` + strings.Join(names[:len(names)-1], ", ") + ` or wave)`
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v\nwant %s", err, want)
 	}

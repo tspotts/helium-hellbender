@@ -55,6 +55,12 @@ const (
 	HighlightPacman              // animated: Pac-Man chases a red ghost across the match, both leaving a glowing wake
 	HighlightMelt                // animated: each matched character sinks into a shrinking bar, top first, until it is gone, then re-forms
 	HighlightDrip                // animated: each matched character drips away in braille dots, top rows first, until it is gone, then re-forms
+	HighlightRadar               // animated: a green phosphor sweep passes over the match and fades behind it
+	HighlightCrt                 // animated: teal-white scan bands roll over the match with a slight flicker
+	HighlightDecrypt             // animated: the match scrambles in random symbols, then decrypts into a sunset gradient
+	HighlightVhstape             // animated: the match tears and rewinds like a worn VHS tape, then settles pink, violet and cyan
+	HighlightUnstable            // animated: the match shakes itself apart and snaps back together, settling red, orange and cream
+	HighlightSweep               // animated: a bright edge sweeps over the match and leaves blue, ice and white behind
 
 	// highlightCount ends the list; it is not a Highlight.
 	highlightCount
@@ -109,6 +115,12 @@ var highlightNames = [highlightCount]string{
 	HighlightPacman:    "pacman",
 	HighlightMelt:      "melt",
 	HighlightDrip:      "drip",
+	HighlightRadar:     "radar",
+	HighlightCrt:       "crt",
+	HighlightDecrypt:   "decrypt",
+	HighlightVhstape:   "vhstape",
+	HighlightUnstable:  "unstable",
+	HighlightSweep:     "sweep",
 }
 
 // String is the Highlight's picker_highlight name; empty for a value that is not a Highlight.
@@ -129,12 +141,14 @@ var highlightOrder = [highlightCount]Highlight{
 	HighlightOrchid, HighlightPill, HighlightSunset, HighlightUnderline,
 	// animated
 	HighlightBarber, HighlightBlackhole, HighlightBorealis, HighlightCandle, HighlightComet,
-	HighlightCursor, HighlightDisco, HighlightDrip, HighlightFade, HighlightFire,
-	HighlightFrost, HighlightGilded, HighlightGlitch, HighlightHeartbeat, HighlightLava,
-	HighlightLightning, HighlightMarquee, HighlightMatrix, HighlightMelt, HighlightNeon,
-	HighlightPacman, HighlightPlasma, HighlightPulse, HighlightRainbow, HighlightRipple,
-	HighlightScanner, HighlightShimmer, HighlightShuriken, HighlightSparkle, HighlightSpinline,
-	HighlightStardust, HighlightSynthwave, HighlightTide, HighlightToxic, HighlightWave,
+	HighlightCrt, HighlightCursor, HighlightDecrypt, HighlightDisco, HighlightDrip,
+	HighlightFade, HighlightFire, HighlightFrost, HighlightGilded, HighlightGlitch,
+	HighlightHeartbeat, HighlightLava, HighlightLightning, HighlightMarquee, HighlightMatrix,
+	HighlightMelt, HighlightNeon, HighlightPacman, HighlightPlasma, HighlightPulse,
+	HighlightRadar, HighlightRainbow, HighlightRipple, HighlightScanner, HighlightShimmer,
+	HighlightShuriken, HighlightSparkle, HighlightSpinline, HighlightStardust, HighlightSweep,
+	HighlightSynthwave, HighlightTide, HighlightToxic, HighlightUnstable, HighlightVhstape,
+	HighlightWave,
 }
 
 // HighlightNames are the valid picker_highlight values, in docs order.
