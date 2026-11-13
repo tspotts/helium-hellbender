@@ -26,9 +26,15 @@ const (
 	// effects are written for 60fps, which is five frames in 80ms.
 	tteFramesPerPhase       = 5
 	tteMatrixFramesPerPhase = 4
+	// tteDecryptFramesPerPhase plays decrypt in about four seconds, where five
+	// took six to eleven.
+	tteDecryptFramesPerPhase = 13
 	// tteHoldPhases is how long a finished effect shows its settled text before
 	// it plays again.
 	tteHoldPhases = 10
+	// tteDecryptHoldPhases keeps the revealed match on screen for about two
+	// seconds: decrypt is fast now, and the match is what the user came to read.
+	tteDecryptHoldPhases = 25
 	// tteRows is the height of the canvas an effect plays on. The run is drawn
 	// on one line, so every row of the canvas is laid onto it.
 	tteRows = 3
@@ -96,10 +102,22 @@ func renderTTE(s settings.Highlight, run string, phase int, salt uint64) string 
 // framesPerPhase is how many frames of style s's effect one Phase plays. Matrix
 // runs a little slower than the rest: at five it is over in a second and a half.
 func framesPerPhase(s settings.Highlight) int {
-	if s == settings.HighlightMatrix {
+	switch s {
+	case settings.HighlightMatrix:
 		return tteMatrixFramesPerPhase
+	case settings.HighlightDecrypt:
+		return tteDecryptFramesPerPhase
 	}
 	return tteFramesPerPhase
+}
+
+// holdPhases is how many Phases style s's settled text is shown before the
+// effect plays again.
+func holdPhases(s settings.Highlight) int {
+	if s == settings.HighlightDecrypt {
+		return tteDecryptHoldPhases
+	}
+	return tteHoldPhases
 }
 
 // isTTE reports whether s is played by a tuiffects effect.
@@ -139,7 +157,7 @@ func newTTESim(key tteKey, cycle uint64, phase int) *tteSim {
 // step moves the simulation on one Phase.
 func (t *tteSim) step(key tteKey) {
 	if !t.live {
-		if t.hold++; t.hold > tteHoldPhases {
+		if t.hold++; t.hold > holdPhases(key.style) {
 			*t = *newTTESim(key, t.cycle+1, t.phase+1)
 			return
 		}
