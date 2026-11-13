@@ -424,7 +424,7 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if got := relRows(h); !reflect.DeepEqual(got, wantRows) {
 		t.Errorf("rows = %v, want exactly %v", got, wantRows)
 	}
-	wantGroup := map[string]any{"db": "acme_carts", "keyrange": "-", "tablet_type": "master", "vttablet_port": "15306"}
+	wantGroup := map[string]any{"db": "acme_carts", "keyrange": "-", "tablet_type": "master/primary", "vttablet_port": "15306"}
 	if got := relGroup(h, "acme_carts_B"); !reflect.DeepEqual(got, wantGroup) {
 		t.Errorf("acme_carts_B group = %v, want exactly %v", got, wantGroup)
 	}
@@ -448,7 +448,7 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if h.relRow("is_vitess_native") != "true" || h.relRow("dataset") != "acme_order_shard_-55" || h.relRow("db_number") != "" {
 		t.Errorf("vitess-native rows = %v", relRows(h))
 	}
-	wantGroup = map[string]any{"db": "acme_order_shard", "keyrange": "-55", "tablet_type": "master", "vttablet_port": "15306"}
+	wantGroup = map[string]any{"db": "acme_order_shard", "keyrange": "-55", "tablet_type": "master/primary", "vttablet_port": "15306"}
 	if got := relGroup(h, "vitess_native__acme_order_shard__-55_A"); !reflect.DeepEqual(got, wantGroup) {
 		t.Errorf("vitess-native group = %v, want exactly %v", got, wantGroup)
 	}
@@ -459,7 +459,7 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if got, want := relGroups(h), []string{"acme_fallback_shard_001_B", "acme_fallback_shard_002_B", "acme_fallback_shard_003_B"}; !slices.Equal(got, want) {
 		t.Errorf("three-database groups = %v, want %v", got, want)
 	}
-	wantGroup = map[string]any{"db": "acme_fallback_shard_002", "keyrange": "56-ab", "tablet_type": "master", "vttablet_port": "15307"}
+	wantGroup = map[string]any{"db": "acme_fallback_shard_002", "keyrange": "56-ab", "tablet_type": "master/primary", "vttablet_port": "15307"}
 	if got := relGroup(h, "acme_fallback_shard_002_B"); !reflect.DeepEqual(got, wantGroup) {
 		t.Errorf("three-database group 002 = %v, want exactly %v", got, wantGroup)
 	}

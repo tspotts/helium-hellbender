@@ -38,7 +38,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "acme_carts_B"
         },
         {
@@ -158,7 +158,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "vitess_native__acme_order_shard__-55_A"
         },
         {
@@ -218,7 +218,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "acme_fallback_shard_001_B"
         },
         {
@@ -238,7 +238,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "acme_fallback_shard_002_B"
         },
         {
@@ -258,7 +258,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "acme_fallback_shard_003_B"
         },
         {
