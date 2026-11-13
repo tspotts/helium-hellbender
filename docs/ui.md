@@ -84,7 +84,7 @@ The Picker redraws these on its own, so they change over time.
 | `"comet"` | A white-hot head with a fading orange tail, looping along the text. |
 | `"crt"` | A band of light rolls along the text in teal and white, with each character flickering a little, like a scan line on an old monitor. |
 | `"cursor"` | A deep green block cursor bouncing along the matched characters only, which are bold green. Unmatched characters are never covered. |
-| `"decrypt"` | The matched characters scramble into random symbols, then decrypt one by one into the text, settling in the `"sunset"` colours (lilac, coral, gold). About ten seconds, then a short rest and again. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
+| `"decrypt"` | The matched characters scramble into random symbols, then decrypt one by one into the text, settling in the `"sunset"` colours (lilac, coral, gold). About four seconds, then two seconds with the text settled, and again. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
 | `"disco"` | Every character jumps to a new hue about four times a second. |
 | `"drip"` | The same melt drawn in braille: each matched character drips away as a braille cell that loses its top row of dots (`⣿⣶⣤⣀⡀`), from pale ice blue through sky blue to navy, then rises again. Same timing as `"melt"`. Characters are replaced while it plays but the width never changes, and unmatched characters are never touched. |
 | `"fade"` | The whole match in one bold colour that slowly darkens from white to dark grey over about three seconds, then brightens again quickly. Unmatched characters are never touched. |
