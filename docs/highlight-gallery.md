@@ -121,7 +121,7 @@ A deep green block cursor bouncing along the matched characters only, which are 
 
 ### `"decrypt"`
 
-The matched characters scramble into random symbols, then decrypt one by one into the text, settling in the `"sunset"` colours. The effect is [Terminal Text Effects](https://chrisbuilds.github.io/terminaltexteffects/)' decrypt, played through its Go port. It takes about ten seconds, rests a moment, and plays again.
+The matched characters scramble into random symbols, then decrypt one by one into the text, settling in the `"sunset"` colours. The effect is [Terminal Text Effects](https://chrisbuilds.github.io/terminaltexteffects/)' decrypt, played through its Go port. It takes about four seconds, holds the revealed text for about two, and plays again.
 
 ![picker_highlight = "decrypt"](assets/demos/highlight/decrypt.gif)
 
