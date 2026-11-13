@@ -92,7 +92,7 @@ else
 fi
 
 max="${DEMO_MAX_BYTES:-1500000}"
-style_max="${DEMO_STYLE_MAX_BYTES:-175000}"
+style_max="${DEMO_STYLE_MAX_BYTES:-512000}"
 outdir="${DEMO_OUT_DIR:-docs/assets/demos}"
 galdir="$outdir/highlight"
 mkdir -p "$outdir"
@@ -200,13 +200,14 @@ run_tape() {
   check_size "$img" "$max" "shorten the tape or lower the size in scripts/demo/settings.tape"
 }
 
-# run_style STYLE MOTION: renders one Highlight gallery image from
+# run_style STYLE "MOTION HOLD": renders one Highlight gallery image from
 # scripts/demo/highlight.tape.tmpl. `hh __highlights` (the code's own list)
-# gives "NAME static|animated": a static style gets a PNG still, an animated one
-# a GIF. The style is a --picker-highlight flag typed in the tape; the demo
-# config is not touched.
+# gives "NAME static" or "NAME animated SECONDS": a static style gets a PNG
+# still, an animated one a GIF that plays SECONDS (the @HOLD@ of the template).
+# The style is a --picker-highlight flag typed in the tape; the demo config is
+# not touched.
 run_style() {
-  local style="$1" motion="$2" img out_line shot_line tape line
+  local style="$1" motion="${2%% *}" hold="${2#* }" img out_line shot_line tape line
   if [[ "$motion" == animated ]]; then
     img="$galdir/$style.gif"; out_line="Output \"$img\""; shot_line=""
   else
@@ -218,7 +219,7 @@ run_style() {
     case "$line" in
       @OUTPUT@) printf '%s\n' "$out_line" ;;
       @SHOT@) [[ -n "$shot_line" ]] && printf '%s\n' "$shot_line" ;;
-      *) printf '%s\n' "${line//@STYLE@/$style}" ;;
+      *) line="${line//@STYLE@/$style}"; printf '%s\n' "${line//@HOLD@/$hold}" ;;
     esac
   done <scripts/demo/highlight.tape.tmpl >"$tape"
   isolate "style-$style"
@@ -264,14 +265,15 @@ for tape in ${tapes[@]+"${tapes[@]}"}; do
 done
 if [[ "$gallery" -eq 1 ]]; then
   mkdir -p "$galdir"
-  while read -r style motion; do
+  while read -r style motion hold; do
     if [[ -n "${DEMO_STYLES:-}" && " $DEMO_STYLES " != *" $style "* ]]; then continue; fi
     if skipped_by_only "$style" "highlight $style ($motion)"; then continue; fi
-    hash="$(job_hash scripts/demo/highlight.tape.tmpl "$style $motion")"
+    hold="${hold:-2}"
+    hash="$(job_hash scripts/demo/highlight.tape.tmpl "$style $motion $hold")"
     if unchanged "style-$style" "$hash" "$(style_img "$style" "$motion")"; then echo "== highlight $style ($motion): unchanged, skipped"; continue; fi
     pos=$((pos + 1))
     w=8; [[ "$motion" == animated ]] && w=15
-    printf '%s %s %s style %s %s\n' "$w" "$pos" "$hash" "$style" "$motion" >>"$queue"
+    printf '%s %s %s style %s %s\n' "$w" "$pos" "$hash" "$style" "$motion $hold" >>"$queue"
   done <<<"$highlight_list"
 fi
 q_hash=(); q_kind=(); q_name=(); q_arg=()

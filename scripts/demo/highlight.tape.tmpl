@@ -1,6 +1,7 @@
 # Highlight gallery template: scripts/demo/run.sh renders it once per
 # picker_highlight style, replacing @STYLE@ with the style's name and the
-# @OUTPUT@ and @SHOT@ lines (see run.sh). The style is set with the
+# @OUTPUT@ and @SHOT@ lines and @HOLD@ with the seconds the clip plays (see
+# run.sh, which has them from `hh __highlights`). The style is set with the
 # --picker-highlight flag, so the demo config stays as it is. Same scene for
 # every style so they compare fairly. Not a *.tape file: just demos must not
 # pick it up on its own.
@@ -10,7 +11,7 @@ Set FontSize 12
 Set Width 576
 Set Height 262
 Set Padding 8
-Set Framerate 10
+Set Framerate 15
 Source scripts/demo/prelude.tape
 
 Type@60ms "hh --picker-highlight @STYLE@"
@@ -20,4 +21,4 @@ Sleep 675ms
 Type@120ms "web prod"
 Sleep 300ms
 @SHOT@
-Sleep 2s
+Sleep @HOLD@s
