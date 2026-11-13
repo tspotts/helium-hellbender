@@ -284,6 +284,41 @@ func TestRelbaseExampleShowsAMasterTabletAsMasterPrimary(t *testing.T) {
 	}
 }
 
+// Supergrep writes a tablet as keyspace.shard.type (etsy_shard.b7bc-b800.primary).
+// A Free term is matched against one field at a time, so the Example's tile
+// carries that spelling as a row in each database's group, and pasting it from
+// a log finds the one tablet. The type reads primary where Relbase says master.
+func TestRelbaseExampleCarriesEachTabletInTheSupergrepSpelling(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(readFile(t, "testdata/relbase-mysqld.json")))
+	}))
+	t.Cleanup(srv.Close)
+	f := relbase.Fetch(sourceRel, relbase.Options{URL: srv.URL + "/mysqld"}, exampleEngine(t, "relbase"))
+	if len(f.Results) != 1 || f.Results[0].Status != model.StatusOK {
+		t.Fatalf("results = %+v", f.Results)
+	}
+	seen := map[string]bool{}
+	for _, o := range f.Results[0].Observations {
+		for _, r := range o.Rows {
+			if r.Label == "supergrep" {
+				seen[strings.Join(r.Values, ",")] = true
+			}
+		}
+	}
+	want := map[string]bool{
+		"etsy_certs.-.primary":              true,
+		"etsy_certs.-.replica":              true,
+		"etsy_index_shard.-55.primary":      true,
+		"etsy_failover_shard.-56.primary":   true,
+		"etsy_failover_shard.56-ab.primary": true,
+		"etsy_failover_shard.ab-.primary":   true,
+	}
+	if !reflect.DeepEqual(seen, want) {
+		t.Errorf("supergrep values = %v, want %v", seen, want)
+	}
+}
+
 // ---- inventory
 
 // exampleOrder is the Source order of the Example config's entry of a type:
