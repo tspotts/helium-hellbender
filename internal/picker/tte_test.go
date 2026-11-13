@@ -120,3 +120,40 @@ func TestTTEHighlightFallsBackToPlainOnWideRunes(t *testing.T) {
 		}
 	}
 }
+
+// ttePlayAndRest is how many Phases style s's effect plays over run, and then
+// how many it shows the settled text before it plays again.
+func ttePlayAndRest(s settings.Highlight, run string, salt uint64) (play, rest int) {
+	key := tteKey{s, salt, run}
+	sim := newTTESim(key, 0, 0)
+	for sim.live {
+		sim.step(key)
+		play++
+	}
+	for sim.cycle == 0 {
+		sim.step(key)
+		rest++
+	}
+	return play, rest
+}
+
+func TestDecryptRevealsInAboutFourSecondsAndRestsForTwo(t *testing.T) {
+	const phase = 80 // ms
+	for salt := range uint64(20) {
+		play, rest := ttePlayAndRest(settings.HighlightDecrypt, "web-prod", salt)
+		if got := play * phase; got > 4500 {
+			t.Errorf("salt %d: decrypt played for %dms, want at most 4500ms", salt, got)
+		}
+		if got := rest * phase; got < 2000 {
+			t.Errorf("salt %d: decrypt rested for %dms, want at least 2000ms", salt, got)
+		}
+	}
+}
+
+func TestOtherTTEHighlightsKeepTheirRest(t *testing.T) {
+	for _, s := range tteStyles[1:] {
+		if _, rest := ttePlayAndRest(s, "web-prod", 0); rest != 11 {
+			t.Errorf("%s rested for %d Phases, want 11 (tteHoldPhases plus the Phase that replays)", s, rest)
+		}
+	}
+}
