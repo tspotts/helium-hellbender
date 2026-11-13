@@ -9,8 +9,8 @@ import (
 // are animated.
 func TestHighlightNamesListEveryStyleOnce(t *testing.T) {
 	got := HighlightNames()
-	if len(got) != 50 {
-		t.Errorf("%d highlight names, want 50", len(got))
+	if len(got) != 51 {
+		t.Errorf("%d highlight names, want 51", len(got))
 	}
 	seen := map[string]bool{}
 	for _, name := range got {
