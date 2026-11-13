@@ -256,6 +256,34 @@ func TestRelbaseRecordedGolden(t *testing.T) {
 	checkGolden(t, "relbase", f.Results[0].Observations)
 }
 
+// Vitess calls a master tablet a primary, and Relbase still says master. The
+// Example's tile shows the one value master/primary, so a Filter term finds the
+// tablet by either word (Filter values match as substrings) and Tab completes
+// either. A replica stays as it is.
+func TestRelbaseExampleShowsAMasterTabletAsMasterPrimary(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(readFile(t, "testdata/relbase-mysqld.json")))
+	}))
+	t.Cleanup(srv.Close)
+	f := relbase.Fetch(sourceRel, relbase.Options{URL: srv.URL + "/mysqld"}, exampleEngine(t, "relbase"))
+	if len(f.Results) != 1 || f.Results[0].Status != model.StatusOK {
+		t.Fatalf("results = %+v", f.Results)
+	}
+	seen := map[string]bool{}
+	for _, o := range f.Results[0].Observations {
+		for _, r := range o.Rows {
+			if r.Label == "tablet_type" {
+				seen[strings.Join(r.Values, ",")] = true
+			}
+		}
+	}
+	want := map[string]bool{"master/primary": true, "replica": true}
+	if !reflect.DeepEqual(seen, want) {
+		t.Errorf("tablet_type values = %v, want %v", seen, want)
+	}
+}
+
 // ---- inventory
 
 // exampleOrder is the Source order of the Example config's entry of a type:
