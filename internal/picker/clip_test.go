@@ -6,9 +6,6 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/settings"
 )
 
-// phaseSeconds is one Phase, the 80ms animation timer.
-const phaseSeconds = 0.08
-
 func allHighlights(t *testing.T) map[string]settings.Highlight {
 	t.Helper()
 	all := map[string]settings.Highlight{}
