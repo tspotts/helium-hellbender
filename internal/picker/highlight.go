@@ -102,7 +102,7 @@ func renderHighlight(s settings.Highlight, run string, start, phase int) string 
 	}
 	switch s {
 	case settings.HighlightDecrypt, settings.HighlightVhstape, settings.HighlightUnstable,
-		settings.HighlightSweep, settings.HighlightMatrix:
+		settings.HighlightSweep, settings.HighlightMatrix, settings.HighlightBinarypath:
 		return renderTTE(s, run, phase, 0) // drawRuns salts it per row
 	case settings.HighlightRadar:
 		// A sweep crosses the match every 40 cells' worth of steps; each cell glows

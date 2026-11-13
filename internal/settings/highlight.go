@@ -62,6 +62,9 @@ const (
 	HighlightUnstable            // animated: the match shakes itself apart and snaps back together, settling red, orange and cream
 	HighlightSweep               // animated: a bright edge sweeps over the match and leaves blue, ice and white behind
 
+	// Set apart so the longer name does not realign the comments above.
+	HighlightBinarypath // animated: streams of red 0s and 1s build the match, then it settles red, pink and pale
+
 	// highlightCount ends the list; it is not a Highlight.
 	highlightCount
 )
@@ -121,6 +124,8 @@ var highlightNames = [highlightCount]string{
 	HighlightVhstape:   "vhstape",
 	HighlightUnstable:  "unstable",
 	HighlightSweep:     "sweep",
+
+	HighlightBinarypath: "binarypath",
 }
 
 // String is the Highlight's picker_highlight name; empty for a value that is not a Highlight.
@@ -140,7 +145,7 @@ var highlightOrder = [highlightCount]Highlight{
 	HighlightAmber, HighlightAurora, HighlightCyan, HighlightEmber, HighlightOcean,
 	HighlightOrchid, HighlightPill, HighlightSunset, HighlightUnderline,
 	// animated
-	HighlightBarber, HighlightBlackhole, HighlightBorealis, HighlightCandle, HighlightComet,
+	HighlightBarber, HighlightBinarypath, HighlightBlackhole, HighlightBorealis, HighlightCandle, HighlightComet,
 	HighlightCrt, HighlightCursor, HighlightDecrypt, HighlightDisco, HighlightDrip,
 	HighlightFade, HighlightFire, HighlightFrost, HighlightGilded, HighlightGlitch,
 	HighlightHeartbeat, HighlightLava, HighlightLightning, HighlightMarquee, HighlightMatrix,
