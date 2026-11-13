@@ -42,6 +42,11 @@
           "group": "etsy_certs_B"
         },
         {
+          "label": "supergrep",
+          "values": "etsy_certs.-.primary",
+          "group": "etsy_certs_B"
+        },
+        {
           "label": "keyrange",
           "values": "-",
           "group": "etsy_certs_B"
@@ -99,6 +104,11 @@
         {
           "label": "tablet_type",
           "values": "replica",
+          "group": "etsy_certs_A"
+        },
+        {
+          "label": "supergrep",
+          "values": "etsy_certs.-.replica",
           "group": "etsy_certs_A"
         },
         {
@@ -162,6 +172,11 @@
           "group": "vitess_native__etsy_index_shard__-55_A"
         },
         {
+          "label": "supergrep",
+          "values": "etsy_index_shard.-55.primary",
+          "group": "vitess_native__etsy_index_shard__-55_A"
+        },
+        {
           "label": "keyrange",
           "values": "-55",
           "group": "vitess_native__etsy_index_shard__-55_A"
@@ -222,6 +237,11 @@
           "group": "etsy_failover_shard_001_B"
         },
         {
+          "label": "supergrep",
+          "values": "etsy_failover_shard.-56.primary",
+          "group": "etsy_failover_shard_001_B"
+        },
+        {
           "label": "keyrange",
           "values": "-56",
           "group": "etsy_failover_shard_001_B"
@@ -242,6 +262,11 @@
           "group": "etsy_failover_shard_002_B"
         },
         {
+          "label": "supergrep",
+          "values": "etsy_failover_shard.56-ab.primary",
+          "group": "etsy_failover_shard_002_B"
+        },
+        {
           "label": "keyrange",
           "values": "56-ab",
           "group": "etsy_failover_shard_002_B"
@@ -259,6 +284,11 @@
         {
           "label": "tablet_type",
           "values": "master/primary",
+          "group": "etsy_failover_shard_003_B"
+        },
+        {
+          "label": "supergrep",
+          "values": "etsy_failover_shard.ab-.primary",
           "group": "etsy_failover_shard_003_B"
         },
         {
