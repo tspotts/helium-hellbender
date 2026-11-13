@@ -184,6 +184,10 @@ tile = '''
 # inventory entry above. A line with no value is left out, so a host with no
 # side shows no side row. Each database is its own heading, so a host serving
 # three shows three boxes; one with no vitess entry shows only its db.
+# Relbase says master where Vitess says primary, so a master tablet's
+# tablet_type reads master/primary: tablet_type:master and tablet_type:primary
+# both find it, and Tab offers it. tablet_type:master$ (a whole-value match)
+# does not.
 #host_name = '{{ .host }}'
 #keys = ['{{ qualified .host }}']
 #
@@ -196,7 +200,7 @@ tile = '''
 #zone={{ .zone }}
 #{{ range $key, $db := .dbs }}[{{ $key }}]
 #db={{ $db }}
-#{{ with index $.vitess $key }}tablet_type={{ .tablet_type }}
+#{{ with index $.vitess $key }}tablet_type={{ if eq .tablet_type "master" }}master/primary{{ else }}{{ .tablet_type }}{{ end }}
 #keyrange={{ .vt_keyrange }}
 #vttablet_port={{ .vttablet_port }}
 #{{ end }}{{ end }}'''

@@ -38,7 +38,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "etsy_certs_B"
         },
         {
@@ -158,7 +158,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "vitess_native__etsy_index_shard__-55_A"
         },
         {
@@ -218,7 +218,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "etsy_failover_shard_001_B"
         },
         {
@@ -238,7 +238,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "etsy_failover_shard_002_B"
         },
         {
@@ -258,7 +258,7 @@
         },
         {
           "label": "tablet_type",
-          "values": "master",
+          "values": "master/primary",
           "group": "etsy_failover_shard_003_B"
         },
         {
