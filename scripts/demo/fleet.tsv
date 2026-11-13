@@ -7,8 +7,9 @@
 #   gcp:     groups are comma-separated key=value Labels; vars are the other
 #            fields (project, zone, machine_type, instance_id). A row that
 #            shares an ip with a chef row is the same Host.
-#   relbase: groups are the `db` names; vars are keyrange and tablet_type
-#            (every db of the row gets them); the ip is not used (-).
+#   relbase: groups are the `db` names, the first of which is every db's
+#            platform; vars are keyrange and tablet_type (every db of the row
+#            gets them); the ip is not used (-).
 # UNVERIFIED: guessed shape. Invented hosts, not a recording of any real fleet.
 # The relbase fields follow the recorded /mysqld response in e2e/relbase_test.go.
 chef	web-01.prod.example.com	10.10.0.11	-	policy_name=web policy_group=prod platform_version=22.04

@@ -8,7 +8,8 @@
 #   OUTDIR/relbase.json        the /mysqld answer of the demo Relbase server
 # A `gcp` row is an instance (groups: comma-separated key=value Labels; vars:
 # project, zone, machine_type, instance_id); a `relbase` row is a database
-# host (groups: the db names; vars: keyrange, tablet_type).
+# host (groups: the db names, the first of which is the platform; vars: keyrange,
+# tablet_type).
 # The table format is described at the top of fleet.tsv. To add hosts, add
 # rows there; nothing in this script names a host.
 set -euo pipefail
@@ -55,7 +56,7 @@ awk -F'\t' -v out="$out" '
     dbbody = ""; vbody = ""
     for (d = 1; d <= nd; d++) {
       dbbody = dbbody (d > 1 ? "," : "") sprintf("\"%s\":\"%s\"", dbs[d], dbs[d])
-      vbody = vbody (d > 1 ? "," : "") sprintf("\"%s\":{\"vt_keyrange\":\"%s\",\"tablet_type\":\"%s\"}", dbs[d], v["keyrange"], v["tablet_type"])
+      vbody = vbody (d > 1 ? "," : "") sprintf("\"%s\":{\"vt_keyrange\":\"%s\",\"platform\":\"%s\",\"tablet_type\":\"%s\"}", dbs[d], v["keyrange"], dbs[1], v["tablet_type"])
     }
     rel[++nrel] = sprintf("{\"host\":\"%s\",\"enabled\":true,\"dbs\":{%s},\"vitess\":{%s}}", $2, dbbody, vbody)
     next
