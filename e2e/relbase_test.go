@@ -424,7 +424,7 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if got := relRows(h); !reflect.DeepEqual(got, wantRows) {
 		t.Errorf("rows = %v, want exactly %v", got, wantRows)
 	}
-	wantGroup := map[string]any{"db": "etsy_certs", "keyrange": "-", "tablet_type": "master/primary", "vttablet_port": "15306"}
+	wantGroup := map[string]any{"db": "etsy_certs", "keyrange": "-", "tablet_type": "master/primary", "supergrep": "etsy_certs.-.primary", "vttablet_port": "15306"}
 	if got := relGroup(h, "etsy_certs_B"); !reflect.DeepEqual(got, wantGroup) {
 		t.Errorf("etsy_certs_B group = %v, want exactly %v", got, wantGroup)
 	}
@@ -448,7 +448,7 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if h.relRow("is_vitess_native") != "true" || h.relRow("dataset") != "etsy_index_shard_-55" || h.relRow("db_number") != "" {
 		t.Errorf("vitess-native rows = %v", relRows(h))
 	}
-	wantGroup = map[string]any{"db": "etsy_index_shard", "keyrange": "-55", "tablet_type": "master/primary", "vttablet_port": "15306"}
+	wantGroup = map[string]any{"db": "etsy_index_shard", "keyrange": "-55", "tablet_type": "master/primary", "supergrep": "etsy_index_shard.-55.primary", "vttablet_port": "15306"}
 	if got := relGroup(h, "vitess_native__etsy_index_shard__-55_A"); !reflect.DeepEqual(got, wantGroup) {
 		t.Errorf("vitess-native group = %v, want exactly %v", got, wantGroup)
 	}
@@ -459,7 +459,7 @@ func TestRelbaseSourceSyncsMysqldIntoHosts(t *testing.T) {
 	if got, want := relGroups(h), []string{"etsy_failover_shard_001_B", "etsy_failover_shard_002_B", "etsy_failover_shard_003_B"}; !slices.Equal(got, want) {
 		t.Errorf("three-database groups = %v, want %v", got, want)
 	}
-	wantGroup = map[string]any{"db": "etsy_failover_shard_002", "keyrange": "56-ab", "tablet_type": "master/primary", "vttablet_port": "15307"}
+	wantGroup = map[string]any{"db": "etsy_failover_shard_002", "keyrange": "56-ab", "tablet_type": "master/primary", "supergrep": "etsy_failover_shard.56-ab.primary", "vttablet_port": "15307"}
 	if got := relGroup(h, "etsy_failover_shard_002_B"); !reflect.DeepEqual(got, wantGroup) {
 		t.Errorf("three-database group 002 = %v, want exactly %v", got, wantGroup)
 	}
