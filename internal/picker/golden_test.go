@@ -31,6 +31,13 @@ const goldenHeader = "# Golden frame of Model.View, generated from our own View,
 // first steps, the /2 and /3 hash steps and the 16-cell gradient wrap.
 var goldenPhases = []int{0, 1, 2, 3, 5, 16, 17, 100}
 
+// goldenUnpinned says whether style hs is left out of the golden frames.
+// Binarypath's digits travel along paths that tuiffects works out in floats,
+// and the same seed gives different frames on amd64 and arm64 (the arm64
+// compiler fuses multiply-adds), so no one set of bytes holds on both. Its
+// behaviour is held by the tests in tte_test.go instead.
+func goldenUnpinned(hs settings.Highlight) bool { return hs == settings.HighlightBinarypath }
+
 // goldenLayouts are the Layouts a frame is taken in, never auto, with the size
 // each is drawn at.
 var goldenLayouts = []struct {
@@ -155,6 +162,9 @@ func checkGolden(t *testing.T, name, got string) {
 func TestGoldenViewFrames(t *testing.T) {
 	fixtures := []goldenFixture{reporterFixture(), mixedFixture()}
 	for hs := settings.HighlightUnderline; hs.String() != ""; hs++ {
+		if goldenUnpinned(hs) {
+			continue
+		}
 		phases := []int{0}
 		if Animated(hs) {
 			phases = goldenPhases
@@ -183,7 +193,7 @@ func TestGoldenViewFrames(t *testing.T) {
 func TestGoldenAnimatedSweepDigests(t *testing.T) {
 	f := reporterFixture()
 	for hs := settings.HighlightUnderline; hs.String() != ""; hs++ {
-		if !Animated(hs) {
+		if !Animated(hs) || goldenUnpinned(hs) {
 			continue
 		}
 		t.Run(hs.String(), func(t *testing.T) {

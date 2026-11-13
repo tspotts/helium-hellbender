@@ -124,7 +124,7 @@ func holdPhases(s settings.Highlight) int {
 func isTTE(s settings.Highlight) bool {
 	switch s {
 	case settings.HighlightDecrypt, settings.HighlightVhstape, settings.HighlightUnstable,
-		settings.HighlightSweep, settings.HighlightMatrix:
+		settings.HighlightSweep, settings.HighlightMatrix, settings.HighlightBinarypath:
 		return true
 	}
 	return false
@@ -215,6 +215,10 @@ var (
 	tteSweep    = ttePalette("4D7CFF", "8FD3FF", "FFFFFF")
 	tteMatrix   = ttePalette("1F8F3A", "3DDC84", "D6FFE4")
 
+	tteBinarypath = ttePalette("FF4D4D", "FF8F8F", "FFD6D6")
+	// tteBinaryDigits are the 0s and 1s streaming over the run, dark to light.
+	tteBinaryDigits = ttePalette("4A0E0E", "9A1F1F", "E03B3B", "FF8F8F")
+
 	tteGradientSteps = []int{12, 12}
 )
 
@@ -256,6 +260,15 @@ func tteEffect(s settings.Highlight) tuiffects.Effect {
 		c.ResolveDelay = 1
 		c.FinalGradientStops, c.FinalGradientSteps, c.FinalGradientDirection = tteMatrix, tteGradientSteps, tuiffects.Horizontal
 		return tuiffects.NewMatrix(c)
+	case settings.HighlightBinarypath:
+		// Upstream builds max(1, 0.08*groups) groups at once, which on a run of a few
+		// characters is one: the characters take turns. One group per character builds
+		// them all together, at half upstream's speed.
+		c := tuiffects.DefaultBinaryPathConfig()
+		c.ActiveBinaryGroups, c.MovementSpeed = 1, 0.5
+		c.BinaryColors = tteBinaryDigits
+		c.FinalGradientStops, c.FinalGradientSteps, c.FinalGradientDirection = tteBinarypath, tteGradientSteps, tuiffects.Horizontal
+		return tuiffects.NewBinaryPath(c)
 	}
 	panic("picker: " + s.String() + " is not a tuiffects Highlight")
 }

@@ -27,3 +27,7 @@ The five effects come from `github.com/Gaurav-Gosain/tuiffects`, a Go port of Te
 - `decrypt` was changed from the prototype's speed after it was used: it took 6 to 11s to reveal the match, which is too slow to be of use, and rested 0.8s, too short to read it. It now plays 13 frames a Phase instead of 5, about 4s, and rests 2s. The other four are untouched.
 - A style that is not drawn for a while (a Query that no longer matches) leaves its simulation in the cache until it is emptied.
 - tuiffects is a young library (v0.7.1). Its API is used through `Engine`, `Effect` and the per-effect `Default…Config`, so a new version is one place to fix.
+
+## Amendment: `binarypath`
+
+A sixth effect, `binarypath`, joins the five (branch `prototype/binarypath-highlight` holds the prototype that chose its tuning). Upstream builds `max(1, 0.08 * characters)` groups at once, which on a run of a few characters is one, so the characters rebuild one after another. It runs one group per character (`ActiveBinaryGroups = 1`) at half upstream's movement speed, so every character is built together. It plays in about 1.5s and rests 0.8s, and settles in red, pink and pale with red 0s and 1s while it builds. It uses the default five frames a Phase and the default rest. Like `matrix` and `decrypt`, its digits are replaced characters, so the width never changes.
