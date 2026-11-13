@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
@@ -11,7 +12,22 @@ import (
 // tteStyles are the Highlights played by a tuiffects effect.
 var tteStyles = []settings.Highlight{
 	settings.HighlightDecrypt, settings.HighlightVhstape, settings.HighlightUnstable,
-	settings.HighlightSweep, settings.HighlightMatrix,
+	settings.HighlightSweep, settings.HighlightMatrix, settings.HighlightBinarypath,
+}
+
+// Binarypath builds the run out of streams of 0 and 1, which the run's own text
+// never holds, and builds every character at once: upstream's default takes
+// them one at a time, which on a short run is slow.
+func TestBinarypathStreamsDigitsOverTheRun(t *testing.T) {
+	const run = "web-prod"
+	digits := false
+	for phase := range 200 {
+		out := ansi.Strip(renderHighlight(settings.HighlightBinarypath, run, 0, phase))
+		digits = digits || strings.ContainsAny(out, "01")
+	}
+	if !digits {
+		t.Errorf("binarypath never drew a 0 or a 1 over %q", run)
+	}
 }
 
 func TestTTEHighlightsAreAnimated(t *testing.T) {
