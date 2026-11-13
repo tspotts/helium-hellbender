@@ -42,6 +42,11 @@
           "group": "acme_carts_B"
         },
         {
+          "label": "supergrep",
+          "values": "acme_carts.-.primary",
+          "group": "acme_carts_B"
+        },
+        {
           "label": "keyrange",
           "values": "-",
           "group": "acme_carts_B"
@@ -99,6 +104,11 @@
         {
           "label": "tablet_type",
           "values": "replica",
+          "group": "acme_carts_A"
+        },
+        {
+          "label": "supergrep",
+          "values": "acme_carts.-.replica",
           "group": "acme_carts_A"
         },
         {
@@ -162,6 +172,11 @@
           "group": "vitess_native__acme_order_shard__-55_A"
         },
         {
+          "label": "supergrep",
+          "values": "acme_order_shard.-55.primary",
+          "group": "vitess_native__acme_order_shard__-55_A"
+        },
+        {
           "label": "keyrange",
           "values": "-55",
           "group": "vitess_native__acme_order_shard__-55_A"
@@ -222,6 +237,11 @@
           "group": "acme_fallback_shard_001_B"
         },
         {
+          "label": "supergrep",
+          "values": "acme_fallback_shard.-56.primary",
+          "group": "acme_fallback_shard_001_B"
+        },
+        {
           "label": "keyrange",
           "values": "-56",
           "group": "acme_fallback_shard_001_B"
@@ -242,6 +262,11 @@
           "group": "acme_fallback_shard_002_B"
         },
         {
+          "label": "supergrep",
+          "values": "acme_fallback_shard.56-ab.primary",
+          "group": "acme_fallback_shard_002_B"
+        },
+        {
           "label": "keyrange",
           "values": "56-ab",
           "group": "acme_fallback_shard_002_B"
@@ -259,6 +284,11 @@
         {
           "label": "tablet_type",
           "values": "master/primary",
+          "group": "acme_fallback_shard_003_B"
+        },
+        {
+          "label": "supergrep",
+          "values": "acme_fallback_shard.ab-.primary",
           "group": "acme_fallback_shard_003_B"
         },
         {
