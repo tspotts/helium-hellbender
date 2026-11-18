@@ -21,7 +21,7 @@ type Query struct {
 }
 
 // filter is a Filter term: a folded key and value, whether the value must
-// match whole instead of as a substring, whether the value is "*" (any value),
+// match whole instead of as a substring, whether the value as typed is just "*" (any value, so not "*$"),
 // and whether the term is negated.
 type filter struct {
 	key, value string
@@ -35,7 +35,7 @@ type filter struct {
 // everything after it; a term with no separator or an empty field is a Free
 // term, and a term with a field but an empty value is ignored. A trailing "$"
 // on the value asks for an exact match and is not part of the value. A value
-// of just "*" matches any value of the field. A leading "!" negates the term;
+// of just "*" matches any value of the field; "*$" is the exact value "*". A leading "!" negates the term;
 // a "!" with nothing after it is ignored.
 func Parse(q string) Query {
 	var out Query
@@ -80,11 +80,10 @@ func parseFilter(t string) (filter, bool) {
 	if !ok || key == "" {
 		return filter{}, false
 	}
-	f := filter{key: key, value: value}
+	f := filter{key: key, value: value, any: value == "*"}
 	if v, ok := strings.CutSuffix(f.value, "$"); ok {
 		f.value, f.exact = v, true
 	}
-	f.any = f.value == "*"
 	return f, true
 }
 

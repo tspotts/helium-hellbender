@@ -152,7 +152,7 @@ One whitespace-delimited piece of a Query. Every Term is either a Filter term or
 _Avoid_: Token, word, keyword
 
 **Filter term**:
-A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Its key is a Built-in key or else the key of a Tile row; how the separators and keys are read is in docs/usage.md. A Term with a field but no value yet (`env:`) constrains nothing. The value `*` alone matches any value of the field, so `env:*` keeps Hosts that have an `env` row.
+A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Its key is a Built-in key or else the key of a Tile row; how the separators and keys are read is in docs/usage.md. A Term with a field but no value yet (`env:`) constrains nothing. The value `*` alone matches any value of the field, so `env:*` keeps Hosts that have an `env` row; `env:*$` is the exact value `*`, for a row that holds a literal `*`.
 _Avoid_: Filter (alone; it collides with Exclusion), facet
 
 **Negation**:
