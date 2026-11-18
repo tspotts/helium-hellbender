@@ -97,17 +97,37 @@ func TestUnknownKeysCoversNegatedTerms(t *testing.T) {
 	}
 }
 
-func TestCompletionKeepsTheNegation(t *testing.T) {
-	v := NewVocabulary(fixedHosts())
-	for _, term := range []string{"environment:pr", "env"} {
-		pos, neg := v.Complete(term), v.Complete("!"+term)
-		if len(pos) == 0 || len(pos) != len(neg) {
-			t.Fatalf("Complete(%q) = %v, Complete(!%[1]q) = %v: want the same Choices", term, pos, neg)
-		}
-		for i := range pos {
-			if neg[i].Term != "!"+pos[i].Term || neg[i].Hosts != pos[i].Hosts {
-				t.Errorf("Choice %d: got %+v, want %q with count %d", i, neg[i], "!"+pos[i].Term, pos[i].Hosts)
+// A negated Choice keeps the "!" and counts the Hosts it keeps, not the ones
+// its positive Term has.
+func TestCompletionOfANegatedTerm(t *testing.T) {
+	hosts := fixedHosts()
+	v := NewVocabulary(hosts)
+	for _, rest := range []string{"", "zone:*", "!zone:*"} {
+		for _, term := range []string{"!environment:", "!environment:pr", "!group:"} {
+			cs := v.CompleteIn(term, rest)
+			if len(cs) == 0 {
+				t.Fatalf("CompleteIn(%q, %q) offered nothing", term, rest)
+			}
+			for _, c := range cs {
+				if c.Term[0] != '!' {
+					t.Errorf("CompleteIn(%q, %q): Choice %q lost the !", term, rest, c.Term)
+				}
+				if want := len(Kept(hosts, Parse(rest+" "+c.Term))); c.Hosts != want {
+					t.Errorf("CompleteIn(%q, %q): Choice %q counts %d, but the Query keeps %d", term, rest, c.Term, c.Hosts, want)
+				}
 			}
 		}
+	}
+}
+
+// Completing a key offers "!key:" counting the Hosts that lack the key.
+func TestCompletionOfANegatedKeyCountsHostsWithoutIt(t *testing.T) {
+	v := NewVocabulary(fixedHosts())
+	got := map[string]int{}
+	for _, c := range v.Complete("!zon") {
+		got[c.Term] = c.Hosts
+	}
+	if want := map[string]int{"!zone:": 2}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }
