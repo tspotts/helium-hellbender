@@ -270,14 +270,34 @@ func TestCompletionOfANegatedTerm(t *testing.T) {
 	}
 }
 
-// Completing a key offers "!key:" counting the Hosts that lack the key.
+// Completing a key offers "!key:*" counting the Hosts that lack the key.
 func TestCompletionOfANegatedKeyCountsHostsWithoutIt(t *testing.T) {
 	v := NewVocabulary(fixedHosts())
 	got := map[string]int{}
 	for _, c := range v.Complete("!zon") {
 		got[c.Term] = c.Hosts
 	}
-	if want := map[string]int{"!zone:": 2}; !reflect.DeepEqual(got, want) {
+	if want := map[string]int{"!zone:*": 2}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// A negated key Choice keeps exactly the Hosts it counts: its Term must
+// constrain, so "!key:" alone (which keeps every Host) is not offered.
+func TestANegatedKeyChoiceKeepsExactlyTheHostsItCounts(t *testing.T) {
+	hosts := fixedHosts()
+	v := NewVocabulary(hosts)
+	for _, rest := range []string{"", "zone:*", "!zone:*"} {
+		for _, term := range []string{"!", "!z", "!e"} {
+			cs := v.CompleteIn(term, rest)
+			if len(cs) == 0 {
+				t.Fatalf("CompleteIn(%q, %q) offered nothing", term, rest)
+			}
+			for _, c := range cs {
+				if want := len(Kept(hosts, Parse(rest+" "+c.Term))); c.Hosts != want {
+					t.Errorf("CompleteIn(%q, %q): Choice %q counts %d, but the Query keeps %d", term, rest, c.Term, c.Hosts, want)
+				}
+			}
+		}
 	}
 }
