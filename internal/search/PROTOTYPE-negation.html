@@ -1,0 +1,157 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PROTOTYPE negation + null search (throwaway)</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; max-width: 980px; }
+  h1 { font-size: 16px; margin: 0 0 4px; } .proto { color: #b45309; font-weight: 600; }
+  input#q { width: 100%; box-sizing: border-box; font: 16px ui-monospace, monospace; padding: 8px; }
+  .tabs button { margin: 8px 4px 0 0; padding: 4px 10px; cursor: pointer; }
+  .tabs button.on { background: #1d4ed8; color: #fff; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: left; vertical-align: top; }
+  .kept { background: #dcfce7; } .dropped { background: #fee2e2; color: #666; }
+  code, .mono { font-family: ui-monospace, monospace; }
+  .warn { color: #b91c1c; } .note { color: #555; }
+  pre { background: #f3f4f6; padding: 8px; overflow: auto; }
+  .chips button { font-family: ui-monospace, monospace; margin: 2px; cursor: pointer; }
+</style>
+<h1><span class="proto">PROTOTYPE, throwaway.</span> Negation (<code>!</code>) and null (<code>key:*</code>) in the Query</h1>
+<p class="note">Assumption: logic question, so this is one HTML file re-implementing the matcher rules from
+<code>internal/search/search.go</code> plus the proposed additions. Nothing here touches the real code.</p>
+
+<input id="q" autofocus placeholder="type a Query, e.g.  !env:*   or   env:prod !source:gcp">
+<div class="chips" id="chips"></div>
+<div class="tabs" id="tabs"></div>
+<div id="walk" class="note"></div>
+<div id="warn" class="warn"></div>
+<pre id="trace"></pre>
+<table id="out"></table>
+
+<script>
+// ---- sample hosts: Source tiles with rows (label -> values). Host = union of tiles.
+const HOSTS = [
+  { id: "A", name: "web1.example.com", aliases: ["web1"], addrs: ["10.0.0.1"],
+    tiles: [{ source: "chef", rows: { env: ["prod"], policy_name: ["web"] } },
+            { source: "gcp",  rows: { zone: ["us-east1-b"] } }] },
+  { id: "B", name: "web2.example.com", aliases: ["web2"], addrs: ["10.0.0.2"],
+    tiles: [{ source: "chef", rows: { env: ["preprod"], policy_name: ["web"] } }] },
+  { id: "C", name: "db1.example.com", aliases: ["db1"], addrs: ["10.0.0.3"],
+    tiles: [{ source: "chef", rows: { policy_name: ["db"] } }] },
+  { id: "D", name: "cache1.example.com", aliases: [], addrs: ["10.0.0.4"],
+    tiles: [{ source: "gcp", rows: { env: ["prod"], zone: ["us-east1-c"], labels: ["team=ops", "tier=cache"] } }] },
+  { id: "E", name: "bare1.example.com", aliases: [], addrs: ["10.0.0.5"],
+    tiles: [{ source: "inv", rows: { group: ["legacy"] } }] },
+  { id: "F", name: "web3.example.com", aliases: ["web3"], addrs: ["10.0.0.6"],
+    tiles: [{ source: "chef", rows: { env: ["prod", "canary"] } }] },
+];
+const BUILTIN = { name: ["name"], addr: ["addr", "address", "ip"], source: ["source"] };
+const builtinOf = k => Object.keys(BUILTIN).find(b => BUILTIN[b].includes(k));
+const fold = s => s.toLowerCase();
+const normKey = k => k.replace(/[-_]/g, ".");
+const keyMatches = (key, want) => { key = normKey(key); return key === want || key.endsWith("." + want); };
+
+// ---- parse: leading "!" negates; first ":" or "=" splits key/value; trailing "$" exact;
+// value "*" alone means any value. "!" alone or "!key:" constrains nothing.
+function parse(q) {
+  const terms = [];
+  for (let t of fold(q).split(/\s+/).filter(Boolean)) {
+    let neg = false;
+    if (t.startsWith("!")) { neg = true; t = t.slice(1); }
+    if (t === "") continue;                       // bare "!"
+    const m = t.search(/[:=]/);
+    if (m <= 0) { terms.push({ kind: "free", neg, text: t }); continue; }
+    const key = t.slice(0, m); let value = t.slice(m + 1), exact = false;
+    if (value === "") continue;                   // "key:" or "!key:" constrains nothing
+    if (value.endsWith("$")) { value = value.slice(0, -1); exact = true; }
+    terms.push({ kind: "filter", neg, key, value, exact, any: value === "*" });
+  }
+  return terms;
+}
+
+// ---- positive tests (what "has" means); negation is NOT(any row matches) over the whole Host.
+function builtinValues(h, b) {
+  if (b === "name") return [h.name, ...h.aliases];
+  if (b === "addr") return h.addrs;
+  return h.tiles.map(t => t.source);
+}
+function valueOk(v, t) {
+  v = fold(v);
+  if (t.any) return true;
+  const enumerated = builtinOf(t.key) === "source";
+  return (t.exact || enumerated) ? v === t.value : v.includes(t.value);
+}
+function filterHas(h, t) {
+  const b = builtinOf(t.key);
+  if (b) return builtinValues(h, b).some(v => valueOk(v, t));
+  const want = normKey(t.key);
+  for (const tile of h.tiles)
+    for (const [label, vals] of Object.entries(tile.rows))
+      if (keyMatches(label, want) && vals.some(v => valueOk(v, t))) return true;
+  return false;
+}
+function freeHas(h, t) {  // substring only for a negated term; the real Free term also does subsequence/typo
+  const hay = [h.name, ...h.aliases, ...h.addrs];
+  for (const tile of h.tiles) {
+    hay.push(tile.source);
+    for (const [l, vals] of Object.entries(tile.rows)) for (const v of vals) hay.push(l + "=" + v);
+  }
+  return hay.some(s => fold(s).includes(t.text));
+}
+function termKeeps(h, t) {
+  const has = t.kind === "filter" ? filterHas(h, t) : freeHas(h, t);
+  return t.neg ? !has : has;
+}
+
+// ---- unknown key warning must cover negated terms: "!polcy:x" would otherwise match everything.
+function knownKeys() {
+  const ks = new Set(Object.values(BUILTIN).flat());
+  for (const h of HOSTS) for (const t of h.tiles) for (const l of Object.keys(t.rows)) ks.add(normKey(l));
+  return [...ks];
+}
+function unknown(terms) {
+  const ks = knownKeys();
+  return terms.filter(t => t.kind === "filter" && !builtinOf(t.key) &&
+    !ks.some(k => k === normKey(t.key) || k.endsWith("." + normKey(t.key))));
+}
+
+// ---- UI
+const EXAMPLES = ["env:prod", "env:prod$", "!env:prod", "!env:prod$", "env:*", "!env:*", "!source:gcp",
+                  "!source:chef !source:gcp", "!web", "!env:* !source:gcp", "!polcy_name:db", "!", "!env:"];
+const WALK = {
+  Free: "",
+  "Null = !key:*": "Hosts with no env row on any tile. Expect C and E only. A has an env row on its chef tile, so it is not null even though its gcp tile has none.",
+  "Whole-host NOT": "Try !env:prod. A has chef env=prod and a gcp tile without env: the Host is dropped (NOT any row matches). Per-tile matching would keep it.",
+  "Substring vs exact": "!env:prod drops B (preprod contains prod). !env:prod$ keeps B. Multi-value F has env=[prod, canary]: !env:canary drops F, !env:prod$ drops F too.",
+  "Missing tile": "!source:gcp = hosts with no gcp tile (B, C, E, F, and A is dropped because it has one). Compose: !source:chef !source:gcp leaves only E.",
+  "Typo guard": "!polcy_name:db is a typo. Unmodified it would keep every Host. The unknown-key warning fires on negated terms too.",
+  "Partial typing": "While typing, ! and !env: constrain nothing, like env: does today.",
+};
+const $ = id => document.getElementById(id);
+const q = $("q");
+EXAMPLES.forEach(e => { const b = document.createElement("button"); b.textContent = e; b.onclick = () => { q.value = e; render(); }; $("chips").append(b); });
+let tab = "";
+Object.keys(WALK).filter(k => k !== "Free").forEach(k => {
+  const b = document.createElement("button"); b.textContent = k;
+  b.onclick = () => { tab = k; $("walk").textContent = WALK[k]; };
+  $("tabs").append(b);
+});
+function describe(t) {
+  const n = t.neg ? "NOT " : "";
+  if (t.kind === "free") return `${n}free substring "${t.text}"`;
+  const how = t.any ? "has any value" : t.exact ? `equals "${t.value}"` : `contains "${t.value}"`;
+  return `${n}${t.key} ${how}`;
+}
+function render() {
+  const terms = parse(q.value);
+  $("trace").textContent = terms.length ? terms.map(describe).join("\n") : "(no terms: every Host kept)";
+  const bad = unknown(terms);
+  $("warn").textContent = bad.map(t => `unknown filter key "${t.key}"`).join("; ");
+  const rows = HOSTS.map(h => ({ h, kept: terms.every(t => termKeeps(h, t)) }));
+  $("out").innerHTML = "<tr><th></th><th>Host</th><th>Tiles and rows</th></tr>" + rows.map(({ h, kept }) =>
+    `<tr class="${kept ? "kept" : "dropped"}"><td>${kept ? "✓" : "✗"} ${h.id}</td><td class="mono">${h.name}</td><td class="mono">` +
+    h.tiles.map(t => `${t.source}: ` + (Object.entries(t.rows).map(([l, v]) => `${l}=${v.join("|")}`).join(", ") || "(no rows)")).join("<br>") +
+    "</td></tr>").join("") +
+    `<tr><td colspan="3" class="note">${rows.filter(r => r.kept).length}/${HOSTS.length} kept</td></tr>`;
+}
+q.oninput = render; render();
+</script>
