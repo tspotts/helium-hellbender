@@ -185,7 +185,8 @@ func (m *Model) tabClosed() {
 	// "key:" asks to see the values, so it is not grown to guess one
 	_, _, value, hasSep := search.SplitTerm(term)
 	grows := !hasSep || value != ""
-	if p := commonPrefix(cs); grows && utf8.RuneCountInString(p) > utf8.RuneCountInString(term) &&
+	// the "$" of a value Choice asks for exactly that value, so no prefix keeps it
+	if p := strings.TrimSuffix(commonPrefix(cs), "$"); grows && utf8.RuneCountInString(p) > utf8.RuneCountInString(term) &&
 		strings.HasPrefix(strings.ToLower(p), strings.ToLower(term)) {
 		m.complete.start, m.complete.cur = m.termBeforeCaret()
 		m.setQuery(m.replaceTerm(p))

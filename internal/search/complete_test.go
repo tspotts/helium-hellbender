@@ -3,6 +3,7 @@ package search
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -103,7 +104,7 @@ func TestCompleteAnEmptyTermListsEveryKey(t *testing.T) {
 
 func TestCompleteValuesCountEachHostOnceAndOrderMostCommonFirst(t *testing.T) {
 	got := NewVocabulary(completeHosts).Complete("env:")
-	want := []Completion{{"env:prod", 3}, {"env:dev", 1}}
+	want := []Completion{{"env:prod$", 3}, {"env:dev$", 1}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -112,11 +113,11 @@ func TestCompleteValuesCountEachHostOnceAndOrderMostCommonFirst(t *testing.T) {
 func TestCompleteValuesPrefixMatchesComeBeforeSubstringMatches(t *testing.T) {
 	v := NewVocabulary(completeHosts)
 	// "east" is a substring of us-east1 and us-east4 only, most common first
-	if got := terms(v.Complete("region:east")); !reflect.DeepEqual(got, []string{"region:us-east1", "region:us-east4"}) {
+	if got := terms(v.Complete("region:east")); !reflect.DeepEqual(got, []string{"region:us-east1$", "region:us-east4$"}) {
 		t.Errorf("substring: got %v", got)
 	}
 	// europe-west1 starts with "e"; the us-east regions only contain it
-	want := []string{"region:europe-west1", "region:us-east1", "region:us-east4"}
+	want := []string{"region:europe-west1$", "region:us-east1$", "region:us-east4$"}
 	if got := terms(v.Complete("region:e")); !reflect.DeepEqual(got, want) {
 		t.Errorf("prefix first: got %v, want %v", got, want)
 	}
@@ -124,10 +125,10 @@ func TestCompleteValuesPrefixMatchesComeBeforeSubstringMatches(t *testing.T) {
 
 func TestCompleteKeepsTheKeyAsTypedAndEitherSeparator(t *testing.T) {
 	v := NewVocabulary(completeHosts)
-	if got := terms(v.Complete("ENV:pr")); !reflect.DeepEqual(got, []string{"ENV:prod"}) {
+	if got := terms(v.Complete("ENV:pr")); !reflect.DeepEqual(got, []string{"ENV:prod$"}) {
 		t.Errorf("case: got %v", got)
 	}
-	if got := terms(v.Complete("group=w")); !reflect.DeepEqual(got, []string{"group=web"}) {
+	if got := terms(v.Complete("group=w")); !reflect.DeepEqual(got, []string{"group=web$"}) {
 		t.Errorf("equals: got %v", got)
 	}
 }
@@ -140,7 +141,7 @@ func TestCompleteSkipsAValueThatIsAlreadyWhole(t *testing.T) {
 
 func TestCompleteValuesOfALabelKeyCountHostsOnceEvenWithTwoLabels(t *testing.T) {
 	got := NewVocabulary(completeHosts).Complete("group:")
-	want := []Completion{{"group:web", 2}, {"group:db", 1}, {"group:edge", 1}}
+	want := []Completion{{"group:web$", 2}, {"group:db$", 1}, {"group:edge$", 1}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -150,7 +151,7 @@ func TestCompleteValuesUseTheSameKeyMatchingAsSearch(t *testing.T) {
 	// policy_name is matched by "policy_name" and "policy-name"
 	v := NewVocabulary(completeHosts)
 	for _, key := range []string{"policy_name:", "policy-name:"} {
-		if got := terms(v.Complete(key)); !reflect.DeepEqual(got, []string{key + "web"}) {
+		if got := terms(v.Complete(key)); !reflect.DeepEqual(got, []string{key + "web$"}) {
 			t.Errorf("%s: got %v", key, got)
 		}
 	}
@@ -158,7 +159,7 @@ func TestCompleteValuesUseTheSameKeyMatchingAsSearch(t *testing.T) {
 
 func TestCompleteSourceValuesAreSourceNamesAndTypes(t *testing.T) {
 	got := terms(NewVocabulary(completeHosts).Complete("source:"))
-	want := []string{"source:inv", "source:inventory", "source:gcp", "source:gcp1"}
+	want := []string{"source:inv$", "source:inventory$", "source:gcp$", "source:gcp1$"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -191,7 +192,7 @@ func TestCompleteSkipsValuesWithWhitespaceAndUnknownKeys(t *testing.T) {
 	if got := v.Complete("nokey:"); len(got) != 0 {
 		t.Errorf("unknown key: got %+v", got)
 	}
-	if got := terms(v.Complete("k:")); !reflect.DeepEqual(got, []string{"k:ok"}) {
+	if got := terms(v.Complete("k:")); !reflect.DeepEqual(got, []string{"k:ok$"}) {
 		t.Errorf("got %v", got)
 	}
 }
@@ -210,7 +211,7 @@ func TestCompleteDoesNotOfferAKeyNoHostHas(t *testing.T) {
 func TestCompleteWithinCountsOnlyKeptHostsAndOrdersByThoseCounts(t *testing.T) {
 	// web-01 and dev-01 are kept: both are us-east1, nobody kept is us-east4 or europe-west1
 	got := NewVocabulary(completeHosts).CompleteWithin("region:", []int{0, 3})
-	want := []Completion{{"region:us-east1", 2}, {"region:europe-west1", 0}, {"region:us-east4", 0}}
+	want := []Completion{{"region:us-east1$", 2}, {"region:europe-west1$", 0}, {"region:us-east4$", 0}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -232,7 +233,7 @@ func TestCompleteWithinCountsBuiltInKeysAndSourceValues(t *testing.T) {
 	}
 	// only web-01 is kept: it is on inv (inventory); db-01's gcp Source is not
 	got := v.CompleteWithin("source:", []int{0})
-	want := []Completion{{"source:inv", 1}, {"source:inventory", 1}, {"source:gcp", 0}, {"source:gcp1", 0}}
+	want := []Completion{{"source:inv$", 1}, {"source:inventory$", 1}, {"source:gcp$", 0}, {"source:gcp1$", 0}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("values: got %+v, want %+v", got, want)
 	}
@@ -240,7 +241,7 @@ func TestCompleteWithinCountsBuiltInKeysAndSourceValues(t *testing.T) {
 
 func TestCompleteWithinNoKeptHostsCountsEverythingZero(t *testing.T) {
 	got := NewVocabulary(completeHosts).CompleteWithin("env:", []int{})
-	want := []Completion{{"env:dev", 0}, {"env:prod", 0}}
+	want := []Completion{{"env:dev$", 0}, {"env:prod$", 0}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -271,14 +272,51 @@ func TestCompleteInCountsHostsTheRestOfTheQueryKeeps(t *testing.T) {
 		name, term, rest string
 		want             []Completion
 	}{
-		{"empty rest counts every Host", "env:", "", []Completion{{"env:prod", 3}, {"env:dev", 1}}},
-		{"rest narrows the counts", "env:", "region:us-east1", []Completion{{"env:dev", 1}, {"env:prod", 1}}},
-		{"Empty Choice stays, counted 0", "env:", "region:us-east4", []Completion{{"env:prod", 1}, {"env:dev", 0}}},
+		{"empty rest counts every Host", "env:", "", []Completion{{"env:prod$", 3}, {"env:dev$", 1}}},
+		{"rest narrows the counts", "env:", "region:us-east1", []Completion{{"env:dev$", 1}, {"env:prod$", 1}}},
+		{"Empty Choice stays, counted 0", "env:", "region:us-east4", []Completion{{"env:prod$", 1}, {"env:dev$", 0}}},
 		{"keys follow the rest too", "r", "region:us-east4", []Completion{{"region:", 1}, {"rack:", 0}}},
-		{"rest with a built-in key", "env:", "name:web", []Completion{{"env:prod", 2}, {"env:dev", 0}}},
+		{"rest with a built-in key", "env:", "name:web", []Completion{{"env:prod$", 2}, {"env:dev$", 0}}},
 	} {
 		if got := v.CompleteIn(c.term, c.rest); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
+	}
+}
+
+// A value Choice asks for exactly the value its count is of, so a Host whose
+// value merely contains it is not kept.
+func TestAValueChoiceKeepsExactlyTheHostsItCounts(t *testing.T) {
+	hosts := []model.Host{
+		{Name: "a", Sources: []model.Provenance{src("s", "inventory", map[string]string{"env": "prod", "price": "9$"})}},
+		{Name: "b", Sources: []model.Provenance{src("s", "inventory", map[string]string{"env": "preprod", "price": "9"})}},
+	}
+	v := NewVocabulary(hosts)
+	for _, term := range []string{"env:", "!env:", "price:", "!price:", "source:"} {
+		cs := v.Complete(term)
+		if len(cs) == 0 {
+			t.Fatalf("Complete(%q) offered nothing", term)
+		}
+		for _, c := range cs {
+			if !strings.HasSuffix(c.Term, "$") {
+				t.Errorf("Choice %q does not end in $", c.Term)
+			}
+			if got := len(Kept(hosts, Parse(c.Term))); got != c.Hosts {
+				t.Errorf("Choice %q counts %d, but the Query keeps %d", c.Term, c.Hosts, got)
+			}
+		}
+	}
+	// the value "9$" is still offered, with one more $, which means exactly "9$"
+	var found bool
+	for _, c := range v.Complete("price:") {
+		if c.Term == "price:9$$" {
+			found = true
+			if got := Kept(hosts, Parse(c.Term)); len(got) != 1 || hosts[got[0]].Name != "a" {
+				t.Errorf("price:9$$ keeps %v, want only a", got)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("price:9$$ is not offered: %v", terms(v.Complete("price:")))
 	}
 }

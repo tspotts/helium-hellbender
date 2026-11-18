@@ -124,7 +124,7 @@ func TestChoicesOfARowAreItsUnderscoreKeyAndEachValueWithItsOwnHostCount(t *test
 		t.Errorf("keys %v", got)
 	}
 	cs := v.Complete("machine_type:")
-	if len(cs) != 2 || cs[0] != (Completion{"machine_type:x", 2}) || cs[1] != (Completion{"machine_type:y", 1}) {
+	if len(cs) != 2 || cs[0] != (Completion{"machine_type:x$", 2}) || cs[1] != (Completion{"machine_type:y$", 1}) {
 		t.Errorf("values %v", cs)
 	}
 }

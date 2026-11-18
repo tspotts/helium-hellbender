@@ -360,7 +360,7 @@ func oneEditApart(a, b []rune) bool {
 type builtinKey struct {
 	name    string
 	aliases []string
-	// enumerated keys match whole values; the others match substrings.
+	// enumerated keys have a closed set of values, which Complete lists.
 	enumerated  bool
 	highlightIn Field
 	// values are a Host's raw values for the key.
@@ -412,15 +412,14 @@ func lookupBuiltin(key string) (builtinKey, bool) {
 }
 
 // span is where the Filter term's value matches in value, as a rune offset and
-// length: the whole value for an exact or enumerated key, else the first
+// length: the whole value for an exact term, else the first
 // substring occurrence. An any-value term spans the whole value. value is
 // already folded.
 func (f filter) span(value string) (at, n int, ok bool) {
 	if f.any {
 		return 0, utf8.RuneCountInString(value), true
 	}
-	b, isBuiltin := lookupBuiltin(f.key)
-	if f.exact || (isBuiltin && b.enumerated) {
+	if f.exact {
 		return 0, utf8.RuneCountInString(value), value == f.value
 	}
 	i := strings.Index(value, f.value)
