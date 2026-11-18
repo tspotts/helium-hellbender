@@ -18,6 +18,7 @@ type Query struct {
 	terms    []string
 	notTerms []string // negated Free terms: the Host must not contain any
 	filters  []filter
+	doubled  []string // terms that start "!!", as typed and folded; they constrain nothing
 }
 
 // filter is a Filter term: a folded key and value, whether the value must
@@ -36,13 +37,20 @@ type filter struct {
 // term, and a term with a field but an empty value is ignored. A trailing "$"
 // on the value asks for an exact match and is not part of the value. A value
 // of just "*" matches any value of the field; "*$" is the exact value "*". A
-// leading "!" negates the term; a "!" with nothing after it is ignored.
+// leading "!" negates the term; a "!" with nothing after it is ignored, and so
+// is a term that starts "!!" (see DoubleNegations).
 func Parse(q string) Query {
 	var out Query
-	for _, t := range strings.Fields(fold(q)) {
-		t, neg := strings.CutPrefix(t, "!")
+	for _, typed := range strings.Fields(fold(q)) {
+		t, neg := strings.CutPrefix(typed, "!")
 		if t == "" {
 			continue // a "!" with no term yet constrains nothing
+		}
+		if neg && strings.HasPrefix(t, "!") {
+			if !slices.Contains(out.doubled, typed) {
+				out.doubled = append(out.doubled, typed)
+			}
+			continue
 		}
 		f, isFilter := parseFilter(t)
 		f.neg = neg
@@ -593,6 +601,28 @@ func indexRunes(hay, needle []rune) int {
 		}
 	}
 	return -1
+}
+
+// DoubleNegation is a term that starts "!!". Negation does not nest, so Parse
+// ignores the term rather than read it as the key or text "!x".
+type DoubleNegation struct {
+	Term string
+}
+
+// Message is the one wording of a double negation, shown the way an
+// UnknownKey's is.
+func (d DoubleNegation) Message() string {
+	return fmt.Sprintf("double negation %q: use a single \"!\"", d.Term)
+}
+
+// DoubleNegations lists the terms of q that start "!!", each once, in query
+// order.
+func (q Query) DoubleNegations() []DoubleNegation {
+	out := make([]DoubleNegation, len(q.doubled))
+	for i, t := range q.doubled {
+		out[i] = DoubleNegation{Term: t}
+	}
+	return out
 }
 
 // UnknownKey is a Filter term key that no built-in key or row label of

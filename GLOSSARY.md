@@ -156,7 +156,7 @@ A Term that names a field and a value (`env:prod`, `policy_name:countercache`) a
 _Avoid_: Filter (alone; it collides with Exclusion), facet
 
 **Negation**:
-A leading `!` on a Term (`!env:prod`, `!web`) that keeps only the Hosts the Term would not. It is whole-host: a Host is dropped if any of its Source tiles has a matching row, so every Host is in exactly one of a Filter term and its negation. A negated Free term matches by plain substring while a Free term also tolerates a near-miss, so a Host can satisfy both `wb1` and `!wb1`. `!env:*` finds Hosts with no `env` row at all, and `!source:gcp$` Hosts with no tile whose Source is `gcp`. A `!` with nothing after it constrains nothing. Not an Exclusion, which drops Observations during Sync.
+A leading `!` on a Term (`!env:prod`, `!web`) that keeps only the Hosts the Term would not. It is whole-host: a Host is dropped if any of its Source tiles has a matching row, so every Host is in exactly one of a Filter term and its negation. A negated Free term matches by plain substring while a Free term also tolerates a near-miss, so a Host can satisfy both `wb1` and `!wb1`. `!env:*` finds Hosts with no `env` row at all, and `!source:gcp$` Hosts with no tile whose Source is `gcp`. A `!` with nothing after it constrains nothing, and Negation does not nest: a Term that starts `!!` constrains nothing and is reported. Not an Exclusion, which drops Observations during Sync.
 _Avoid_: NOT filter, null filter, inverse
 
 **Built-in key**:

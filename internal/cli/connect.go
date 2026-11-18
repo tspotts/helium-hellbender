@@ -45,7 +45,7 @@ func (a *app) pickerData(loaded loadResult) picker.Reloaded {
 	var vocab *search.Vocabulary
 	return picker.Reloaded{
 		Search: func(q string) []model.Host { return searchHosts(loaded.hosts, q) },
-		Hint:   unknownKeyHinter(loaded.hosts),
+		Hint:   queryHinter(loaded.hosts),
 		Complete: func(term, rest string) []search.Completion {
 			if vocab == nil {
 				vocab = search.NewVocabulary(loaded.hosts)
