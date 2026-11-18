@@ -3,6 +3,9 @@ package search
 import (
 	"reflect"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/model"
+	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
 )
 
 // Over fixedHosts: web1 has environment=live (inventory) and chef.environment=prod
@@ -122,6 +125,40 @@ func TestAnyValueTermHighlightsWholeValue(t *testing.T) {
 				t.Errorf("%s:* left rune %d unmarked", key, i)
 			}
 		}
+	}
+}
+
+// An empty value is not a value: a Host whose only values for a key are empty
+// has no such row, for a row key and a Built-in key alike.
+func TestAnyValueTermIgnoresEmptyValues(t *testing.T) {
+	hosts := []model.Host{
+		{Name: "empty", Sources: []model.Provenance{{Source: "", SourceType: "",
+			Rows: modeltest.AttrRows(map[string]model.Values{"env": {""}})}}},
+		{Name: "mixed", Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
+			Rows: modeltest.AttrRows(map[string]model.Values{"env": {"", "prod"}})}}},
+		{Name: "none"},
+	}
+	tests := []struct {
+		query string
+		want  []string
+	}{
+		{"env:*", []string{"mixed"}},
+		{"!env:*", []string{"empty", "none"}},
+		{"source:*", []string{"mixed"}},
+		{"!source:*", []string{"empty", "none"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			if got := sorted(names(Run(hosts, Parse(tt.query)))); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+	if _, _, ok := Parse("env:*").filters[0].span(""); ok {
+		t.Error("an any-value term spans an empty value")
+	}
+	if got := Parse("env:*").Highlight("", AttributeField("env")); len(got) != 0 {
+		t.Errorf("Highlight of an empty value = %v, want nothing", got)
 	}
 }
 
