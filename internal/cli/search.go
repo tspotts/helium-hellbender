@@ -28,8 +28,8 @@ func (a *app) cmdSearch(args []string) int {
 	if code != ExitOK {
 		return code
 	}
-	for _, u := range search.UnknownKeys(loaded.hosts, search.Parse(strings.Join(terms, " "))) {
-		fmt.Fprintln(a.err, "hh: "+u.Message())
+	for _, w := range queryWarnings(loaded.hosts, strings.Join(terms, " ")) {
+		fmt.Fprintln(a.err, "hh: "+w)
 	}
 
 	if asJSON {
@@ -70,12 +70,25 @@ func searchHosts(all []model.Host, query string) []model.Host {
 	return search.Run(all, search.Parse(query))
 }
 
-// unknownKeyHinter is the Picker's Query line hint: the first Filter term key
-// of the query that matches nothing in hosts.
-func unknownKeyHinter(hosts []model.Host) picker.HintFunc {
+// queryWarnings are the messages for what is wrong with query: each double
+// negation, then each Filter term key that matches nothing in hosts.
+func queryWarnings(hosts []model.Host, query string) []string {
+	q := search.Parse(query)
+	var out []string
+	for _, d := range q.DoubleNegations() {
+		out = append(out, d.Message())
+	}
+	for _, u := range search.UnknownKeys(hosts, q) {
+		out = append(out, u.Message())
+	}
+	return out
+}
+
+// queryHinter is the Picker's Query line hint: the first of queryWarnings.
+func queryHinter(hosts []model.Host) picker.HintFunc {
 	return func(query string) string {
-		for _, u := range search.UnknownKeys(hosts, search.Parse(query)) {
-			return u.Message()
+		for _, w := range queryWarnings(hosts, query) {
+			return w
 		}
 		return ""
 	}

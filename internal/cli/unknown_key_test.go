@@ -15,7 +15,7 @@ import (
 // wording of the stderr line.
 func TestUnknownKeyHintUsesTheSearchMessage(t *testing.T) {
 	hosts := []model.Host{{Name: "a", Sources: modeltest.LabelSources("chef-policy=x")}}
-	hint := unknownKeyHinter(hosts)
+	hint := queryHinter(hosts)
 	if got, want := hint("chef-polcy:x"), `unknown filter key "chef-polcy" (did you mean "chef-policy"?)`; got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}

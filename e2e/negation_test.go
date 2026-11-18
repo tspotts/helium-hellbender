@@ -95,6 +95,20 @@ func TestSearchIgnoresABareNegation(t *testing.T) {
 	}
 }
 
+// Negation does not nest: "!!x" is reported and constrains nothing.
+func TestSearchReportsADoubleNegation(t *testing.T) {
+	t.Parallel()
+	e := syncedNegationEnv(t)
+	r := e.runC("search", "!!ansible_user:deploy")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	contains(t, r.stderr, "hh: double negation \"!!ansible_user:deploy\": use a single \"!\"\n")
+	notContains(t, r.stderr, "unknown filter key")
+	contains(t, r.stdout, "web1")
+	contains(t, r.stdout, "db1")
+}
+
 // A negated typo would otherwise keep every Host without a word.
 func TestSearchWarnsOfUnknownFilterKeyInANegatedTerm(t *testing.T) {
 	t.Parallel()
