@@ -240,6 +240,34 @@ func TestCompletionIgnoresEmptyValues(t *testing.T) {
 	}
 }
 
+// "!!x" is not a negation of a negation: it constrains nothing, like a bare
+// "!", and is reported instead of being read as the key or text "!x".
+func TestDoubleNegationConstrainsNothing(t *testing.T) {
+	hosts := fixedHosts()
+	for _, q := range []string{"!!web", "!!environment:prod", "!!", "!!!web"} {
+		if got := Run(hosts, Parse(q)); len(got) != len(hosts) {
+			t.Errorf("Run(%q) kept %d of %d Hosts", q, len(got), len(hosts))
+		}
+		if got := UnknownKeys(hosts, Parse(q)); len(got) != 0 {
+			t.Errorf("UnknownKeys(%q) = %+v, want none", q, got)
+		}
+	}
+}
+
+func TestDoubleNegationsListsEachTermOnceInQueryOrder(t *testing.T) {
+	var got []string
+	for _, d := range Parse("a !!web b !!environment:prod !!web !ok").DoubleNegations() {
+		got = append(got, d.Message())
+	}
+	want := []string{
+		`double negation "!!web": use a single "!"`,
+		`double negation "!!environment:prod": use a single "!"`,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestUnknownKeysCoversNegatedTerms(t *testing.T) {
 	got := UnknownKeys(fixedHosts(), Parse("!polcy:x !environment:prod"))
 	if len(got) != 1 || got[0].Key != "polcy" {

@@ -27,6 +27,18 @@ func TestUnknownKeyHintUsesTheSearchMessage(t *testing.T) {
 	}
 }
 
+// A double negation is hinted too, before any unknown key.
+func TestQueryHintReportsADoubleNegation(t *testing.T) {
+	hosts := []model.Host{{Name: "a", Sources: modeltest.LabelSources("chef-policy=x")}}
+	hint := queryHinter(hosts)
+	if got, want := hint("zz:1 !!web"), `double negation "!!web": use a single "!"`; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+	if got, want := hint("!!chef-policy:x"), `double negation "!!chef-policy:x": use a single "!"`; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+}
+
 // "same wording in hint and on stderr": for one Query, the Picker's Query line
 // hint is the stderr warning of `hh search` without its "hh: " prefix.
 func TestPickerHintIsTheSearchStderrMessageWithoutThePrefix(t *testing.T) {
