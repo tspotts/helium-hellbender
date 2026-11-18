@@ -254,6 +254,20 @@ func TestDoubleNegationConstrainsNothing(t *testing.T) {
 	}
 }
 
+// Completing "!!env" must not offer "!!environment:*", the very term Parse
+// ignores and reports.
+func TestCompletionOffersNothingForADoubleNegation(t *testing.T) {
+	v := NewVocabulary(fixedHosts())
+	for _, term := range []string{"!!", "!!env", "!!environment:", "!!environment:pr"} {
+		if got := v.Complete(term); len(got) != 0 {
+			t.Errorf("Complete(%q) = %+v, want none", term, got)
+		}
+		if got := v.CompleteIn(term, "zone:*"); len(got) != 0 {
+			t.Errorf("CompleteIn(%q) = %+v, want none", term, got)
+		}
+	}
+}
+
 func TestDoubleNegationsListsEachTermOnceInQueryOrder(t *testing.T) {
 	var got []string
 	for _, d := range Parse("a !!web b !!environment:prod !!web !ok").DoubleNegations() {
