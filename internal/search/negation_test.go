@@ -90,6 +90,35 @@ func TestNegatedTermsHighlightNothing(t *testing.T) {
 	}
 }
 
+// An any-value term marks the whole of every value of a row its key applies
+// to, and nothing in other fields.
+func TestAnyValueTermHighlightsWholeValue(t *testing.T) {
+	q := Parse("environment:*")
+	for i, m := range q.Highlight("prod", AttributeField("environment")) {
+		if !m {
+			t.Errorf("Highlight(environment) left rune %d unmarked", i)
+		}
+	}
+	for i, m := range q.Highlight("prod", AttributeField("zone")) {
+		if m {
+			t.Errorf("Highlight(zone) marked rune %d for an environment term", i)
+		}
+	}
+	for i, m := range q.Highlight("web1.corp.example.com", NameField) {
+		if m {
+			t.Errorf("Highlight(name) marked rune %d for an environment term", i)
+		}
+	}
+	fields := map[string]Field{"name": NameField, "addr": AddrField, "source": SourceField}
+	for key, f := range fields {
+		for i, m := range Parse(key+":*").Highlight("abc", f) {
+			if !m {
+				t.Errorf("%s:* left rune %d unmarked", key, i)
+			}
+		}
+	}
+}
+
 func TestUnknownKeysCoversNegatedTerms(t *testing.T) {
 	got := UnknownKeys(fixedHosts(), Parse("!polcy:x !environment:prod"))
 	if len(got) != 1 || got[0].Key != "polcy" {
