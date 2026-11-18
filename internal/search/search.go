@@ -15,27 +15,40 @@ import (
 
 // Query is a parsed search query.
 type Query struct {
-	terms   []string
-	filters []filter
+	terms    []string
+	notTerms []string // negated Free terms: the Host must not contain any
+	filters  []filter
 }
 
-// filter is a Filter term: a folded key and value, and whether the value must
-// match whole instead of as a substring.
+// filter is a Filter term: a folded key and value, whether the value must
+// match whole instead of as a substring, whether the value is "*" (any value),
+// and whether the term is negated.
 type filter struct {
 	key, value string
 	exact      bool
+	any        bool
+	neg        bool
 }
 
 // Parse splits a query on whitespace into Free terms and Filter terms. The
 // first ":" or "=" of a term splits the field from the value, which is
 // everything after it; a term with no separator or an empty field is a Free
 // term, and a term with a field but an empty value is ignored. A trailing "$"
-// on the value asks for an exact match and is not part of the value.
+// on the value asks for an exact match and is not part of the value. A value
+// of just "*" matches any value of the field. A leading "!" negates the term;
+// a "!" with nothing after it is ignored.
 func Parse(q string) Query {
 	var out Query
 	for _, t := range strings.Fields(fold(q)) {
+		t, neg := strings.CutPrefix(t, "!")
+		if t == "" {
+			continue // a "!" with no term yet constrains nothing
+		}
 		f, isFilter := parseFilter(t)
+		f.neg = neg
 		switch {
+		case !isFilter && neg:
+			out.notTerms = append(out.notTerms, t)
 		case !isFilter:
 			out.terms = append(out.terms, t)
 		case f.value == "":
@@ -71,6 +84,7 @@ func parseFilter(t string) (filter, bool) {
 	if v, ok := strings.CutSuffix(f.value, "$"); ok {
 		f.value, f.exact = v, true
 	}
+	f.any = f.value == "*"
 	return f, true
 }
 
@@ -155,15 +169,22 @@ func matches(hosts []model.Host, q Query) []scored {
 
 func match(h model.Host, q Query) (rank, bool) {
 	for _, f := range q.filters {
-		if !filterMatches(h, f) {
+		if filterMatches(h, f) == f.neg {
 			return rank{}, false
 		}
 	}
 	var total rank
-	if len(q.terms) == 0 {
+	if len(q.terms) == 0 && len(q.notTerms) == 0 {
 		return total, true
 	}
 	hay := haystack(h)
+	for _, t := range q.notTerms {
+		for _, f := range hay {
+			if strings.Contains(f.text, t) {
+				return rank{}, false
+			}
+		}
+	}
 	for _, t := range q.terms {
 		r, ok := termRank(hay, t)
 		if !ok {
@@ -392,8 +413,11 @@ func lookupBuiltin(key string) (builtinKey, bool) {
 
 // span is where the Filter term's value matches in value, as a rune offset and
 // length: the whole value for an exact or enumerated key, else the first
-// substring occurrence. value is already folded.
+// substring occurrence, and nothing for any value. value is already folded.
 func (f filter) span(value string) (at, n int, ok bool) {
+	if f.any {
+		return 0, 0, true
+	}
 	b, isBuiltin := lookupBuiltin(f.key)
 	if f.exact || (isBuiltin && b.enumerated) {
 		return 0, utf8.RuneCountInString(value), value == f.value
@@ -536,7 +560,7 @@ func (q Query) Highlight(text string, f Field) []bool {
 		}
 	}
 	for _, flt := range q.filters {
-		if !f.applies(flt) {
+		if flt.neg || !f.applies(flt) {
 			continue
 		}
 		if at, n, ok := flt.span(fold(text)); ok {

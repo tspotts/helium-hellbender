@@ -96,3 +96,18 @@ func TestUnknownKeysCoversNegatedTerms(t *testing.T) {
 		t.Fatalf("got %+v, want only the key polcy", got)
 	}
 }
+
+func TestCompletionKeepsTheNegation(t *testing.T) {
+	v := NewVocabulary(fixedHosts())
+	for _, term := range []string{"environment:pr", "env"} {
+		pos, neg := v.Complete(term), v.Complete("!"+term)
+		if len(pos) == 0 || len(pos) != len(neg) {
+			t.Fatalf("Complete(%q) = %v, Complete(!%[1]q) = %v: want the same Choices", term, pos, neg)
+		}
+		for i := range pos {
+			if neg[i].Term != "!"+pos[i].Term || neg[i].Hosts != pos[i].Hosts {
+				t.Errorf("Choice %d: got %+v, want %q with count %d", i, neg[i], "!"+pos[i].Term, pos[i].Hosts)
+			}
+		}
+	}
+}

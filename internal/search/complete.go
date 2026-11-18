@@ -111,7 +111,15 @@ func (v *Vocabulary) CompleteWithin(term string, kept []int) []Completion {
 }
 
 // complete is Complete counting the Hosts in kept; nil counts them all.
+// A leading "!" negates the Term and is kept on every Choice.
 func (v *Vocabulary) complete(term string, kept map[int]struct{}) []Completion {
+	if rest, neg := strings.CutPrefix(term, "!"); neg {
+		cs := v.complete(rest, kept)
+		for i := range cs {
+			cs[i].Term = "!" + cs[i].Term
+		}
+		return cs
+	}
 	key, sep, value, ok := SplitTerm(term)
 	if !ok {
 		return v.completeKey(term, kept)
