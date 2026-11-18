@@ -186,7 +186,7 @@ func (m *Model) tabClosed() {
 	_, _, value, hasSep := search.SplitTerm(term)
 	grows := !hasSep || value != ""
 	// the "$" of a value Choice asks for exactly that value, so no prefix keeps it
-	if p := strings.TrimSuffix(commonPrefix(cs), "$"); grows && utf8.RuneCountInString(p) > utf8.RuneCountInString(term) &&
+	if p := strings.TrimRight(commonPrefix(cs), "$"); grows && utf8.RuneCountInString(p) > utf8.RuneCountInString(term) &&
 		strings.HasPrefix(strings.ToLower(p), strings.ToLower(term)) {
 		m.complete.start, m.complete.cur = m.termBeforeCaret()
 		m.setQuery(m.replaceTerm(p))
