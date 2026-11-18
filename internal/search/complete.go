@@ -1,6 +1,7 @@
 package search
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -41,7 +42,7 @@ func NewVocabulary(hosts []model.Host) *Vocabulary {
 	}
 	for i, h := range hosts {
 		for _, b := range builtinKeys {
-			vals := b.values(h)
+			vals := slices.DeleteFunc(b.values(h), func(s string) bool { return s == "" })
 			if len(vals) == 0 {
 				continue
 			}
@@ -57,7 +58,9 @@ func NewVocabulary(hosts []model.Host) *Vocabulary {
 			}
 		}
 		for _, kv := range attributePairs(h) {
-			v.add(rowKey(kv[0]), fold(kv[1]), i)
+			if kv[1] != "" {
+				v.add(rowKey(kv[0]), fold(kv[1]), i)
+			}
 		}
 	}
 	return v
