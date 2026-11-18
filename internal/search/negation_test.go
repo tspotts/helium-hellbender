@@ -181,23 +181,30 @@ func TestAnyValueTermIgnoresEmptyValues(t *testing.T) {
 // Only a value of exactly "*" is any-value: with a trailing $ it is the exact
 // value "*", so a literal "*" can be searched for.
 func TestStarDollarIsTheLiteralStarValue(t *testing.T) {
+	envHost := func(name, env string) model.Host {
+		return model.Host{Name: name, Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
+			Rows: modeltest.AttrRows(map[string]model.Values{"env": {env}})}}}
+	}
 	hosts := []model.Host{
-		{Name: "star", Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
-			Rows: modeltest.AttrRows(map[string]model.Values{"env": {"*"}})}}},
-		{Name: "prod", Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
-			Rows: modeltest.AttrRows(map[string]model.Values{"env": {"prod"}})}}},
-		{Name: "empty", Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
-			Rows: modeltest.AttrRows(map[string]model.Values{"env": {""}})}}},
+		envHost("star", "*"),
+		envHost("prod", "prod"),
+		envHost("empty", ""),
 		{Name: "none"},
+		// a Built-in key follows the same rule: the Host named "*" has it, "web" does not
+		{Name: "*", Addresses: []model.Address{{Value: "*"}}},
+		{Name: "web", Addresses: []model.Address{{Value: "10.0.0.1"}}},
 	}
 	tests := []struct {
 		query string
 		want  []string
 	}{
 		{"env:*$", []string{"star"}},
-		{"!env:*$", []string{"empty", "none", "prod"}},
+		{"!env:*$", []string{"*", "empty", "none", "prod", "web"}},
 		{"env:*", []string{"prod", "star"}},
-		{"!env:*", []string{"empty", "none"}},
+		{"!env:*", []string{"*", "empty", "none", "web"}},
+		{"name:*$", []string{"*"}},
+		{"addr:*$", []string{"*"}},
+		{"name:* addr:*$", []string{"*"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.query, func(t *testing.T) {
