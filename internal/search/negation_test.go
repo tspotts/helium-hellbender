@@ -166,7 +166,7 @@ func TestAnyValueTermIgnoresEmptyValues(t *testing.T) {
 	}
 	// Highlight marks nothing for an empty value, for a row key and Built-in keys
 	for key, f := range map[string]Field{"env": AttributeField("env"), "name": NameField, "addr": AddrField, "source": SourceField} {
-		if got := Parse(key + ":*").Highlight("", f); len(got) != 0 {
+		if got := Parse(key+":*").Highlight("", f); len(got) != 0 {
 			t.Errorf("%s:* Highlight of an empty value = %v, want nothing", key, got)
 		}
 	}
