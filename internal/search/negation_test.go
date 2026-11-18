@@ -131,9 +131,12 @@ func TestAnyValueTermHighlightsWholeValue(t *testing.T) {
 // An empty value is not a value: a Host whose only values for a key are empty
 // has no such row, for a row key and a Built-in key alike.
 func TestAnyValueTermIgnoresEmptyValues(t *testing.T) {
+	// the empty Host's Source has no name or type, so it has no source value
+	// either; its name and address are empty for the same reason
 	hosts := []model.Host{
-		{Name: "empty", Sources: []model.Provenance{{Source: "", SourceType: "",
-			Rows: modeltest.AttrRows(map[string]model.Values{"env": {""}})}}},
+		{Name: "empty", Aliases: []string{""}, Addresses: []model.Address{{Value: ""}},
+			Sources: []model.Provenance{{
+				Rows: modeltest.AttrRows(map[string]model.Values{"env": {""}})}}},
 		{Name: "mixed", Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
 			Rows: modeltest.AttrRows(map[string]model.Values{"env": {"", "prod"}})}}},
 		{Name: "none"},
@@ -146,19 +149,50 @@ func TestAnyValueTermIgnoresEmptyValues(t *testing.T) {
 		{"!env:*", []string{"empty", "none"}},
 		{"source:*", []string{"mixed"}},
 		{"!source:*", []string{"empty", "none"}},
+		{"addr:*", []string{}},
+		{"ip:*", []string{}},
+		{"!addr:*", []string{"empty", "mixed", "none"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.query, func(t *testing.T) {
-			if got := sorted(names(Run(hosts, Parse(tt.query)))); !reflect.DeepEqual(got, tt.want) {
+			got := sorted(names(Run(hosts, Parse(tt.query))))
+			if len(got) == 0 && len(tt.want) == 0 {
+				return
+			}
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("got %v, want %v", got, tt.want)
 			}
 		})
 	}
-	if _, _, ok := Parse("env:*").filters[0].span(""); ok {
-		t.Error("an any-value term spans an empty value")
+	// Highlight marks nothing for an empty value, for a row key and Built-in keys
+	for key, f := range map[string]Field{"env": AttributeField("env"), "name": NameField, "addr": AddrField, "source": SourceField} {
+		if got := Parse(key + ":*").Highlight("", f); len(got) != 0 {
+			t.Errorf("%s:* Highlight of an empty value = %v, want nothing", key, got)
+		}
 	}
-	if got := Parse("env:*").Highlight("", AttributeField("env")); len(got) != 0 {
-		t.Errorf("Highlight of an empty value = %v, want nothing", got)
+	// a row of several values marks each non-empty one whole, and the empty one nothing
+	want := []bool{false, false, true, true, true, true}
+	got := Parse("env:*").Highlight(", prod", RowField("env", []string{"", "prod"}))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Highlight(, prod) = %v, want %v", got, want)
+	}
+}
+
+// The picker counts a key the way the Query keeps Hosts: a Host with only an
+// empty value for the key is not counted.
+func TestCompletionIgnoresEmptyValues(t *testing.T) {
+	hosts := []model.Host{
+		{Name: "empty", Sources: []model.Provenance{{
+			Rows: modeltest.AttrRows(map[string]model.Values{"env": {""}})}}},
+		{Name: "mixed", Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
+			Rows: modeltest.AttrRows(map[string]model.Values{"env": {"", "prod"}})}}},
+	}
+	got := map[string]int{}
+	for _, c := range NewVocabulary(hosts).Complete("en") {
+		got[c.Term] = c.Hosts
+	}
+	if want := map[string]int{"env:": 1}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }
 
