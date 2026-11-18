@@ -30,7 +30,7 @@ func TestNegatedAndAnyValueTerms(t *testing.T) {
 		{"!web1 db", []string{"db1"}},
 		// "*" is any value: the Host has a row for the key
 		{"environment:*", []string{"db1", "web1.corp.example.com"}},
-		{"environment:*$", []string{"db1", "web1.corp.example.com"}},
+		{"environment:*$", []string{}}, // the exact value "*", which no Host has
 		{"chef.environment:*", []string{"web1.corp.example.com"}},
 		{"addr:*", []string{"10.1.2.3", "db1", "web1.corp.example.com"}},
 		{"name:*", []string{"10.1.2.3", "db1", "web1.corp.example.com"}},
