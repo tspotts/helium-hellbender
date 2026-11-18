@@ -224,8 +224,10 @@ func TestFilterTerms(t *testing.T) {
 		{"name:web", []string{"web", "web1"}},                // substring on name
 		{"name:foo", []string{}},                             // the built-in wins over chef.name
 		{"chef.name:foo", []string{"bar"}},
-		{"source:chef", []string{"bar", "counter1.example.com"}}, // enumerated: exact
-		{"source:che", []string{}},
+		{"source:chef", []string{"bar", "counter1.example.com"}},
+		{"source:che", []string{"bar", "counter1.example.com"}}, // a substring, like any key
+		{"source:che$", []string{}},
+		{"source:chef$", []string{"bar", "counter1.example.com"}},
 		{"source:CHEF", []string{"bar", "counter1.example.com"}},
 		{"olicy_name:countercache", []string{}}, // a suffix is whole dot-separated segments
 	} {
@@ -449,7 +451,8 @@ func TestHighlightFilterTerms(t *testing.T) {
 		{"name key skips an attribute called name", "name:web", AttributeField("name"), "web", "web"},
 		{"addr alias", "ip:exam", AddrField, "db.example.com", "db.EXAMple.com"},
 		{"source key marks the source", "source:gcp", SourceField, "gcp", "GCP"},
-		{"source matches whole", "source:gc", SourceField, "gcp", "gcp"},
+		{"source matches a substring", "source:gc", SourceField, "gcp", "GCp"},
+		{"source$ needs the whole value", "source:gc$", SourceField, "gcp", "gcp"},
 		{"exact marks the whole value", "env:prod$", AttributeField("env"), "prod", "PROD"},
 		{"exact needs the whole value", "env:prod$", AttributeField("env"), "prod-east", "prod-east"},
 		{"multibyte offsets", "ñk:é", AttributeField("ñk"), "aéa", "aÉa"},

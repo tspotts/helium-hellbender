@@ -38,7 +38,7 @@ func counted(m Model) []search.Completion { return m.complete.cands }
 
 func TestChoicesCountOnlyHostsTheRestOfTheQueryKeeps(t *testing.T) {
 	m := press(completingWithin(narrowing(), "env:prod region:", settings.EmptyChoicesKeep), KeyTab)
-	want := []search.Completion{{Term: "region:a", Hosts: 2}, {Term: "region:b", Hosts: 1}, {Term: "region:c", Hosts: 0}}
+	want := []search.Completion{{Term: "region:a$", Hosts: 2}, {Term: "region:b$", Hosts: 1}, {Term: "region:c$", Hosts: 0}}
 	if got := counted(m); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -59,10 +59,10 @@ func TestTheTermBeingCompletedIsLeftOutOfTheRestEvenInTheMiddle(t *testing.T) {
 
 func TestEmptyChoicesDimAreLastInFaintStyleAndCanBeAccepted(t *testing.T) {
 	m := press(completingWithin(narrowing(), "env:prod region:", settings.EmptyChoicesDim), KeyTab)
-	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a", "region:b", "region:c"}) {
+	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a$", "region:b$", "region:c$"}) {
 		t.Fatalf("choices %v", got)
 	}
-	if view := m.View(80, 24); !strings.Contains(view, dimStyle.Render("c")) {
+	if view := m.View(80, 24); !strings.Contains(view, dimStyle.Render("c$")) {
 		t.Fatalf("empty Choice is not faint:\n%q", view)
 	}
 	m = press(m, KeyShiftTab) // wraps to the last Choice
@@ -73,7 +73,7 @@ func TestEmptyChoicesDimAreLastInFaintStyleAndCanBeAccepted(t *testing.T) {
 		t.Fatalf("Choice preview of an empty Choice has %d Hosts", len(m.Matches))
 	}
 	m = press(m, KeyEnter)
-	if m.Query != "env:prod region:c " {
+	if m.Query != "env:prod region:c$ " {
 		t.Fatalf("query %q", m.Query)
 	}
 }
@@ -81,14 +81,14 @@ func TestEmptyChoicesDimAreLastInFaintStyleAndCanBeAccepted(t *testing.T) {
 func TestEmptyChoicesDimComeAfterNonEmptyOnesEvenAcrossPrefixAndContains(t *testing.T) {
 	hs := []model.Host{envRegionHost("h1", "prod", "xa"), envRegionHost("h2", "dev", "ab")}
 	m := press(completingWithin(hs, "env:prod region:a", settings.EmptyChoicesDim), KeyTab)
-	if got := choices(m); !reflect.DeepEqual(got, []string{"region:xa", "region:ab"}) {
+	if got := choices(m); !reflect.DeepEqual(got, []string{"region:xa$", "region:ab$"}) {
 		t.Fatalf("choices %v", got)
 	}
 }
 
 func TestEmptyChoicesHideLeavesThemOutAndNoneLeftMeansNoBox(t *testing.T) {
 	m := press(completingWithin(narrowing(), "env:prod region:", settings.EmptyChoicesHide), KeyTab)
-	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a", "region:b"}) {
+	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a$", "region:b$"}) {
 		t.Fatalf("choices %v", got)
 	}
 	m = press(completingWithin(narrowing(), "env:dev region:a", settings.EmptyChoicesHide), KeyTab)
@@ -102,7 +102,7 @@ func TestEmptyChoicesKeepShowsThemLikeAnyOther(t *testing.T) {
 	if view := m.View(80, 24); strings.Contains(view, dimStyle.Render("c")) {
 		t.Fatalf("empty Choice is faint under keep:\n%q", view)
 	}
-	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a", "region:b", "region:c"}) {
+	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a$", "region:b$", "region:c$"}) {
 		t.Fatalf("choices %v", got)
 	}
 }
@@ -110,7 +110,7 @@ func TestEmptyChoicesKeepShowsThemLikeAnyOther(t *testing.T) {
 func TestMidQueryTermCountsTheHostsTheTermsAfterItKeep(t *testing.T) {
 	m := press(completingWithin(narrowing(), "region: env:prod", settings.EmptyChoicesKeep),
 		KeyHome, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyRight, KeyTab)
-	want := []search.Completion{{Term: "region:a", Hosts: 2}, {Term: "region:b", Hosts: 1}, {Term: "region:c", Hosts: 0}}
+	want := []search.Completion{{Term: "region:a$", Hosts: 2}, {Term: "region:b$", Hosts: 1}, {Term: "region:c$", Hosts: 0}}
 	if got := counted(m); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -123,8 +123,8 @@ func TestBuiltInSourceValuesAndKeysCountKeptHosts(t *testing.T) {
 		Rows: modeltest.AttrRows(map[string]model.Values{"env": {"dev"}, "region": {"a"}, "rack": {"r1"}})}}
 	hs := []model.Host{prod, dev}
 	m := press(completingWithin(hs, "env:prod source:", settings.EmptyChoicesKeep), KeyTab)
-	want := []search.Completion{{Term: "source:inv", Hosts: 1}, {Term: "source:inventory", Hosts: 1},
-		{Term: "source:gcp", Hosts: 0}, {Term: "source:gcp1", Hosts: 0}}
+	want := []search.Completion{{Term: "source:inv$", Hosts: 1}, {Term: "source:inventory$", Hosts: 1},
+		{Term: "source:gcp$", Hosts: 0}, {Term: "source:gcp1$", Hosts: 0}}
 	if got := counted(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("source values: got %+v, want %+v", got, want)
 	}

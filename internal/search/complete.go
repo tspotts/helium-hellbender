@@ -9,7 +9,8 @@ import (
 
 // Completion is one way to finish a Filter term: the whole Term to put in
 // place of the one typed, and the number of Hosts that have that key or that
-// key and value.
+// key and value. A value's Term ends in "$", so it asks for exactly the value
+// the count is of; a value that ends in "$" itself gets one more.
 type Completion struct {
 	Term  string
 	Hosts int
@@ -25,7 +26,7 @@ type Vocabulary struct {
 	// values maps a folded key to its folded values, each with the Hosts that have it.
 	values map[string]map[string][]int
 	// enumerated maps an enumerated Built-in key to its folded values, each
-	// with the Hosts that have it.
+	// with the Hosts that have it, so Complete can list them.
 	enumerated map[string]map[string][]int
 }
 
@@ -170,7 +171,7 @@ func (v *Vocabulary) completeValue(key, sep, typed string, kept map[int]struct{}
 		if val == want || strings.ContainsAny(val, " \t\n") {
 			continue
 		}
-		c := Completion{key + sep + val, n}
+		c := Completion{key + sep + val + "$", n}
 		switch {
 		case strings.HasPrefix(val, want):
 			prefix = append(prefix, c)

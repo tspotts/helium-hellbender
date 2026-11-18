@@ -49,7 +49,7 @@ func TestTabTakesTheOnlyKeyAndOffersItsValues(t *testing.T) {
 	if m.Query != "env:" || m.Caret != 4 {
 		t.Fatalf("Query=%q Caret=%d", m.Query, m.Caret)
 	}
-	if !m.complete.open || !reflect.DeepEqual(choices(m), []string{"env:prod"}) {
+	if !m.complete.open || !reflect.DeepEqual(choices(m), []string{"env:prod$"}) {
 		t.Fatalf("open=%v choices=%v", m.complete.open, choices(m))
 	}
 }
@@ -121,7 +121,7 @@ func TestTabAndDownSelectNextShiftTabAndUpSelectPreviousBothWrap(t *testing.T) {
 
 func TestEnterTakesTheValueAndEndsItWithASpace(t *testing.T) {
 	m := press(completing(regionHosts(3), "region:"), KeyTab, KeyDown, KeyEnter)
-	if m.Query != "region:r02 " || m.Caret != 11 || m.complete.open {
+	if m.Query != "region:r02$ " || m.Caret != 12 || m.complete.open {
 		t.Fatalf("Query=%q Caret=%d open=%v", m.Query, m.Caret, m.complete.open)
 	}
 	if got := names(m.Matches); !reflect.DeepEqual(got, []string{"host-02"}) {
@@ -248,12 +248,12 @@ func TestEditingAFilterTermInTheMiddleOfTheQueryKeepsTheRest(t *testing.T) {
 	m := completing(regionHosts(3), "region:r env:prod")
 	m.Caret = 8 // after "region:r"
 	m = press(m, KeyTab, KeyEnter)
-	if m.Query != "region:r01 env:prod" || m.Caret != 11 {
+	if m.Query != "region:r01$ env:prod" || m.Caret != 12 {
 		t.Fatalf("Query=%q Caret=%d", m.Query, m.Caret)
 	}
 	m = completing(regionHosts(3), "x region:r")
 	m = press(m, KeyTab, KeyEnter)
-	if m.Query != "x region:r01 " {
+	if m.Query != "x region:r01$ " {
 		t.Fatalf("Query=%q", m.Query)
 	}
 }
@@ -402,7 +402,7 @@ func TestNothingIsDrawnForTheBoxBelowSixLinesButTabStillWorks(t *testing.T) {
 		t.Fatalf("box drawn at 5 lines:\n%s", v)
 	}
 	m = press(m, KeyDown, KeyEnter)
-	if m.Query != "region:r02 " {
+	if m.Query != "region:r02$ " {
 		t.Fatalf("Query=%q", m.Query)
 	}
 }
@@ -491,5 +491,40 @@ func TestEscRestoresTheHostListSelectionPreviewMoved(t *testing.T) {
 	m = press(m, KeyEsc)
 	if m.Cursor != 2 {
 		t.Fatalf("Cursor=%d after Esc, want the Selection from before the box opened (2)", m.Cursor)
+	}
+}
+
+// A value Choice is exact: accepting it leaves a Query whose Host list is the
+// Hosts the Choice counted, not the ones whose value only contains it.
+func TestAcceptingAValueChoiceKeepsOnlyHostsWithExactlyThatValue(t *testing.T) {
+	hs := []model.Host{regionHost(1, "prod"), regionHost(2, "preprod"), regionHost(3, "prod")}
+	m := press(completing(hs, "region:"), KeyTab)
+	if got := m.complete.cands[0]; got.Term != "region:prod$" || got.Hosts != 2 {
+		t.Fatalf("first Choice %+v", got)
+	}
+	preview := names(m.Matches)
+	m = press(m, KeyEnter)
+	if m.Query != "region:prod$ " {
+		t.Fatalf("Query=%q", m.Query)
+	}
+	if got := names(m.Matches); !reflect.DeepEqual(got, []string{"host-01", "host-03"}) {
+		t.Fatalf("Hosts %v", got)
+	}
+	if !reflect.DeepEqual(preview, names(m.Matches)) {
+		t.Fatalf("the preview listed %v, accepting lists %v", preview, names(m.Matches))
+	}
+}
+
+// Tab grows the Term to what the Choices share, never into their "$".
+func TestTabGrowthStopsBeforeTheDollar(t *testing.T) {
+	hs := []model.Host{regionHost(1, "ab"), regionHost(2, "ab$")}
+	m := press(completing(hs, "region:a"), KeyTab)
+	if m.Query != "region:ab" {
+		t.Fatalf("Query=%q, want it region:ab, not region:ab$", m.Query)
+	}
+	hs = []model.Host{regionHost(1, "us-east1"), regionHost(2, "us-east4")}
+	m = press(completing(hs, "region:u"), KeyTab)
+	if m.Query != "region:us-east" {
+		t.Fatalf("Query=%q, want region:us-east", m.Query)
 	}
 }
