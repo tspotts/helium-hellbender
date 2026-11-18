@@ -15,10 +15,10 @@ import (
 
 // Query is a parsed search query.
 type Query struct {
-	terms    []string
-	notTerms []string // negated Free terms: the Host must not contain any
-	filters  []filter
-	doubled  []string // terms that start "!!", as typed and folded; they constrain nothing
+	terms           []string
+	notTerms        []string // negated Free terms: the Host must not contain any
+	filters         []filter
+	doubleNegations []string // terms that start "!!", folded to lower case; they constrain nothing
 }
 
 // filter is a Filter term: a folded key and value, whether the value must
@@ -47,8 +47,8 @@ func Parse(q string) Query {
 			continue // a "!" with no term yet constrains nothing
 		}
 		if neg && strings.HasPrefix(t, "!") {
-			if !slices.Contains(out.doubled, typed) {
-				out.doubled = append(out.doubled, typed)
+			if !slices.Contains(out.doubleNegations, typed) {
+				out.doubleNegations = append(out.doubleNegations, typed)
 			}
 			continue
 		}
@@ -618,8 +618,8 @@ func (d DoubleNegation) Message() string {
 // DoubleNegations lists the terms of q that start "!!", each once, in query
 // order.
 func (q Query) DoubleNegations() []DoubleNegation {
-	out := make([]DoubleNegation, len(q.doubled))
-	for i, t := range q.doubled {
+	out := make([]DoubleNegation, len(q.doubleNegations))
+	for i, t := range q.doubleNegations {
 		out[i] = DoubleNegation{Term: t}
 	}
 	return out
