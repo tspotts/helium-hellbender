@@ -413,11 +413,11 @@ func lookupBuiltin(key string) (builtinKey, bool) {
 
 // span is where the Filter term's value matches in value, as a rune offset and
 // length: the whole value for an exact term, else the first
-// substring occurrence. An any-value term spans the whole value. value is
-// already folded.
+// substring occurrence. An any-value term spans the whole value, but an empty
+// value is no value and it matches nothing. value is already folded.
 func (f filter) span(value string) (at, n int, ok bool) {
 	if f.any {
-		return 0, utf8.RuneCountInString(value), true
+		return 0, utf8.RuneCountInString(value), value != ""
 	}
 	if f.exact {
 		return 0, utf8.RuneCountInString(value), value == f.value
