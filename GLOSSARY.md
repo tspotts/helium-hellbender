@@ -260,7 +260,7 @@ A Filter term key or value the Picker offers for the Term at the Caret when the 
 _Avoid_: Suggestion, completion (the shell feature's name), autocomplete (as the noun; it is the `picker_autocomplete` setting name only)
 
 **Empty Choice**:
-A Choice that no Host kept by the rest of the Query has, so its count is 0. The `picker_empty_choices` setting shows it `dim` (faint, after the others; the default), `hide` (left out) or `keep` (like any other Choice). A negated key Choice (`!env:`) is never one, whatever its count, since its values may still have Hosts.
+A Choice that no Host kept by the rest of the Query has, so its count is 0. The `picker_empty_choices` setting shows it `dim` (faint, after the others; the default), `hide` (left out) or `keep` (like any other Choice). A negated key Choice (`!env:*`) is one when every kept Host has the key.
 _Avoid_: Zero Choice, dead Choice
 
 **Completion box**:

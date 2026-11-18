@@ -117,16 +117,22 @@ func (v *Vocabulary) CompleteWithin(term string, kept []int) []Completion {
 // complete is Complete counting the Hosts in kept; nil counts them all.
 // A leading "!" negates the Term: every Choice keeps it and counts the Hosts
 // that lack what the positive Choice has, since a Host is dropped when any of
-// its tiles has it.
+// its tiles has it. A key Choice becomes "!key:*", as "!key:" would keep every
+// Host.
 func (v *Vocabulary) complete(term string, kept map[int]struct{}) []Completion {
 	if rest, neg := strings.CutPrefix(term, "!"); neg {
 		total := len(v.hosts)
 		if kept != nil {
 			total = len(kept)
 		}
+		_, _, _, hasValue := SplitTerm(rest)
 		cs := v.complete(rest, kept)
 		for i := range cs {
-			cs[i] = Completion{"!" + cs[i].Term, total - cs[i].Hosts}
+			t := cs[i].Term
+			if !hasValue {
+				t += "*"
+			}
+			cs[i] = Completion{"!" + t, total - cs[i].Hosts}
 		}
 		return cs
 	}
