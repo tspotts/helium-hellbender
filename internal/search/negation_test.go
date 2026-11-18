@@ -109,6 +109,12 @@ func TestAnyValueTermHighlightsWholeValue(t *testing.T) {
 			t.Errorf("Highlight(name) marked rune %d for an environment term", i)
 		}
 	}
+	// each value of a row is marked whole, the ", " between them is not
+	want := []bool{true, true, true, true, false, false, true, true}
+	got := q.Highlight("prod, qa", RowField("environment", []string{"prod", "qa"}))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Highlight(prod, qa) = %v, want %v", got, want)
+	}
 	fields := map[string]Field{"name": NameField, "addr": AddrField, "source": SourceField}
 	for key, f := range fields {
 		for i, m := range Parse(key+":*").Highlight("abc", f) {

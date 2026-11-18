@@ -413,10 +413,11 @@ func lookupBuiltin(key string) (builtinKey, bool) {
 
 // span is where the Filter term's value matches in value, as a rune offset and
 // length: the whole value for an exact or enumerated key, else the first
-// substring occurrence, and nothing for any value. value is already folded.
+// substring occurrence. An any-value term spans the whole value. value is
+// already folded.
 func (f filter) span(value string) (at, n int, ok bool) {
 	if f.any {
-		return 0, 0, true
+		return 0, utf8.RuneCountInString(value), true
 	}
 	b, isBuiltin := lookupBuiltin(f.key)
 	if f.exact || (isBuiltin && b.enumerated) {
@@ -515,8 +516,8 @@ func RowField(label string, values []string) Field {
 // field f. A fuzzy term marks its first substring occurrence; failing that, and
 // only in a Host name (NameField), the first greedy subsequence match, as Run
 // scores it. A Filter term marks the part of the value it matched, only in a
-// field its key applies to: the whole value for an exact match, the substring
-// otherwise. Keys are never marked.
+// field its key applies to: the whole value for an exact match or an any-value
+// term, the substring otherwise. Keys are never marked.
 func (q Query) Highlight(text string, f Field) []bool {
 	if f.vals != "" {
 		if vals := strings.Split(f.vals, "\x00"); strings.Join(vals, ", ") == text {
