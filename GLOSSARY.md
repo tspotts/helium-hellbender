@@ -152,8 +152,12 @@ One whitespace-delimited piece of a Query. Every Term is either a Filter term or
 _Avoid_: Token, word, keyword
 
 **Filter term**:
-A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Its key is a Built-in key or else the key of a Tile row; how the separators and keys are read is in docs/usage.md. A Term with a field but no value yet (`env:`) constrains nothing.
+A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Its key is a Built-in key or else the key of a Tile row; how the separators and keys are read is in docs/usage.md. A Term with a field but no value yet (`env:`) constrains nothing. The value `*` alone matches any value of the field, so `env:*` keeps Hosts that have an `env` row.
 _Avoid_: Filter (alone; it collides with Exclusion), facet
+
+**Negation**:
+A leading `!` on a Term (`!env:prod`, `!web`) that keeps only the Hosts the Term would not. It is whole-host: a Host is dropped if any of its Source tiles has a matching row, so every Host is in exactly one of a Term and its negation. `!env:*` finds Hosts with no `env` row at all, and `!source:gcp` Hosts with no GCP tile. A `!` with nothing after it constrains nothing. Not an Exclusion, which drops Observations during Sync.
+_Avoid_: NOT filter, null filter, inverse
 
 **Built-in key**:
 A Filter term key that addresses a part of every Host rather than a Tile row: `name`, `source` or `addr` (`address` and `ip` are aliases of `addr`). It wins over a Tile row of the same label, which a Filter term then cannot reach, though it still draws and a Free term still finds it.
