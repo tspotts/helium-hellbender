@@ -97,6 +97,24 @@ func TestEmptyChoicesHideLeavesThemOutAndNoneLeftMeansNoBox(t *testing.T) {
 	}
 }
 
+// A negated key Choice keeps the Hosts that lack the key, so it is empty when
+// every kept Host has it.
+func TestANegatedKeyChoiceIsEmptyWhenEveryKeptHostHasTheKey(t *testing.T) {
+	m := press(completingWithin(narrowing(), "env:prod !", settings.EmptyChoicesDim), KeyTab)
+	if got := choices(m); !reflect.DeepEqual(got, []string{"!env:*", "!name:*", "!region:*", "!source:*"}) {
+		t.Fatalf("choices %v", got)
+	}
+	for _, c := range counted(m) {
+		if c.Hosts != 0 {
+			t.Errorf("%s counts %d, want 0", c.Term, c.Hosts)
+		}
+	}
+	m = press(completingWithin(narrowing(), "env:prod !", settings.EmptyChoicesHide), KeyTab)
+	if m.complete.open {
+		t.Fatalf("box opened with only an empty Choice: %v", choices(m))
+	}
+}
+
 func TestEmptyChoicesKeepShowsThemLikeAnyOther(t *testing.T) {
 	m := press(completingWithin(narrowing(), "env:prod region:", settings.EmptyChoicesKeep), KeyTab)
 	if view := m.View(80, 24); strings.Contains(view, dimStyle.Render("c")) {

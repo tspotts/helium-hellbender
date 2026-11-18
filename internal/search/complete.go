@@ -125,12 +125,12 @@ func (v *Vocabulary) complete(term string, kept map[int]struct{}) []Completion {
 		if kept != nil {
 			total = len(kept)
 		}
-		_, _, _, hasValue := SplitTerm(rest)
+		_, _, _, hasSep := SplitTerm(rest)
 		cs := v.complete(rest, kept)
 		for i := range cs {
 			t := cs[i].Term
-			if !hasValue {
-				t += "*"
+			if !hasSep {
+				t += "*" // a key Choice ends in ":", so this is "key:*"
 			}
 			cs[i] = Completion{"!" + t, total - cs[i].Hosts}
 		}
