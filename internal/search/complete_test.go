@@ -308,6 +308,22 @@ func TestAValueChoiceKeepsExactlyTheHostsItCounts(t *testing.T) {
 			}
 		}
 	}
+	// the literal "*" is offered as env:*$, counted once, and so is its negation
+	for term, want := range map[string]int{"env:*$": 1, "!env:*$": 2} {
+		prefix := term[:strings.Index(term, ":")+1]
+		var found bool
+		for _, c := range v.Complete(prefix) {
+			if c.Term == term {
+				found = true
+				if c.Hosts != want {
+					t.Errorf("Choice %q counts %d, want %d", term, c.Hosts, want)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%q is not offered: %v", term, terms(v.Complete(prefix)))
+		}
+	}
 	// the value "9$" is still offered, with one more $, which means exactly "9$"
 	var found bool
 	for _, c := range v.Complete("price:") {
