@@ -178,6 +178,43 @@ func TestAnyValueTermIgnoresEmptyValues(t *testing.T) {
 	}
 }
 
+// Only a value of exactly "*" is any-value: with a trailing $ it is the exact
+// value "*", so a literal "*" can be searched for.
+func TestStarDollarIsTheLiteralStarValue(t *testing.T) {
+	hosts := []model.Host{
+		{Name: "star", Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
+			Rows: modeltest.AttrRows(map[string]model.Values{"env": {"*"}})}}},
+		{Name: "prod", Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
+			Rows: modeltest.AttrRows(map[string]model.Values{"env": {"prod"}})}}},
+		{Name: "empty", Sources: []model.Provenance{{Source: "inv", SourceType: "inv",
+			Rows: modeltest.AttrRows(map[string]model.Values{"env": {""}})}}},
+		{Name: "none"},
+	}
+	tests := []struct {
+		query string
+		want  []string
+	}{
+		{"env:*$", []string{"star"}},
+		{"!env:*$", []string{"empty", "none", "prod"}},
+		{"env:*", []string{"prod", "star"}},
+		{"!env:*", []string{"empty", "none"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			if got := sorted(names(Run(hosts, Parse(tt.query)))); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+	q := Parse("env:*$")
+	if got := q.Highlight("*", AttributeField("env")); !reflect.DeepEqual(got, []bool{true}) {
+		t.Errorf("Highlight(*) = %v, want the whole value marked", got)
+	}
+	if got := q.Highlight("prod", AttributeField("env")); !reflect.DeepEqual(got, []bool{false, false, false, false}) {
+		t.Errorf("Highlight(prod) = %v, want nothing marked", got)
+	}
+}
+
 // The picker counts a key the way the Query keeps Hosts: a Host with only an
 // empty value for the key is not counted.
 func TestCompletionIgnoresEmptyValues(t *testing.T) {

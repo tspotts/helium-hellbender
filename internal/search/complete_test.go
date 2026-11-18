@@ -290,6 +290,8 @@ func TestAValueChoiceKeepsExactlyTheHostsItCounts(t *testing.T) {
 	hosts := []model.Host{
 		{Name: "a", Sources: []model.Provenance{src("s", "inventory", map[string]string{"env": "prod", "price": "9$"})}},
 		{Name: "b", Sources: []model.Provenance{src("s", "inventory", map[string]string{"env": "preprod", "price": "9"})}},
+		// a literal "*" value is a Choice like any other, and exactly that
+		{Name: "c", Sources: []model.Provenance{src("s", "inventory", map[string]string{"env": "*"})}},
 	}
 	v := NewVocabulary(hosts)
 	for _, term := range []string{"env:", "!env:", "price:", "!price:", "source:"} {
