@@ -54,17 +54,24 @@ func TestTheLiteralStarChoiceKeepsItsDollar(t *testing.T) {
 	}
 }
 
-// "*" only matters when typed: a negated key has no Choices, while a negated
-// key with its value box open still offers the values.
-func TestANegatedKeyOffersNoChoiceButItsValuesAre(t *testing.T) {
+// "*" only matters when typed: a negated key completes to its step like a
+// positive one, and then offers the values.
+func TestANegatedKeyCompletesAndOffersItsValues(t *testing.T) {
 	hs := []model.Host{regionHost(1, "prod"), regionHost(2, "preprod")}
-	if m := press(completing(hs, "!reg"), KeyTab); m.complete.open || m.Query != "!reg" {
-		t.Fatalf("!reg offered %v, Query=%q", choices(m), m.Query)
+	m := press(completing(hs, "!regiona"), KeyTab)
+	if m.Query != "!regional_tier:" || !m.complete.open {
+		t.Fatalf("!regiona: Query=%q open=%v", m.Query, m.complete.open)
 	}
-	if m := press(completing(hs, "!"), KeyTab); m.complete.open {
-		t.Fatalf("a bare ! offered %v", choices(m))
+	m = press(completing(hs, "!reg"), KeyTab)
+	if !m.complete.open || len(m.complete.cands) < 2 || m.Query != "!reg" {
+		t.Fatalf("!reg: open=%v Query=%q choices=%v", m.complete.open, m.Query, choices(m))
 	}
-	m := press(completing(hs, "!region:"), KeyTab)
+	for _, c := range choices(m) {
+		if strings.HasSuffix(c, "*") {
+			t.Errorf("offers %q", c)
+		}
+	}
+	m = press(completing(hs, "!region:"), KeyTab)
 	if got := choices(m); len(got) != 2 || got[0] != "!region:preprod$" {
 		t.Fatalf("!region: offered %v", got)
 	}
