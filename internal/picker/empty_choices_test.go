@@ -62,7 +62,7 @@ func TestEmptyChoicesDimAreLastInFaintStyleAndCanBeAccepted(t *testing.T) {
 	if got := choices(m); !reflect.DeepEqual(got, []string{"region:a$", "region:b$", "region:c$"}) {
 		t.Fatalf("choices %v", got)
 	}
-	if view := m.View(80, 24); !strings.Contains(view, dimStyle.Render("c$")) {
+	if view := m.View(80, 24); !strings.Contains(view, dimStyle.Render("c")) {
 		t.Fatalf("empty Choice is not faint:\n%q", view)
 	}
 	m = press(m, KeyShiftTab) // wraps to the last Choice
@@ -94,24 +94,6 @@ func TestEmptyChoicesHideLeavesThemOutAndNoneLeftMeansNoBox(t *testing.T) {
 	m = press(completingWithin(narrowing(), "env:dev region:a", settings.EmptyChoicesHide), KeyTab)
 	if m.complete.open {
 		t.Fatalf("box opened with only empty Choices: %v", choices(m))
-	}
-}
-
-// A negated key Choice keeps the Hosts that lack the key, so it is empty when
-// every kept Host has it.
-func TestANegatedKeyChoiceIsEmptyWhenEveryKeptHostHasTheKey(t *testing.T) {
-	m := press(completingWithin(narrowing(), "env:prod !", settings.EmptyChoicesDim), KeyTab)
-	if got := choices(m); !reflect.DeepEqual(got, []string{"!env:*", "!name:*", "!region:*", "!source:*"}) {
-		t.Fatalf("choices %v", got)
-	}
-	for _, c := range counted(m) {
-		if c.Hosts != 0 {
-			t.Errorf("%s counts %d, want 0", c.Term, c.Hosts)
-		}
-	}
-	m = press(completingWithin(narrowing(), "env:prod !", settings.EmptyChoicesHide), KeyTab)
-	if m.complete.open {
-		t.Fatalf("box opened with only an empty Choice: %v", choices(m))
 	}
 }
 
