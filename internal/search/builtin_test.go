@@ -28,7 +28,7 @@ func TestBuiltinKeyAddedToTheTableMatches(t *testing.T) {
 	}{
 		{"initial:w", []string{"web", "web1"}},
 		{"first:W", []string{"web", "web1"}}, // alias, folded
-		{"initial:we", []string{}},           // enumerated: whole value only
+		{"initial:we", []string{}},           // longer than the value: no substring
 		{"initial:c", []string{"counter1.example.com"}},
 	} {
 		got := sorted(names(Run(filterHosts(), Parse(tt.query))))
