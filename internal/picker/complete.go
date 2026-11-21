@@ -66,7 +66,7 @@ func (m Model) shownQuery() string {
 // previewNote tags the Match count while it counts a Preview.
 func (m Model) previewNote() string {
 	if m.complete.open {
-		return "  · previewing " + m.complete.selected().Term
+		return "  · previewing " + shown(m.complete.selected())
 	}
 	return ""
 }
@@ -295,12 +295,25 @@ func (m Model) columnFrom(sel, dir int) int {
 	return min(first+col*rows+row, n-1, first+(col+1)*rows-1)
 }
 
+// shown is a Completion's Term as the box draws it. A value Choice's closing "$"
+// is what makes it exact, not something to read, so it appears in the Query once
+// the Choice is taken and not before. The literal "*" value keeps it: key:* is
+// the any-value Term. A value that ends in "$" itself has one more, and loses
+// only that one.
+func shown(c search.Completion) string {
+	_, _, value, ok := search.SplitTerm(strings.TrimPrefix(c.Term, "!"))
+	if !ok || value == "*$" {
+		return c.Term
+	}
+	return strings.TrimSuffix(c.Term, "$")
+}
+
 // choiceText is how the box draws a Completion: once the key is typed, only the value.
 func (m Model) choiceText(c search.Completion) string {
 	if key, _, _, ok := search.SplitTerm(m.complete.cur); ok {
-		return c.Term[len(key)+1:]
+		return shown(c)[len(key)+1:]
 	}
-	return c.Term
+	return shown(c)
 }
 
 // completionHints is the Key hints line while completion is installed.
@@ -319,7 +332,7 @@ func (m Model) completionBox(width, height int) []string {
 	}
 	n, sel := len(c.cands), c.selected()
 	if height < boxMinHeight {
-		return []string{dimStyle.Render(clip(fmt.Sprintf("  %s · %d/%d · tab: next", sel.Term, c.sel+1, n), width))}
+		return []string{dimStyle.Render(clip(fmt.Sprintf("  %s · %d/%d · tab: next", shown(sel), c.sel+1, n), width))}
 	}
 	first, rows := gridPageOf(c.sel, n)
 	cell := 0
@@ -358,6 +371,6 @@ func (m Model) completionBox(width, height int) []string {
 	if n > gridPage {
 		page = fmt.Sprintf(" · page %d/%d", first/gridPage+1, (n+gridPage-1)/gridPage)
 	}
-	foot := fmt.Sprintf("  %s · %d %s · %d/%d%s · type to narrow", sel.Term, sel.Hosts, hosts, c.sel+1, n, page)
+	foot := fmt.Sprintf("  %s · %d %s · %d/%d%s · type to narrow", shown(sel), sel.Hosts, hosts, c.sel+1, n, page)
 	return append(out, dimStyle.Render(clip(foot, width)))
 }

@@ -256,11 +256,11 @@ The warning line above the Key hints, such as the Stale warning. It is absent wh
 _Avoid_: Status bar, banner, warning bar
 
 **Choice**:
-A Filter term key or value the Picker offers for the Term at the Caret when the user presses Tab, with the number of Hosts that have it and are kept by the rest of the Query, every Term but the one being completed (`search.Completion` in code). A value Choice is exact: its Term ends in `$`, so it keeps the Hosts its count is of. A key Choice is a stepping stone: taking it reopens the box on that key's values, so its count says how many Hosts have the key (how many lack it, for a negated Term) but the Choice preview is not that list. Each key is also offered as `key:*`, a Choice for Hosts with any value of it (not the value `*`: a row holding a literal `*` is the value Choice `key:*$`); negated, `!key:*` keeps the Hosts that lack the key. Not the shell's Completion, which offers subcommands, flags and names.
+A Filter term key or value the Picker offers for the Term at the Caret when the user presses Tab, with the number of Hosts that have it and are kept by the rest of the Query, every Term but the one being completed (`search.Completion` in code). A value Choice is exact: its Term ends in `$`, so it keeps the Hosts its count is of; the box draws the value without the `$`, which appears in the Query once the Choice is taken. A key Choice is a stepping stone: taking it reopens the box on that key's values, so its count says how many Hosts have the key but the Choice preview is not that list. A negated key has no Choice. `*` is never offered, it only matters when typed; a row holding a literal `*` is the value Choice `key:*$`, drawn with its `$`. Not the shell's Completion, which offers subcommands, flags and names.
 _Avoid_: Suggestion, completion (the shell feature's name), autocomplete (as the noun; it is the `picker_autocomplete` setting name only)
 
 **Empty Choice**:
-A Choice that no Host kept by the rest of the Query has, so its count is 0. The `picker_empty_choices` setting shows it `dim` (faint, after the others; the default), `hide` (left out) or `keep` (like any other Choice). A negated key Choice (`!env:*`) is one when every kept Host has the key.
+A Choice that no Host kept by the rest of the Query has, so its count is 0. The `picker_empty_choices` setting shows it `dim` (faint, after the others; the default), `hide` (left out) or `keep` (like any other Choice).
 _Avoid_: Zero Choice, dead Choice
 
 **Completion box**:

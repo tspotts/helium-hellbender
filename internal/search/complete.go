@@ -117,8 +117,9 @@ func (v *Vocabulary) CompleteWithin(term string, kept []int) []Completion {
 // complete is Complete counting the Hosts in kept; nil counts them all.
 // A leading "!" negates the Term: every Choice keeps it and counts the Hosts
 // that lack what the positive Choice has, since a Host is dropped when any of
-// its tiles has it. A key Choice becomes "!key:*", as "!key:" would keep every
-// Host. Negation does not nest, so a "!!" Term has no Choices.
+// its tiles has it. A negated key has no Choices: "!key:" would keep every
+// Host, and "*" is never offered, it only matters when typed. Negation does not
+// nest, so a "!!" Term has no Choices.
 func (v *Vocabulary) complete(term string, kept map[int]struct{}) []Completion {
 	if rest, neg := strings.CutPrefix(term, "!"); neg {
 		if strings.HasPrefix(rest, "!") {
@@ -128,14 +129,12 @@ func (v *Vocabulary) complete(term string, kept map[int]struct{}) []Completion {
 		if kept != nil {
 			total = len(kept)
 		}
-		_, _, _, hasSep := SplitTerm(rest)
+		if _, _, _, hasSep := SplitTerm(rest); !hasSep {
+			return nil
+		}
 		cs := v.complete(rest, kept)
 		for i := range cs {
-			t := cs[i].Term
-			if !hasSep {
-				t += "*" // a key Choice ends in ":", so this is "key:*"
-			}
-			cs[i] = Completion{"!" + t, total - cs[i].Hosts}
+			cs[i] = Completion{"!" + cs[i].Term, total - cs[i].Hosts}
 		}
 		return cs
 	}
