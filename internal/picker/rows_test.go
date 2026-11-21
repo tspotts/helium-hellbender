@@ -115,6 +115,18 @@ func TestAFilterTermHighlightsTheRowItsLabelNamesAndNotTheJoiner(t *testing.T) {
 	}
 }
 
+func TestAnyValueTermHighlightsTheWholeValueOfItsRowAndNotOtherRows(t *testing.T) {
+	h := rowsHost(nil, r("env", "", "prod"), r("zone", "", "a"))
+	m := New(func(string) []model.Host { return []model.Host{h} }, "env:*")
+	hl := hlOf(m)(search.RowField("env", []string{"prod"}), "prod", 60)
+	if want := hlOf(New(func(string) []model.Host { return []model.Host{h} }, "env:prod"))(search.RowField("env", []string{"prod"}), "prod", 60); hl != want || hl == ansi.Strip(hl) {
+		t.Errorf("env value = %q, want the whole value drawn as env:prod draws it, %q", hl, want)
+	}
+	if plain := hlOf(m)(search.RowField("zone", []string{"a"}), "a", 60); plain != ansi.Strip(plain) {
+		t.Errorf("zone is highlighted: %q", plain)
+	}
+}
+
 // boxWidths is the width of each nested box's top border in the stripped tile
 // lines, trailing padding left out.
 func boxWidths(out string) []int {

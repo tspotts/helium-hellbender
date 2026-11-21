@@ -1,6 +1,7 @@
 package search
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -9,7 +10,8 @@ import (
 
 // Completion is one way to finish a Filter term: the whole Term to put in
 // place of the one typed, and the number of Hosts that have that key or that
-// key and value.
+// key and value. A value's Term ends in "$", so it asks for exactly the value
+// the count is of; a value that ends in "$" itself gets one more.
 type Completion struct {
 	Term  string
 	Hosts int
@@ -25,7 +27,7 @@ type Vocabulary struct {
 	// values maps a folded key to its folded values, each with the Hosts that have it.
 	values map[string]map[string][]int
 	// enumerated maps an enumerated Built-in key to its folded values, each
-	// with the Hosts that have it.
+	// with the Hosts that have it, so Complete can list them.
 	enumerated map[string]map[string][]int
 }
 
@@ -40,7 +42,7 @@ func NewVocabulary(hosts []model.Host) *Vocabulary {
 	}
 	for i, h := range hosts {
 		for _, b := range builtinKeys {
-			vals := b.values(h)
+			vals := slices.DeleteFunc(b.values(h), func(s string) bool { return s == "" })
 			if len(vals) == 0 {
 				continue
 			}
@@ -56,7 +58,9 @@ func NewVocabulary(hosts []model.Host) *Vocabulary {
 			}
 		}
 		for _, kv := range attributePairs(h) {
-			v.add(rowKey(kv[0]), fold(kv[1]), i)
+			if kv[1] != "" {
+				v.add(rowKey(kv[0]), fold(kv[1]), i)
+			}
 		}
 	}
 	return v
@@ -111,7 +115,27 @@ func (v *Vocabulary) CompleteWithin(term string, kept []int) []Completion {
 }
 
 // complete is Complete counting the Hosts in kept; nil counts them all.
+// A leading "!" negates the Term: every Choice keeps it and counts the Hosts
+// that lack what the positive Choice has, since a Host is dropped when any of
+// its tiles has it. A key Choice is the step "!key:", which keeps every Host
+// until a value follows, so it counts the Hosts that lack the key but is not
+// that list. "*" is never offered, it only matters when typed. Negation does
+// not nest, so a "!!" Term has no Choices.
 func (v *Vocabulary) complete(term string, kept map[int]struct{}) []Completion {
+	if rest, neg := strings.CutPrefix(term, "!"); neg {
+		if strings.HasPrefix(rest, "!") {
+			return nil
+		}
+		total := len(v.hosts)
+		if kept != nil {
+			total = len(kept)
+		}
+		cs := v.complete(rest, kept)
+		for i := range cs {
+			cs[i] = Completion{"!" + cs[i].Term, total - cs[i].Hosts}
+		}
+		return cs
+	}
 	key, sep, value, ok := SplitTerm(term)
 	if !ok {
 		return v.completeKey(term, kept)
@@ -156,7 +180,7 @@ func (v *Vocabulary) completeValue(key, sep, typed string, kept map[int]struct{}
 		if val == want || strings.ContainsAny(val, " \t\n") {
 			continue
 		}
-		c := Completion{key + sep + val, n}
+		c := Completion{key + sep + val + "$", n}
 		switch {
 		case strings.HasPrefix(val, want):
 			prefix = append(prefix, c)

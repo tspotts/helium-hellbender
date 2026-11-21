@@ -97,17 +97,17 @@ func TestKeptHighlightAndChoicesAgreeOnEachFilterTerm(t *testing.T) {
 		rest  string   // the rest of the Query the Choice is counted in
 		count int      // the Choice's Hosts, as a literal
 	}{
-		{"Built-in key", "source:gcp", []string{"g-pre", "g-prod"}, "", 2},
-		{"Attribute key", "stage:prod", []string{"c-prod", "g-prod"}, "", 2},
-		{"Label key", "env:prod", []string{"c-prod", "g-prod"}, "", 2},
-		{"Label key, overlapping value", "env:preprod", []string{"g-pre"}, "", 1},
-		{"Built-in key in the rest of a Query", "source:gcp", []string{"g-pre", "g-prod"}, "env:prod$", 1},
-		{"Attribute key in the rest of a Query", "stage:prod", []string{"c-prod", "g-prod"}, "source:chef", 1},
-		{"Label key in the rest of a Query", "env:dev", []string{"c-dev"}, "stage:dev", 1},
+		{"Built-in key", "source:gcp$", []string{"g-pre", "g-prod"}, "", 2},
+		{"Attribute key", "stage:prod$", []string{"c-prod", "g-prod"}, "", 2},
+		{"Label key", "env:prod$", []string{"c-prod", "g-prod"}, "", 2},
+		{"Label key, overlapping value", "env:preprod$", []string{"g-pre"}, "", 1},
+		{"Built-in key in the rest of a Query", "source:gcp$", []string{"g-pre", "g-prod"}, "env:prod$", 1},
+		{"Attribute key in the rest of a Query", "stage:prod$", []string{"c-prod", "g-prod"}, "source:chef", 1},
+		{"Label key in the rest of a Query", "env:dev$", []string{"c-dev"}, "stage:dev", 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			// $ makes the term exact, as a Choice's value is a whole value.
-			q := Parse(tt.term + "$")
+			// a Choice's Term ends in $: it keeps the whole value it counts.
+			q := Parse(tt.term)
 			if got := keptNames(hosts, q); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("kept(%q) = %v, want %v", tt.term, got, tt.want)
 			}
@@ -127,7 +127,7 @@ func TestKeptHighlightAndChoicesAgreeOnEachFilterTerm(t *testing.T) {
 			}
 			// A Choice counts the Hosts the rest of the Query keeps that also
 			// hold the term: the Hosts the whole Query keeps.
-			whole := keptNames(hosts, Parse(tt.rest+" "+tt.term+"$"))
+			whole := keptNames(hosts, Parse(tt.rest+" "+tt.term))
 			if found.Hosts != len(whole) || found.Hosts != tt.count {
 				t.Errorf("Choice %q counts %d Hosts; whole Query keeps %v; want %d", tt.term, found.Hosts, whole, tt.count)
 			}

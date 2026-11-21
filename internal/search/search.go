@@ -15,27 +15,48 @@ import (
 
 // Query is a parsed search query.
 type Query struct {
-	terms   []string
-	filters []filter
+	terms           []string
+	notTerms        []string // negated Free terms: the Host must not contain any
+	filters         []filter
+	doubleNegations []string // terms that start "!!", folded to lower case; they constrain nothing
 }
 
-// filter is a Filter term: a folded key and value, and whether the value must
-// match whole instead of as a substring.
+// filter is a Filter term: a folded key and value, whether the value must
+// match whole instead of as a substring, whether the value as typed is just
+// "*" (any value, so not "*$"), and whether the term is negated.
 type filter struct {
 	key, value string
 	exact      bool
+	anyValue   bool
+	neg        bool
 }
 
 // Parse splits a query on whitespace into Free terms and Filter terms. The
 // first ":" or "=" of a term splits the field from the value, which is
 // everything after it; a term with no separator or an empty field is a Free
 // term, and a term with a field but an empty value is ignored. A trailing "$"
-// on the value asks for an exact match and is not part of the value.
+// on the value asks for an exact match and is not part of the value. A value
+// of just "*" matches any value of the field; "*$" is the exact value "*". A
+// leading "!" negates the term; a "!" with nothing after it is ignored, and so
+// is a term that starts "!!" (see DoubleNegations).
 func Parse(q string) Query {
 	var out Query
-	for _, t := range strings.Fields(fold(q)) {
+	for _, typed := range strings.Fields(fold(q)) {
+		t, neg := strings.CutPrefix(typed, "!")
+		if t == "" {
+			continue // a "!" with no term yet constrains nothing
+		}
+		if neg && strings.HasPrefix(t, "!") {
+			if !slices.Contains(out.doubleNegations, typed) {
+				out.doubleNegations = append(out.doubleNegations, typed)
+			}
+			continue
+		}
 		f, isFilter := parseFilter(t)
+		f.neg = neg
 		switch {
+		case !isFilter && neg:
+			out.notTerms = append(out.notTerms, t)
 		case !isFilter:
 			out.terms = append(out.terms, t)
 		case f.value == "":
@@ -67,7 +88,7 @@ func parseFilter(t string) (filter, bool) {
 	if !ok || key == "" {
 		return filter{}, false
 	}
-	f := filter{key: key, value: value}
+	f := filter{key: key, value: value, anyValue: value == "*"}
 	if v, ok := strings.CutSuffix(f.value, "$"); ok {
 		f.value, f.exact = v, true
 	}
@@ -155,15 +176,22 @@ func matches(hosts []model.Host, q Query) []scored {
 
 func match(h model.Host, q Query) (rank, bool) {
 	for _, f := range q.filters {
-		if !filterMatches(h, f) {
+		if filterMatches(h, f) == f.neg {
 			return rank{}, false
 		}
 	}
 	var total rank
-	if len(q.terms) == 0 {
+	if len(q.terms) == 0 && len(q.notTerms) == 0 {
 		return total, true
 	}
 	hay := haystack(h)
+	for _, t := range q.notTerms {
+		for _, f := range hay {
+			if strings.Contains(f.text, t) {
+				return rank{}, false
+			}
+		}
+	}
 	for _, t := range q.terms {
 		r, ok := termRank(hay, t)
 		if !ok {
@@ -339,7 +367,7 @@ func oneEditApart(a, b []rune) bool {
 type builtinKey struct {
 	name    string
 	aliases []string
-	// enumerated keys match whole values; the others match substrings.
+	// enumerated keys have a closed set of values, which Complete lists.
 	enumerated  bool
 	highlightIn Field
 	// values are a Host's raw values for the key.
@@ -391,11 +419,14 @@ func lookupBuiltin(key string) (builtinKey, bool) {
 }
 
 // span is where the Filter term's value matches in value, as a rune offset and
-// length: the whole value for an exact or enumerated key, else the first
-// substring occurrence. value is already folded.
+// length: the whole value for an exact term, else the first
+// substring occurrence. An any-value term spans the whole value, but an empty
+// value is no value and it matches nothing. value is already folded.
 func (f filter) span(value string) (at, n int, ok bool) {
-	b, isBuiltin := lookupBuiltin(f.key)
-	if f.exact || (isBuiltin && b.enumerated) {
+	if f.anyValue {
+		return 0, utf8.RuneCountInString(value), value != ""
+	}
+	if f.exact {
 		return 0, utf8.RuneCountInString(value), value == f.value
 	}
 	i := strings.Index(value, f.value)
@@ -491,8 +522,8 @@ func RowField(label string, values []string) Field {
 // field f. A fuzzy term marks its first substring occurrence; failing that, and
 // only in a Host name (NameField), the first greedy subsequence match, as Run
 // scores it. A Filter term marks the part of the value it matched, only in a
-// field its key applies to: the whole value for an exact match, the substring
-// otherwise. Keys are never marked.
+// field its key applies to: the whole value for an exact match or an any-value
+// term, the substring otherwise. Keys are never marked.
 func (q Query) Highlight(text string, f Field) []bool {
 	if f.vals != "" {
 		if vals := strings.Split(f.vals, "\x00"); strings.Join(vals, ", ") == text {
@@ -536,7 +567,7 @@ func (q Query) Highlight(text string, f Field) []bool {
 		}
 	}
 	for _, flt := range q.filters {
-		if !f.applies(flt) {
+		if flt.neg || !f.applies(flt) {
 			continue
 		}
 		if at, n, ok := flt.span(fold(text)); ok {
@@ -570,6 +601,28 @@ func indexRunes(hay, needle []rune) int {
 		}
 	}
 	return -1
+}
+
+// DoubleNegation is a term that starts "!!". Negation does not nest, so Parse
+// ignores the term rather than read it as the key or text "!x".
+type DoubleNegation struct {
+	Term string
+}
+
+// Message is the one wording of a double negation, shown the way an
+// UnknownKey's is.
+func (d DoubleNegation) Message() string {
+	return fmt.Sprintf("double negation %q: use a single \"!\"", d.Term)
+}
+
+// DoubleNegations lists the terms of q that start "!!", each once, in query
+// order.
+func (q Query) DoubleNegations() []DoubleNegation {
+	out := make([]DoubleNegation, len(q.doubleNegations))
+	for i, t := range q.doubleNegations {
+		out[i] = DoubleNegation{Term: t}
+	}
+	return out
 }
 
 // UnknownKey is a Filter term key that no built-in key or row label of

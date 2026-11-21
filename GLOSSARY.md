@@ -152,8 +152,12 @@ One whitespace-delimited piece of a Query. Every Term is either a Filter term or
 _Avoid_: Token, word, keyword
 
 **Filter term**:
-A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Its key is a Built-in key or else the key of a Tile row; how the separators and keys are read is in docs/usage.md. A Term with a field but no value yet (`env:`) constrains nothing.
+A Term that names a field and a value (`env:prod`, `policy_name:countercache`) and keeps only Hosts whose field holds that value. Its key is a Built-in key or else the key of a Tile row; how the separators and keys are read is in docs/usage.md. A Term with a field but no value yet (`env:`) constrains nothing. The value `*` alone matches any value of the field, so `env:*` keeps Hosts that have an `env` row; `env:*$` is the exact value `*`, for a row that holds a literal `*`.
 _Avoid_: Filter (alone; it collides with Exclusion), facet
+
+**Negation**:
+A leading `!` on a Term (`!env:prod`, `!web`) that keeps only the Hosts the Term would not. It is whole-host: a Host is dropped if any of its Source tiles has a matching row, so every Host is in exactly one of a Filter term and its negation. A negated Free term matches by plain substring while a Free term also tolerates a near-miss, so a Host can satisfy both `wb1` and `!wb1`. `!env:*` finds Hosts with no `env` row at all, and `!source:gcp$` Hosts with no tile whose Source is `gcp`. A `!` with nothing after it constrains nothing, and Negation does not nest: a Term that starts `!!` constrains nothing and is reported. Not an Exclusion, which drops Observations during Sync.
+_Avoid_: NOT filter, null filter, inverse
 
 **Built-in key**:
 A Filter term key that addresses a part of every Host rather than a Tile row: `name`, `source` or `addr` (`address` and `ip` are aliases of `addr`). It wins over a Tile row of the same label, which a Filter term then cannot reach, though it still draws and a Free term still finds it.
@@ -252,7 +256,7 @@ The warning line above the Key hints, such as the Stale warning. It is absent wh
 _Avoid_: Status bar, banner, warning bar
 
 **Choice**:
-A Filter term key or value the Picker offers for the Term at the Caret when the user presses Tab, with the number of Hosts that have it and are kept by the rest of the Query, every Term but the one being completed (`search.Completion` in code). Not the shell's Completion, which offers subcommands, flags and names.
+A Filter term key or value the Picker offers for the Term at the Caret when the user presses Tab, with the number of Hosts that have it and are kept by the rest of the Query, every Term but the one being completed (`search.Completion` in code). A value Choice is exact: its Term ends in `$`, so it keeps the Hosts its count is of; the box draws the value without the `$`, which appears in the Query once the Choice is taken. A key Choice is a stepping stone: taking it reopens the box on that key's values, so its count says how many Hosts have the key (how many lack it, for a negated Term) but the Choice preview is not that list. `*` is never offered, it only matters when typed; a row holding a literal `*` is the value Choice `key:*$`, drawn with its `$`. Not the shell's Completion, which offers subcommands, flags and names.
 _Avoid_: Suggestion, completion (the shell feature's name), autocomplete (as the noun; it is the `picker_autocomplete` setting name only)
 
 **Empty Choice**:
@@ -264,7 +268,7 @@ The grid of Choices drawn under the Query line. Closed by Esc, a Caret move, or 
 _Avoid_: Dropdown, popup
 
 **Choice preview**:
-The Host list, Highlight, Host detail and Match count drawn for the Query with the Completion box's selected Choice in place of the Term, while the box is open. Not the Host detail, which describes the Selection.
+The Host list, Highlight, Host detail and Match count drawn for the Query with the Completion box's selected Choice in place of the Term, while the box is open. A value Choice is exact, so the Host list is the one accepting it leaves. Not the Host detail, which describes the Selection.
 _Avoid_: Live filter
 
 **Theme modal**:

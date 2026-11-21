@@ -13,9 +13,9 @@ import (
 
 // The Picker hint words an unknown key the way search does, which is also the
 // wording of the stderr line.
-func TestUnknownKeyHintUsesTheSearchMessage(t *testing.T) {
+func TestQueryHintUsesTheSearchMessageForAnUnknownKey(t *testing.T) {
 	hosts := []model.Host{{Name: "a", Sources: modeltest.LabelSources("chef-policy=x")}}
-	hint := unknownKeyHinter(hosts)
+	hint := queryHinter(hosts)
 	if got, want := hint("chef-polcy:x"), `unknown filter key "chef-polcy" (did you mean "chef-policy"?)`; got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}
@@ -24,6 +24,18 @@ func TestUnknownKeyHintUsesTheSearchMessage(t *testing.T) {
 	}
 	if got := hint("name:a"); got != "" {
 		t.Errorf("hint for a known key = %q, want none", got)
+	}
+}
+
+// A double negation is hinted too, before any unknown key.
+func TestQueryHintReportsADoubleNegation(t *testing.T) {
+	hosts := []model.Host{{Name: "a", Sources: modeltest.LabelSources("chef-policy=x")}}
+	hint := queryHinter(hosts)
+	if got, want := hint("zz:1 !!web"), `double negation "!!web": use a single "!"`; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+	if got, want := hint("!!chef-policy:x"), `double negation "!!chef-policy:x": use a single "!"`; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
 	}
 }
 

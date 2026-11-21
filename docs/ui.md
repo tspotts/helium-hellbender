@@ -278,7 +278,7 @@ With `picker_autocomplete` on (the default), Tab completes the Filter term befor
 | `region:` or `region=` | every value of that key |
 | `region:e` | values starting with `e`, then values containing it |
 
-Matching ignores case, and the key and separator stay as typed. A value that is already whole, or contains whitespace, is not offered. Keys are `name`, `source` and `addr`, row label keys; values are found the way Search finds the key, so `policy_name:` offers the values of the row `policy_name`. `name` and `addr` offer no values; `source` offers Source names and types. Each choice shows how many Hosts have it **and** are kept by the rest of the Query (every Term except the one being completed, wherever the Caret is), most common first. With `env:prod` typed, `region:` counts only the `env:prod` Hosts. A choice no kept Host has is an Empty Choice; `picker_empty_choices` sets how it is shown (see [configuration.md](configuration.md)). Selecting one works as for any choice, and its Host list preview is empty.
+Matching ignores case, and the key and separator stay as typed. A value choice is drawn without its closing `$`, but taking it puts `$` in the Query (`region:us-east4$`), so it keeps exactly the Hosts its count is of: `policy_group:prod$` does not keep `preprod`. The one choice drawn with its `$` is the literal value `*` (`region:*$`), which would otherwise read as the any-value term. Delete the `$` to match as a substring. A value that itself ends in `$` is offered with one more (`price$` becomes `price$$`, which the parser reads as the value `price$`). A value that is already whole, or contains whitespace, is not offered. A negated key (`!reg`) completes like a positive one, to `!region:` and then its values, and `*` is never offered: type `!region:*` to find Hosts without a `region`. Keys are `name`, `source` and `addr`, row label keys; values are found the way Search finds the key, so `policy_name:` offers the values of the row `policy_name`. `name` and `addr` offer no values; `source` offers Source names and types. Each choice shows how many Hosts have it **and** are kept by the rest of the Query (every Term except the one being completed, wherever the Caret is), most common first. With `env:prod` typed, `region:` counts only the `env:prod` Hosts. A choice no kept Host has is an Empty Choice; `picker_empty_choices` sets how it is shown (see [configuration.md](configuration.md)). Selecting one works as for any choice, and its Host list preview is empty.
 
 | `picker_empty_choices` | Empty Choices in the box |
 | --- | --- |
@@ -297,11 +297,11 @@ The setting only matters while `picker_autocomplete` is on; with it off there is
 | State | Key | Effect |
 | --- | --- | --- |
 | box closed | Shift-Tab | nothing |
-| box closed | Tab | no choices: nothing. One choice: take it. Several: grow the term to what they all share (`reg` becomes `region`; `region:` and `region=` are not grown), then open the box |
+| box closed | Tab | no choices: nothing. One choice: take it. Several: grow the term to what they all share (`reg` becomes `region`; `region:` and `region=` are not grown, and the `$` of a value choice is never part of what they share), then open the box |
 | box open | Tab, Down (Ctrl-N) / Shift-Tab, Up (Ctrl-P) | next / previous choice, wrapping |
 | box open | Right / Left | next / previous column, same row (the last choice of a shorter column) |
 | box open | PgDn / PgUp | a page of 18 choices; does not page the Host list |
-| box open | Enter | take the choice: a key becomes `region:` and the box reopens on its values; a value gets a trailing space |
+| box open | Enter | take the choice: a key becomes `region:` and the box reopens on its values; a value, which ends in `$`, gets a trailing space |
 | box open | Esc | close the box (a second Esc cancels the Picker) |
 | box open | type, Backspace | edit the Query; the box narrows in place and selects its first choice |
 | box open | any other Caret move (Home, Alt-Left, Ctrl-A, ...) | close the box; a key that moves nothing, such as Home at the start, leaves it open |
