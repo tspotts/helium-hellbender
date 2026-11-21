@@ -63,7 +63,7 @@ func TestANegatedKeyCompletesAndOffersItsValues(t *testing.T) {
 		t.Fatalf("!regiona: Query=%q open=%v", m.Query, m.complete.open)
 	}
 	m = press(completing(hs, "!reg"), KeyTab)
-	if !m.complete.open || len(m.complete.cands) < 2 || m.Query != "!reg" {
+	if !m.complete.open || len(m.complete.cands) < 2 || m.Query != "!region" {
 		t.Fatalf("!reg: open=%v Query=%q choices=%v", m.complete.open, m.Query, choices(m))
 	}
 	for _, c := range choices(m) {
