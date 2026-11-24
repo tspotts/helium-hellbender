@@ -149,7 +149,9 @@ Every Source takes `name` (required, unique), `type` (`inventory`, `gcp`, `chef`
 
 `hh` reads only the environment variables `GOOGLE_APPLICATION_CREDENTIALS` and `CLOUDSDK_CONFIG` for GCP.
 
-**`chef`** queries the Chef Server API itself (a signed partial search over HTTPS): no tool needs to be installed. Every key is optional when a `~/.chef/credentials` profile supplies the credentials.
+**`chef`** queries the Chef Server API itself (a signed partial search over HTTPS): no tool needs to be installed, but Chef credentials are required to authenticate API requests. `hh` signs requests using your RSA private key and sends them directly to the Chef Server. Every key is optional when a `~/.chef/credentials` profile supplies the credentials.
+
+**Getting Chef credentials at Etsy:** Follow the instructions at [Using knife](https://docs.etsycloud.com/chef-docs/how-tos/using-knife/) to obtain your Chef credentials (`.pem` key from 1Password and configuration details). You'll need these to authenticate with the Chef Server.
 
 | Key | Meaning |
 | --- | --- |
