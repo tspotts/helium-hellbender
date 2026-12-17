@@ -34,7 +34,7 @@ func inventory(id, zone, updated string, pkgs map[string]string) map[string]any 
 	items := map[string]any{}
 	for name, ver := range pkgs {
 		items["pkg-"+name] = map[string]any{
-			"id": "pkg-" + name, "originType": "INSTALLED_PACKAGE",
+			"id": "pkg-" + name, "originType": "INVENTORY_REPORT", "type": "INSTALLED_PACKAGE",
 			"installedPackage": map[string]any{"aptPackage": map[string]any{
 				"packageName": name, "architecture": "amd64", "version": ver,
 			}},
@@ -355,5 +355,91 @@ func TestOSConfigServerErrorFailsTheWholeScope(t *testing.T) {
 	sc := res.Scopes[0]
 	if sc.Status != model.StatusFailed || len(sc.Observations) != 0 {
 		t.Errorf("scope = %+v, want failed with no Observations", sc)
+	}
+}
+
+// A package installed twice (multi-arch apt, several kernels) is stored with
+// the same version on every Sync, not whichever the map range met last.
+func TestADuplicatedPackageKeepsTheGreatestVersionEveryTime(t *testing.T) {
+	for range 20 {
+		f := newFake(t)
+		f.json(instancesPath("proj-a"), 200, map[string]any{
+			"items": zoneItems("us-central1-a", instanceWithID("db-1", "111", "us-central1-a", "10.0.0.5")),
+		})
+		inv := inventory("111", "us-central1-a", "2026-12-17T18:00:00Z", map[string]string{"kernel": "5.14.0-1"})
+		inv["items"].(map[string]any)["pkg-kernel-2"] = map[string]any{
+			"id": "pkg-kernel-2", "originType": "INVENTORY_REPORT", "type": "INSTALLED_PACKAGE",
+			"installedPackage": map[string]any{"aptPackage": map[string]any{
+				"packageName": "kernel", "architecture": "amd64", "version": "5.14.0-2",
+			}},
+		}
+		f.json(inventoriesPath("proj-a", "us-central1-a"), 200, map[string]any{"inventories": []any{inv}})
+
+		res := fetch(t, gcp.Options{Projects: []string{"proj-a"}, InventoryPackages: []string{"kernel*"}}, f.client())
+
+		if got := rowsOf(res.Scopes[0].Observations[0])["Software/kernel"]; got != "5.14.0-2" {
+			t.Fatalf("kernel = %q, want 5.14.0-2", got)
+		}
+	}
+}
+
+// One zone that OS Config denies costs only that zone its Software rows.
+func TestOSConfigDeniedInOneZoneKeepsTheOtherZonesInventory(t *testing.T) {
+	f := newFake(t)
+	f.json(instancesPath("proj-a"), 200, map[string]any{
+		"items": map[string]any{
+			"zones/us-central1-a": map[string]any{"instances": []any{instanceWithID("db-1", "111", "us-central1-a", "10.0.0.5")}},
+			"zones/us-central1-b": map[string]any{"instances": []any{instanceWithID("db-2", "222", "us-central1-b", "10.0.0.6")}},
+		},
+	})
+	f.json(inventoriesPath("proj-a", "us-central1-a"), 200, map[string]any{
+		"inventories": []any{inventory("111", "us-central1-a", "2026-12-17T18:00:00Z", map[string]string{"mysql-server": "8.0.36"})},
+	})
+	// UNVERIFIED: a guessed OS Config 404 body, in the standard Google envelope.
+	f.json(inventoriesPath("proj-a", "us-central1-b"), 404,
+		map[string]any{"error": map[string]any{"code": 404, "message": "not found"}})
+
+	res := fetch(t, gcp.Options{Projects: []string{"proj-a"}, InventoryPackages: []string{"mysql*"}}, f.client())
+
+	sc := res.Scopes[0]
+	got := map[string]string{}
+	for _, o := range sc.Observations {
+		got[strings.SplitN(o.Name, ".", 2)[0]] = rowsOf(o)["Software/mysql-server"]
+	}
+	if want := map[string]string{"db-1": "8.0.36", "db-2": ""}; !reflect.DeepEqual(got, want) {
+		t.Errorf("mysql-server by host = %v, want %v", got, want)
+	}
+	if len(sc.Warnings) != 1 || !strings.Contains(sc.Warnings[0], "zone us-central1-b") {
+		t.Errorf("warnings = %q, want one naming zone us-central1-b", sc.Warnings)
+	}
+}
+
+// The denial text names OS Config, never Compute.
+func TestOSConfigDisabledWarningNamesOSConfig(t *testing.T) {
+	f := newFake(t)
+	f.json(instancesPath("proj-a"), 200, map[string]any{
+		"items": zoneItems("us-central1-a", instanceWithID("db-1", "111", "us-central1-a", "10.0.0.5")),
+	})
+	// UNVERIFIED: a guessed OS Config disabled-API body, in the standard envelope.
+	f.json(inventoriesPath("proj-a", "us-central1-a"), 403, map[string]any{"error": map[string]any{
+		"code": 403, "message": "OS Config API has not been used",
+		"errors": []any{map[string]any{"reason": "accessNotConfigured"}},
+	}})
+
+	res := fetch(t, gcp.Options{Projects: []string{"proj-a"}, InventoryPackages: []string{"mysql*"}}, f.client())
+
+	w := strings.Join(res.Scopes[0].Warnings, "\n")
+	if !strings.Contains(w, "OS Config API is disabled") || strings.Contains(w, "Compute") {
+		t.Errorf("warnings = %q", w)
+	}
+}
+
+// A Sample keeps every package, including a name `*` would not match.
+func TestAllPackagesKeepsANameWithASlash(t *testing.T) {
+	sampled := map[string]any{"inventory": map[string]any{"packages": map[string]any{"Foo / Bar": "1.0"}}}
+	got := gcp.KeepInventory(map[string]any{}, sampled, []string{gcp.AllPackages}).(map[string]any)
+	pkgs := got["inventory"].(map[string]any)["packages"].(map[string]any)
+	if pkgs["Foo / Bar"] != "1.0" {
+		t.Errorf("packages = %v", pkgs)
 	}
 }

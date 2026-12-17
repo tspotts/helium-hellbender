@@ -339,12 +339,26 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 	unreachable := map[string]bool{}
 	fields := opts.Fields
 	if len(opts.InventoryPackages) > 0 {
-		fields = withJoinFields(fields)
+		fields = WithJoinFields(fields)
 	}
 	type found struct {
 		zone string
 		in   map[string]any
 	}
+	cov := opts.Engine.NewCoverage()
+	render := func(in map[string]any) error {
+		o, err := cov.Render(in)
+		if err != nil {
+			name, _ := in["name"].(string)
+			return fmt.Errorf("instance %s: %w", name, err)
+		}
+		o.Source, o.Scope, o.Project = source, project, project
+		sr.Observations = append(sr.Observations, o)
+		return nil
+	}
+	// Only a Source with a Software inventory holds the raw instances until the
+	// last page, because the join needs their zones. Any other renders each page
+	// at once and keeps just the Observations.
 	var instances []found
 	// finish runs once every page is read: a partial answer fails the Scope,
 	// then the Software inventory is joined on, then each instance is rendered.
@@ -378,9 +392,8 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 						// ADR 0016: OS Config is off or not allowed for this
 						// project. The Compute data is complete, so the Scope
 						// still syncs, without Software rows.
-						warnings = append(warnings, fmt.Sprintf("no Software inventory for project %s: %v", project, err))
-						byID = nil
-						break
+						warnings = append(warnings, fmt.Sprintf("no Software inventory for project %s, zone %s: %s", project, z, osconfigDenial(err)))
+						continue
 					}
 					return failed(fmt.Errorf("OS Config inventories in %s: %w", z, err))
 				}
@@ -396,15 +409,10 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 				}
 			}
 		}
-		cov := opts.Engine.NewCoverage()
 		for _, f := range instances {
-			o, err := cov.Render(f.in)
-			if err != nil {
-				name, _ := f.in["name"].(string)
-				return failed(fmt.Errorf("instance %s: %w", name, err))
+			if err := render(f.in); err != nil {
+				return failed(err)
 			}
-			o.Source, o.Scope, o.Project = source, project, project
-			sr.Observations = append(sr.Observations, o)
 		}
 		sr.Warnings = append(cov.Warnings(), warnings...)
 		return sr
@@ -431,6 +439,12 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 		sort.Strings(zones)
 		for _, z := range zones {
 			for _, in := range page.Items[z].Instances {
+				if len(opts.InventoryPackages) == 0 {
+					if err := render(in); err != nil {
+						return failed(err)
+					}
+					continue
+				}
 				instances = append(instances, found{zone: lastSegment(z), in: in})
 			}
 		}
@@ -552,7 +566,16 @@ func (e apiError) hasReason(reasons ...string) bool {
 // being called "no access": it may be rate limiting or a disabled API.
 func classify(status int, body []byte) (rateLimited bool, err error) {
 	rateLimited, err = classifyBody(status, body)
-	return rateLimited, &statusError{Status: status, RateLimited: rateLimited, err: err}
+	var ae apiError
+	_ = json.Unmarshal(body, &ae)
+	msg := ae.Error.Message
+	if msg == "" {
+		msg = strings.TrimSpace(string(body))
+	}
+	return rateLimited, &statusError{
+		Status: status, RateLimited: rateLimited, err: err, Message: msg,
+		APIDisabled: status == http.StatusForbidden && ae.hasReason("accessNotConfigured", "SERVICE_DISABLED"),
+	}
 }
 
 // statusError is a non-200 answer. It keeps the HTTP status so a caller can
@@ -560,6 +583,11 @@ func classify(status int, body []byte) (rateLimited bool, err error) {
 type statusError struct {
 	Status      int
 	RateLimited bool
+	// APIDisabled is a 403 that says the API is off for the project, and Message
+	// is the API's own text. classifyBody's wording names Compute, so a caller of
+	// another API words its own error from these.
+	APIDisabled bool
+	Message     string
 	err         error
 }
 

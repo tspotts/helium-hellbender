@@ -84,7 +84,11 @@ var adapters = map[string]adapter{
 type gcpAdapter struct{ plainView }
 
 func (gcpAdapter) checkView(src config.Source, data any) any {
-	return gcp.KeepInventory(gcp.Project(data, src.GCPFields()), data, src.InventoryPackages)
+	fields := src.GCPFields()
+	if len(src.InventoryPackages) > 0 {
+		fields = gcp.WithJoinFields(fields) // Sync reads id and zone too
+	}
+	return gcp.KeepInventory(gcp.Project(data, fields), data, src.InventoryPackages)
 }
 
 func (gcpAdapter) pathStyle() sample.Style { return sample.Slashed }

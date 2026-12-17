@@ -3,9 +3,11 @@ package gcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"path"
+	"sort"
 	"strings"
 	"time"
 )
@@ -16,9 +18,9 @@ import (
 // instances (a wildcard location is UNIMPLEMENTED), and hands each instance's
 // to the Templates as .inventory.
 
-// withJoinFields adds the two Request fields the inventory joins on: the
+// WithJoinFields adds the two Request fields the inventory joins on: the
 // instance id, and the zone the call is made for.
-func withJoinFields(fields []string) []string {
+func WithJoinFields(fields []string) []string {
 	if len(fields) == 0 {
 		return fields // whole instances already carry both
 	}
@@ -130,10 +132,21 @@ func (c *Client) softwareInventories(ctx context.Context, project, zone string, 
 				continue
 			}
 			pkgs := map[string]any{}
-			for _, item := range inv.Items {
-				for _, pkg := range item.InstalledPackage {
+			// Items is a map: read it in key order, and where one name is
+			// installed more than once (multi-arch apt, several kernels) keep the
+			// greatest version, so a Sync always stores the same one.
+			keys := make([]string, 0, len(inv.Items))
+			for k := range inv.Items {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				for _, pkg := range inv.Items[k].InstalledPackage {
 					name, ver := packageNameVersion(pkg)
-					if name != "" && matchesAny(opts.InventoryPackages, name) {
+					if name == "" || !matchesAny(opts.InventoryPackages, name) {
+						continue
+					}
+					if have, ok := pkgs[name].(string); !ok || ver > have {
 						pkgs[name] = ver
 					}
 				}
@@ -181,8 +194,28 @@ func packageNameVersion(pkg map[string]any) (name, version string) {
 	return str("packageName", "displayName"), str("version", "displayVersion")
 }
 
+// AllPackages is a glob list entry, for a Sample, that keeps every package. It
+// is not a path.Match pattern: `*` never matches a `/` in a name.
+const AllPackages = "\x00all"
+
+// osconfigDenial words a denial for OS Config; classify's text names Compute.
+func osconfigDenial(err error) string {
+	var se *statusError
+	if !errors.As(err, &se) {
+		return err.Error()
+	}
+	if se.APIDisabled {
+		return fmt.Sprintf("OS Config API is disabled for the project (HTTP %d): %s", se.Status, se.Message)
+	}
+	return fmt.Sprintf("OS Config answered HTTP %d: %s", se.Status, se.Message)
+}
+
+// matchesAny reports whether name matches one of the globs (path.Match syntax).
 func matchesAny(globs []string, name string) bool {
 	for _, g := range globs {
+		if g == AllPackages {
+			return true
+		}
 		if ok, _ := path.Match(g, name); ok {
 			return true
 		}

@@ -12,7 +12,7 @@ import (
 func osconfigInventories(id, zone string, pkgs map[string]string) string {
 	var items []string
 	for name, ver := range pkgs {
-		items = append(items, fmt.Sprintf(`"pkg-%s":{"id":"pkg-%s","originType":"INSTALLED_PACKAGE","installedPackage":{"aptPackage":{"packageName":%q,"architecture":"amd64","version":%q}}}`, name, name, name, ver))
+		items = append(items, fmt.Sprintf(`"pkg-%s":{"id":"pkg-%s","originType":"INVENTORY_REPORT","type":"INSTALLED_PACKAGE","installedPackage":{"aptPackage":{"packageName":%q,"architecture":"amd64","version":%q}}}`, name, name, name, ver))
 	}
 	return fmt.Sprintf(`{"inventories":[{"name":"projects/559529123267/locations/%s/instances/%s/inventory","updateTime":"2026-12-17T18:02:59.673187Z","osInfo":{"longName":"Ubuntu 26.04.1 LTS","version":"26.04"},"items":{%s}}]}`,
 		zone, id, strings.Join(items, ","))
@@ -86,6 +86,8 @@ func TestGCPSyncReadsTheSoftwareInventoryAndSearchFindsAVersion(t *testing.T) {
 func TestGCPSyncWarnsWhenOSConfigIsDeniedAndKeepsTheHosts(t *testing.T) {
 	t.Parallel()
 	e, f := inventoryEnv(t)
+	// UNVERIFIED: a guessed OS Config error body, in the shape of Google's
+	// standard error envelope; no recording of a disabled OS Config API exists.
 	f.osconfig = map[string]osconfigReply{
 		"proj-a/us-c1-a": {403, `{"error":{"code":403,"message":"OS Config API has not been used in project","errors":[{"reason":"accessNotConfigured"}]}}`},
 	}
@@ -95,7 +97,11 @@ func TestGCPSyncWarnsWhenOSConfigIsDeniedAndKeepsTheHosts(t *testing.T) {
 		t.Fatalf("sync exit = %d, want 0: %+v", r.code, r)
 	}
 	contains(t, r.stdout, "gcp: ok (1 scopes, 2 hosts)")
-	contains(t, r.stdout+r.stderr, "no Software inventory for project proj-a")
+	contains(t, r.stdout+r.stderr, "no Software inventory for project proj-a, zone us-c1-a")
+	contains(t, r.stdout+r.stderr, "OS Config API is disabled")
+	if strings.Contains(r.stdout+r.stderr, "Compute Engine API") {
+		t.Errorf("the warning must not blame Compute: %s%s", r.stdout, r.stderr)
+	}
 }
 
 // Anything but a denial fails the Scope and the Cache keeps what it had.
@@ -106,6 +112,7 @@ func TestGCPSyncFailsTheScopeWhenOSConfigErrors(t *testing.T) {
 		t.Fatalf("first sync: %+v", r)
 	}
 	f.mu.Lock()
+	// UNVERIFIED: a guessed 500 body, in the standard Google error envelope.
 	f.osconfig = map[string]osconfigReply{"proj-a/us-c1-a": {500, `{"error":{"code":500,"message":"backend error"}}`}}
 	f.mu.Unlock()
 
