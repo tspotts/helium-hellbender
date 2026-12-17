@@ -99,6 +99,10 @@ _Avoid_: IP (an Address can be a name), endpoint, ssh target
 A `key=value` marker on a GCP instance, as GCP's own API returns it. `hh` stores no Labels of its own: the Example config's GCP entry shows them as a Row group of rows, one `key=value` line each, and a Filter term matches one by its key and value like any other row.
 _Avoid_: Tag
 
+**Software inventory**:
+A GCP instance's operating system and installed packages, as the OS Config agent on it reports them. The GCP Source fetches it with the instance and shows it in the same Source tile; it is not a Source of its own. Only the packages the user names are kept, so the Cache never holds a whole package list. An instance whose agent has not reported has none, and that is not an error.
+_Avoid_: Inventory (the Ansible Source type), OS inventory, SBOM, Software
+
 **Exclusion**:
 A Source's list of name patterns. An Observation whose name matches one is dropped during Sync and never reaches the Cache. It applies to that Source only, so the Host can still appear through another Source's Observation.
 _Avoid_: Filter, blacklist, ignore list
