@@ -30,6 +30,10 @@ type Options struct {
 	Exclude       []string // globs on project IDs, applied after Include
 	Workers       int      // concurrent projects; 0 means defaultWorkers
 	QuotaProject  string
+	// InventoryPackages, when set, turns on the Software inventory: package-name
+	// globs naming the packages kept from each instance's OS Config inventory
+	// (ADR 0016).
+	InventoryPackages []string
 	// Due, when set, limits the fetch to Scopes it accepts; the others are
 	// not fetched, but still count as existing. Project enumeration itself
 	// runs unless SkipEnumeration is set: it is how the set of Scopes is known.
