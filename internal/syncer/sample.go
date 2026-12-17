@@ -104,11 +104,17 @@ func captured(c *engine.Capture, results []model.ScopeResult) SampleResult {
 
 func (gcpAdapter) sample(src config.Source, req SampleRequest, e *engine.Engine) (SampleResult, error) {
 	ce, c := e.Capturing()
+	// A Sample keeps every package, so `hh config check` can apply the globs.
+	var allPackages []string
+	if len(src.InventoryPackages) > 0 {
+		allPackages = []string{gcp.AllPackages}
+	}
 	res := gcp.Fetch(context.Background(), src.Name, gcp.Options{
 		Projects: src.Projects, Folders: src.Folders, Organizations: src.Organizations,
 		Include: src.Include, Exclude: src.Exclude, QuotaProject: src.QuotaProject,
 		Workers: src.Workers, Engine: ce, // no Fields: whole instances
-		Due: req.scopeDue(),
+		InventoryPackages: allPackages,
+		Due:               req.scopeDue(),
 	}, gcp.NewClient())
 	return captured(c, res.Scopes), nil
 }

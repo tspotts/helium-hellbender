@@ -30,6 +30,10 @@ type Options struct {
 	Exclude       []string // globs on project IDs, applied after Include
 	Workers       int      // concurrent projects; 0 means defaultWorkers
 	QuotaProject  string
+	// InventoryPackages, when set, turns on the Software inventory: package-name
+	// globs naming the packages kept from each instance's OS Config inventory
+	// (ADR 0016).
+	InventoryPackages []string
 	// Due, when set, limits the fetch to Scopes it accepts; the others are
 	// not fetched, but still count as existing. Project enumeration itself
 	// runs unless SkipEnumeration is set: it is how the set of Scopes is known.
@@ -50,9 +54,17 @@ type Options struct {
 }
 
 const (
-	computeHost = "https://compute.googleapis.com"
-	crmHost     = "https://cloudresourcemanager.googleapis.com"
+	computeHost  = "https://compute.googleapis.com"
+	crmHost      = "https://cloudresourcemanager.googleapis.com"
+	osconfigHost = "https://osconfig.googleapis.com"
 )
+
+func (c *Client) osconfigBase() string {
+	if c.Endpoint != "" {
+		return c.Endpoint
+	}
+	return osconfigHost
+}
 
 func (c *Client) computeBase() string {
 	if c.Endpoint != "" {
@@ -325,7 +337,31 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 	base := c.computeBase() + "/compute/v1/projects/" + url.PathEscape(project) + "/aggregated/instances"
 	token := ""
 	unreachable := map[string]bool{}
+	fields := opts.Fields
+	if len(opts.InventoryPackages) > 0 {
+		fields = WithJoinFields(fields)
+	}
+	type found struct {
+		zone string
+		in   map[string]any
+	}
 	cov := opts.Engine.NewCoverage()
+	render := func(in map[string]any) error {
+		o, err := cov.Render(in)
+		if err != nil {
+			name, _ := in["name"].(string)
+			return fmt.Errorf("instance %s: %w", name, err)
+		}
+		o.Source, o.Scope, o.Project = source, project, project
+		sr.Observations = append(sr.Observations, o)
+		return nil
+	}
+	// Only a Source with a Software inventory holds the raw instances until the
+	// last page, because the join needs their zones. Any other renders each page
+	// at once and keeps just the Observations.
+	var instances []found
+	// finish runs once every page is read: a partial answer fails the Scope,
+	// then the Software inventory is joined on, then each instance is rendered.
 	finish := func() model.ScopeResult {
 		if len(unreachable) > 0 {
 			// A partial answer fails the whole Scope: the Observations of the
@@ -337,7 +373,48 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 			sort.Strings(zones)
 			return failed(fmt.Errorf("zones unreachable: %s", strings.Join(zones, ", ")))
 		}
-		sr.Warnings = cov.Warnings()
+		var warnings []string
+		if len(opts.InventoryPackages) > 0 {
+			zoneSet := map[string]bool{}
+			for _, f := range instances {
+				zoneSet[f.zone] = true
+			}
+			zones := make([]string, 0, len(zoneSet))
+			for z := range zoneSet {
+				zones = append(zones, z)
+			}
+			sort.Strings(zones)
+			byID := map[string]map[string]any{}
+			for _, z := range zones {
+				inv, err := c.softwareInventories(ctx, project, z, opts)
+				if err != nil {
+					if denied(err) {
+						// ADR 0016: OS Config is off or not allowed for this
+						// project. The Compute data is complete, so the Scope
+						// still syncs, without Software rows.
+						warnings = append(warnings, fmt.Sprintf("no Software inventory for project %s, zone %s: %s", project, z, osconfigDenial(err)))
+						continue
+					}
+					return failed(fmt.Errorf("OS Config inventories in %s: %w", z, err))
+				}
+				for id, v := range inv {
+					byID[id] = v
+				}
+			}
+			for _, f := range instances {
+				if id := f.in["id"]; id != nil {
+					if v := byID[fmt.Sprint(id)]; v != nil {
+						f.in["inventory"] = v
+					}
+				}
+			}
+		}
+		for _, f := range instances {
+			if err := render(f.in); err != nil {
+				return failed(err)
+			}
+		}
+		sr.Warnings = append(cov.Warnings(), warnings...)
 		return sr
 	}
 	for {
@@ -345,7 +422,7 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 		q.Set("filter", `status="RUNNING"`)
 		q.Set("maxResults", "500")
 		q.Set("returnPartialSuccess", "true")
-		if f := pageFields(opts.Fields); f != "" {
+		if f := pageFields(fields); f != "" {
 			q.Set("fields", f)
 		}
 		if token != "" {
@@ -362,13 +439,13 @@ func fetchProject(ctx context.Context, source, project string, opts Options, c *
 		sort.Strings(zones)
 		for _, z := range zones {
 			for _, in := range page.Items[z].Instances {
-				o, err := cov.Render(in)
-				if err != nil {
-					name, _ := in["name"].(string)
-					return failed(fmt.Errorf("instance %s: %w", name, err))
+				if len(opts.InventoryPackages) == 0 {
+					if err := render(in); err != nil {
+						return failed(err)
+					}
+					continue
 				}
-				o.Source, o.Scope, o.Project = source, project, project
-				sr.Observations = append(sr.Observations, o)
+				instances = append(instances, found{zone: lastSegment(z), in: in})
 			}
 		}
 		for _, u := range page.Unreachables {
@@ -488,6 +565,36 @@ func (e apiError) hasReason(reasons ...string) bool {
 // classify turns a non-200 response into an error. A 403 is inspected before
 // being called "no access": it may be rate limiting or a disabled API.
 func classify(status int, body []byte) (rateLimited bool, err error) {
+	rateLimited, err = classifyBody(status, body)
+	var ae apiError
+	_ = json.Unmarshal(body, &ae)
+	msg := ae.Error.Message
+	if msg == "" {
+		msg = strings.TrimSpace(string(body))
+	}
+	return rateLimited, &statusError{
+		Status: status, RateLimited: rateLimited, err: err, Message: msg,
+		APIDisabled: status == http.StatusForbidden && ae.hasReason("accessNotConfigured", "SERVICE_DISABLED"),
+	}
+}
+
+// statusError is a non-200 answer. It keeps the HTTP status so a caller can
+// tell a denial (403, 404) from every other failure; its text is the same.
+type statusError struct {
+	Status      int
+	RateLimited bool
+	// APIDisabled is a 403 that says the API is off for the project, and Message
+	// is the API's own text. classifyBody's wording names Compute, so a caller of
+	// another API words its own error from these.
+	APIDisabled bool
+	Message     string
+	err         error
+}
+
+func (e *statusError) Error() string { return e.err.Error() }
+func (e *statusError) Unwrap() error { return e.err }
+
+func classifyBody(status int, body []byte) (rateLimited bool, err error) {
 	var ae apiError
 	_ = json.Unmarshal(body, &ae)
 	msg := ae.Error.Message

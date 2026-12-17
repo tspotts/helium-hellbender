@@ -235,6 +235,14 @@ tile = '''
 # paging. Leave it out and Google returns whole instances, which is much larger.
 # A Template can only read what the list asks for; a path left out renders empty.
 #fields = ["id", "name", "zone", "machineType", "labels", "networkInterfaces(networkIP,accessConfigs/natIP)"]
+#
+# inventory_packages turns on the Software inventory: the operating system and
+# installed packages each instance's OS Config agent reports. Name the packages
+# to keep as globs; only those reach the Cache. Leave it out and OS Config is
+# never called. A Template reads it as .inventory (os, packages, updated); an
+# instance whose agent has not reported has no .inventory. hh adds id and zone
+# to fields itself.
+#inventory_packages = ["mysql*", "percona*", "openssl"]
 #host_name = '{{ if .zone }}{{ .name }}.{{ .zone | basename }}.c.{{ .zone | project_of }}.internal{{ else }}{{ .name }}{{ end }}'
 #keys = [
 #'''{{ range .networkInterfaces }}{{ .networkIP }}
@@ -249,4 +257,8 @@ tile = '''
 #zone={{ .zone | basename }}
 #[labels]
 #{{ range $k, $v := .labels }}{{ $k }}={{ $v }}
-#{{ end }}'''
+#{{ end }}[Software]
+#{{ with .inventory }}inventory_updated={{ .updated }}
+#os={{ .os.long_name }}
+#{{ range $k, $v := .packages }}{{ $k }}={{ $v }}
+#{{ end }}{{ end }}'''

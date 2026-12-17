@@ -25,7 +25,7 @@ while read -r _ local_sha remote_ref remote_sha; do
 	fi
 	# An unknown base (new repo, remote commit not fetched) means run everything.
 	if [ -z "$base" ] || ! files=$(git diff --name-only "$base" "$local_sha" 2>/dev/null) ||
-		printf '%s\n' "$files" | grep -qvE "$docs_only"; then
+		grep -qvE "$docs_only" <<<"$files"; then
 		run=1
 	fi
 done <<<"$input"
