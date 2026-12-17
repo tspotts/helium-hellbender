@@ -97,6 +97,9 @@ type Source struct {
 	Exclude       []string `toml:"exclude"`
 	QuotaProject  string   `toml:"quota_project"`
 	Workers       int      `toml:"workers"`
+	// InventoryPackages turns on the Software inventory and names the packages
+	// kept from it: package-name globs (ADR 0016). Unset, OS Config is not called.
+	InventoryPackages []string `toml:"inventory_packages"`
 
 	// chef
 	// Explicit credentials (all three together) or a ~/.chef/credentials
@@ -164,6 +167,26 @@ func validateGCPFields(s Source) error {
 			return fmt.Errorf("fields: %q is listed twice", str)
 		}
 		seen[str] = true
+	}
+	return nil
+}
+
+// validateInventoryPackages checks the optional inventory_packages list: a
+// non-empty list of non-empty, well-formed package-name globs.
+func validateInventoryPackages(s Source) error {
+	if s.InventoryPackages == nil {
+		return nil
+	}
+	if len(s.InventoryPackages) == 0 {
+		return errors.New("inventory_packages must not be empty (leave it out to skip the Software inventory)")
+	}
+	for i, g := range s.InventoryPackages {
+		if strings.TrimSpace(g) == "" {
+			return fmt.Errorf("inventory_packages[%d] must be a non-empty glob", i)
+		}
+		if _, err := path.Match(g, ""); err != nil {
+			return fmt.Errorf("inventory_packages: bad glob %q: %w", g, err)
+		}
 	}
 	return nil
 }
@@ -433,6 +456,7 @@ var typedKeys = []struct {
 	{"exclude", func(s Source) bool { return len(s.Exclude) > 0 }, []string{"gcp"}},
 	{"quota_project", func(s Source) bool { return s.QuotaProject != "" }, []string{"gcp"}},
 	{"workers", func(s Source) bool { return s.Workers != 0 }, []string{"gcp"}},
+	{"inventory_packages", func(s Source) bool { return s.InventoryPackages != nil }, []string{"gcp"}},
 	{"profile", func(s Source) bool { return s.Profile != "" }, []string{"chef"}},
 	{"client_name", func(s Source) bool { return s.ClientName != "" }, []string{"chef"}},
 	{"client_key", func(s Source) bool { return s.ClientKey != "" }, []string{"chef"}},
@@ -496,6 +520,9 @@ func validateGCP(s Source) error {
 		}
 	}
 	if err := validateGCPFields(s); err != nil {
+		return err
+	}
+	if err := validateInventoryPackages(s); err != nil {
 		return err
 	}
 	return validateTemplates(s)

@@ -36,11 +36,11 @@ example_entry() {
 }
 
 # gcp_entry: the Example's gcp entry for HH_LIVE_GCP_PROJECT, without the keys
-# that widen it to folders or organizations.
+# that widen it to folders or organizations, and without the Software inventory.
 gcp_entry() {
   local quota=""
   [[ -n "${HH_LIVE_GCP_QUOTA_PROJECT:-}" ]] && quota="\"$HH_LIVE_GCP_QUOTA_PROJECT\""
-  example_entry gcp folders '' organizations '' include '' exclude '' workers '' \
+  example_entry gcp folders '' organizations '' include '' exclude '' workers '' inventory_packages '' \
     projects "[\"$HH_LIVE_GCP_PROJECT\"]" quota_project "$quota"
 }
 

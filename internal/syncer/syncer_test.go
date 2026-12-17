@@ -471,6 +471,30 @@ func TestFetchFingerprintChangesWithGCPFields(t *testing.T) {
 	}
 }
 
+// inventory_packages changes what a gcp Sync keeps, so editing it makes the
+// Scope Stale (ADR 0016). The list is a set: reordering it does not.
+func TestFetchFingerprintChangesWithInventoryPackages(t *testing.T) {
+	base := config.Source{Name: "g", Type: "gcp", InventoryPackages: []string{"mysql*", "openssl"}}
+	reordered := base
+	reordered.InventoryPackages = []string{"openssl", "mysql*"}
+	more := base
+	more.InventoryPackages = []string{"mysql*", "openssl", "curl"}
+	none := base
+	none.InventoryPackages = nil
+	if fetchFingerprint(base) == "" {
+		t.Error("inventory_packages alone must be fingerprinted")
+	}
+	if fetchFingerprint(reordered) != fetchFingerprint(base) {
+		t.Error("reordering the globs changed the fingerprint")
+	}
+	if fetchFingerprint(more) == fetchFingerprint(base) {
+		t.Error("adding a glob left the fingerprint alone")
+	}
+	if fetchFingerprint(none) == fetchFingerprint(base) {
+		t.Error("turning the Software inventory off left the fingerprint alone")
+	}
+}
+
 // A Chef Scope that is not Due must not touch the key or CA files at all: it
 // is left alone, with no error and no Result.
 func TestChefScopeNotDueDoesNotResolveCredentials(t *testing.T) {

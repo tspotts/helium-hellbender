@@ -1,0 +1,86 @@
+{
+  "inventories": [
+    {
+      "name": "projects/100000000001/locations/us-central1-a/instances/1111111111111111111/inventory",
+      "updateTime": "2026-12-17T18:23:00.342955Z",
+      "osInfo": {
+        "longName": "Ubuntu 26.04.1 LTS",
+        "shortName": "ubuntu",
+        "version": "26.04",
+        "architecture": "x86_64",
+        "kernelVersion": "#14-Ubuntu SMP PREEMPT Tue Sep 15 19:49:48 UTC 2026",
+        "kernelRelease": "7.0.0-1014-gcp",
+        "osconfigAgentVersion": "20251028.00-0ubuntu2",
+        "hostname": "db-example-001a"
+      },
+      "items": {
+        "installedPackage-mysql-common:all:5.8+1.1.1ubuntu2": {
+          "id": "installedPackage-mysql-common:all:5.8+1.1.1ubuntu2",
+          "originType": "INVENTORY_REPORT",
+          "type": "INSTALLED_PACKAGE",
+          "installedPackage": {
+            "aptPackage": {
+              "architecture": "all",
+              "version": "5.8+1.1.1ubuntu2",
+              "packageName": "mysql-common"
+            }
+          },
+          "createTime": "2026-12-17T17:37:48.066438Z"
+        },
+        "installedPackage-percona-server-server:x86_64:8.4.13-13-1.resolute": {
+          "id": "installedPackage-percona-server-server:x86_64:8.4.13-13-1.resolute",
+          "originType": "INVENTORY_REPORT",
+          "type": "INSTALLED_PACKAGE",
+          "installedPackage": {
+            "aptPackage": {
+              "architecture": "x86_64",
+              "version": "8.4.13-13-1.resolute",
+              "packageName": "percona-server-server"
+            }
+          },
+          "createTime": "2026-12-17T17:37:48.066459Z"
+        },
+        "installedPackage-curl:x86_64:8.18.0-1ubuntu2.7": {
+          "id": "installedPackage-curl:x86_64:8.18.0-1ubuntu2.7",
+          "originType": "INVENTORY_REPORT",
+          "type": "INSTALLED_PACKAGE",
+          "installedPackage": {
+            "aptPackage": {
+              "architecture": "x86_64",
+              "version": "8.18.0-1ubuntu2.7",
+              "packageName": "curl"
+            }
+          },
+          "createTime": "2026-12-17T17:37:48.066085Z"
+        },
+        "installedPackage-openssl-provider-legacy:x86_64:3.5.5-1ubuntu3.7": {
+          "id": "installedPackage-openssl-provider-legacy:x86_64:3.5.5-1ubuntu3.7",
+          "originType": "INVENTORY_REPORT",
+          "type": "INSTALLED_PACKAGE",
+          "installedPackage": {
+            "aptPackage": {
+              "architecture": "x86_64",
+              "version": "3.5.5-1ubuntu3.7",
+              "packageName": "openssl-provider-legacy"
+            }
+          },
+          "createTime": "2026-12-17T17:37:48.066451Z"
+        },
+        "availablePackage-libtiff6:x86_64:4.7.0-3ubuntu5.2": {
+          "id": "availablePackage-libtiff6:x86_64:4.7.0-3ubuntu5.2",
+          "originType": "INVENTORY_REPORT",
+          "type": "AVAILABLE_PACKAGE",
+          "availablePackage": {
+            "aptPackage": {
+              "architecture": "x86_64",
+              "version": "4.7.0-3ubuntu5.2",
+              "packageName": "libtiff6"
+            }
+          },
+          "createTime": "2026-12-17T17:37:48.066033Z"
+        }
+      }
+    }
+  ],
+  "nextPageToken": "REDACTED-PAGE-TOKEN"
+}

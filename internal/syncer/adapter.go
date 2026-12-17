@@ -84,7 +84,7 @@ var adapters = map[string]adapter{
 type gcpAdapter struct{ plainView }
 
 func (gcpAdapter) checkView(src config.Source, data any) any {
-	return gcp.Project(data, src.GCPFields())
+	return gcp.KeepInventory(gcp.Project(data, src.GCPFields()), data, src.InventoryPackages)
 }
 
 func (gcpAdapter) pathStyle() sample.Style { return sample.Slashed }

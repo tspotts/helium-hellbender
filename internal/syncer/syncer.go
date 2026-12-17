@@ -346,6 +346,8 @@ func fetchFingerprint(src config.Source) string {
 		Keys     []string `json:"keys"`
 		Tile     string   `json:"tile"`
 		Fields   []string `json:"fields"`
+		// The Software inventory's package globs (ADR 0016): a set, so sorted.
+		InventoryPackages []string `json:"inventory_packages,omitempty"`
 		// Chef's Request fields: paths, so a string path and the same path as an
 		// array hash alike. Absent for the other types.
 		ChefFields map[string][]string `json:"chef_fields,omitempty"`
@@ -359,8 +361,10 @@ func fetchFingerprint(src config.Source) string {
 		v.Tile = *src.Tile
 	}
 	v.Fields = src.GCPFields()
+	v.InventoryPackages = append([]string{}, src.InventoryPackages...)
+	sort.Strings(v.InventoryPackages)
 	v.ChefFields = src.ChefFields()
-	if len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && v.Tile == "" && len(v.Fields) == 0 && len(v.ChefFields) == 0 {
+	if len(v.InventoryPackages) == 0 && len(v.Exclude) == 0 && v.Query == "" && v.URL == "" && v.Chef == "" && v.HostName == "" && len(v.Keys) == 0 && v.Tile == "" && len(v.Fields) == 0 && len(v.ChefFields) == 0 {
 		return ""
 	}
 	b, _ := jsonx.Marshal(v)

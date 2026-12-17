@@ -53,7 +53,8 @@ func fetchGCP(src config.Source, req request) fetched {
 		Projects: src.Projects, Folders: src.Folders, Organizations: src.Organizations,
 		Include: src.Include, Exclude: src.Exclude, QuotaProject: src.QuotaProject,
 		Workers: src.Workers, Engine: e, Fields: src.GCPFields(),
-		Due: req.due, SkipEnumeration: skip, KnownProjects: known, Progress: req.progress,
+		InventoryPackages: src.InventoryPackages,
+		Due:               req.due, SkipEnumeration: skip, KnownProjects: known, Progress: req.progress,
 	}, gcp.NewClient())
 	out := fetched{Fetched: model.Fetched{Results: res.Scopes, Exists: res.Exists, Authoritative: res.Authoritative}}
 	if res.Enumerated {

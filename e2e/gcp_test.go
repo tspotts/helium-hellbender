@@ -46,6 +46,20 @@ type fakeGCP struct {
 	// Compute request that does not carry it answer 401.
 	tokenQueue  []string
 	acceptToken string
+	// osconfig answers OS Config's inventories.list, keyed "project/zone"; a
+	// key with no entry answers 404. osconfigReqs records each request.
+	osconfig     map[string]osconfigReply
+	osconfigReqs []osconfigReq
+}
+
+type osconfigReply struct {
+	status int
+	body   string
+}
+
+// osconfigReq is one OS Config request as the fake saw it.
+type osconfigReq struct {
+	path, query, quotaProject string
 }
 
 func newFakeGCP(t *testing.T) *fakeGCP {
@@ -77,6 +91,22 @@ func newFakeGCP(t *testing.T) *fakeGCP {
 			}
 			w.WriteHeader(st)
 			w.Write([]byte(body))
+			return
+		}
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/v1/projects/"); ok {
+			// /v1/projects/<project>/locations/<zone>/instances/-/inventories
+			project, rest, _ := strings.Cut(rest, "/locations/")
+			zone, _, _ := strings.Cut(rest, "/")
+			f.mu.Lock()
+			f.osconfigReqs = append(f.osconfigReqs, osconfigReq{r.URL.Path, r.URL.RawQuery, r.Header.Get("X-Goog-User-Project")})
+			reply, found := f.osconfig[project+"/"+zone]
+			f.mu.Unlock()
+			if !found {
+				// UNVERIFIED: guessed shape (404 body)
+				reply = osconfigReply{404, `{"error":{"code":404,"message":"not found"}}`}
+			}
+			w.WriteHeader(reply.status)
+			w.Write([]byte(reply.body))
 			return
 		}
 		const pre, post = "/compute/v1/projects/", "/aggregated/instances"

@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/url"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -26,9 +27,9 @@ func instanceWithID(name, id, zone, ip string) map[string]any {
 	return in
 }
 
-// UNVERIFIED: guessed shape of one OS Config inventory (view FULL), as
-// inventories.list returns it. The name carries the project number and the
-// numeric Compute instance id.
+// One OS Config inventory (view FULL), as inventories.list returns it, built
+// to the shape of the recording in testdata/osconfig_inventories_full.json. The
+// name carries the project number and the numeric Compute instance id.
 func inventory(id, zone, updated string, pkgs map[string]string) map[string]any {
 	items := map[string]any{}
 	for name, ver := range pkgs {
@@ -193,6 +194,83 @@ func TestSoftwareRowsShowOSAndOnlyTheMatchingPackages(t *testing.T) {
 		if strings.HasPrefix(label, "Software/") {
 			t.Errorf("bare-1 has no inventory but shows %s", label)
 		}
+	}
+}
+
+// testdata/osconfig_inventories_full.json is a recording of inventories.list
+// (view FULL) from a real project, cut to a few items, with the project number,
+// instance id, hostname and page token replaced. Its items are installed apt
+// packages plus one AVAILABLE_PACKAGE, which is not installed and must not show.
+func TestRecordedInventoryYieldsTheInstalledPackagesThatMatch(t *testing.T) {
+	raw, err := os.ReadFile("testdata/osconfig_inventories_full.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page map[string]any
+	if err := json.Unmarshal(raw, &page); err != nil {
+		t.Fatal(err)
+	}
+	delete(page, "nextPageToken") // the recording is one page of several; serve it as the last
+
+	f := newFake(t)
+	f.json(instancesPath("proj-a"), 200, map[string]any{
+		"items": zoneItems("us-central1-a", instanceWithID("db-1", "1111111111111111111", "us-central1-a", "10.0.0.5")),
+	})
+	f.json(inventoriesPath("proj-a", "us-central1-a"), 200, page)
+
+	res := fetch(t, gcp.Options{
+		Projects:          []string{"proj-a"},
+		InventoryPackages: []string{"percona-*", "mysql-common", "libtiff6"},
+	}, f.client())
+
+	sc := res.Scopes[0]
+	if sc.Status != model.StatusOK || len(sc.Observations) != 1 {
+		t.Fatalf("scope = %+v", sc)
+	}
+	rows := rowsOf(sc.Observations[0])
+	for label, want := range map[string]string{
+		"Software/os":                "Ubuntu 26.04.1 LTS",
+		"Software/inventory_updated": "2026-12-17T18:23:00Z",
+	} {
+		if rows[label] != want {
+			t.Errorf("%s = %q, want %q", label, rows[label], want)
+		}
+	}
+	for _, name := range []string{"percona-server-server", "mysql-common"} {
+		if rows["Software/"+name] == "" {
+			t.Errorf("%s is installed and matches a glob, but has no row: %v", name, rows)
+		}
+	}
+	for _, name := range []string{"curl", "openssl-provider-legacy", "libtiff6"} {
+		if v, ok := rows["Software/"+name]; ok {
+			t.Errorf("%s = %q: not matched, or only available and not installed", name, v)
+		}
+	}
+}
+
+// A Sample holds every package; `hh config check` applies the globs to it.
+func TestKeepInventoryAppliesTheGlobsToASampledInstance(t *testing.T) {
+	sampled := map[string]any{
+		"name": "db-1", "labels": map[string]any{"env": "prod"},
+		"inventory": map[string]any{
+			"updated":  "2026-12-17T18:00:00Z",
+			"packages": map[string]any{"mysql-server": "8.0.36", "curl": "8.5.0"},
+		},
+	}
+	projected := gcp.Project(sampled, []string{"name"}) // inventory is no API field: Project drops it
+
+	got := gcp.KeepInventory(projected, sampled, []string{"mysql*"}).(map[string]any)
+
+	inv, _ := got["inventory"].(map[string]any)
+	pkgs, _ := inv["packages"].(map[string]any)
+	if !reflect.DeepEqual(pkgs, map[string]any{"mysql-server": "8.0.36"}) || inv["updated"] != "2026-12-17T18:00:00Z" {
+		t.Errorf("inventory = %v", inv)
+	}
+	if _, ok := got["labels"]; ok {
+		t.Errorf("the Request fields still apply: %v", got)
+	}
+	if again := gcp.KeepInventory(projected, sampled, nil); !reflect.DeepEqual(again, projected) {
+		t.Errorf("with no globs the instance must be returned as it is: %v", again)
 	}
 }
 
