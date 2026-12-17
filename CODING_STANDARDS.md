@@ -11,6 +11,7 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 
 - A fixture of an external tool's or API's output is either a sanitized recording of the real thing, or it carries a `// UNVERIFIED: guessed shape` comment saying so. A guess presented as a recording is a defect.
 - Tests of a command we run (`ssh`; `hh` runs nothing else except its own `sync --background`) assert the argv we build, not just the output we parse. A past bug shipped because only the output side of a command was tested. The same applies to the HTTP requests we build (the Chef search request is asserted in full).
+- The repository is public. Fixtures, goldens, docs and examples use fake names only: `example.internal`, projects like `proj` or `example-project`, addresses in `192.0.2.0/24`. A real hostname, GCP project, Chef server or organisation, database user or dataset name never goes in, even in a recording; sanitize the recording first. `just check` runs `scripts/check-no-internal-names.sh` for the generic shapes, but it cannot know every name, so review the diff yourself.
 - An unverified fact gets a recording spike before the work that depends on it is built. Do not build on a guess and fix the fixture later.
 
 ## Tests

@@ -28,7 +28,12 @@ lint:
     shellcheck scripts/*.sh scripts/hooks/* scripts/demo/*.sh scripts/demo/bin/*
     shellcheck -s bash internal/cli/completion/hh.bash
 
-check: vet test lint
+check: vet test lint names
+
+# Fixtures and docs use fake names only: the repository is public (ADR 0017).
+[doc("Fail if a tracked file names a real internal system")]
+names:
+    scripts/check-no-internal-names.sh
 
 # What CI's cross-compile and goreleaser jobs covered. Needs goreleaser.
 [doc("Cross-compile the release targets and check goreleaser")]

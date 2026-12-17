@@ -336,7 +336,7 @@ func TestTypoOnlyWhenNothingElseMatches(t *testing.T) {
 		return model.Host{Name: "dbstore" + n + "a.internal",
 			Sources: []model.Provenance{{Source: "relbase", Rows: modeltest.AttrRows(map[string]model.Values{"tablet_type": {"master"}})}}}
 	}
-	hosts := []model.Host{shard("2055"), shard("2155"), shard("2175")}
+	hosts := []model.Host{shard("3055"), shard("3155"), shard("3175")}
 	for _, tt := range []struct {
 		query string
 		want  []string
