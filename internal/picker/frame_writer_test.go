@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/search"
@@ -68,10 +68,10 @@ func TestFrameWriterMatchesFullRepaint(t *testing.T) {
 	)
 
 	fw := newFrameWriter()
-	var got, want *vt.Emulator
+	var got, want *cvt.Emulator
 	for _, f := range frames {
 		if got == nil || got.Width() != f.w || got.Height() != f.h {
-			got, want = vt.NewEmulator(f.w, f.h), vt.NewEmulator(f.w, f.h)
+			got, want = cvt.NewEmulator(f.w, f.h), cvt.NewEmulator(f.w, f.h)
 		}
 		got.WriteString(fw.Write(f.lines, f.w, f.h))
 		want.WriteString(fullRepaint(f.lines))
