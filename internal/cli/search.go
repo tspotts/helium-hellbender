@@ -104,3 +104,32 @@ func queryHinter(hosts []model.Host) picker.HintFunc {
 		return ""
 	}
 }
+
+// searchCommand is the Search command for query: `hh search` and each Term,
+// shell-quoted only where the shell would otherwise read it differently.
+func searchCommand(query string) string {
+	words := []string{"hh", "search"}
+	for _, term := range strings.Fields(query) {
+		words = append(words, shellQuote(term))
+	}
+	return strings.Join(words, " ")
+}
+
+// shellQuote is s as one shell word: unchanged when every character is plain,
+// otherwise in single quotes with each ' written as '\”.
+func shellQuote(s string) string {
+	if s != "" && !strings.ContainsFunc(s, func(r rune) bool { return !plainShellRune(r) }) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// plainShellRune is whether r means itself in a shell word, so a Term of such
+// runes needs no quotes.
+func plainShellRune(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return true
+	}
+	return strings.ContainsRune("_@%+=:,./-", r)
+}

@@ -240,7 +240,26 @@ Each tile is as wide as its content needs (badge, rows, Row groups, plus border 
 | Enter | choose the Selection and Connect |
 | `?`, F1 | open the [Help box](#help-box) (`?` only while the Query is empty) |
 | Ctrl-T, F2 | open the [Theme modal](#theme-modal) |
+| F3, Ctrl-O | print the [Search command](#search-command) and exit 0 |
 | Esc, Ctrl-C | cancel: "no host chosen", exit code 1 |
+
+### Keys are assigned in a pattern
+
+Function keys carry every action that is not editing the Query: F1 help, F2 theme, F3 the Search command. A Ctrl-letter alias is added only where a free one reads well (Ctrl-T for theme, Ctrl-O for output), because terminal multiplexers and some terminals take Ctrl combinations. Alt-letter is for Query-editing variants (Alt-B and Alt-F move by word). Ctrl-H, I, J, M and `[` are Backspace, Tab, Enter and Esc to a terminal, and Ctrl-S, Q, Z, `\` and L have terminal meanings, so none of them is bound.
+
+## Search command
+
+F3 or Ctrl-O leaves the Picker without connecting and prints, on stdout, the `hh search` command line for the Query as typed, then exits 0. Nothing goes to stderr: unlike Esc, it is not a cancel.
+
+```text
+$ hh                                  # narrow with env:prod !web, press F3
+hh search env:prod '!web'
+$ eval "$(hh)"                        # run what you built
+```
+
+![Narrowing to policy_group:prod !web in the Picker and pressing Ctrl-O prints the Search command, which then runs and pipes its names into wc.](assets/demos/search_command.gif)
+
+Each Term is shell-quoted only when the shell would read it differently: `!env:prod`, `env:*` and `env:*$` are single-quoted; `env:prod` and `policy_name=cache` are not. An empty Query prints `hh search`, which lists every Host. With the Completion box open, the typed Query is printed, not the Choice preview. The Help box and Theme modal take the key and do nothing. The Picker draws on stderr, so `$(hh)` captures only the command. `hh --config FILE` and the Setting flags are not copied into the line.
 
 ## Help box
 

@@ -166,6 +166,7 @@ A Host has a name, aliases, addresses and `sources` (plus `"unaddressed": true` 
 | Esc, Ctrl-C | Cancel (exit 1); Esc first closes the Completion box |
 | `?` or F1 | Open the Help box, a list of these keys (`?` only while the query is empty; the last Key hint reads `?: help`, or `F1: help` once you have typed) |
 | Ctrl-T / F2 | Open the [Theme modal](ui.md#theme-modal) |
+| F3 / Ctrl-O | Leave without connecting and print the [Search command](ui.md#search-command) for the query (exit 0) |
 | Ctrl-W | Delete the previous term |
 | Ctrl-D | Delete the character under the caret |
 | Ctrl-U / Ctrl-K | Delete to the start / end of the line |

@@ -146,6 +146,10 @@ func (a *app) cmdConnect(args []string) int {
 			},
 		}
 		act, err := runPicker(m)
+		if err == nil && act.Kind == picker.ActionSearchCommand {
+			fmt.Fprintln(a.out, searchCommand(act.Query))
+			return ExitOK
+		}
 		if err != nil || act.Kind != picker.ActionChoose {
 			fmt.Fprintln(a.err, "hh: no host chosen")
 			return ExitError

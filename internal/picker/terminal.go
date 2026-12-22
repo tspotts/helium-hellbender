@@ -104,6 +104,8 @@ func keyFromMsg(k tea.KeyPressMsg) (Key, bool) {
 			return Key{Kind: KeyCtrlC}, true
 		case 't':
 			return Key{Kind: KeyTheme}, true
+		case 'o':
+			return Key{Kind: KeySearchCommand}, true
 		}
 		return Key{}, false
 	}
@@ -145,6 +147,8 @@ func keyFromMsg(k tea.KeyPressMsg) (Key, bool) {
 		return Key{Kind: KeyHelp}, true
 	case tea.KeyF2:
 		return Key{Kind: KeyTheme}, true
+	case tea.KeyF3:
+		return Key{Kind: KeySearchCommand}, true
 	case tea.KeyEscape:
 		return Key{Kind: KeyEsc}, true
 	}

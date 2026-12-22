@@ -63,6 +63,10 @@ _Avoid_: Output, results, plain output
 The table `hh search --long` prints: a header, then each matching Host's FQDN, Addresses and Sources. It is for reading in a terminal; `--json` is for programs that need more than names.
 _Avoid_: Table output, verbose output
 
+**Search command**:
+The `hh search` command line the Picker prints on stdout when the user asks it to leave with their Query, instead of connecting. Each Term is shell-quoted when it needs it, so the line runs as printed. It is the whole line; the Query is only its text.
+_Avoid_: Saved search, query string, generated command
+
 **Connect**:
 Starting an ssh session to a chosen Host.
 _Avoid_: Login, jump
@@ -148,7 +152,7 @@ _Avoid_: Flag option, env
 What the user sees in the interactive screen: the Query line with its Match count, the Host list, the Host detail (the Source tiles in a Tile flow, and an Overflow line if some tiles do not fit), then the Footer and the Key hints. The Host detail sits below the Host list or beside it, depending on the Layout. These terms name parts of the screen. They add no domain concepts: each renders one of the domain terms above.
 
 **Picker**:
-The full-screen interactive screen where the user searches for and chooses a Host.
+The full-screen interactive screen where the user searches for and chooses a Host, or builds a Query and takes it away as a Search command.
 _Avoid_: Selector, TUI, finder
 
 **Query line**:

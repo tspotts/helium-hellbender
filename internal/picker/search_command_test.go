@@ -34,10 +34,14 @@ func TestSearchCommandKeyWithTheCompletionBoxOpenGivesTheTypedQuery(t *testing.T
 	if !m.complete.open {
 		t.Fatal("the box should be open")
 	}
+	typed := m.Query
 	m = press(m, KeyDown) // preview another Choice
+	if m.complete.preview == typed {
+		t.Fatalf("the preview %q should differ from the typed Query", m.complete.preview)
+	}
 	_, act := m.Update(Key{Kind: KeySearchCommand})
-	if act.Kind != ActionSearchCommand || act.Query != "re" {
-		t.Fatalf("act = %+v, want the typed Query re", act)
+	if act.Kind != ActionSearchCommand || act.Query != typed {
+		t.Fatalf("act = %+v, want the typed Query %q", act, typed)
 	}
 }
 

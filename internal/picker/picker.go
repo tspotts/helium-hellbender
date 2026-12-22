@@ -47,6 +47,8 @@ const (
 	KeyShiftTab // the previous Completion
 	KeyHelp     // open or close the Help box (F1)
 	KeyTheme    // open the Theme modal (ctrl-t, F2)
+
+	KeySearchCommand // leave with the Query as a Search command (F3, ctrl-o)
 )
 
 // Key is one key press.
@@ -59,17 +61,20 @@ type Key struct {
 // ActionKind is what the driver must do after an Update.
 type ActionKind int
 
-// The ActionKinds: nothing to do, choose the Selection, or cancel.
+// The ActionKinds: nothing to do, choose the Selection, cancel, or leave with
+// the Query as a Search command.
 const (
 	ActionNone ActionKind = iota
 	ActionChoose
 	ActionCancel
+	ActionSearchCommand
 )
 
 // Action is the result of an Update.
 type Action struct {
-	Kind ActionKind
-	Host model.Host
+	Kind  ActionKind
+	Host  model.Host // for ActionChoose
+	Query string     // for ActionSearchCommand: the Query as typed
 }
 
 // Model is the picker state.
@@ -203,6 +208,10 @@ func (m Model) Update(k Key) (Model, Action) {
 	if k.Kind == KeyHelp || (k.Kind == KeyRune && k.Rune == '?' && m.Query == "") {
 		m.HelpOpen = true
 		return m, Action{}
+	}
+	if k.Kind == KeySearchCommand {
+		// The typed Query, never the Choice preview an open box shows.
+		return m, Action{Kind: ActionSearchCommand, Query: m.Query}
 	}
 	if m.completeKey(k) {
 		return m, Action{}
