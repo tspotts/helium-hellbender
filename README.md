@@ -90,7 +90,9 @@ hh admin@web prod          # same, connecting as user "admin"
 hh web -- -A -L 8080:localhost:80   # everything after -- goes to ssh untouched
 hh connect web prod        # "connect" is optional
 
-hh search web              # print matches as a table, never connects
+hh search web              # print the matching FQDNs, one to a line; never connects
+hh search --long web       # a table with the address and Sources
+hh search web | xargs -I{} ssh {} uptime   # the names pipe into other programs
 hh search --json policy_group:prod  # machine-readable output
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)

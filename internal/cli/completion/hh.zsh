@@ -35,7 +35,7 @@ _hh() {
 		case $sub in
 		"") flags=(--config --version --help) ;;
 		sync) flags=(--config) ;;
-		search) flags=(--json --config) ;;
+		search) flags=(--long --json --config) ;;
 		sources) flags=(--json --config) ;;
 		sample) flags=(--count --host --scope --config) ;;
 		clear-cache | completion | config | example-config | version) flags=(--config) ;;

@@ -39,7 +39,7 @@ func TestSyncThenSearchAnsibleDocsInventory(t *testing.T) {
 	notContains(t, r.stdout, "foo.example.com")
 
 	// ansible_host becomes the primary address
-	r = e.runC("search", "jumper")
+	r = e.runC("search", "--long", "jumper")
 	contains(t, r.stdout, "192.0.2.50")
 
 	// AND of fuzzy terms

@@ -64,7 +64,7 @@ func TestEditingRelbaseQueryOrURLMakesTheScopeStaleUntilNextSync(t *testing.T) {
 		if _, stale, _ := e.relbaseScope(); !stale {
 			t.Errorf("Scope is not Stale after editing %s", ed.name)
 		}
-		contains(t, e.runC("search", "devdbcarts001b").stdout, "relbase (stale)")
+		contains(t, e.runC("search", "--long", "devdbcarts001b").stdout, "relbase (stale)")
 
 		if r := e.runC("sync"); r.code != 0 {
 			t.Fatalf("sync after editing %s: %+v", ed.name, r)
@@ -72,7 +72,7 @@ func TestEditingRelbaseQueryOrURLMakesTheScopeStaleUntilNextSync(t *testing.T) {
 		if _, stale, _ := e.relbaseScope(); stale {
 			t.Errorf("Scope is still Stale after re-Sync with the edited %s", ed.name)
 		}
-		notContains(t, e.runC("search", "devdbcarts001b").stdout, "(stale)")
+		notContains(t, e.runC("search", "--long", "devdbcarts001b").stdout, "(stale)")
 		got := f.requests()
 		want := relbaseRequest{Method: "GET", Path: ed.wantPath, RawQuery: ed.wantQuery}
 		if last := got[len(got)-1]; last != want {
@@ -153,7 +153,7 @@ func TestRelbaseStaleAfterOverrideIsHonoured(t *testing.T) {
 	if _, stale, _ := e.relbaseScope(); !stale {
 		t.Error("Scope is not Stale once older than its stale_after")
 	}
-	contains(t, e.runC("search", "devdbcarts001b").stdout, "relbase (stale)")
+	contains(t, e.runC("search", "--long", "devdbcarts001b").stdout, "relbase (stale)")
 	if r := e.runC("sync", "--background"); r.code != 0 {
 		t.Fatalf("background sync: %+v", r)
 	}

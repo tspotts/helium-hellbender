@@ -588,7 +588,7 @@ func TestRelbaseFailuresKeepCachedHostsAndMarkTheScopeStale(t *testing.T) {
 		contains(t, r.stdout, "relbase: failed (1 scopes, 0 hosts)")
 		contains(t, r.stdout, c.want)
 
-		r = e.runC("search", "devdbcarts001b")
+		r = e.runC("search", "--long", "devdbcarts001b")
 		contains(t, r.stdout, certsB)
 		contains(t, r.stdout, "relbase (stale)")
 		if status, stale, hosts := e.relbaseScope(); status != "failed" || !stale || hosts != 5 {

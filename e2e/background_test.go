@@ -31,7 +31,7 @@ func TestBackgroundSyncSkipsRecentlyFailedScopeButExplicitSyncTries(t *testing.T
 	if r := e.runC("sync", "--background"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	r := e.runC("search")
+	r := e.runC("search", "--long")
 	contains(t, r.stdout, "alpha ")
 	contains(t, r.stdout, "(stale)")
 	notContains(t, r.stdout, "alpha-new")
@@ -39,7 +39,7 @@ func TestBackgroundSyncSkipsRecentlyFailedScopeButExplicitSyncTries(t *testing.T
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	r = e.runC("search")
+	r = e.runC("search", "--long")
 	contains(t, r.stdout, "alpha-new")
 	notContains(t, r.stdout, "(stale)")
 }
@@ -59,7 +59,7 @@ func TestBackgroundSyncSyncsOnlyStaleScopesAndLogs(t *testing.T) {
 	if r := e.runC("sync", "--background"); r.code != 0 || r.stdout != "" || r.stderr != "" {
 		t.Fatalf("background output must go to the log: %+v", r)
 	}
-	r := e.runC("search")
+	r := e.runC("search", "--long")
 	contains(t, r.stdout, "beta-new")
 	contains(t, r.stdout, "alpha ") // fresh Scope untouched
 	notContains(t, r.stdout, "alpha-new")
@@ -88,7 +88,7 @@ func TestAutoSyncAnswersFromCacheThenSyncsInBackground(t *testing.T) {
 	e.writeFile("a.ini", "alpha-new\n")
 	time.Sleep(1500 * time.Millisecond)
 
-	r := e.runC("search")
+	r := e.runC("search", "--long")
 	contains(t, r.stdout, "alpha ")
 	notContains(t, r.stdout, "alpha-new")
 

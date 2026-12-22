@@ -246,7 +246,7 @@ workers = 2
 
 	// Difference 4: the partial answer failed the whole Scope, so none of it
 	// replaced the old data, which stays and shows as stale.
-	r = e.runC("search")
+	r = e.runC("search", "--long")
 	notContains(t, r.stdout, "web-3")
 	contains(t, r.stdout, "web-1")
 	contains(t, r.stdout, "web-2")

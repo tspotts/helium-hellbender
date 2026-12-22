@@ -26,7 +26,7 @@ func TestFailedFileKeepsOldDataAndIsStaleWhileGoodFileUpdates(t *testing.T) {
 	contains(t, r.stdout, "inv: partial")
 	contains(t, r.stdout, a)
 
-	r = e.runC("search")
+	r = e.runC("search", "--long")
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
