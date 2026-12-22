@@ -56,6 +56,31 @@ func (a *app) pickerData(loaded loadResult) picker.Reloaded {
 	}
 }
 
+// newPicker is the Picker over loaded, opened on query with the user's Picker
+// settings, hint, completion and live Sync watch.
+func (a *app) newPicker(loaded loadResult, query string) picker.Model {
+	data := a.pickerData(loaded)
+	m := picker.New(data.Search, query)
+	m.Options = a.cfg.Settings.PickerOptions()
+	m.Footer = data.Footer
+	m.SetHint(data.Hint)
+	m.SaveTheme = a.saveTheme
+	m.SetComplete(data.Complete)
+	m.SetAutocomplete(a.cfg.Settings.PickerAutocomplete)
+	m.Sync = &picker.SyncWatch{
+		Probe:   func() bool { return lock.Held(lockPath()) },
+		Spawned: loaded.spawned,
+		Reload: func() (picker.Reloaded, error) {
+			reread, _, err := a.readCache()
+			if err != nil {
+				return picker.Reloaded{}, err
+			}
+			return a.pickerData(reread), nil
+		},
+	}
+	return m
+}
+
 var userAtQuery = regexp.MustCompile(`^([^@\s:]+)@(\S.*)$`)
 
 // cmdConnect runs `hh [connect] [query...] [--addr A] [--dry-run] [-- ssh-args...]`.
@@ -125,26 +150,8 @@ func (a *app) cmdConnect(args []string) int {
 			writeNames(a.out, hosts)
 			return ExitMany
 		}
-		data := a.pickerData(loaded)
-		m := picker.New(data.Search, strings.Join(terms, " "))
+		m := a.newPicker(loaded, strings.Join(terms, " "))
 		pickerRan = true
-		m.Options = a.cfg.Settings.PickerOptions()
-		m.Footer = data.Footer
-		m.SetHint(data.Hint)
-		m.SaveTheme = a.saveTheme
-		m.SetComplete(data.Complete)
-		m.SetAutocomplete(a.cfg.Settings.PickerAutocomplete)
-		m.Sync = &picker.SyncWatch{
-			Probe:   func() bool { return lock.Held(lockPath()) },
-			Spawned: loaded.spawned,
-			Reload: func() (picker.Reloaded, error) {
-				reread, _, err := a.readCache()
-				if err != nil {
-					return picker.Reloaded{}, err
-				}
-				return a.pickerData(reread), nil
-			},
-		}
 		act, err := runPicker(m)
 		if err == nil && act.Kind == picker.ActionSearchCommand {
 			fmt.Fprintln(a.out, searchCommand(act.Query))

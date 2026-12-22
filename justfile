@@ -27,6 +27,7 @@ lint:
     golangci-lint run --build-tags hhtest,hhprofile,hhperf ./...
     shellcheck scripts/*.sh scripts/hooks/* scripts/demo/*.sh scripts/demo/bin/*
     shellcheck -s bash internal/cli/completion/hh.bash
+    shellcheck -s bash internal/cli/shellinit/hh.bash
 
 check: vet test lint names
 

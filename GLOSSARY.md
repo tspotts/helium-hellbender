@@ -67,6 +67,10 @@ _Avoid_: Table output, verbose output
 The `hh search` command line the Picker prints on stdout when the user asks it to leave with their Query, instead of connecting. Each Term is shell-quoted when it needs it, so the line runs as printed. It is the whole line; the Query is only its text.
 _Avoid_: Saved search, query string, generated command
 
+**Shell widget**:
+The shell function, bound to a key by `hh shell-init --key`, that opens the Picker on the Terms of the `hh search` line being typed and replaces that line with the Search command it prints. `hhq` is the same without the key and the seed: a command typed at the prompt.
+_Avoid_: Shell plugin, keybinding, hook
+
 **Connect**:
 Starting an ssh session to a chosen Host.
 _Avoid_: Login, jump

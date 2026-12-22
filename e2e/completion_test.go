@@ -174,7 +174,7 @@ func withSettingFlags(own string) string {
 // and the scripts never run hh to find candidates.
 func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 	t.Parallel()
-	const subs = "sync search sources sample config connect clear-cache completion example-config version"
+	const subs = "sync search sources sample config connect clear-cache completion shell-init example-config version"
 	for _, shell := range []string{"bash", "zsh"} {
 		complete := completer(t, shell)
 		for _, tc := range []struct {
@@ -190,6 +190,8 @@ func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 			{"inventory gcp chef relbase", []string{"hh", "example-config", ""}},
 			{"", []string{"hh", "sources", ""}},
 			{"zsh bash", []string{"hh", "completion", ""}},
+			{"zsh bash", []string{"hh", "shell-init", ""}},
+			{withSettingFlags("--key --config"), []string{"hh", "shell-init", "-"}},
 			{withSettingFlags("--config"), []string{"hh", "sync", "-"}},
 			{withSettingFlags("--long --json --config"), []string{"hh", "search", "-"}},
 			{withSettingFlags("--count --host --scope --config"), []string{"hh", "sample", "-"}},
@@ -201,7 +203,7 @@ func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 			}
 		}
 	}
-	if got := completer(t, "bash")("hh", "s"); got != "sync search sources sample" {
+	if got := completer(t, "bash")("hh", "s"); got != "sync search sources sample shell-init" {
 		t.Errorf("bash first word = %q", got)
 	}
 }

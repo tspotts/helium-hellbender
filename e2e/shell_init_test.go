@@ -38,7 +38,7 @@ func TestShellInitBindsTheKeyOnlyWhenAsked(t *testing.T) {
 	if b.code != 0 {
 		t.Fatalf("bash: %+v", b)
 	}
-	contains(t, b.stdout, `bind -x '"\C-x\C-h": _hh_pick_widget'`)
+	contains(t, b.stdout, `((BASH_VERSINFO[0] >= 4)) && bind -x '"\C-x\C-h": _hh_pick_widget'`)
 	parses(t, "bash", b.stdout)
 }
 
@@ -143,6 +143,8 @@ case "$1" in
 shell-init) exec "` + binPath + `" "$@" ;;
 __pick)
   echo "$@" > "` + pickLog + `"
+  # Like the real Picker, which needs stdin and stderr on a terminal.
+  { [ -t 0 ] && [ -t 2 ]; } || { echo "hh: the Picker needs a terminal" >&2; exit 1; }
   [ -n "$PICK_LINE" ] || exit 1
   echo "$PICK_LINE" ;;
 search) shift; echo "RAN:$*" ;;

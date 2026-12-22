@@ -55,6 +55,11 @@ commands:
                              report problems (offline; exit 1 on any problem)
   clear-cache                delete the Cache (the next sync refills it)
   completion <zsh|bash>      print a shell completion script
+  shell-init <zsh|bash> [--key KEY]
+                             print shell code to eval: hhq opens the Picker and
+                             leaves the Search command on your prompt; --key
+                             also binds KEY (such as ^X^H) to do that for the
+                             line you are typing
   example-config [type]      print the Example config, or with a Source type
                              (inventory, gcp, chef, relbase) one entry to append
   version                    print the build facts (with the Wordmark on a terminal)
@@ -125,6 +130,8 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 			return a.cmdClearCache(rest[1:])
 		case "completion":
 			return a.cmdCompletion(rest[1:])
+		case "shell-init":
+			return a.cmdShellInit(rest[1:])
 		case "example-config":
 			return a.cmdExampleConfig(rest[1:])
 		case "version":
@@ -188,6 +195,8 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 		return a.cmdConfig(rest[1:])
 	case "connect":
 		return a.cmdConnect(rest[1:])
+	case "__pick":
+		return a.cmdPick(rest[1:])
 	default:
 		return a.cmdConnect(rest)
 	}

@@ -262,6 +262,26 @@ Paste the line, or add a pipe: `hh search env:prod '!web' | xargs -I{} ssh {} up
 
 Each Term is shell-quoted only when the shell would read it differently: `!env:prod`, `env:*` and `env:*$` are single-quoted; `env:prod` and `policy_name=web-app` are not. An empty Query prints `hh search`, which lists every Host. With the Completion box open, the typed Query is printed, not the Choice preview. The Help box and Theme modal take the key and do nothing. The Picker draws on stderr, so `$(hh)` captures only the command. `hh --config FILE` and the Setting flags are not copied into the line.
 
+## Shell integration
+
+A command cannot write to your prompt, so `hh shell-init` prints shell code that does it for you. Add one line to `~/.zshrc` or `~/.bashrc`:
+
+```sh
+eval "$(hh shell-init zsh)"     # or bash
+```
+
+That defines `hhq [terms...]`. It opens the Picker (over the Terms, if you give any) and leaves the Search command on your next prompt, ready to run or to edit and extend with a pipe. Enter on a Host in this Picker puts `hh <host>` on the prompt instead of connecting, because the shell is holding stdout. Esc leaves things as they were. In bash, `hhq` opens the line for editing with `read -e -i` and runs it on Enter; that needs bash 4 or later, so on the bash 3.2 that macOS ships it prints the line.
+
+To open the Picker from a line you are already typing, bind a key with `--key`:
+
+```sh
+eval "$(hh shell-init zsh --key '^X^H')"
+```
+
+The Picker opens with the Terms of the `hh search` line on the prompt, and the line it prints replaces that one. Flags and a pipe after the Terms stay: `hh search web | xargs -I{} ssh {} uptime` keeps its `xargs` when you change `web`. A prompt that is not an `hh search` line opens an empty Picker. Esc leaves the line as typed. The widget needs bash 4 or later too, so on macOS bash 3.2 `--key` binds nothing (install a newer bash, or use zsh). No key is bound unless you pass `--key`, because every common one is taken (Ctrl-G cancels and Ctrl-O runs the line in both shells); `^X^H` is free in zsh and bash. Write the key as `^X^H` in either shell; bash gets it as `\C-x\C-h`.
+
+The functions call `hh __pick`, an internal command that always opens the Picker, even over one match or none, and prints one line. It needs a terminal.
+
 ## Help box
 
 `?` (while the Query is empty) or F1 opens the Help box over the Picker: a centred box titled "Keyboard shortcuts", listing the keys in four groups (Choose, Move, Complete, Edit the Query). It takes two columns when the terminal is wide enough and is cut to the lines that fit when it is short. The last Key hint reads `?: help` while the Query is empty and `F1: help` once something is typed, because `?` then goes into the Query; it is hidden while the Completion box is open. Esc, Ctrl-C, F1, `?` or `q` closes the box, and every other key does nothing while it is open.

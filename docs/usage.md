@@ -31,6 +31,7 @@ hh sample chef             # fetch a Source live and save a Sample of its first 
 hh config check            # render every Template against the Samples, offline
 hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
+hh shell-init zsh          # print shell code: hhq, and with --key a Shell widget
 hh example-config          # print a sample config.toml with every setting
 hh --help                  # the commands and flags (-h works too)
 hh --version
@@ -91,7 +92,9 @@ eval "$(hh completion zsh)"    # ~/.zshrc
 eval "$(hh completion bash)"   # ~/.bashrc
 ```
 
-The scripts offer only subcommands and flags. They never read the config or the Cache, so TAB never starts a Sync, calls GCP, Chef, Relbase or an inventory, or prints a warning, and Host names are not completed (see [ADR 0001](adr/0001-hand-written-shell-completion.md)). If you `alias hh=hstr`, run `unalias hh` first.
+The scripts offer only subcommands and flags. They never read the config or the Cache, so TAB never starts a Sync, calls GCP, Chef, Relbase or an inventory, or prints a warning, and Host names are not completed (see [ADR 0001](adr/0001-hand-written-shell-completion.md)). `hh shell-init` is separate: it prints `hhq`, and with `--key` a key binding, for putting the Picker's [Search command](ui.md#shell-integration) on your prompt.
+
+If you `alias hh=hstr`, run `unalias hh` first.
 
 ## Queries
 
