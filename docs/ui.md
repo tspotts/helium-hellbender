@@ -126,7 +126,7 @@ Gradients need a colour terminal; on fewer colours the terminal approximates the
 
 ## Layout
 
-The Picker appears only when a Query matches more than one Host and stdin is a terminal. One match connects directly; no match exits with "no match". Without a terminal, a table is printed instead.
+The Picker appears only when a Query matches more than one Host and stdin is a terminal. One match connects directly; no match exits with "no match". Without a terminal, the matching FQDNs are printed instead, one to a line.
 
 ```
  ┌─ Picker (full screen, drawn on stderr) ───────────────────────────────────────┐
@@ -329,7 +329,7 @@ flowchart TD
     A["hh [query...]"] --> B[Search the Cache]
     B -->|no match| X1[exit: no match]
     B -->|one match| E
-    B -->|several, no terminal| X2[print table, exit: refine the query]
+    B -->|several, no terminal| X2[print the Names list, exit: refine the query]
     B -->|several, terminal| C[Picker]
     C -->|type| C
     C -->|Up/Down| C

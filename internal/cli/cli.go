@@ -44,7 +44,9 @@ const usageText = `usage: hh [--config FILE] <command>
 commands:
   sync [source...]           pull Sources into the Cache (the detached auto-sync
                              uses an internal --background flag)
-  search [--json] [query]    search the Cache (never connects)
+  search [--long | --json] [query]
+                             print the matching FQDNs, one to a line; --long
+                             adds address and Sources (never connects)
   sources [--json]           show each Source and Scope: last sync, stale, errors
   sample <source> [--count N] [--host NAME] [--scope SCOPE]
                              fetch a Source live and save a Sample of its first

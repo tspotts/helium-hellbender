@@ -9,18 +9,25 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
-// cmdSearch runs `hh search [--json] [query...]`.
+// cmdSearch runs `hh search [--json | --long] [query...]`. It prints the Names
+// list unless asked for JSON or the Long listing.
 func (a *app) cmdSearch(args []string) int {
-	asJSON := false
+	asJSON, long := false, false
 	var terms []string
 	for _, arg := range args {
-		if arg == "--json" {
+		switch {
+		case arg == "--json":
 			asJSON = true
-		} else if isFlag(arg) {
+		case arg == "--long" || arg == "-l":
+			long = true
+		case isFlag(arg):
 			return a.usage(fmt.Sprintf("search: unknown flag %q", arg))
-		} else {
+		default:
 			terms = append(terms, arg)
 		}
+	}
+	if asJSON && long {
+		return a.usage("search: --long and --json ask for different formats; use one")
 	}
 
 	// --json output stays clean of the stale warning.
@@ -40,7 +47,11 @@ func (a *app) cmdSearch(args []string) int {
 			return a.fail(err)
 		}
 	} else if len(hosts) > 0 {
-		writeTable(a.out, hosts)
+		if long {
+			writeTable(a.out, hosts)
+		} else {
+			writeNames(a.out, hosts)
+		}
 	}
 	if len(hosts) == 0 {
 		fmt.Fprintln(a.err, "hh: no match")

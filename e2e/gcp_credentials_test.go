@@ -137,7 +137,7 @@ func TestGCPRevokedLoginIsNamedAndKeepsOldData(t *testing.T) {
 	contains(t, r.stdout, "credentials expired or revoked")
 	contains(t, r.stdout, adcLoginHint)
 
-	r = e.runC("search", "web-1")
+	r = e.runC("search", "--long", "web-1")
 	contains(t, r.stdout, "web-1")
 	contains(t, r.stdout, "(stale)")
 }

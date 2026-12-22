@@ -9,6 +9,14 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/model"
 )
 
+// writeNames writes the Names list: each Host's FQDN on a line of its own.
+func writeNames(w io.Writer, hosts []model.Host) {
+	for _, h := range hosts {
+		fmt.Fprintln(w, h.Name)
+	}
+}
+
+// writeTable writes the Long listing.
 func writeTable(w io.Writer, hosts []model.Host) {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\tADDRESS\tSOURCES")

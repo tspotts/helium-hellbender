@@ -26,7 +26,7 @@ func TestFailedFileKeepsOldDataAndIsStaleWhileGoodFileUpdates(t *testing.T) {
 	contains(t, r.stdout, "inv: partial")
 	contains(t, r.stdout, a)
 
-	r = e.runC("search")
+	r = e.runC("search", "--long")
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
@@ -146,13 +146,13 @@ func TestBareHhWithoutTTYListsAllHostsAndExits4(t *testing.T) {
 	contains(t, r.stdout, "beta")
 }
 
-func TestSearchTableColumns(t *testing.T) {
+func TestSearchLongTableColumns(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
 		e.writeFile("a.ini", "web1 ansible_host=10.0.0.1 env=prod\n") + "\"]\n" + invT())
 	e.runC("sync")
-	r := e.runC("search", "web1")
+	r := e.runC("search", "--long", "web1")
 	lines := strings.Split(strings.TrimSpace(r.stdout), "\n")
 	if len(lines) != 2 {
 		t.Fatalf("lines = %q", lines)
@@ -162,6 +162,19 @@ func TestSearchTableColumns(t *testing.T) {
 	}
 	if got := strings.Join(strings.Fields(lines[1]), " "); got != "web1 10.0.0.1 inv" {
 		t.Errorf("row = %q", got)
+	}
+}
+
+// The default is the Names list: the FQDN alone, so the output pipes.
+func TestSearchPrintsNamesOnly(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
+		e.writeFile("a.ini", "web1 ansible_host=10.0.0.1 env=prod\nweb2 ansible_host=10.0.0.2\n") + "\"]\n" + invT())
+	e.runC("sync")
+	r := e.runC("search", "web")
+	if r.stdout != "web1\nweb2\n" {
+		t.Errorf("stdout = %q, want %q", r.stdout, "web1\nweb2\n")
 	}
 }
 

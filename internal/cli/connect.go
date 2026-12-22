@@ -122,7 +122,7 @@ func (a *app) cmdConnect(args []string) int {
 	if len(hosts) > 1 {
 		if !isTTY() {
 			fmt.Fprintf(a.err, "hh: %d hosts match; refine the query\n", len(hosts))
-			writeTable(a.out, hosts)
+			writeNames(a.out, hosts)
 			return ExitMany
 		}
 		data := a.pickerData(loaded)

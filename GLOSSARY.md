@@ -55,6 +55,14 @@ _Avoid_: Database, index
 Finding Hosts in the Cache by matching a Query against names, addresses and metadata.
 _Avoid_: Lookup, find
 
+**Names list**:
+What `hh search` prints by default: the FQDN of each matching Host, one to a line, with nothing else, so it can be piped to another program.
+_Avoid_: Output, results, plain output
+
+**Long listing**:
+The table `hh search --long` prints: a header, then each matching Host's FQDN, Addresses and Sources. It is for reading in a terminal; `--json` is for programs that need more than names.
+_Avoid_: Table output, verbose output
+
 **Connect**:
 Starting an ssh session to a chosen Host.
 _Avoid_: Login, jump

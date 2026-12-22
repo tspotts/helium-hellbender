@@ -19,7 +19,9 @@ hh admin@web prod          # same, connecting as user "admin"
 hh web -- -A -L 8080:localhost:80   # everything after -- goes to ssh untouched
 hh connect web prod        # "connect" is optional
 
-hh search web              # print matches as a table, never connects
+hh search web              # print the matching FQDNs, one to a line; never connects
+hh search --long web       # a table with the address and Sources
+hh search web | xargs -I{} ssh {} uptime   # the names pipe into other programs
 hh search --json policy_group:prod  # machine-readable output
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
@@ -144,7 +146,7 @@ A Host has a name, aliases, addresses and `sources` (plus `"unaddressed": true` 
 
 ## Connecting
 
-- With one match, `hh` connects. With several, it opens the picker if stdin and stderr are terminals; otherwise it prints the table and exits 4.
+- With one match, `hh` connects. With several, it opens the picker if stdin and stderr are terminals; otherwise it prints the matching FQDNs, one to a line, and exits 4.
 - `--dry-run` prints the ssh command instead of running it.
 - `--addr KIND|ADDRESS` chooses the address: `internal`, `external`, `name`, or a literal address. `ansible_host` is no longer a kind and is a usage error.
 - By default an FQDN beats any IP. Set `address_preference` to change that.

@@ -390,7 +390,7 @@ func TestChefFailureKeepsOldDataAndIsStale(t *testing.T) {
 	}
 	contains(t, r.stdout, "chef: failed")
 	contains(t, r.stdout, "authentication failed for client hh-test")
-	r = e.runC("search", "web1")
+	r = e.runC("search", "--long", "web1")
 	contains(t, r.stdout, "web1.prod.example.com")
 	contains(t, r.stdout, "chef (stale)")
 }
