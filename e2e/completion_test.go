@@ -191,7 +191,7 @@ func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 			{"", []string{"hh", "sources", ""}},
 			{"zsh bash", []string{"hh", "completion", ""}},
 			{withSettingFlags("--config"), []string{"hh", "sync", "-"}},
-			{withSettingFlags("--json --config"), []string{"hh", "search", "-"}},
+			{withSettingFlags("--long --json --config"), []string{"hh", "search", "-"}},
 			{withSettingFlags("--count --host --scope --config"), []string{"hh", "sample", "-"}},
 			{"", []string{"hh", "sample", "--count", ""}},
 			{withSettingFlags("--addr --dry-run --config"), []string{"hh", "connect", "-"}},
