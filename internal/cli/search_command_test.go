@@ -13,7 +13,7 @@ func TestSearchCommandQuotesATermOnlyWhenTheShellNeedsIt(t *testing.T) {
 		{"web", "hh search web"},
 		{"env:prod web", "hh search env:prod web"},
 		{"  env:prod   web  ", "hh search env:prod web"},
-		{"policy_name=counter-cache", "hh search policy_name=counter-cache"},
+		{"policy_name=web-app", "hh search policy_name=web-app"},
 		{"!env:prod", "hh search '!env:prod'"},
 		{"env:*", "hh search 'env:*'"},
 		{"env:prod$", "hh search 'env:prod$'"},

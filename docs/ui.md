@@ -254,12 +254,13 @@ F3 or Ctrl-O leaves the Picker without connecting and prints, on stdout, the `hh
 ```text
 $ hh                                  # narrow with env:prod !web, press F3
 hh search env:prod '!web'
-$ eval "$(hh)"                        # run what you built
 ```
+
+Paste the line, or add a pipe: `hh search env:prod '!web' | xargs -I{} ssh {} uptime`.
 
 ![Narrowing to policy_group:prod !web in the Picker and pressing Ctrl-O prints the Search command, which then runs and pipes its names into wc.](assets/demos/search_command.gif)
 
-Each Term is shell-quoted only when the shell would read it differently: `!env:prod`, `env:*` and `env:*$` are single-quoted; `env:prod` and `policy_name=cache` are not. An empty Query prints `hh search`, which lists every Host. With the Completion box open, the typed Query is printed, not the Choice preview. The Help box and Theme modal take the key and do nothing. The Picker draws on stderr, so `$(hh)` captures only the command. `hh --config FILE` and the Setting flags are not copied into the line.
+Each Term is shell-quoted only when the shell would read it differently: `!env:prod`, `env:*` and `env:*$` are single-quoted; `env:prod` and `policy_name=web-app` are not. An empty Query prints `hh search`, which lists every Host. With the Completion box open, the typed Query is printed, not the Choice preview. The Help box and Theme modal take the key and do nothing. The Picker draws on stderr, so `$(hh)` captures only the command. `hh --config FILE` and the Setting flags are not copied into the line.
 
 ## Help box
 
