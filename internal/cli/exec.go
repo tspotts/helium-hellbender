@@ -79,9 +79,15 @@ func (a *app) cmdExec(args []string) int {
 	case len(remote) == 0:
 		return a.usage("exec: nothing after --; a Remote command is required")
 	}
-	if !dryRun && !yes {
-		// #427 replaces this with the prompt.
-		return a.usage("exec: exec asks before running, and the prompt is not built yet; pass --yes to run without being asked, or --dry-run to print the ssh lines")
+	// An Exec asks before it runs (ADR 0020) unless --yes, exec_confirm = false
+	// or --dry-run says not to.
+	ask := !dryRun && !yes && a.cfg.Settings.ExecConfirm
+	if ask && !isTTY() {
+		return a.usage("exec: asks before running, but stdin is not a terminal (the question needs stdin and stderr on one); pass --yes to run without being asked, or set exec_confirm = false")
+	}
+	if ask {
+		// The prompt replaces this next.
+		return a.usage("exec: asks before running, and the prompt is not built yet; pass --yes to run without being asked, or --dry-run to print the ssh lines")
 	}
 
 	// user@ on the first Term names the ssh user, as in Connect.
