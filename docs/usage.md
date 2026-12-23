@@ -353,7 +353,7 @@ web-04.example.internal: interrupted
 
 That is the output after Ctrl-C was pressed while web-02 and web-03 were still running; web-04 had not started. Killing ssh does not promise that a command already running on a Host stopped there.
 
-If the program reading `hh`'s stdout goes away (`hh exec ... | head -1`), the run stops the same way, `hh` prints `hh: exec: stdout is closed; stopped the run` on stderr and exits 1. Ctrl-Z is not handled: the ssh children keep running while `hh` is suspended.
+If the program reading `hh`'s stdout goes away (`hh exec ... | head -1`), the run stops the same way, `hh` prints `hh: exec: stdout is closed; stopped the run` on stderr and exits 1. Ctrl-C comes first: in a pipeline it ends the reader as well, so when Ctrl-C interrupted a Host the exit is 130 and the summary is printed, whether or not stdout has closed since. Ctrl-Z is not handled: the ssh children keep running while `hh` is suspended.
 
 ## Queries
 
