@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -17,8 +18,8 @@ const (
 )
 
 // outputFlags are the flags that choose the output mode. The mode and the
-// flags that do not go together are decided here and nowhere else: --join
-// (-j, not with -g) and -a (line mode only) add their checks to mode.
+// flags that do not go together are decided here and nowhere else: -g and -j
+// exclude each other, and -a (line mode only) adds its check to mode.
 type outputFlags struct {
 	group, join bool
 }
@@ -26,6 +27,9 @@ type outputFlags struct {
 // mode is the output mode the flags ask for, or an error naming the flags that
 // cannot be used together.
 func (f outputFlags) mode() (outputMode, error) {
+	if f.group && f.join {
+		return 0, errors.New("exec: -g/--group and -j/--join cannot be used together")
+	}
 	if f.group {
 		return modeGroup, nil
 	}
