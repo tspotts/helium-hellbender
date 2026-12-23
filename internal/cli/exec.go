@@ -3,10 +3,14 @@ package cli
 import (
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/runner"
 )
+
+// defaultMaxJobs is how many Hosts an Exec runs at once unless -m says otherwise.
+const defaultMaxJobs = 50
 
 // cmdExec runs `hh exec <terms...> [flags] -- <remote command...>`: the Terms
 // are what precedes the first --, the Remote command every word after it (ADR
@@ -24,6 +28,7 @@ func (a *app) cmdExec(args []string) int {
 	var terms, options []string
 	var addr string
 	dryRun, yes := false, false
+	maxJobs := defaultMaxJobs
 	for i := 0; i < len(before); i++ {
 		switch arg := before[i]; arg {
 		case "--dry-run":
@@ -35,6 +40,16 @@ func (a *app) cmdExec(args []string) int {
 				return a.usage(fmt.Sprintf("exec: %s needs a value", arg))
 			}
 			options = append(options, before[i+1])
+			i++
+		case "-m", "--max-jobs":
+			if i+1 >= len(before) {
+				return a.usage(fmt.Sprintf("exec: %s needs a value", arg))
+			}
+			n, err := strconv.Atoi(before[i+1])
+			if err != nil || n < 1 {
+				return a.usage(fmt.Sprintf("exec: %s needs a number of at least 1, got %q", arg, before[i+1]))
+			}
+			maxJobs = n
 			i++
 		case "--addr":
 			if i+1 >= len(before) {
@@ -115,6 +130,7 @@ func (a *app) cmdExec(args []string) int {
 	}
 
 	results := runner.Run(jobs, runner.Options{
+		Limit:  maxJobs,
 		OnLine: a.printLine,
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.

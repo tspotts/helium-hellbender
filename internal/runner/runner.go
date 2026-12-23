@@ -1,5 +1,5 @@
-// Package runner runs a list of jobs, each an external process, all at once and
-// reports how each ended. It knows nothing of Hosts, Queries or ssh: a job is a
+// Package runner runs a list of jobs, each an external process, at the same time
+// up to a limit and reports how each ended. It knows nothing of Hosts, Queries or ssh: a job is a
 // label and an argv.
 package runner
 
@@ -39,6 +39,9 @@ type Line struct {
 
 // Options tune Run.
 type Options struct {
+	// Limit is the most jobs running at once; they start in job order. Zero or
+	// less means no limit.
+	Limit int
 	// OnLine is called with each line a job prints, as soon as the line is
 	// complete. Calls never overlap, so the handler can write a whole line to a
 	// shared writer without a lock of its own. Nothing is truncated.
@@ -73,8 +76,8 @@ type Result struct {
 	Stdout, Stderr []byte
 }
 
-// Run starts every job at once and returns a Result per job, in job order,
-// once all have ended. A process's stdin is the null device.
+// Run starts the jobs, at most opts.Limit at a time, and returns a Result per
+// job, in job order, once all have ended. A process's stdin is the null device.
 func Run(jobs []Job, opts Options) []Result {
 	results := make([]Result, len(jobs))
 	var mu sync.Mutex // serializes OnLine
@@ -86,12 +89,22 @@ func Run(jobs []Job, opts Options) []Result {
 		defer mu.Unlock()
 		opts.OnLine(l)
 	}
+	var slots chan struct{} // a job holds one while it runs
+	if opts.Limit > 0 {
+		slots = make(chan struct{}, opts.Limit)
+	}
 	var wg sync.WaitGroup
 	for i, j := range jobs {
+		if slots != nil {
+			slots <- struct{}{}
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			results[i] = runOne(j, opts, emit)
+			if slots != nil {
+				<-slots
+			}
 		}()
 	}
 	wg.Wait()
