@@ -1,8 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"fmt"
 	"hash"
+	"io"
+	"strings"
+	"sync"
+
+	"github.com/tspotts/helium-hellbender/internal/runner"
 )
 
 // displayCap is the most bytes of one stream of one Host that the Joined output
@@ -53,3 +60,110 @@ func (c *capture) key() streamKey {
 
 // retained is how many bytes of the stream the capture holds in memory.
 func (c *capture) retained() int { return cap(c.head) }
+
+// joinPresenter is Joined output: it keeps a capture of each stream of each
+// Host while they run, and when all have ended prints one report that groups
+// the Hosts by identical Results.
+type joinPresenter struct {
+	out  io.Writer
+	mu   sync.Mutex
+	caps map[string]*[2]capture // by Host label: its stdout and its stderr
+}
+
+func newJoinPresenter(out io.Writer) *joinPresenter {
+	return &joinPresenter{out: out, caps: map[string]*[2]capture{}}
+}
+
+// attach asks the runner for each stream's bytes, and for no lines.
+func (j *joinPresenter) attach(o *runner.Options) { o.Tee = j.tee }
+
+// tee is the runner's Options.Tee. The runner calls it from a goroutine per
+// Host; the capture it returns is written by one goroutine only.
+func (j *joinPresenter) tee(label string, s runner.Stream) io.Writer {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	c := j.caps[label]
+	if c == nil {
+		c = new([2]capture)
+		j.caps[label] = c
+	}
+	return &c[s]
+}
+
+// joinKey is what makes two Results the same.
+type joinKey struct {
+	out streamKey
+}
+
+// joinGroup is the Hosts that share one Result, and that Result.
+type joinGroup struct {
+	labels         []string
+	result         runner.Result // the first Host's
+	stdout, stderr *capture      // the first Host's
+}
+
+// finish prints the report. Groups are in the order of their first Host in the
+// Host list, which is the order of results.
+func (j *joinPresenter) finish(results []runner.Result) {
+	var groups []*joinGroup
+	index := map[joinKey]*joinGroup{}
+	j.mu.Lock() // the Hosts have ended, so nothing else writes; this is for the map
+	defer j.mu.Unlock()
+	for _, r := range results {
+		c := j.caps[r.Label]
+		if c == nil { // a Host that never started a process printed nothing
+			c = new([2]capture)
+		}
+		k := joinKey{out: c[runner.Stdout].key()}
+		g := index[k]
+		if g == nil {
+			g = &joinGroup{result: r, stdout: &c[runner.Stdout], stderr: &c[runner.Stderr]}
+			index[k] = g
+			groups = append(groups, g)
+		}
+		g.labels = append(g.labels, r.Label)
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d %s, %d distinct %s\n", len(results), plural(len(results), "Host"), len(groups), plural(len(groups), "Result"))
+	for _, g := range groups {
+		fmt.Fprintf(&b, "\n%s (%d of %d), %s\n", strings.Join(g.labels, " "), len(g.labels), len(results), joinStatus(g.result))
+		writeIndented(&b, g.stdout.head)
+		if g.stderr.n > 0 {
+			b.WriteString("  stderr:\n")
+			writeIndented(&b, g.stderr.head)
+		}
+	}
+	io.WriteString(j.out, b.String())
+}
+
+// joinStatus is how a group's Result reads in the report. An unreachable
+// Host's reason is not repeated: it names a Host (no Address) or says what
+// every such Host's summary line already does.
+func joinStatus(r runner.Result) string {
+	switch {
+	case r.Kind == runner.Succeeded:
+		return "exit 0"
+	case r.Kind == runner.Exited && r.Status >= 0:
+		return fmt.Sprintf("exit %d", r.Status)
+	case r.Kind == runner.Unreachable:
+		return "unreachable"
+	}
+	return failureReason(r)
+}
+
+// writeIndented writes text, which is output a Host printed, one line to a
+// line, each indented two spaces so a group's output sits under its heading.
+func writeIndented(b *strings.Builder, text []byte) {
+	text = bytes.TrimSuffix(text, []byte("\n"))
+	if len(text) == 0 {
+		return
+	}
+	for _, l := range bytes.Split(text, []byte("\n")) {
+		if len(l) > 0 {
+			b.WriteString("  ")
+		}
+		b.Write(l)
+		b.WriteByte('\n')
+	}
+}

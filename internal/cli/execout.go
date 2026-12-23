@@ -13,13 +13,14 @@ type outputMode int
 const (
 	modeLine  outputMode = iota // "[label] line" for every line, the default
 	modeGroup                   // a heading when output switches Host
+	modeJoin                    // one report after the run: Hosts grouped by identical Results
 )
 
 // outputFlags are the flags that choose the output mode. The mode and the
 // flags that do not go together are decided here and nowhere else: --join
 // (-j, not with -g) and -a (line mode only) add their checks to mode.
 type outputFlags struct {
-	group bool
+	group, join bool
 }
 
 // mode is the output mode the flags ask for, or an error naming the flags that
@@ -28,17 +29,39 @@ func (f outputFlags) mode() (outputMode, error) {
 	if f.group {
 		return modeGroup, nil
 	}
+	if f.join {
+		return modeJoin, nil
+	}
 	return modeLine, nil
 }
 
-// lineHandler returns what shows each line a Host prints in mode; it is the
-// runner's OnLine, so calls never overlap and each gets one whole line.
-func (a *app) lineHandler(mode outputMode) func(runner.Line) {
-	if mode == modeGroup {
-		return (&groupPresenter{out: a.out, err: a.err}).line
-	}
-	return a.printLine
+// presenter shows what an Exec's Hosts print. attach points the runner's
+// options at it, and finish is called with the Results once every Host has
+// ended: line and group mode have shown everything by then, and Joined output
+// prints its whole report.
+type presenter interface {
+	attach(*runner.Options)
+	finish([]runner.Result)
 }
+
+// presenter returns what shows the output of an Exec in mode.
+func (a *app) presenter(mode outputMode) presenter {
+	switch mode {
+	case modeGroup:
+		return &groupPresenter{out: a.out, err: a.err}
+	case modeJoin:
+		return newJoinPresenter(a.out)
+	}
+	return linePresenter{a}
+}
+
+// linePresenter is line mode: see printLine.
+type linePresenter struct{ a *app }
+
+// attach makes each line a Host prints the runner's OnLine, so calls never
+// overlap and each gets one whole line.
+func (p linePresenter) attach(o *runner.Options) { o.OnLine = p.a.printLine }
+func (linePresenter) finish([]runner.Result)     {}
 
 // groupPresenter is group mode. Lines are shown as they arrive, and a heading
 // goes before a line whenever its Host is not the Host of the line shown last,
@@ -49,6 +72,9 @@ type groupPresenter struct {
 	out, err io.Writer
 	last     string // the label of the line shown last; "" before the first
 }
+
+func (g *groupPresenter) attach(o *runner.Options) { o.OnLine = g.line }
+func (*groupPresenter) finish([]runner.Result)     {}
 
 func (g *groupPresenter) line(l runner.Line) {
 	// A label is a Host's name, never empty, so "" means nothing was shown yet.
