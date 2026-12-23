@@ -3,6 +3,7 @@
 package picker
 
 import (
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -47,6 +48,7 @@ const (
 	KeyShiftTab // the previous Completion
 	KeyHelp     // open or close the Help box (F1)
 	KeyTheme    // open the Theme modal (ctrl-t, F2)
+	KeySearch   // leave the Picker with the Query, for `hh search` (F3); does nothing while the Query is empty
 )
 
 // Key is one key press.
@@ -59,17 +61,20 @@ type Key struct {
 // ActionKind is what the driver must do after an Update.
 type ActionKind int
 
-// The ActionKinds: nothing to do, choose the Selection, or cancel.
+// The ActionKinds: nothing to do, choose the Selection, cancel, or hand the
+// Query over to `hh search`.
 const (
 	ActionNone ActionKind = iota
 	ActionChoose
 	ActionCancel
+	ActionSearch // Query holds the text to search for
 )
 
 // Action is the result of an Update.
 type Action struct {
-	Kind ActionKind
-	Host model.Host
+	Kind  ActionKind
+	Host  model.Host
+	Query string // for ActionSearch: the Query as it stood
 }
 
 // Model is the picker state.
@@ -203,6 +208,12 @@ func (m Model) Update(k Key) (Model, Action) {
 	if k.Kind == KeyHelp || (k.Kind == KeyRune && k.Rune == '?' && m.Query == "") {
 		m.HelpOpen = true
 		return m, Action{}
+	}
+	if k.Kind == KeySearch {
+		if strings.TrimSpace(m.Query) == "" {
+			return m, Action{} // a bare "hh search" would say nothing
+		}
+		return m, Action{Kind: ActionSearch, Query: m.Query}
 	}
 	if m.completeKey(k) {
 		return m, Action{}

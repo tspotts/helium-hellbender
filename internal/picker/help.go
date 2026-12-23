@@ -22,6 +22,7 @@ var helpGroups = []helpGroup{
 		{"esc, ctrl-c", "cancel"},
 		{"?, F1", "this help (? if Query empty)"},
 		{"ctrl-t, F2", "change the theme"},
+		{"F3", "leave with an hh search line"},
 	}},
 	{"Move", []helpBinding{
 		{"up, ctrl-p", "previous Host"},
