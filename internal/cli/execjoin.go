@@ -58,6 +58,21 @@ func (c *capture) key() streamKey {
 	return k
 }
 
+// display is the part of the stream to print and how many bytes of it are left
+// out. A stream of displayCap bytes or fewer is shown whole. A longer one is
+// cut at the last line boundary within the first displayCap bytes (at
+// displayCap itself when there is none: a single line longer than that).
+func (c *capture) display() (shown []byte, omitted int64) {
+	if c.n <= displayCap {
+		return c.head, 0
+	}
+	shown = c.head
+	if i := bytes.LastIndexByte(shown, '\n'); i >= 0 {
+		shown = shown[:i+1]
+	}
+	return shown, c.n - int64(len(shown))
+}
+
 // retained is how many bytes of the stream the capture holds in memory.
 func (c *capture) retained() int { return cap(c.head) }
 
@@ -129,10 +144,10 @@ func (j *joinPresenter) finish(results []runner.Result) {
 	fmt.Fprintf(&b, "%d %s, %d distinct %s\n", len(results), plural(len(results), "Host"), len(groups), plural(len(groups), "Result"))
 	for _, g := range groups {
 		fmt.Fprintf(&b, "\n%s (%d of %d), %s\n", strings.Join(g.labels, " "), len(g.labels), len(results), joinStatus(g.result))
-		writeIndented(&b, g.stdout.head)
+		writeStream(&b, g.stdout)
 		if g.stderr.n > 0 {
 			b.WriteString("  stderr:\n")
-			writeIndented(&b, g.stderr.head)
+			writeStream(&b, g.stderr)
 		}
 	}
 	io.WriteString(j.out, b.String())
@@ -151,6 +166,20 @@ func joinStatus(r runner.Result) string {
 		return "unreachable"
 	}
 	return failureReason(r)
+}
+
+// writeStream writes what is printed of a stream, then a marker with the number
+// of bytes left out if it was cut.
+func writeStream(b *strings.Builder, c *capture) {
+	shown, omitted := c.display()
+	writeIndented(b, shown)
+	if omitted > 0 {
+		unit := "bytes"
+		if omitted == 1 {
+			unit = "byte"
+		}
+		fmt.Fprintf(b, "  ... [truncated, %d more %s]\n", omitted, unit)
+	}
 }
 
 // writeIndented writes text, which is output a Host printed, one line to a
