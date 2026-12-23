@@ -59,7 +59,9 @@ type Options struct {
 	Limit int
 	// OnLine is called with each line a job prints, as soon as the line is
 	// complete. Calls never overlap, so the handler can write a whole line to a
-	// shared writer without a lock of its own. Nothing is truncated.
+	// shared writer without a lock of its own. Nothing is truncated: a handler
+	// that is slow, or blocks, holds up the reading of every job's output, so
+	// each job's own writes block once its pipe is full, and no line is lost.
 	OnLine func(Line)
 	// UnreachableStatus is an exit status the caller treats as the job having
 	// been unable to do its work, not as the job failing: a process that exits
