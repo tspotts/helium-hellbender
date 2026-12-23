@@ -141,6 +141,11 @@ func (a *app) cmdExec(args []string) int {
 	results := runner.Run(jobs, runner.Options{
 		Limit:  maxJobs,
 		OnLine: a.lineHandler(mode),
+		// Line and group mode show every line as it arrives and never read a
+		// Result's output, so keeping a Host's whole output in memory would only
+		// let a chatty Host grow hh. A mode that reports from Results must not
+		// set this.
+		DiscardOutput: true,
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.
 		UnreachableStatus: sshFailureStatus,
