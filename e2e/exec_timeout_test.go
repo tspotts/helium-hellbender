@@ -197,3 +197,73 @@ func TestExecTimeoutThatIsNotAPositiveDurationIsAUsageError(t *testing.T) {
 		})
 	}
 }
+
+// A child that has exited can still have a local process holding its output
+// pipes (a ProxyCommand, a ControlPersist master). hh does not wait for that
+// process: after a short delay it closes the pipes and goes on. The Host's
+// Result comes from the exit status, with the output printed so far. The fake
+// leaves a sleep behind that holds the pipes for longSleep seconds.
+func TestExecProcessHoldingTheOutputOpenDoesNotHoldUpTheRun(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.killLeftSleeps()
+	e.scriptSSH("web-01.example.internal", sshScript{stdout: "done\n"})
+	e.scriptSSHFile("web-01.example.internal", "holdpipe", longSleep)
+
+	start := time.Now()
+	r := e.runSSH(bin, nil, "exec", "web-01", "--yes", "--", "true")
+	if elapsed := time.Since(start); elapsed > promptly {
+		t.Errorf("hh took %v, so it waited for the sleep holding its output", elapsed)
+	}
+	if r.code != 0 || r.stdout != "[web-01.example.internal] done\n" || r.stderr != "hh: 1 Host, 1 succeeded\n" {
+		t.Errorf("got %+v", r)
+	}
+}
+
+// The delay does not change what a failing Host's Result is: it still comes
+// from the exit status.
+func TestExecProcessHoldingTheOutputOpenDoesNotChangeAFailingResult(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.killLeftSleeps()
+	e.scriptSSH("web-02.example.internal", sshScript{stdout: "partial\n", stderr: "boom\n", exit: 3})
+	e.scriptSSHFile("web-02.example.internal", "holdpipe", longSleep)
+
+	start := time.Now()
+	r := e.runSSH(bin, nil, "exec", "web-02", "--yes", "--", "true")
+	if elapsed := time.Since(start); elapsed > promptly {
+		t.Errorf("hh took %v, so it waited for the sleep holding its output", elapsed)
+	}
+	if r.code != 6 || r.stdout != "[web-02.example.internal] partial\n" {
+		t.Errorf("got %+v", r)
+	}
+	wantErr := "[web-02.example.internal] boom\nhh: 1 Host, 0 succeeded\nweb-02.example.internal: exited 3\n"
+	if r.stderr != wantErr {
+		t.Errorf("stderr = %q, want %q", r.stderr, wantErr)
+	}
+}
+
+// Killing a timed-out ssh does not end a process it started, so the pipes can
+// still be held when the Host is timed out: the run ends anyway.
+func TestExecTimedOutHostWhoseOutputIsStillHeldDoesNotHoldUpTheRun(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.killLeftSleeps()
+	e.scriptSSH("web-01.example.internal", sshScript{stdout: "partial\n"})
+	e.scriptSSHFile("web-01.example.internal", "hang", longSleep)
+	e.scriptSSHFile("web-01.example.internal", "holdpipe", longSleep)
+
+	start := time.Now()
+	r := e.runSSH(bin, nil, "exec", "web-01", "--yes", "--timeout", "2s", "--", "true")
+	if elapsed := time.Since(start); elapsed > promptly {
+		t.Errorf("hh took %v, so it waited for the sleep holding its output", elapsed)
+	}
+	if r.code != 6 || r.stdout != "[web-01.example.internal] partial\n" {
+		t.Errorf("got %+v", r)
+	}
+	wantErr := "hh: 1 Host, 0 succeeded\nweb-01.example.internal: timed out after 2s\n"
+	if r.stderr != wantErr {
+		t.Errorf("stderr = %q, want %q", r.stderr, wantErr)
+	}
+	requireGone(t, "the timed-out ssh", e.sshPid("web-01.example.internal"))
+}
