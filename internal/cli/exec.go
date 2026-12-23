@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/connect"
@@ -120,9 +121,15 @@ func (a *app) cmdExec(args []string) int {
 	if m := userAtQuery.FindStringSubmatch(terms[0]); m != nil {
 		queryUser, terms[0] = m[1], m[2]
 	}
-	_, hosts, code := a.loadAndSearch(terms, true)
+	loaded, hosts, code := a.loadAndSearch(terms, true)
 	if code != ExitOK {
 		return code
+	}
+	// A Query that does not mean what it looks like is reported as search does:
+	// a mistyped "!" widens the Host set, and --yes removes the question that
+	// would show it.
+	for _, w := range queryWarnings(loaded.hosts, strings.Join(terms, " ")) {
+		fmt.Fprintln(a.err, "hh: "+w)
 	}
 	if len(hosts) == 0 {
 		fmt.Fprintln(a.err, "hh: no match")
