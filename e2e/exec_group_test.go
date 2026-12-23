@@ -263,3 +263,10 @@ func TestExecGroupHostsWithoutOutputHaveNoHeadingAndAFailedHostStillShows(t *tes
 		"web-03.example.internal: unreachable: "
 	contains(t, r.stderr, wantSummary)
 }
+
+// The usage text names group mode, in both its forms.
+func TestHelpListsExecGroup(t *testing.T) {
+	t.Parallel()
+	r := newEnv(t).run("--help")
+	contains(t, r.stdout, "-g|--group")
+}
