@@ -66,6 +66,15 @@ type Options struct {
 	// shows every line through OnLine and never reads them sets it, so a job
 	// that prints a lot does not grow memory; the lines still arrive in OnLine.
 	DiscardOutput bool
+	// Tee, when set, is called once for each stream of each job whose process
+	// starts, with the job's Label, and a non-nil writer it returns is given
+	// every byte the job writes on that stream, in the order written, with the
+	// newlines it wrote (OnLine cuts lines and cannot tell "a\n" from "a"). It is
+	// how a caller keeps its own bounded copy of a job's output: with
+	// DiscardOutput the runner keeps none. Run may call Tee from several
+	// goroutines at once; each writer is written by one goroutine, and is not
+	// written again once Run returns. Off by default.
+	Tee func(label string, stream Stream) io.Writer
 	// Timeout, when positive, bounds each job: measured from when its process
 	// starts, a job still running when it expires is killed and its Result is
 	// TimedOut, with the output it had produced. Zero means no bound.
@@ -154,10 +163,26 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 	// With Stdin nil, exec reads from the null device, so a prompt cannot wait
 	// on anything. When ctx is done, exec kills the process.
 	cmd := exec.CommandContext(ctx, j.Argv[0], j.Argv[1:]...)
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, stdout), io.MultiWriter(&errOut, stderr)
-	if opts.DiscardOutput {
-		cmd.Stdout, cmd.Stderr = stdout, stderr
+	// Each stream is copied to every writer in outs, which is empty when
+	// nothing wants it: exec then sends it to the null device.
+	var outs, errs []io.Writer
+	if !opts.DiscardOutput {
+		outs, errs = append(outs, &out), append(errs, &errOut)
 	}
+	if opts.OnLine != nil {
+		// Cutting lines buffers a line until its end arrives, which is wasted
+		// on a caller with no handler.
+		outs, errs = append(outs, stdout), append(errs, stderr)
+	}
+	if opts.Tee != nil {
+		if w := opts.Tee(j.Label, Stdout); w != nil {
+			outs = append(outs, w)
+		}
+		if w := opts.Tee(j.Label, Stderr); w != nil {
+			errs = append(errs, w)
+		}
+	}
+	cmd.Stdout, cmd.Stderr = fanOut(outs), fanOut(errs)
 	cmd.WaitDelay = waitDelay
 	err := cmd.Run()
 	if errors.Is(err, exec.ErrWaitDelay) {
@@ -192,6 +217,17 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 		res.Kind, res.Reason = Unreachable, err.Error()
 	}
 	return res
+}
+
+// fanOut is a writer that writes to every writer in ws; nil when ws is empty.
+func fanOut(ws []io.Writer) io.Writer {
+	switch len(ws) {
+	case 0:
+		return nil
+	case 1:
+		return ws[0]
+	}
+	return io.MultiWriter(ws...)
 }
 
 // lineWriter cuts what is written to it into lines and passes each to emit.
