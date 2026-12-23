@@ -199,3 +199,74 @@ func notBigLines(out string, lines []string) []string {
 	}
 	return got
 }
+
+// The Result kind is part of the key, so "could not connect" never hides in a
+// group of "ran fine". A Host with no Address starts no process and prints
+// nothing, exactly as a Host that ran and printed nothing does, so only its
+// kind tells them apart. (--addr external: web-03 has no external Address.)
+func TestExecJoinNeverGroupsAHostWithNoAddressWithHostsThatRan(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	r := e.runSSH(bin, nil, "exec", "web", "--addr", "external", "--yes", "-j", "--", "true")
+	want := "3 Hosts, 2 distinct Results\n" +
+		"\n" +
+		"web-01.example.internal web-02.example.internal (2 of 3), exit 0\n" +
+		"\n" +
+		"web-03.example.internal (1 of 3), unreachable\n"
+	if r.code != 6 || r.stdout != want {
+		t.Errorf("got %+v\nwant exit 6 and stdout:\n%s", r, want)
+	}
+	// The reason is the summary's to give, once, on stderr.
+	wantSummary := "hh: 3 Hosts, 2 succeeded\n" +
+		"web-03.example.internal: unreachable: host web-03.example.internal has no external address\n"
+	if r.stderr != wantSummary {
+		t.Errorf("stderr = %q, want %q", r.stderr, wantSummary)
+	}
+}
+
+// A Host whose ssh failed (exit 255) is unreachable even when what it printed
+// on stderr is the text another Host that ran fine printed: it is its own group,
+// reported as unreachable with that stderr under it.
+func TestExecJoinNeverGroupsAnSSHFailureWithHostsThatRanEvenWithTheSameStderr(t *testing.T) {
+	t.Parallel()
+	// UNVERIFIED: ssh's error as remembered, not a recording.
+	const refused = "ssh: connect to host 192.0.2.12 port 22: Connection timed out\n"
+	e, bin, _ := execEnv(t, "")
+	e.scriptSSH("web-01.example.internal", sshScript{stderr: refused})
+	e.scriptSSH("web-02.example.internal", sshScript{stderr: refused, exit: 255})
+	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--yes", "-j", "--", "true")
+	want := "2 Hosts, 2 distinct Results\n" +
+		"\n" +
+		"web-01.example.internal (1 of 2), exit 0\n" +
+		"  stderr:\n" +
+		"  " + refused +
+		"\n" +
+		"web-02.example.internal (1 of 2), unreachable\n" +
+		"  stderr:\n" +
+		"  " + refused
+	if r.code != 6 || r.stdout != want {
+		t.Errorf("got %+v\nwant exit 6 and stdout:\n%s", r, want)
+	}
+}
+
+// A timed-out Host (--timeout) is not grouped with a Host that finished, even
+// though both printed the same before the one was killed; its Result reads as
+// the summary's does, and what it had printed is under it.
+func TestExecJoinNeverGroupsATimedOutHostWithOneThatFinished(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.scriptSSH("web-01.example.internal", sshScript{stdout: "partial\n"})
+	e.scriptSSHFile("web-01.example.internal", "hang", longSleep)
+	e.scriptSSH("web-02.example.internal", sshScript{stdout: "partial\n"})
+	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--yes", "-j", "--timeout", "2s", "--", "true")
+	want := "2 Hosts, 2 distinct Results\n" +
+		"\n" +
+		"web-01.example.internal (1 of 2), timed out after 2s\n" +
+		"  partial\n" +
+		"\n" +
+		"web-02.example.internal (1 of 2), exit 0\n" +
+		"  partial\n"
+	if r.code != 6 || r.stdout != want {
+		t.Errorf("got %+v\nwant exit 6 and stdout:\n%s", r, want)
+	}
+}
