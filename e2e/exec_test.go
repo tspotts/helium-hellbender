@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -26,10 +27,95 @@ func execEnv(t *testing.T, settings string) (e *env, binDir, argvFile string) {
 	e.writeConfig(settings + "[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" +
 		e.writeFile("inv.ini", execInv) + "\"]\n" + invT())
 	binDir, argvFile = e.fakeSSH()
+	e.perTargetSSH()
 	if r := e.runC("sync"); r.code != 0 {
 		t.Fatalf("sync: %+v", r)
 	}
 	return e, binDir, argvFile
+}
+
+// fakeDir is where the fake ssh records each run and finds what it is scripted
+// to do for each target (see fakeSSH).
+func (e *env) fakeDir() string { return filepath.Join(e.root, "fake") }
+
+// perTargetSSH makes the fake ssh act per target, which an Exec needs.
+func (e *env) perTargetSSH() {
+	e.t.Helper()
+	for _, d := range []string{"argv", "stdin", "script", "inflight"} {
+		if err := os.MkdirAll(filepath.Join(e.fakeDir(), d), 0o755); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
+// sshScript is what the fake ssh does when run for one target: what it prints,
+// the status it exits with, and how many seconds it sleeps first.
+type sshScript struct {
+	stdout, stderr string
+	exit           int
+	delay          string
+}
+
+func (e *env) scriptSSH(target string, s sshScript) {
+	e.t.Helper()
+	dir := filepath.Join(e.fakeDir(), "script", target)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	files := map[string]string{"stdout": s.stdout, "stderr": s.stderr, "delay": s.delay}
+	if s.exit != 0 {
+		files["exit"] = strconv.Itoa(s.exit)
+	}
+	for name, content := range files {
+		if content == "" {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
+// sshRuns is the target of every run of the fake ssh, sorted.
+func (e *env) sshRuns() []string {
+	b, _ := os.ReadFile(filepath.Join(e.fakeDir(), "runs.log"))
+	runs := lines(string(b))
+	slices.Sort(runs)
+	return runs
+}
+
+// sshArgv is the argv the fake ssh recorded for target, without the program name.
+func (e *env) sshArgv(target string) []string {
+	e.t.Helper()
+	b, err := os.ReadFile(filepath.Join(e.fakeDir(), "argv", target))
+	if err != nil {
+		e.t.Fatalf("the fake ssh recorded no argv for %s: %v", target, err)
+	}
+	return lines(string(b))
+}
+
+// sshStdin is what the fake ssh read from its stdin when run for target.
+func (e *env) sshStdin(target string) string {
+	e.t.Helper()
+	b, err := os.ReadFile(filepath.Join(e.fakeDir(), "stdin", target))
+	if err != nil {
+		e.t.Fatalf("the fake ssh recorded no stdin for %s: %v", target, err)
+	}
+	return string(b)
+}
+
+// sshPeak is the most runs of the fake ssh any run saw in flight at its start.
+func (e *env) sshPeak() int {
+	b, _ := os.ReadFile(filepath.Join(e.fakeDir(), "inflight.log"))
+	peak := 0
+	for _, l := range lines(string(b)) {
+		n, err := strconv.Atoi(l)
+		if err != nil {
+			e.t.Fatalf("inflight.log: %v", err)
+		}
+		peak = max(peak, n)
+	}
+	return peak
 }
 
 // sshLine is what `hh exec --dry-run` prints for one Host: hh's two default
@@ -252,17 +338,70 @@ func TestExecNoMatchExits3(t *testing.T) {
 	contains(t, r.stderr, "no match")
 }
 
-// Running is a later slice. Until it lands, exec without --dry-run must say
-// so and run nothing, rather than exit 0 having done nothing.
-func TestExecWithoutDryRunRefusesAndRunsNothing(t *testing.T) {
+// Until the confirmation prompt exists (#427), exec refuses to run without
+// --yes: it asks before running, and nothing can answer yet.
+func TestExecWithoutYesOrDryRunRefusesAndRunsNothing(t *testing.T) {
 	t.Parallel()
 	e, bin, argv := execEnv(t, "")
 	r := e.runSSH(bin, nil, "exec", "web-01", "--", "uname", "-r")
-	if r.code != 1 || r.stdout != "" {
+	if r.code != 2 || r.stdout != "" {
 		t.Fatalf("got %+v", r)
 	}
-	contains(t, r.stderr, "--dry-run")
+	contains(t, r.stderr, "exec asks before running")
+	contains(t, r.stderr, "--yes")
+	if runs := e.sshRuns(); len(runs) != 0 {
+		t.Errorf("ssh ran for %v", runs)
+	}
 	if _, err := os.Stat(argv); err == nil {
 		t.Error("ssh was executed")
+	}
+}
+
+// With --yes, the Remote command runs once on every matching Host, each time
+// with the argv --dry-run prints for it, and no run reads hh's stdin.
+func TestExecRunsTheRemoteCommandOncePerMatchingHost(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		args []string            // after "exec"
+		want map[string][]string // the argv recorded for each target the fake ran for
+	}{
+		{"the dry-run argv", []string{"web", "--yes", "--", "uname", "-r"}, map[string][]string{
+			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-01.example.internal", "uname", "-r"},
+			"web-02.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-02.example.internal", "uname", "-r"},
+			"web-03.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-03.example.internal", "uname", "-r"},
+		}},
+		{"options, and a Remote command starting with a dash", []string{"web-01", "--yes", "-o", "ConnectTimeout=5", "-o", "Port=2222", "--", "-n", "--bogus"}, map[string][]string{
+			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "Port=2222", "--", "web-01.example.internal", "-n", "--bogus"},
+		}},
+		{"user@ on the first Term", []string{"root@web-02", "--yes", "--", "id"}, map[string][]string{
+			"web-02.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "root@web-02.example.internal", "id"},
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			e, bin, _ := execEnv(t, "")
+			// hh's own stdin holds something, so a child that inherited it would read it.
+			r := e.runSSHStdin(bin, "typed at hh\n", nil, append([]string{"exec"}, c.args...)...)
+			if r.code != 0 {
+				t.Fatalf("got %+v", r)
+			}
+			var wantRuns []string
+			for target := range c.want {
+				wantRuns = append(wantRuns, target)
+			}
+			slices.Sort(wantRuns)
+			if got := e.sshRuns(); !slices.Equal(got, wantRuns) {
+				t.Fatalf("ssh ran for %q, want %q", got, wantRuns)
+			}
+			for target, want := range c.want {
+				if got := e.sshArgv(target); !slices.Equal(got, want) {
+					t.Errorf("%s: argv %q, want %q", target, got, want)
+				}
+				if got := e.sshStdin(target); got != "" {
+					t.Errorf("%s: stdin held %q, want it empty and at EOF", target, got)
+				}
+			}
+		})
 	}
 }

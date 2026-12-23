@@ -12,6 +12,22 @@ import (
 
 // fakeSSH installs an `ssh` script in a bin dir that records its argv (one
 // per line) to argv.txt and exits with $FAKE_SSH_EXIT (default 0).
+//
+// Once perTargetSSH has made its directory, the fake also acts per target (the
+// word after ssh's options, without any user@), which an Exec needs because it
+// runs the fake many times at once: it records the argv of each run in
+// fake/argv/<target>, the target in fake/runs.log, and what it read from stdin
+// in fake/stdin/<target>; it prints fake/script/<target>/stdout and /stderr and
+// exits with the status in /exit, after sleeping /delay seconds (or
+// $FAKE_SSH_DELAY). It also counts the runs in flight: each run is a file in
+// fake/inflight while it lives and appends the number of files it saw at its
+// start to fake/inflight.log. With $FAKE_SSH_BARRIER=N a run waits, up to 30s,
+// until N runs are in flight at once, so a test can make the peak reach a limit
+// without relying on how long anything takes.
+//
+// UNVERIFIED: hand-written, not a recording of ssh. It knows only the argv
+// shapes hh builds (`-o k=v ... -- target words` for an Exec, `target words`
+// for Connect).
 func (e *env) fakeSSH() (binDir, argvFile string) {
 	e.t.Helper()
 	binDir = filepath.Join(e.root, "fakebin")
@@ -25,6 +41,7 @@ func (e *env) fakeSSH() (binDir, argvFile string) {
 	gconf := filepath.Join(e.root, "gconf")
 	probes := filepath.Join(e.root, "probes.txt")
 	script := `#!/bin/sh
+# UNVERIFIED: hand-written fake, not a recording of ssh.
 if [ "$1" = "-G" ]; then
   echo "$*" >> '` + probes + `'
   if [ -n "$FAKE_SSH_PROBE_FAIL" ]; then echo "$FAKE_SSH_PROBE_FAIL" >&2; exit 255; fi
@@ -38,6 +55,38 @@ if [ "$1" = "-G" ]; then
   exit 0
 fi
 for a in "$@"; do printf '%s\n' "$a"; done > '` + argvFile + `'
+d='` + e.fakeDir() + `'
+if [ -d "$d" ]; then
+  tgt() {
+    while [ $# -gt 0 ]; do
+      case "$1" in -o) shift 2;; --) shift; break;; -*) shift;; *) break;; esac
+    done
+    echo "${1#*@}"
+  }
+  t=$(tgt "$@")
+  s="$d/script/$t"
+  printf '%s\n' "$@" > "$d/argv/$t"
+  echo "$t" >> "$d/runs.log"
+  : > "$d/inflight/$$"
+  trap 'rm -f "$d/inflight/$$"' EXIT
+  count() { ls "$d/inflight" | wc -l | tr -d ' '; }
+  count >> "$d/inflight.log"
+  # Report what stdin held; a stdin that is not at EOF would block here.
+  cat > "$d/stdin/$t"
+  if [ -n "$FAKE_SSH_BARRIER" ]; then
+    i=0
+    while [ ! -f "$d/released" ] && [ "$i" -lt 300 ]; do
+      if [ "$(count)" -ge "$FAKE_SSH_BARRIER" ]; then : > "$d/released"; break; fi
+      sleep 0.1
+      i=$((i + 1))
+    done
+  fi
+  if [ -f "$s/delay" ]; then sleep "$(cat "$s/delay")"
+  elif [ -n "$FAKE_SSH_DELAY" ]; then sleep "$FAKE_SSH_DELAY"; fi
+  if [ -f "$s/stdout" ]; then cat "$s/stdout"; fi
+  if [ -f "$s/stderr" ]; then cat "$s/stderr" >&2; fi
+  if [ -f "$s/exit" ]; then exit "$(cat "$s/exit")"; fi
+fi
 exit ${FAKE_SSH_EXIT:-0}
 `
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
@@ -52,7 +101,16 @@ exit ${FAKE_SSH_EXIT:-0}
 // runSSH runs hh with a fake ssh first on PATH.
 func (e *env) runSSH(binDir string, extraEnv []string, args ...string) result {
 	e.t.Helper()
+	return e.runSSHStdin(binDir, "", extraEnv, args...)
+}
+
+// runSSHStdin is runSSH with hh's stdin set to stdin (empty means /dev/null).
+func (e *env) runSSHStdin(binDir, stdin string, extraEnv []string, args ...string) result {
+	e.t.Helper()
 	cmd := exec.Command(binPath, append([]string{"--config", e.config}, args...)...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	cmd.Env = append([]string{
 		"HOME=" + e.root,
 		"PATH=" + binDir + ":" + os.Getenv("PATH"),
