@@ -187,3 +187,35 @@ func TestExecPromptYesInAnyCaseRuns(t *testing.T) {
 		})
 	}
 }
+
+// Only y and yes run it. Anything else, an empty line and the end of input
+// included, runs nothing, says so on stderr and exits 1, as a cancelled Picker
+// does.
+func TestExecPromptAnythingElseCancelsAndRunsNothing(t *testing.T) {
+	const question = "Remote command: uname -r\n1 Host:\n  web-01.example.internal\nRun on 1 Host? [y/N] "
+	for _, c := range []struct {
+		name  string
+		input string
+		want  string // stderr
+	}{
+		{"an empty line", "\n", question + "hh: cancelled\n"},
+		{"n", "n\n", question + "hh: cancelled\n"},
+		{"no", "no\n", question + "hh: cancelled\n"},
+		{"maybe", "maybe\n", question + "hh: cancelled\n"},
+		{"y and more", "yes please\n", question + "hh: cancelled\n"},
+		// Nobody pressed Enter, so the terminal's cursor is still on the question.
+		{"the end of input", "", question + "\nhh: cancelled\n"},
+		{"the end of input after some text", "ye", question + "\nhh: cancelled\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			runs := execPromptEnv(t, execInv, c.input)
+			code, out, errs := connectWith("exec", "web-01", "--", "uname", "-r")
+			if code != ExitError || out != "" || errs != c.want {
+				t.Errorf("%d %q\nstderr: %q\nwant:   %q", code, out, errs, c.want)
+			}
+			if got := runs(); got != nil {
+				t.Errorf("ssh ran with %q", got)
+			}
+		})
+	}
+}
