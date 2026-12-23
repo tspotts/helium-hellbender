@@ -62,6 +62,17 @@ type Options struct {
 	// with it has the Result Unreachable, not Exited. Zero means no status is
 	// special.
 	UnreachableStatus int
+	// Stop, when closed, stops the run: a job that has not started never does,
+	// and each running job's process group is sent SIGTERM, then SIGKILL after
+	// KillAfter. Run still waits for them. Those jobs have the Result
+	// Interrupted. Nil means the run is never stopped.
+	Stop <-chan struct{}
+	// KillAfter is how long a stopped job's group has to end before it is sent
+	// SIGKILL. Zero means three seconds.
+	KillAfter time.Duration
+	// Kill, when closed, ends that wait: each running job's group is sent
+	// SIGKILL at once. Nil means the wait is never cut short.
+	Kill <-chan struct{}
 	// DiscardOutput leaves Result.Stdout and Result.Stderr empty. A caller that
 	// shows every line through OnLine and never reads them sets it, so a job
 	// that prints a lot does not grow memory; the lines still arrive in OnLine.
@@ -94,6 +105,10 @@ const (
 	Unreachable
 
 	TimedOut // the process was still running when Options.Timeout expired
+
+	// Interrupted is a job that was running when the run was stopped
+	// (Options.Stop), or had not started.
+	Interrupted
 )
 
 // Result is how one job ended.
@@ -130,7 +145,20 @@ func Run(jobs []Job, opts Options) []Result {
 	var wg sync.WaitGroup
 	for i, j := range jobs {
 		if slots != nil {
-			slots <- struct{}{}
+			select {
+			case slots <- struct{}{}:
+			case <-opts.Stop:
+			}
+		}
+		select {
+		case <-opts.Stop:
+			// This job and the ones after it never start.
+			for k := i; k < len(jobs); k++ {
+				results[k] = Result{Label: jobs[k].Label, Kind: Interrupted}
+			}
+			wg.Wait()
+			return results
+		default:
 		}
 		wg.Add(1)
 		go func() {
@@ -161,8 +189,11 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 		defer cancel()
 	}
 	// With Stdin nil, exec reads from the null device, so a prompt cannot wait
-	// on anything. When ctx is done, exec kills the process.
-	cmd := exec.CommandContext(ctx, j.Argv[0], j.Argv[1:]...)
+	// on anything. When ctx is done, runInOwnGroup kills the process's group:
+	// exec.CommandContext would kill only the process. ctx is bounded by the
+	// timeout alone, so its Err says DeadlineExceeded for a job that timed out;
+	// a job stopped by Options.Stop is told apart by runInOwnGroup's stopped.
+	cmd := exec.Command(j.Argv[0], j.Argv[1:]...)
 	// Each stream is copied to every writer in outs, which is empty when
 	// nothing wants it: exec then sends it to the null device.
 	var outs, errs []io.Writer
@@ -184,13 +215,13 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 	}
 	cmd.Stdout, cmd.Stderr = fanOut(outs), fanOut(errs)
 	cmd.WaitDelay = waitDelay
-	err := cmd.Run()
+	stopped, err := runInOwnGroup(ctx, cmd, opts)
 	if errors.Is(err, exec.ErrWaitDelay) {
 		// The process exited 0 but something still held its pipes open when the
 		// delay ran out. Its Result is its exit status, with the output so far.
 		err = nil
 	}
-	// Run has returned, so no copy is still writing: a last line without a
+	// The process has ended and no copy is still writing: a last line without a
 	// newline is complete now.
 	stdout.flush()
 	stderr.flush()
@@ -198,6 +229,8 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 
 	var ee *exec.ExitError
 	switch {
+	case stopped:
+		res.Kind = Interrupted
 	case err == nil:
 		res.Kind = Succeeded
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):

@@ -11,6 +11,14 @@ import (
 
 // isTerminal reports whether w is a terminal; a variable so tests can fake it.
 var isTerminal = func(w io.Writer) bool {
+	// A writer that wraps another says so with Unwrap (see guardOutput).
+	for {
+		u, ok := w.(interface{ Unwrap() io.Writer })
+		if !ok {
+			break
+		}
+		w = u.Unwrap()
+	}
 	f, ok := w.(*os.File)
 	return ok && isatty.IsTerminal(f.Fd())
 }

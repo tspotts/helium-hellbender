@@ -169,6 +169,12 @@ func (a *app) cmdExec(args []string) int {
 		}
 	}
 
+	stop := newExecStop()
+	release := stop.watchSignals()
+	defer release()
+	// From here a failed write to stdout stops the run: the presenters write to
+	// a.out and need no check of their own.
+	a.out = stop.guardOutput(a.out)
 	ropts := runner.Options{
 		Limit:   maxJobs,
 		Timeout: timeout,
@@ -179,12 +185,25 @@ func (a *app) cmdExec(args []string) int {
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.
 		UnreachableStatus: sshFailureStatus,
+		Stop:              stop.stop,
+		KillAfter:         execKillAfter(),
+		Kill:              stop.kill,
 	}
 	p := a.presenter(mode)
 	p.attach(&ropts)
 	results := runner.Run(jobs, ropts)
 	p.finish(results)
-	return a.summarize(results)
+	if stop.outputGone.Load() {
+		// Nothing more is printed to stdout, and the Results would only say that
+		// the Hosts were interrupted.
+		fmt.Fprintln(a.err, "hh: exec: stdout is closed; stopped the run")
+		return ExitError
+	}
+	code = a.summarize(results)
+	if slices.ContainsFunc(results, func(r runner.Result) bool { return r.Kind == runner.Interrupted }) {
+		return ExitInterrupted
+	}
+	return code
 }
 
 // flagValue is the word after the flag at args[i]; it is an error when the flag
@@ -226,6 +245,8 @@ func (a *app) summarize(results []runner.Result) int {
 // failureReason says in a few words why a Host's Result is not success.
 func failureReason(r runner.Result) string {
 	switch {
+	case r.Kind == runner.Interrupted:
+		return "interrupted"
 	case r.Kind == runner.Unreachable && r.Reason != "":
 		return "unreachable: " + r.Reason
 	case r.Kind == runner.Unreachable:
