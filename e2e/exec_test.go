@@ -324,6 +324,11 @@ func TestExecUsageErrors(t *testing.T) {
 		{"-m 0", []string{"exec", "web", "--yes", "-m", "0", "--", "uname"}, `exec: -m needs a number of at least 1, got "0"`},
 		{"--max-jobs negative", []string{"exec", "web", "--yes", "--max-jobs", "-2", "--", "uname"}, `exec: --max-jobs needs a number of at least 1, got "-2"`},
 		{"-m not a number", []string{"exec", "web", "--yes", "-m", "many", "--", "uname"}, `exec: -m needs a number of at least 1, got "many"`},
+		// Every job would go to the one address, so a command that is not safe to
+		// repeat would run on one machine as many times as the question counts
+		// Hosts.
+		{"a literal --addr with several Hosts", []string{"exec", "web", "--addr", "192.0.2.99", "--yes", "--", "uname"}, "exec: --addr 192.0.2.99 is one address, but the Query matches 3 Hosts"},
+		{"a literal --addr with several Hosts, dry run", []string{"exec", "web", "--addr", "192.0.2.99", "--dry-run", "--", "uname"}, "exec: --addr 192.0.2.99 is one address, but the Query matches 3 Hosts"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := e.runSSH(bin, nil, c.args...)

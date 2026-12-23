@@ -143,7 +143,7 @@ F4 does nothing while the Query is empty, so it never hands over a line that wou
 hh exec [flags] <terms...> -- <remote command...>
 ```
 
-- The **Terms** are the words before the first `--`. They are the Query of `hh search`: Filter terms, Negation and free terms mean the same (`hh exec web '!web-02' -- uptime`). A Term of four or more characters tolerates a typo, so check what a Query matches with `hh search <terms>` first. The question under [Asking first](#asking-first) lists the Hosts as well.
+- The **Terms** are the words before the first `--`. They are the Query of `hh search`: Filter terms, Negation and free terms mean the same (`hh exec web '!web-02' -- uptime`). A Term of four or more characters tolerates a typo, so check what a Query matches with `hh search <terms>` first. A Query that does not mean what it looks like (a double negation, an unknown Filter key) is reported on stderr, as `hh search` does. The question under [Asking first](#asking-first) lists the Hosts as well.
 - The **Remote command** is every word after `--`, each its own argument. `--` is required because it is the only way `exec` can tell where the Query ends. Flags go before it.
 - `user@` on the first Term connects as that user, as in Connect: `hh exec admin@web -- id`.
 - These are usage errors (exit 2), so that a stray `hh exec -- reboot` never means every Host:
