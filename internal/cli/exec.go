@@ -36,27 +36,30 @@ func (a *app) cmdExec(args []string) int {
 		case "--yes":
 			yes = true
 		case "-o", "--option":
-			if i+1 >= len(before) {
-				return a.usage(fmt.Sprintf("exec: %s needs a value", arg))
+			value, err := flagValue(before, i)
+			if err != nil {
+				return a.usage(err.Error())
 			}
-			options = append(options, before[i+1])
+			options = append(options, value)
 			i++
 		case "-m", "--max-jobs":
-			if i+1 >= len(before) {
-				return a.usage(fmt.Sprintf("exec: %s needs a value", arg))
+			value, err := flagValue(before, i)
+			if err != nil {
+				return a.usage(err.Error())
 			}
-			n, err := strconv.Atoi(before[i+1])
+			n, err := strconv.Atoi(value)
 			if err != nil || n < 1 {
-				return a.usage(fmt.Sprintf("exec: %s needs a number of at least 1, got %q", arg, before[i+1]))
+				return a.usage(fmt.Sprintf("exec: %s needs a number of at least 1, got %q", arg, value))
 			}
 			maxJobs = n
 			i++
 		case "--addr":
-			if i+1 >= len(before) {
-				return a.usage("exec: --addr needs a value")
+			value, err := flagValue(before, i)
+			if err != nil {
+				return a.usage(err.Error())
 			}
-			addr = before[i+1]
-			if err := connect.CheckAddr(addr); err != nil {
+			addr = value
+			if err = connect.CheckAddr(addr); err != nil {
 				return a.usage(err.Error())
 			}
 			i++
@@ -137,6 +140,15 @@ func (a *app) cmdExec(args []string) int {
 		UnreachableStatus: sshFailureStatus,
 	})
 	return a.summarize(results)
+}
+
+// flagValue is the word after the flag at args[i]; it is an error when the flag
+// is the last word.
+func flagValue(args []string, i int) (string, error) {
+	if i+1 >= len(args) {
+		return "", fmt.Errorf("exec: %s needs a value", args[i])
+	}
+	return args[i+1], nil
 }
 
 // sshFailureStatus is the exit status ssh uses for its own errors.
