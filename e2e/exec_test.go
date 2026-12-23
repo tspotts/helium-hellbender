@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -403,5 +404,154 @@ func TestExecRunsTheRemoteCommandOncePerMatchingHost(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// hostLines are the lines of out that carry a Host's label, in order. hh's own
+// lines (the summary) have none.
+func hostLines(out string) []string {
+	var got []string
+	for _, l := range lines(out) {
+		if strings.HasPrefix(l, "[") {
+			got = append(got, l)
+		}
+	}
+	return got
+}
+
+// Line mode: each line a Host prints gets the Host's label, on the stream it
+// came from, so `hh exec ... | grep` sees only what the command wrote to stdout.
+func TestExecLineModeLabelsEachLineOnItsOwnStream(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.scriptSSH("web-01.example.internal", sshScript{stdout: "Linux 6.1\n\nsecond line\n", stderr: "warning: one\nwarning: two\n"})
+	e.scriptSSH("web-02.example.internal", sshScript{stdout: "Linux 6.2\n"})
+	r := e.runSSH(bin, nil, "exec", "web-0", "--yes", "--", "uname", "-r")
+	if r.code != 0 {
+		t.Fatalf("got %+v", r)
+	}
+	got := hostLines(r.stdout)
+	slices.Sort(got)
+	want := []string{
+		"[web-01.example.internal] ",
+		"[web-01.example.internal] Linux 6.1",
+		"[web-01.example.internal] second line",
+		"[web-02.example.internal] Linux 6.2",
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("stdout lines:\n%q\nwant:\n%q", got, want)
+	}
+	// A Host's lines keep the order it printed them in.
+	first, second := strings.Index(r.stdout, "Linux 6.1"), strings.Index(r.stdout, "second line")
+	if first < 0 || second < first {
+		t.Errorf("web-01's lines are missing or out of order:\n%s", r.stdout)
+	}
+	if got, want := hostLines(r.stderr), []string{"[web-01.example.internal] warning: one", "[web-01.example.internal] warning: two"}; !slices.Equal(got, want) {
+		t.Errorf("stderr lines:\n%q\nwant:\n%q", got, want)
+	}
+	notContains(t, r.stdout, "warning")
+	notContains(t, r.stderr, "Linux")
+	notContains(t, r.stderr, "second line")
+}
+
+// A last line without a newline is still a line.
+func TestExecLineModeDeliversALastLineWithoutANewline(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.scriptSSH("web-01.example.internal", sshScript{stdout: "first\nlast stdout", stderr: "last stderr"})
+	r := e.runSSH(bin, nil, "exec", "web-01", "--yes", "--", "true")
+	if want := "[web-01.example.internal] first\n[web-01.example.internal] last stdout\n"; r.stdout != want {
+		t.Errorf("stdout = %q, want %q", r.stdout, want)
+	}
+	if got, want := hostLines(r.stderr), []string{"[web-01.example.internal] last stderr"}; !slices.Equal(got, want) {
+		t.Errorf("stderr lines = %q, want %q", got, want)
+	}
+}
+
+// bigLines is n lines of width bytes each, every one different, and filler is
+// the byte that fills the rest of each line: a line that mixed with another
+// Host's would not be any of them.
+func bigLines(n, width int, filler byte) []string {
+	out := make([]string, n)
+	for i := range out {
+		head := "L" + strconv.Itoa(i) + "-"
+		out[i] = head + strings.Repeat(string(filler), width-len(head))
+	}
+	return out
+}
+
+// Nothing is truncated: 200 lines of 5,000 characters all arrive, whole.
+func TestExecLineModeLosesNothingOnLongLines(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	want := bigLines(200, 5000, 'x')
+	e.scriptSSH("web-01.example.internal", sshScript{stdout: strings.Join(want, "\n") + "\n"})
+	r := e.runSSH(bin, nil, "exec", "web-01", "--yes", "--", "cat", "big")
+	got := hostLines(r.stdout)
+	if len(got) != len(want) {
+		t.Fatalf("got %d lines, want %d", len(got), len(want))
+	}
+	for i, l := range got {
+		if l != "[web-01.example.internal] "+want[i] {
+			t.Fatalf("line %d is %d bytes and differs from what the Host printed", i, len(l))
+		}
+	}
+}
+
+// fleetEnv is execEnv over n Hosts, web-01 to web-<n>.example.internal.
+func fleetEnv(t *testing.T, n int) (e *env, binDir string, targets []string) {
+	t.Helper()
+	var inv strings.Builder
+	for i := 1; i <= n; i++ {
+		name := fmt.Sprintf("web-%02d.example.internal", i)
+		targets = append(targets, name)
+		fmt.Fprintf(&inv, "%s ansible_host=192.0.2.%d\n", name, i)
+	}
+	e = newEnv(t)
+	e.writeConfig("[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\"" + e.writeFile("inv.ini", inv.String()) + "\"]\n" + invT())
+	binDir, _ = e.fakeSSH()
+	e.perTargetSSH()
+	if r := e.runC("sync"); r.code != 0 {
+		t.Fatalf("sync: %+v", r)
+	}
+	return e, binDir, targets
+}
+
+// Twenty Hosts print long lines on both streams at the same moment (the fakes
+// wait for each other, so none starts printing before all are running). Every
+// line that reaches hh's stdout or stderr is one whole line of one Host.
+func TestExecLineModeNeverMixesLinesFromConcurrentHosts(t *testing.T) {
+	t.Parallel()
+	const hosts, perStream, width = 20, 30, 5000
+	e, bin, targets := fleetEnv(t, hosts)
+	want := map[string]bool{}
+	for i, target := range targets {
+		filler := byte('a' + i)
+		out, errLines := bigLines(perStream, width, filler), bigLines(perStream, width, filler-32)
+		e.scriptSSH(target, sshScript{stdout: strings.Join(out, "\n") + "\n", stderr: strings.Join(errLines, "\n") + "\n"})
+		for _, l := range append(out, errLines...) {
+			want["["+target+"] "+l] = true
+		}
+	}
+	r := e.runSSH(bin, []string{"FAKE_SSH_BARRIER=" + strconv.Itoa(hosts)}, "exec", "web", "--yes", "--", "cat", "big")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %d bytes", r.code, len(r.stderr))
+	}
+	for name, out := range map[string]string{"stdout": r.stdout, "stderr": r.stderr} {
+		got := hostLines(out)
+		if len(got) != hosts*perStream {
+			t.Errorf("%s has %d lines, want %d", name, len(got), hosts*perStream)
+		}
+		seen := map[string]bool{}
+		for _, l := range got {
+			if !want[l] {
+				t.Fatalf("%s has a line that is no Host's line (%d bytes, starts %.60q)", name, len(l), l)
+			}
+			seen[l] = true
+		}
+		if len(seen) != hosts*perStream {
+			t.Errorf("%s has %d different lines, want %d", name, len(seen), hosts*perStream)
+		}
 	}
 }
