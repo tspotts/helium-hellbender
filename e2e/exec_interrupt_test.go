@@ -317,3 +317,34 @@ func TestExecWithoutASignalLeavesNoChildBehind(t *testing.T) {
 	contains(t, r.stdout, "[web-02.example.internal] two\n")
 	e.assertEveryRecordedPidGone(t)
 }
+
+// A child that ignores SIGTERM (its script and its sleep both do) is killed once
+// the grace delay is over, and hh still exits 130. HH_EXEC_KILL_AFTER, which only
+// a binary built with -tags hhtest reads, shortens the delay for the test.
+func TestExecInterruptKillsAChildThatIgnoresSIGTERMAfterTheGraceDelay(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.interruptibleSSH(bin)
+	e.fakeProgram("web-01.example.internal", "trap '' TERM; hang")
+	e.fakeProgram("web-02.example.internal", "hang")
+	e.scriptSSH("web-03.example.internal", sshScript{stdout: "finished before the signal\n"})
+
+	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=1s"}, "exec", "web", "--yes", "--", "uname", "-r")
+	run.waitForStdout("[web-03.example.internal] finished before the signal\n")
+	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal")
+	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	r := run.wait()
+
+	if r.code != 130 {
+		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
+	}
+	e.assertEveryRecordedPidGone(t)
+	wantSummary := "hh: 3 Hosts, 1 succeeded\n" +
+		"web-01.example.internal: interrupted\n" +
+		"web-02.example.internal: interrupted\n"
+	if !strings.HasSuffix(r.stderr, wantSummary) {
+		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
+	}
+}
