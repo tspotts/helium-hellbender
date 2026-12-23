@@ -171,3 +171,19 @@ func TestExecYesAndDryRunNeverAsk(t *testing.T) {
 		t.Errorf("--yes ran ssh with %q, want %q", got, want)
 	}
 }
+
+// "y" and "yes" in any case run it, and a line's own spaces and newline do not matter.
+func TestExecPromptYesInAnyCaseRuns(t *testing.T) {
+	for _, answer := range []string{"y\n", "Y\n", "yes\n", "YES\n", "Yes\n", " yes \n", "y\r\n"} {
+		t.Run(fmt.Sprintf("%q", answer), func(t *testing.T) {
+			runs := execPromptEnv(t, execInv, answer)
+			code, out, errs := connectWith("exec", "web-01", "--", "uname", "-r")
+			if code != 0 || out != "" || !strings.HasSuffix(errs, "hh: 1 Host, 1 succeeded\n") {
+				t.Fatalf("%d %q %q", code, out, errs)
+			}
+			if got, want := runs(), []string{sshArgv("web-01.example.internal", "uname", "-r")}; !slices.Equal(got, want) {
+				t.Errorf("ssh ran with %q, want %q", got, want)
+			}
+		})
+	}
+}
