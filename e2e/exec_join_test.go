@@ -327,3 +327,33 @@ func TestHelpListsExecJoin(t *testing.T) {
 	exec, _, _ := strings.Cut(r.stdout, "  sources [--json]")
 	contains(t, exec, "[-j|--join]")
 }
+
+// The same Results always print the same report, byte for byte, whichever Host
+// finishes first or last and however many run at once. Two runs of the same
+// five Results: in one the first Host of each group is the slowest, in the other
+// the last, and the second runs one Host at a time.
+func TestExecJoinPrintsTheSameBytesForTheSameResultsWhateverTheTiming(t *testing.T) {
+	t.Parallel()
+	report := func(slow int, extra ...string) result {
+		e, bin, targets := fleetEnv(t, 5)
+		for i, target := range targets {
+			s := sshScript{stdout: "even\n"}
+			if i%2 == 1 {
+				s = sshScript{stdout: "odd\n", stderr: "note\n"}
+			}
+			if i == slow {
+				s.delay = "0.6"
+			}
+			e.scriptSSH(target, s)
+		}
+		args := append([]string{"exec", "web", "--yes", "-j"}, extra...)
+		return e.runSSH(bin, nil, append(args, "--", "true")...)
+	}
+	a, b := report(0), report(4, "-m", "1")
+	if a.code != 0 || a.stdout == "" {
+		t.Fatalf("got %+v", a)
+	}
+	if a != b {
+		t.Errorf("the reports differ:\n%+v\n%+v", a, b)
+	}
+}
