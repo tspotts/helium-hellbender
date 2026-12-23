@@ -1,8 +1,6 @@
 package e2e
 
-import (
-	"testing"
-)
+import "testing"
 
 // -a (--anonymous) prints each line without its "[label] " prefix, so a single
 // Host's output can be used as plain text. It changes nothing but the prefix:
@@ -54,6 +52,39 @@ func TestExecAnonymousStillNamesAFailedHostInTheSummary(t *testing.T) {
 			if want := "hh: 2 Hosts, 1 succeeded\n" + c.want; r.stderr != want {
 				t.Errorf("stderr = %q, want %q", r.stderr, want)
 			}
+		})
+	}
+}
+
+// -a only hides the label of a line, and only line mode has one (a group has a
+// heading and a Joined output lists its Hosts), so with -g or -j it is a usage
+// error that names both flags, before anything is run.
+func TestExecAnonymousWithGroupOrJoinIsAUsageError(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		flags []string
+		named []string // what the message must name
+	}{
+		{"-a -g", []string{"-a", "-g"}, []string{"-a/--anonymous", "-g/--group"}},
+		{"--anonymous --group", []string{"--anonymous", "--group"}, []string{"-a/--anonymous", "-g/--group"}},
+		{"-g -a", []string{"-g", "-a"}, []string{"-a/--anonymous", "-g/--group"}},
+		{"-a -j", []string{"-a", "-j"}, []string{"-a/--anonymous", "-j/--join"}},
+		{"--anonymous --join", []string{"--anonymous", "--join"}, []string{"-a/--anonymous", "-j/--join"}},
+		{"-j -a", []string{"-j", "-a"}, []string{"-a/--anonymous", "-j/--join"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			e, bin, argv := execEnv(t, "")
+			args := append(append([]string{"exec", "web"}, c.flags...), "--yes", "--", "true")
+			r := e.runSSH(bin, nil, args...)
+			if r.code != 2 || r.stdout != "" {
+				t.Fatalf("got %+v, want exit 2 and no stdout", r)
+			}
+			for _, name := range c.named {
+				contains(t, r.stderr, name)
+			}
+			sshNotRun(t, argv)
 		})
 	}
 }
