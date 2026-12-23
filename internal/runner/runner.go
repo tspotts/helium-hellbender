@@ -15,6 +15,13 @@ import (
 	"time"
 )
 
+// waitDelay is how long Run waits, once a process has exited or been killed,
+// for the copying of its output to finish before it closes the pipes and goes
+// on. A local process the child started (a ProxyCommand, a ControlPersist
+// master) can hold the pipes open long after the child is gone, and Wait would
+// block on it.
+const waitDelay = 3 * time.Second
+
 // Job is one process to run. Label names it in output.
 type Job struct {
 	Label string
@@ -143,7 +150,13 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 	// on anything. When ctx is done, exec kills the process.
 	cmd := exec.CommandContext(ctx, j.Argv[0], j.Argv[1:]...)
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, stdout), io.MultiWriter(&errOut, stderr)
+	cmd.WaitDelay = waitDelay
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		// The process exited 0 but something still held its pipes open when the
+		// delay ran out. Its Result is its exit status, with the output so far.
+		err = nil
+	}
 	// Run has returned, so no copy is still writing: a last line without a
 	// newline is complete now.
 	stdout.flush()
