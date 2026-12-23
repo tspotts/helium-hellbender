@@ -14,8 +14,13 @@ import (
 func (a *app) cmdSearch(args []string) int {
 	asJSON, long := false, false
 	var terms []string
+	literal := false // after "--" every argument is a term
 	for _, arg := range args {
 		switch {
+		case literal:
+			terms = append(terms, arg)
+		case arg == "--":
+			literal = true
 		case arg == "--json":
 			asJSON = true
 		case arg == "--long" || arg == "-l":

@@ -4,6 +4,7 @@ Everything `hh` does at the command line. Back to the [README](../README.md).
 
 - [Commands](#commands)
 - [Shell completion](#shell-completion)
+- [Shell integration](#shell-integration)
 - [Queries](#queries)
 - [JSON output](#json-output)
 - [Connecting](#connecting)
@@ -31,6 +32,7 @@ hh sample chef             # fetch a Source live and save a Sample of its first 
 hh config check            # render every Template against the Samples, offline
 hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
+hh init zsh                # print the shell integration (zsh or bash)
 hh example-config          # print a sample config.toml with every setting
 hh --help                  # the commands and flags (-h works too)
 hh --version
@@ -92,6 +94,22 @@ eval "$(hh completion bash)"   # ~/.bashrc
 ```
 
 The scripts offer only subcommands and flags. They never read the config or the Cache, so TAB never starts a Sync, calls GCP, Chef, Relbase or an inventory, or prints a warning, and Host names are not completed (see [ADR 0001](adr/0001-hand-written-shell-completion.md)). If you `alias hh=hstr`, run `unalias hh` first.
+
+## Shell integration
+
+To craft a query in the Picker and then keep it as a command, add one line to your rc file:
+
+```sh
+eval "$(hh init zsh)"    # ~/.zshrc
+eval "$(hh init bash)"   # ~/.bashrc
+```
+
+Open `hh`, narrow the Hosts down, then press F3. The Picker closes and your prompt comes back with `hh search devdbfailover` typed in, ready to edit or run. The terms are quoted for the shell where they need it, so `!staging` arrives as `'!staging'`.
+
+A program cannot type into its parent shell's prompt, so `hh init` prints a small `hh` shell function that runs the real `hh`, then puts the line on the prompt. The function tells `hh` where to leave the line in `$HH_PROMPT_FILE`. Without it, F3 prints the line to stdout, a note about `hh init` to stderr, and exits 0. F3 does nothing while the query is empty, and only the query is handed over: a `user@` prefix, `--addr` and ssh arguments are dropped.
+
+- zsh puts the line on the prompt with `print -rz`.
+- bash has no such call, so the function binds a readline macro to the terminal's status reply (`ESC [ 0 n`) and asks for that reply. A terminal that does not answer leaves the prompt empty.
 
 ## Queries
 
@@ -166,6 +184,7 @@ A Host has a name, aliases, addresses and `sources` (plus `"unaddressed": true` 
 | Esc, Ctrl-C | Cancel (exit 1); Esc first closes the Completion box |
 | `?` or F1 | Open the Help box, a list of these keys (`?` only while the query is empty; the last Key hint reads `?: help`, or `F1: help` once you have typed) |
 | Ctrl-T / F2 | Open the [Theme modal](ui.md#theme-modal) |
+| F3 | Close the Picker and hand `hh search <query>` to the shell (needs the [shell integration](#shell-integration) to land on the prompt; otherwise it is printed) |
 | Ctrl-W | Delete the previous term |
 | Ctrl-D | Delete the character under the caret |
 | Ctrl-U / Ctrl-K | Delete to the start / end of the line |

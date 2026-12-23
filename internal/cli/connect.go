@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -146,6 +147,9 @@ func (a *app) cmdConnect(args []string) int {
 			},
 		}
 		act, err := runPicker(m)
+		if err == nil && act.Kind == picker.ActionSearch {
+			return a.handOffSearch(act.Query)
+		}
 		if err != nil || act.Kind != picker.ActionChoose {
 			fmt.Fprintln(a.err, "hh: no host chosen")
 			return ExitError
@@ -185,6 +189,7 @@ func (a *app) execSSH(cmd connect.Command) int {
 		return a.fail(fmt.Errorf("ssh not found in PATH"))
 	}
 	a.cache.Close()
-	err = syscall.Exec(path, cmd.Argv(), os.Environ())
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, promptFileEnv+"=") })
+	err = syscall.Exec(path, cmd.Argv(), env)
 	return a.fail(fmt.Errorf("exec ssh (tried %s): %w", cmd.Target, err))
 }
