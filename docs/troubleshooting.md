@@ -21,6 +21,25 @@ Back to the [README](../README.md). Start with `hh sources`: it shows per-Scope 
 | `several matches` and exit 4 | There is no terminal for the picker. Refine the query or pipe `hh search --json`. |
 | Results look wrong or corrupt | Run `hh clear-cache`, then `hh sync`. |
 
+## `hh exec`
+
+[`hh exec`](usage.md#exec) runs each ssh without a terminal: stdin is `/dev/null` and ssh gets `-o BatchMode=yes -o ConnectTimeout=10`, so nothing can ask a question. Most of what goes wrong follows from that. A Host's own error is in its output (a line of ssh's on stderr), and the summary at the end of the run names every Host that did not succeed.
+
+| Symptom | Fix |
+| --- | --- |
+| A Host prints `Host key verification failed.` and is `unreachable` | You have never connected to it, so its key is not in `known_hosts`, and with `BatchMode=yes` ssh cannot ask. Run `hh <host>` once and answer the question, or pass `-o StrictHostKeyChecking=accept-new` for the run: it records the key of a Host it has not seen and still refuses a key that changed. |
+| `hh: exec: asks before running, but stdin is not a terminal ...` and exit 2 | The question needs stdin and stderr both on a terminal, and a script, a cron job or `ssh host hh exec ...` has neither. Add `--yes`, or set `exec_confirm = false`. |
+| The question lists Hosts you did not expect | A Term of four or more characters tolerates a typo when no Host matches exactly, and a `!` Term widens a Query. Look first with `hh search --long <terms>`, anchor a name with `$` (`name:web-01$`), and answer `n` when the list is wrong. `--dry-run` shows the ssh lines without running anything. |
+| A Host with `ConnectTimeout` of 30 in `~/.ssh/config` is reported unreachable after 10 seconds | `exec` passes `-o ConnectTimeout=10` on the command line, and a command-line option beats `~/.ssh/config`. Pass your own: `-o ConnectTimeout=30`. |
+| A Host is `unreachable`, but its command ran | ssh exits 255 when it fails itself, and a Remote command that exits 255 looks the same, so `hh` reports both as unreachable. Read the Host's output to see which: ssh's own failures are `ssh: ...` lines on stderr. To tell them apart for good, make the command exit with another status. |
+| A Host never finishes, and the run waits after all the output is printed | A remote background job (`cmd &`) keeps the session's output open, so ssh does not end and the Host keeps its slot until `--timeout`. Redirect the job's output so ssh can end: `nohup cmd >/dev/null 2>&1 &`. Use `--timeout 1m` to bound every Host in any case. |
+| Many Hosts behind one jump host fail at once with a closed or reset connection (for example `kex_exchange_identification: Connection closed by remote host`) | sshd limits connections that have not logged in yet (`MaxStartups`, default `10:30:100`: it starts refusing some at 10 and all at 100). `-m` defaults to 50, which can pass it. Lower it: `-m 8`. |
+| A Remote command that uses `sudo` fails | ssh is given no terminal and the command's stdin is `/dev/null`, so a password cannot be typed. Allow that command without a password in sudoers, and write `sudo -n ...` so that it fails at once if it would still ask. |
+| A pipe or `;` in the Remote command runs on your machine, or the quotes are gone | ssh joins the words with spaces and the Host's shell parses them. See [Quoting](usage.md#syntax) and check the line with `--dry-run`. |
+| The last lines of a Host's output are missing when output goes to a pager (`hh exec ... \| less`) | Known limit. If the program reading `hh`'s stdout stops reading for more than about 3 seconds while a Host has already ended, the part of its output `hh` had not yet written can be dropped. Write to a file (`> out.txt`) and page that. |
+
+**Ctrl-C.** `hh` starts no more Hosts, sends SIGTERM to every running ssh's process group (SIGKILL after about 3 seconds), prints what finished, lists the rest as `interrupted` and exits 130. A second Ctrl-C kills them at once. Nothing is left running on your machine, but a command already running on a Host is not promised to stop there. Ctrl-Z is not handled: the ssh children keep running while `hh` is suspended, so `fg` it or end it. See [Interrupting](usage.md#interrupting).
+
 ## Known issues and limitations
 
 - **No Windows support.** `hh` replaces itself with ssh and uses file locks that are Unix only.

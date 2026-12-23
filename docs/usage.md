@@ -5,6 +5,7 @@ Everything `hh` does at the command line. Back to the [README](../README.md).
 - [Commands](#commands)
 - [Shell completion](#shell-completion)
 - [Shell integration](#shell-integration)
+- [Exec](#exec)
 - [Queries](#queries)
 - [JSON output](#json-output)
 - [Connecting](#connecting)
@@ -24,6 +25,8 @@ hh search web              # print the matching FQDNs, one to a line; never conn
 hh search --long web       # a table with the address and Sources
 hh search web | xargs -I{} ssh {} uptime   # the names pipe into other programs
 hh search --json policy_group:prod  # machine-readable output
+hh exec web -- uptime      # run a command on every matching host; lists them and asks first
+hh exec web --dry-run -- uptime     # print one ssh line per host and run nothing
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
@@ -106,12 +109,251 @@ eval "$(hh init bash)"   # ~/.bashrc
 
 Open `hh`, narrow the Hosts down, then press F3. The Picker closes and your prompt comes back with `hh search devdbfailover` typed in, ready to edit or run. The terms are quoted for the shell where they need it, so `!staging` arrives as `'!staging'`.
 
-F4 does the same for `hh exec`: the prompt comes back with `hh exec devdbfailover -- ` typed in and the caret after the space, so you only type the Remote command. Add `--dry-run` before the `--` to see the ssh lines first.
+F4 does the same for `hh exec`: the prompt comes back with `hh exec devdbfailover -- ` typed in and the caret after the space, so you only type the Remote command. The whole workflow is under [Exec](#from-the-picker-f4).
 
 A program cannot type into its parent shell's prompt, so `hh init` prints a small `hh` shell function that runs the real `hh`, then puts the line on the prompt. The function tells `hh` where to leave the line in `$HH_PROMPT_FILE`. Without it, F3 and F4 print the line to stdout, a note about `hh init` to stderr, and exit 0. They do nothing while the query is empty, and only the query is handed over: a `user@` prefix, `--addr` and ssh arguments are dropped.
 
 - zsh puts the line on the prompt with `print -rz`.
 - bash has no such call, so the function binds a readline macro to the terminal's status reply (`ESC [ 0 n`) and asks for that reply. A terminal that does not answer leaves the prompt empty.
+
+## Exec
+
+`hh exec` runs one Remote command on every Host a Query matches, all at once up to a limit, and prints what each Host says. It replaces piping `hh search` into a separate parallel-ssh program, which reaches each Host by its name alone. `hh exec` reaches each Host the way `hh <host>` does (`address_preference`, `probe_ssh_config`, `--addr`, and a `user@` on the first Term; see [Connecting](#connecting)), because it runs the system `ssh` once for each Host. `hh` runs nothing else on a Host, and the reasons are in [ADR 0020](adr/0020-exec-runs-the-system-ssh-and-asks-first.md).
+
+```sh
+hh exec web -- uptime                # on a terminal: lists the Hosts, asks, then runs
+hh exec web --yes -- uname -r        # skip the question for this run
+hh exec web --dry-run -- uname -r    # print one ssh line per Host and run nothing
+hh exec -j web --yes -- uname -r     # one report: Hosts that printed the same, together
+hh exec admin@web --yes -- id        # connect as "admin"
+```
+
+### From the Picker (F4)
+
+1. Open `hh` and type the Query until the Host list shows the Hosts you mean. The Query is what is handed over, not the Selection, so every Host in the list is in the Exec.
+2. Press F4. The Picker closes and your prompt comes back with `hh exec web prod -- ` typed in and the caret after the space. This needs the [shell integration](#shell-integration); without it the line is printed to stdout, with a note about `hh init` on stderr.
+3. Type the Remote command after it. To change how it runs, edit the line first: add `--dry-run` to see the ssh lines, `-j` for a report, `--timeout 30s` to bound each Host.
+4. Press Enter. On a terminal, `hh` lists the Hosts and asks `Run on N Hosts? [y/N]` ([Asking first](#asking-first)). Answer `y` to run.
+
+F4 does nothing while the Query is empty, so it never hands over a line that would match every Host. It hands over only the Query: a `user@` prefix, `--addr` and ssh arguments are dropped. Keys are in [Picker keys](#picker-keys) and [ui.md](ui.md#keys).
+
+### Syntax
+
+```
+hh exec [flags] <terms...> -- <remote command...>
+```
+
+- The **Terms** are the words before the first `--`. They are the Query of `hh search`: Filter terms, Negation and free terms mean the same (`hh exec web '!web-02' -- uptime`). A Term of four or more characters tolerates a typo, so check what a Query matches with `hh search <terms>` first. The question under [Asking first](#asking-first) lists the Hosts as well.
+- The **Remote command** is every word after `--`, each its own argument. `--` is required because it is the only way `exec` can tell where the Query ends. Flags go before it.
+- `user@` on the first Term connects as that user, as in Connect: `hh exec admin@web -- id`.
+- These are usage errors (exit 2), so that a stray `hh exec -- reboot` never means every Host:
+
+  ```
+  hh: exec: missing --; write hh exec <terms...> -- <remote command...>
+  hh: exec: no Terms before --; a Query is required
+  hh: exec: nothing after --; a Remote command is required
+  hh: exec: unknown flag "-x" (a Term never starts with "-"; Negation is "!")
+  ```
+
+  A Query that matches nothing prints `hh: no match` and exits 3, as `hh search` does.
+
+**Quoting.** `hh` does not quote the Remote command. ssh joins its words with spaces and the shell on the Host parses the result, so a pipe, a redirect, `;`, `&&`, a glob or a variable that you want the Host to handle must reach ssh as one word that your own shell leaves alone:
+
+```sh
+hh exec web --dry-run -- 'ps aux | grep -c nginx'    # the pipe runs on each Host
+hh exec web --dry-run -- ps aux '|' grep -c nginx    # the same command, quoted word by word
+hh exec web -- ps aux | grep -c nginx                # not this: your shell pipes hh's output into grep
+```
+
+`--dry-run` prints the ssh line, so you can see where the quotes land. Quotes inside the Remote command are lost on the way, as with any ssh: `sh -c 'echo a; echo b'` reaches the Host as `sh -c echo a; echo b`. Write `-- 'echo a; echo b'`, or put the whole line in one word with its own quotes: `-- "sh -c 'echo a; echo b'"`. A Remote command that starts with `-` is never read by ssh as one of its own options, because `hh` puts `--` before the target in the ssh line.
+
+### Flags
+
+Flags go before the `--`, among the Terms or ahead of them.
+
+| Flag | Meaning |
+| --- | --- |
+| `-m N`, `--max-jobs N` | The most Hosts running at once; the next starts when one ends. Default 50. |
+| `-g`, `--group` | [Group output](#output): a heading when output switches Host. |
+| `-j`, `--join` | [Joined output](#output): one report that groups the Hosts that ended alike. Not with `-g`. |
+| `-t`, `--trim` | Show each Host as the shortest prefix of its name that no other Host in the run shares. |
+| `-a`, `--anonymous` | Print each line without its `[label] `. Line mode only: with `-g` or `-j` it is a usage error. |
+| `-o key=val`, `--option key=val` | An ssh option, passed as `-o key=val`. Repeatable. See [ssh options](#ssh-options). |
+| `--timeout DUR` | End a Host that is still running `DUR` after its ssh started (`30s`, `2m`). Off unless given. |
+| `--dry-run` | Print the ssh line for each Host, run nothing and never ask. |
+| `--yes` | Skip the question for this run. |
+| `--exec-confirm`, `--no-exec-confirm` | The [`exec_confirm`](configuration.md#settings) setting for this run. |
+| `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. Use a kind: a literal address would be used for every Host. |
+| `--config FILE` | Use another config file. |
+
+### ssh options
+
+`-o key=val` is the only way to give ssh an option, and it can be repeated. The ones `hh` has no flag for are `-o` too: `-o IdentityFile=PATH` for ssh's `-i`, `-o Port=2222` for `-p` and `-o User=admin` for `-l` (`-l` already means `--long` in `hh search`).
+
+`hh` starts each ssh with `-o BatchMode=yes -o ConnectTimeout=10` and with stdin on `/dev/null`, so a password, a passphrase or a new-host-key question fails at once instead of fifty children asking at the same time. A `-o` of yours for the same key replaces the default, whatever its case: `-o ConnectTimeout=30` leaves out `-o ConnectTimeout=10`. A command-line option beats your `~/.ssh/config`, so `exec` also overrides a longer `ConnectTimeout` there with 10 seconds unless you pass one. See [Troubleshooting](troubleshooting.md#hh-exec).
+
+```
+$ hh exec web-01 --dry-run -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -- uptime
+ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -- web-01.example.internal uptime
+```
+
+### Output
+
+Each Host's output is shown under its **Exec label**: the Host's name, or its trimmed form under `-t`. Remote stdout goes to `hh`'s stdout and remote stderr to `hh`'s stderr, so `hh exec web -- uname -r | grep 1009` sees only what the Hosts printed on stdout. `hh`'s own lines (the question and the summary) go to stderr. Nothing is coloured.
+
+**Line mode** (the default) prints `[label] line` as each line arrives, so the order is the order the Hosts answer. A line from one Host is never mixed into another's, a last line with no newline is still printed, and nothing is truncated.
+
+```
+$ hh exec web --yes -- uname -r
+[web-01.example.internal] 6.8.0-1014-gcp
+[web-02.example.internal] 6.8.0-1014-gcp
+[web-03.example.internal] 6.8.0-1014-gcp
+[web-04.example.internal] 6.8.0-1009-gcp
+hh: 4 Hosts, 4 succeeded
+```
+
+**Group mode** (`-g`) prints a heading, `==> label <==`, on stdout whenever output switches to another Host, and then the lines. A Host's stdout and stderr lines sit under one heading, each still on its own stream. There is no blank line between groups. Hosts that print at the same time alternate, and each switch prints a heading again; `-m 1` runs the Hosts one by one, so each gets one heading.
+
+```
+$ hh exec -g -t web --yes -- df -h /
+==> web-01 <==
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        49G   18G   31G  37% /
+==> web-02 <==
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        49G   18G   31G  37% /
+==> web-03 <==
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        49G   18G   31G  37% /
+==> web-04 <==
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        49G   44G  4.9G  90% /
+hh: 4 Hosts, 4 succeeded
+```
+
+**Joined output** (`-j`) waits until every Host has ended and then prints one report on stdout. Hosts are in the same group when their Result is the same: the kind of Result, the exit status, the full stdout and the full stderr, captured apart. The report starts with a count line. Each group then has one line of its Hosts, each named once, how many of the run they are and the Result, followed by the group's stdout indented two spaces and, if there is any, `stderr:` and its stderr. Groups come in the order of their first Host in the Host list (the order `hh search` prints), so the same Results always give the same report.
+
+```
+$ hh exec -j web --yes -- uname -r
+4 Hosts, 2 distinct Results
+
+web-01.example.internal web-02.example.internal web-03.example.internal (3 of 4), exit 0
+  6.8.0-1014-gcp
+
+web-04.example.internal (1 of 4), exit 0
+  6.8.0-1009-gcp
+hh: 4 Hosts, 4 succeeded
+```
+
+A Host that could not be reached or that timed out is never in a group with Hosts that ran, and its group says so instead of an exit status:
+
+```
+$ hh exec -j -t --yes --timeout 2s example -- systemctl is-active nginx
+6 Hosts, 4 distinct Results
+
+db-01 (1 of 6), unreachable
+  stderr:
+  ssh: connect to host 192.0.2.21 port 22: Connection timed out
+
+db-02 (1 of 6), timed out after 2s
+
+web-01 web-02 web-03 (3 of 6), exit 0
+  active
+
+web-04 (1 of 6), exit 3
+  inactive
+hh: 6 Hosts, 3 succeeded
+db-01: unreachable
+db-02: timed out after 2s
+web-04: exited 3
+```
+
+- An unreachable group's header is only `unreachable`. The reason (a Host with no Address says `unreachable: host web-01.example.internal has no internal address`, for example) is in the summary on stderr. What ssh itself printed is part of the Host's output, so it is under `stderr:`, and because it usually names the address, Hosts that could not be reached usually each form a group of their own.
+- Only the first 8 KiB of each stream of a group is shown, cut at the end of a line and followed by `... [truncated, N more bytes]`. The cap is for display only: Hosts are grouped on everything they printed, so two Hosts whose output differs only past the cap are in two groups that show the same text.
+- A stream that does not end in a newline is followed by `\ No newline at end of output`, because `done` and `done` plus a newline are different Results.
+- A Host that printed nothing has a header and no lines. A Host with no Address ran nothing, so it is an unreachable group with no output.
+
+**Labels.** `-t` shows each Host as the shortest prefix of its name, cut at a dot, that no other Host in the run shares: `web-01.example.internal` becomes `web-01`. A name that is another Host's name or begins with it (`web-01` and `web-01.example.internal`), a name that appears twice and an IP address keep their whole name. It applies to the line prefix, the group heading, the Hosts of a Joined output group, the Hosts in the question and the summary, and changes nothing else: ssh still gets the whole name, and a reason such as `host web-01.example.internal has no internal address` keeps it. `-a` hides the label in line mode, so one Host's output can be used as plain text; the summary still names the Hosts that failed. `-a` with `-t` is allowed; `-a` with `-g` or `-j` is a usage error that names both flags.
+
+```
+$ hh exec -a --yes web-01 -- systemctl is-active nginx
+active
+hh: 1 Host, 1 succeeded
+```
+
+### Asking first
+
+On a terminal, every Exec shows the Remote command, the number of Hosts and their labels (ten, then `+N more`) on stderr and asks:
+
+```
+$ hh exec web -- 'systemctl restart nginx'
+Remote command: 'systemctl restart nginx'
+4 Hosts:
+  web-01.example.internal
+  web-02.example.internal
+  web-03.example.internal
+  web-04.example.internal
+Run on 4 Hosts? [y/N] n
+hh: cancelled
+```
+
+With twelve Hosts the list ends `  app-10.example.internal`, `  +2 more`, then the question. Only `y` or `yes`, in any case, runs the command. An empty answer, end of input or anything else is no: `hh: cancelled`, nothing runs, exit 1.
+
+- `--yes` skips the question for one run.
+- `exec_confirm = false` in the config skips it always, and `--no-exec-confirm` (or `--exec-confirm` against a config that says `false`) sets it for one run. See [configuration.md](configuration.md#settings).
+- `--dry-run` never asks.
+- The question needs stdin and stderr both to be terminals. When they are not, and `--yes` is absent and `exec_confirm` is `true`, `exec` is a usage error (exit 2) that names `--yes` and `exec_confirm = false`, so a script that forgot the flag is told instead of silently running or hanging. Redirecting stdout (`> out.txt`, `| less`) does not matter: the question is on stderr.
+
+### Results and exit codes
+
+Every Host ends with one Result: it succeeded; its Remote command exited with a status (`exited 3`); it was unreachable; it timed out (`timed out after 2s`); or it was interrupted. **Unreachable** means the Host has no Address (of the kind `--addr` asked for), `ssh` could not be started, or the process exited 255. ssh uses 255 for its own failures, and a Remote command can also exit 255, and the two cannot be told apart, so a Remote command that exits 255 is reported as unreachable too.
+
+After every run, in every output mode, `hh` prints a summary on stderr: how many Hosts there were and how many succeeded, then one line for each Host that did not and why, in Host list order. With one Host it reads `1 Host`.
+
+```
+$ hh exec -t --yes --timeout 2s example -- systemctl is-active nginx
+[db-01] ssh: connect to host 192.0.2.21 port 22: Connection timed out
+[web-01] active
+[web-02] active
+[web-03] active
+[web-04] inactive
+hh: 6 Hosts, 3 succeeded
+db-01: unreachable
+db-02: timed out after 2s
+web-04: exited 3
+```
+
+`hh exec` exits:
+
+| Code | When |
+| --- | --- |
+| 0 | every Host succeeded |
+| 6 | any Host did not succeed: its command exited non-zero, it was unreachable or it timed out. `--dry-run` also exits 6 when a Host has no Address, because a real run would fail for it. |
+| 3 | no Host matched |
+| 2 | usage error |
+| 1 | you answered `n`, stdout was closed, or any other error |
+| 130 | interrupted |
+
+`--timeout DUR` is measured for each Host from when its ssh starts, not from when the run starts. A Host that is still running then is killed and has the Result `timed out`, with the output it had printed. A local process that holds a finished ssh's output open (a `ProxyCommand`, a `ControlPersist` master) is let go about 3 seconds after ssh ends. A remote background job that keeps the session's output open keeps ssh running, and so keeps that Host's slot until `--timeout`: redirect its output (see [Troubleshooting](troubleshooting.md#hh-exec)).
+
+### Interrupting
+
+Ctrl-C (and SIGTERM or SIGHUP) stops the run cleanly. `hh` starts no more Hosts, sends SIGTERM to each running ssh's process group and, if one is still running after about 3 seconds, SIGKILL; it waits for them, so nothing is left running on your machine. It then prints what finished, lists every Host that did not as `interrupted` and exits 130. In Joined output, the report is still printed, with an `interrupted` group. Another signal while it waits kills the children at once.
+
+```
+$ hh exec web --yes -m 2 -- logrotate -f /etc/logrotate.conf
+[web-02.example.internal] rotating...
+[web-01.example.internal] rotated 3 files
+[web-03.example.internal] rotating...
+hh: 4 Hosts, 1 succeeded
+web-02.example.internal: interrupted
+web-03.example.internal: interrupted
+web-04.example.internal: interrupted
+```
+
+That is the output after Ctrl-C was pressed while web-02 and web-03 were still running; web-04 had not started. Killing ssh does not promise that a command already running on a Host stopped there.
+
+If the program reading `hh`'s stdout goes away (`hh exec ... | head -1`), the run stops the same way, `hh` prints `hh: exec: stdout is closed; stopped the run` on stderr and exits 1. Ctrl-Z is not handled: the ssh children keep running while `hh` is suspended.
 
 ## Queries
 
@@ -201,10 +443,10 @@ See [ui.md](ui.md) for the layout.
 | Code | Meaning |
 | --- | --- |
 | 0 | OK |
-| 1 | Error, missing or invalid config, or the picker was cancelled |
+| 1 | Error, missing or invalid config, the picker was cancelled, or `hh exec` was answered `n` at the question or lost its stdout |
 | 2 | Usage error |
 | 3 | No match |
 | 4 | Several matches and no terminal to choose on |
 | 5 | `hh sync` finished but a Scope failed |
-| 6 | `hh exec` ran, but at least one Host did not succeed: its Remote command exited with a status other than 0 or 255, it timed out (`--timeout`), or it was unreachable (the Host has no Address, or the process exited 255; ssh uses 255 for its own failures, and a Remote command that exits 255 cannot be told from that, so it is reported as unreachable too) |
-| 130 | Interrupted while waiting for another sync |
+| 6 | `hh exec` ran, but at least one Host did not succeed: its Remote command exited with a status other than 0 or 255, it timed out (`--timeout`), or it was unreachable (the Host has no Address, or the process exited 255; ssh uses 255 for its own failures, and a Remote command that exits 255 cannot be told from that, so it is reported as unreachable too). `hh exec --dry-run` exits 6 too when a Host has no Address |
+| 130 | Interrupted: while waiting for another sync, or by Ctrl-C during `hh exec` |
