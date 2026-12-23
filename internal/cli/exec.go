@@ -29,7 +29,7 @@ func (a *app) cmdExec(args []string) int {
 	var terms, options []string
 	var addr string
 	var output outputFlags
-	dryRun, yes := false, false
+	dryRun, yes, trim := false, false, false
 	maxJobs := defaultMaxJobs
 	var timeout time.Duration // zero: no bound on a Host's run
 	for i := 0; i < len(before); i++ {
@@ -38,6 +38,8 @@ func (a *app) cmdExec(args []string) int {
 			dryRun = true
 		case "--yes":
 			yes = true
+		case "-t", "--trim":
+			trim = true
 		case "-g", "--group":
 			output.group = true
 		case "-j", "--join":
@@ -133,16 +135,26 @@ func (a *app) cmdExec(args []string) int {
 	if a.cfg.Settings.ProbeSSHConfig {
 		opts.Probe = probeSSH
 	}
+	// A job's label is the only name shown for its Host, so -t trims it here and
+	// every presenter, the question and the summary follow. The Host's own name
+	// is what Resolve and ssh get.
+	labels := make([]string, len(hosts))
+	for i, h := range hosts {
+		labels[i] = h.Name
+	}
+	if trim {
+		labels = trimLabels(labels)
+	}
 	// A Host with no Address becomes a job that is unreachable and starts no
 	// process, so it is a Result like the others and does not stop them.
 	jobs := make([]runner.Job, len(hosts))
 	for i, h := range hosts {
 		cmd, err := connect.Resolve(h, opts)
 		if err != nil {
-			jobs[i] = runner.Job{Label: h.Name, Unreachable: err}
+			jobs[i] = runner.Job{Label: labels[i], Unreachable: err}
 			continue
 		}
-		jobs[i] = runner.Job{Label: h.Name, Argv: connect.ExecArgv(cmd, options, remote)}
+		jobs[i] = runner.Job{Label: labels[i], Argv: connect.ExecArgv(cmd, options, remote)}
 	}
 
 	if dryRun {
@@ -159,10 +171,6 @@ func (a *app) cmdExec(args []string) int {
 	}
 
 	if ask {
-		labels := make([]string, len(jobs))
-		for i, j := range jobs {
-			labels[i] = j.Label
-		}
 		if !a.confirmExec(remote, labels) {
 			fmt.Fprintln(a.err, "hh: cancelled")
 			return ExitError

@@ -121,8 +121,8 @@ func TestExecTrimShortensAnUnreachableHostInADryRun(t *testing.T) {
 	if r.code != 6 {
 		t.Errorf("exit = %d, want 6", r.code)
 	}
-	contains(t, r.stderr, "web-03: unreachable: ")
-	notContains(t, r.stderr, "web-03.example.internal")
+	// The reason Resolve gives names the Host in full; only the label is trimmed.
+	contains(t, r.stderr, "web-03: unreachable: host web-03.example.internal has no external address")
 }
 
 // Hosts that share a first label are told apart by the second.
