@@ -524,7 +524,12 @@ func fleetEnv(t *testing.T, n int) (e *env, binDir string, targets []string) {
 
 // Twenty Hosts print long lines on both streams at the same moment (the fakes
 // wait for each other, so none starts printing before all are running). Every
-// line that reaches hh's stdout or stderr is one whole line of one Host.
+// line that reaches hh's stdout or stderr is one whole line of one Host. Two
+// things keep them whole: the runner never overlaps OnLine calls, and printLine
+// writes a line with one Write. Either alone keeps this passing (on macOS even
+// a long Write to a pipe is not mixed with another's), so it fails only when
+// both are gone; internal/runner's TestOnLineCallsNeverOverlap pins the
+// runner's half.
 func TestExecLineModeNeverMixesLinesFromConcurrentHosts(t *testing.T) {
 	t.Parallel()
 	const hosts, perStream, width = 20, 30, 5000
