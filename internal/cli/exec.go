@@ -119,7 +119,6 @@ func (a *app) cmdExec(args []string) int {
 	}
 
 	if dryRun {
-		code := ExitOK
 		for _, j := range jobs {
 			if j.Unreachable != nil {
 				// A real Exec would have a failing Result for it.
@@ -161,7 +160,7 @@ func (a *app) summarize(results []runner.Result) int {
 	var failed []string
 	for _, r := range results {
 		if r.Kind != runner.Succeeded {
-			failed = append(failed, r.Label+": "+why(r))
+			failed = append(failed, r.Label+": "+failureReason(r))
 		}
 	}
 	noun := "Hosts"
@@ -178,8 +177,8 @@ func (a *app) summarize(results []runner.Result) int {
 	return ExitOK
 }
 
-// why says in a few words why a Host's Result is not success.
-func why(r runner.Result) string {
+// failureReason says in a few words why a Host's Result is not success.
+func failureReason(r runner.Result) string {
 	switch {
 	case r.Kind == runner.Unreachable && r.Reason != "":
 		return "unreachable: " + r.Reason
