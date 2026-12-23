@@ -1,6 +1,7 @@
-// Package runner runs a list of jobs, each an external process, at the same time
-// up to a limit and reports how each ended. It knows nothing of Hosts, Queries or ssh: a job is a
-// label and an argv.
+// Package runner runs a list of jobs, each an external process, at the same
+// time up to a limit and reports how each ended. A job is a label and an argv,
+// and the package does not look inside either: the caller builds them, and says
+// which exit status it treats as unreachable (Options.UnreachableStatus).
 package runner
 
 import (
@@ -46,10 +47,10 @@ type Options struct {
 	// complete. Calls never overlap, so the handler can write a whole line to a
 	// shared writer without a lock of its own. Nothing is truncated.
 	OnLine func(Line)
-	// UnreachableStatus is an exit status that means the job could not do its
-	// work at all rather than that its command failed; a process that exits with
-	// it has the Result Unreachable. ssh uses 255 for its own failures. Zero
-	// means no status is special.
+	// UnreachableStatus is an exit status the caller treats as the job having
+	// been unable to do its work, not as the job failing: a process that exits
+	// with it has the Result Unreachable, not Exited. Zero means no status is
+	// special.
 	UnreachableStatus int
 }
 
@@ -58,9 +59,12 @@ type Kind int
 
 // The ways a job ends.
 const (
-	Succeeded   Kind = iota // the process exited 0
-	Exited                  // the process exited non-zero, or was killed
-	Unreachable             // see Job.Unreachable and Options.UnreachableStatus; or the process could not be started
+	Succeeded Kind = iota // the process exited 0
+	Exited                // the process exited non-zero, or was killed
+
+	// Unreachable is a job that was not built (Job.Unreachable), that exited
+	// with Options.UnreachableStatus, or whose process could not be started.
+	Unreachable
 )
 
 // Result is how one job ended.
