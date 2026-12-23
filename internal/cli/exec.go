@@ -40,6 +40,8 @@ func (a *app) cmdExec(args []string) int {
 			yes = true
 		case "-g", "--group":
 			output.group = true
+		case "-j", "--join":
+			output.join = true
 		case "-o", "--option":
 			value, err := flagValue(before, i)
 			if err != nil {
@@ -173,14 +175,12 @@ func (a *app) cmdExec(args []string) int {
 	// From here a failed write to stdout stops the run: the presenters write to
 	// a.out and need no check of their own.
 	a.out = stop.guardOutput(a.out)
-	results := runner.Run(jobs, runner.Options{
+	ropts := runner.Options{
 		Limit:   maxJobs,
 		Timeout: timeout,
-		OnLine:  a.lineHandler(mode),
-		// Line and group mode show every line as it arrives and never read a
-		// Result's output, so keeping a Host's whole output in memory would only
-		// let a chatty Host grow hh. A mode that reports from Results must not
-		// set this.
+		// No mode reads a Result's output: line and group show every line as it
+		// arrives, and join keeps its own bounded copy (Options.Tee). Keeping a
+		// Host's whole output in memory would only let a chatty Host grow hh.
 		DiscardOutput: true,
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.
@@ -188,7 +188,11 @@ func (a *app) cmdExec(args []string) int {
 		Stop:              stop.stop,
 		KillAfter:         execKillAfter(),
 		Kill:              stop.kill,
-	})
+	}
+	p := a.presenter(mode)
+	p.attach(&ropts)
+	results := runner.Run(jobs, ropts)
+	p.finish(results)
 	if stop.outputGone.Load() {
 		// Nothing more is printed to stdout, and the Results would only say that
 		// the Hosts were interrupted.

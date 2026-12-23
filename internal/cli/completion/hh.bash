@@ -37,7 +37,7 @@ _hh_complete() {
 		"") flags="--config --version --help" ;;
 		sync) flags="--config" ;;
 		search) flags="--long --json --config" ;;
-		exec) flags="--addr --dry-run --group --max-jobs --option --timeout --yes --config" ;;
+		exec) flags="--addr --dry-run --group --join --max-jobs --option --timeout --yes --config" ;;
 		sources) flags="--json --config" ;;
 		sample) flags="--count --host --scope --config" ;;
 		clear-cache | completion | init | config | example-config | version) flags="--config" ;;
