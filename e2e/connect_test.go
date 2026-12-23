@@ -25,6 +25,14 @@ import (
 // until N runs are in flight at once, so a test can make the peak reach a limit
 // without relying on how long anything takes.
 //
+// Two more files in a target's script directory make a run outlive its output:
+// /hang is a number of seconds the run sleeps after printing (it writes its pid
+// to fake/pids/<target> and becomes the sleep, so killing that pid ends it and
+// closes its output, and it leaves the in-flight count first, because a killed
+// run never reaches its EXIT trap), and /holdpipe is a number of seconds a
+// background sleep started before the output lives on, inheriting the output
+// pipes the way a ProxyCommand does (its pid is in fake/pids/<target>.bg).
+//
 // UNVERIFIED: hand-written, not a recording of ssh. It knows only the argv
 // shapes hh builds (`-o k=v ... -- target words` for an Exec, `target words`
 // for Connect).
@@ -83,8 +91,19 @@ if [ -d "$d" ]; then
   fi
   if [ -f "$s/delay" ]; then sleep "$(cat "$s/delay")"
   elif [ -n "$FAKE_SSH_DELAY" ]; then sleep "$FAKE_SSH_DELAY"; fi
+  if [ -f "$s/holdpipe" ]; then
+    mkdir -p "$d/pids"
+    sleep "$(cat "$s/holdpipe")" &
+    echo $! > "$d/pids/$t.bg"
+  fi
   if [ -f "$s/stdout" ]; then cat "$s/stdout"; fi
   if [ -f "$s/stderr" ]; then cat "$s/stderr" >&2; fi
+  if [ -f "$s/hang" ]; then
+    mkdir -p "$d/pids"
+    echo $$ > "$d/pids/$t"
+    rm -f "$d/inflight/$$"
+    exec sleep "$(cat "$s/hang")"
+  fi
   if [ -f "$s/exit" ]; then exit "$(cat "$s/exit")"; fi
 fi
 exit ${FAKE_SSH_EXIT:-0}
