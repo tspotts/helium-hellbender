@@ -222,13 +222,13 @@ func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 	// consumer that is slow to take the output never loses any of it.
 	var drains []*drain
 	var err error
-	if w := fanOut(outs); w != nil {
+	if w := multiWriter(outs); w != nil {
 		var d *drain
 		if d, err = newDrain(w); err == nil {
 			drains, cmd.Stdout = append(drains, d), d.w
 		}
 	}
-	if w := fanOut(errs); w != nil && err == nil {
+	if w := multiWriter(errs); w != nil && err == nil {
 		var d *drain
 		if d, err = newDrain(w); err == nil {
 			drains, cmd.Stderr = append(drains, d), d.w
@@ -277,8 +277,8 @@ func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 	return res
 }
 
-// fanOut is a writer that writes to every writer in ws; nil when ws is empty.
-func fanOut(ws []io.Writer) io.Writer {
+// multiWriter is a writer that writes to every writer in ws; nil when ws is empty.
+func multiWriter(ws []io.Writer) io.Writer {
 	switch len(ws) {
 	case 0:
 		return nil

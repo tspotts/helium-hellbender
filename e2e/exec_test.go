@@ -413,7 +413,7 @@ func hostLines(out string) []string {
 }
 
 // Line mode: each line a Host prints gets the Host's label, on the stream it
-// came from, so `hh exec ... | grep` sees only what the command wrote to stdout.
+// came from, so `hh exec ... | grep` sees only what the Remote command wrote to stdout.
 func TestExecLineModeLabelsEachLineOnItsOwnStream(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
@@ -572,7 +572,7 @@ func TestExecSummaryWhenEveryHostSucceeds(t *testing.T) {
 
 // ssh exits 255 for its own failures and the Remote command can also exit 255;
 // the two cannot be told apart, so 255 is unreachable. Every other non-zero
-// status is the command's. What the failing Hosts printed is still printed.
+// status is the Remote command's. What the failing Hosts printed is still printed.
 func TestExecSummaryNamesEachHostThatDidNotSucceed(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")

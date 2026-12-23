@@ -7,8 +7,8 @@ import (
 )
 
 // -t (--trim) shows each Host as the shortest dot-separated prefix of its name
-// that no other Host in the run shares, wherever a label is shown: line
-// prefixes, group headings, Joined output, the question and the summary. The
+// that no other Host in the run shares, wherever a label is shown: in front of
+// each line, group headings, Joined output, the question and the summary. The
 // Host's real name is never changed, so ssh is still run for the whole name.
 // -a (--anonymous) hides the label in line mode.
 
@@ -37,9 +37,10 @@ const (
 	zoneB = "web-02.us-central1-b.example.internal"
 )
 
-// In line mode the prefix is the trimmed label, on both streams. ssh is still
+// In line mode the label in front of each line is the trimmed one, on both
+// streams. ssh is still
 // run for each Host's whole name.
-func TestExecTrimShortensTheLinePrefix(t *testing.T) {
+func TestExecTrimShortensTheLabelOfEachLine(t *testing.T) {
 	t.Parallel()
 	for _, flag := range []string{"-t", "--trim"} {
 		t.Run(flag, func(t *testing.T) {

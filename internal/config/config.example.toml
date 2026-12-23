@@ -37,8 +37,8 @@
 # when there is one.
 #probe_ssh_config = true
 
-# Ask "Run on N Hosts? [y/N]" before hh exec runs a command, and list the
-# hosts. false turns the question off; --yes skips it for one run.
+# Ask "Run on N Hosts? [y/N]" before hh exec runs its Remote command, and
+# list the hosts. false turns the question off; --yes skips it for one run.
 #exec_confirm = true
 
 # How the host detail arranges Source tiles:
