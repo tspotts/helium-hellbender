@@ -1,0 +1,75 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Two Hosts can have one name: merge keeps them apart when their other keys do
+// not link them ("Distinct Hosts can share a key"). Here two inventory files of
+// one Source each list web-01, at 192.0.2.11 and 192.0.2.12.
+// address_preference makes ssh get the Address, and the fake ssh prints a line
+// naming the target it was given, so the Hosts print different things.
+//
+// It returns nothing: the fake ssh leaves no trace outside its output.
+func sameNameEnv(t *testing.T) {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
+	var paths []string
+	for name, addr := range map[string]string{"a.ini": "192.0.2.11", "b.ini": "192.0.2.12"} {
+		p := filepath.Join(root, name)
+		if err := os.WriteFile(p, []byte("web-01 ansible_host="+addr+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, `"`+p+`"`)
+	}
+	cfg := filepath.Join(root, "config.toml")
+	if err := os.WriteFile(cfg, []byte("[settings]\nprobe_ssh_config = false\naddress_preference = [\"external\"]\n"+
+		"[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = ["+strings.Join(paths, ", ")+"]\n"+invT()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HH_CONFIG", cfg)
+	if code, _, errs := connectWith("sync"); code != 0 {
+		t.Fatalf("sync: %d %s", code, errs)
+	}
+	if code, out, errs := connectWith("search", "--json", "web-01"); code != 0 || strings.Count(out, "\"aliases\"") != 2 {
+		t.Fatalf("the Cache must hold two Hosts named web-01: %d %q %q", code, out, errs)
+	}
+
+	bin := filepath.Join(root, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// UNVERIFIED: hand-written fake, not a recording of ssh. It prints "from
+	// <target>" 200 times (the word after --), so each Host writes a good deal.
+	script := "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\ni=0\nwhile [ $i -lt 200 ]; do echo \"from $2\"; i=$((i + 1)); done\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+}
+
+// Hosts that print different things are different Results, whatever they are
+// called: two Hosts with one name are two groups in the Joined output, each with
+// what its own Host printed. Run with -race: the Hosts' output is captured by
+// two goroutines, and sharing a capture between them is a data race.
+func TestExecJoinKeepsTwoHostsWithOneNameApart(t *testing.T) {
+	sameNameEnv(t)
+	code, out, errs := connectWith("exec", "web-01", "--yes", "-j", "--", "uname")
+	if code != 0 || errs != "hh: 2 Hosts, 2 succeeded\n" {
+		t.Errorf("%d, stderr %q", code, errs)
+	}
+	want := "2 Hosts, 2 distinct Results\n" +
+		"\n" +
+		"web-01 (1 of 2), exit 0\n" +
+		strings.Repeat("  from 192.0.2.11\n", 200) +
+		"\n" +
+		"web-01 (1 of 2), exit 0\n" +
+		strings.Repeat("  from 192.0.2.12\n", 200)
+	if out != want {
+		t.Errorf("stdout:\n%.400s\nwant:\n%.400s", out, want)
+	}
+}
