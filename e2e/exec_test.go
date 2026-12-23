@@ -315,6 +315,10 @@ func TestExecUsageErrors(t *testing.T) {
 		{"a Term starting with -", []string{"exec", "web", "-x", "--", "uname"}, `exec: unknown flag "-x"`},
 		{"-o without a value", []string{"exec", "web", "-o", "--", "uname"}, "exec: -o needs a value"},
 		{"--addr without a value", []string{"exec", "web", "--addr", "--", "uname"}, "exec: --addr needs a value"},
+		{"-m without a value", []string{"exec", "web", "--yes", "-m", "--", "uname"}, "exec: -m needs a value"},
+		{"-m 0", []string{"exec", "web", "--yes", "-m", "0", "--", "uname"}, `exec: -m needs a number of at least 1, got "0"`},
+		{"--max-jobs negative", []string{"exec", "web", "--yes", "--max-jobs", "-2", "--", "uname"}, `exec: --max-jobs needs a number of at least 1, got "-2"`},
+		{"-m not a number", []string{"exec", "web", "--yes", "-m", "many", "--", "uname"}, `exec: -m needs a number of at least 1, got "many"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := e.runSSH(bin, nil, c.args...)
@@ -631,4 +635,62 @@ func TestExecNothingMatchedStartsNoProcess(t *testing.T) {
 	if _, err := os.Stat(argv); err == nil {
 		t.Error("ssh was executed")
 	}
+}
+
+// peakOf runs hh and returns the most runs of the fake ssh that any run saw in
+// flight at its start.
+func (e *env) peakOf(t *testing.T, bin string, extraEnv []string, args ...string) (peak int, r result) {
+	t.Helper()
+	r = e.runSSH(bin, extraEnv, args...)
+	return e.sshPeak(), r
+}
+
+// -m N is the most Hosts running at once. The count comes from the fake ssh's
+// in-flight counter, not from how long anything took.
+func TestExecMaxJobsBoundsHowManyHostsRunAtOnce(t *testing.T) {
+	t.Parallel()
+	t.Run("-m 1 runs the Hosts one at a time", func(t *testing.T) {
+		t.Parallel()
+		e, bin, _ := execEnv(t, "")
+		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.3"}, "exec", "example", "--yes", "-m", "1", "--", "true")
+		if r.code != 0 {
+			t.Fatalf("got %+v", r)
+		}
+		if runs := e.sshRuns(); len(runs) != 4 {
+			t.Errorf("ssh ran for %q, want all 4 Hosts", runs)
+		}
+		if peak != 1 {
+			t.Errorf("peak in flight = %d, want 1", peak)
+		}
+	})
+	t.Run("--max-jobs 3 never runs more than three", func(t *testing.T) {
+		t.Parallel()
+		e, bin, targets := fleetEnv(t, 8)
+		// Hold each run until three are in flight, so the peak reaches the limit
+		// however slowly the machine starts processes.
+		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.3", "FAKE_SSH_BARRIER=3"}, "exec", "web", "--yes", "--max-jobs", "3", "--", "true")
+		if r.code != 0 {
+			t.Fatalf("got %+v", r)
+		}
+		if runs := e.sshRuns(); !slices.Equal(runs, targets) {
+			t.Errorf("ssh ran for %q, want all of %q", runs, targets)
+		}
+		if peak != 3 {
+			t.Errorf("peak in flight = %d, want 3", peak)
+		}
+	})
+	t.Run("the default is 50", func(t *testing.T) {
+		t.Parallel()
+		e, bin, targets := fleetEnv(t, 60)
+		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.5", "FAKE_SSH_BARRIER=50"}, "exec", "web", "--yes", "--", "true")
+		if r.code != 0 {
+			t.Fatalf("got %+v", r)
+		}
+		if runs := e.sshRuns(); !slices.Equal(runs, targets) {
+			t.Errorf("ssh ran for %d Hosts, want %d", len(runs), len(targets))
+		}
+		if peak != 50 {
+			t.Errorf("peak in flight = %d, want 50", peak)
+		}
+	})
 }
