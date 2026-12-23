@@ -346,23 +346,6 @@ func TestExecNoMatchExits3(t *testing.T) {
 	contains(t, r.stderr, "no match")
 }
 
-// Until the confirmation prompt exists (#427), exec refuses to run without
-// --yes: it asks before running, and nothing can answer yet.
-func TestExecWithoutYesOrDryRunRefusesAndRunsNothing(t *testing.T) {
-	t.Parallel()
-	e, bin, argv := execEnv(t, "")
-	r := e.runSSH(bin, nil, "exec", "web-01", "--", "uname", "-r")
-	if r.code != 2 || r.stdout != "" {
-		t.Fatalf("got %+v", r)
-	}
-	contains(t, r.stderr, "exec asks before running")
-	contains(t, r.stderr, "--yes")
-	if runs := e.sshRuns(); len(runs) != 0 {
-		t.Errorf("ssh ran for %v", runs)
-	}
-	sshNotRun(t, argv)
-}
-
 // With --yes, the Remote command runs once on every matching Host, each time
 // with the argv --dry-run prints for it, and no run reads hh's stdin.
 func TestExecRunsTheRemoteCommandOncePerMatchingHost(t *testing.T) {

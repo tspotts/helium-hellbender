@@ -52,8 +52,8 @@ commands:
                              have ssh run the Remote command on every matching Host,
                              N at a time (default 50), and print each line it
                              prints as "[host] line"; --dry-run prints each ssh
-                             line and runs nothing; --yes is required until the
-                             confirmation prompt exists
+                             line and runs nothing; on a terminal it asks first
+                             (--yes skips that; so does exec_confirm = false)
   sources [--json]           show each Source and Scope: last sync, stale, errors
   sample <source> [--count N] [--host NAME] [--scope SCOPE]
                              fetch a Source live and save a Sample of its first
@@ -98,6 +98,7 @@ run, before or after the command (see docs/configuration.md):
                                               Tab completes the Filter term at the Caret
   --picker-empty-choices dim|hide|keep        how the Completion box shows Empty Choices
   --picker-selection NAME                     how the Host list draws the Selection
+  --exec-confirm, --no-exec-confirm           have exec ask before it runs
 `
 
 // Run executes hh with args (excluding argv[0]) and returns the exit code.
