@@ -40,6 +40,8 @@ func (a *app) cmdExec(args []string) int {
 			yes = true
 		case "-t", "--trim":
 			trim = true
+		case "-a", "--anonymous":
+			output.anonymous = true
 		case "-g", "--group":
 			output.group = true
 		case "-j", "--join":
@@ -197,7 +199,7 @@ func (a *app) cmdExec(args []string) int {
 		KillAfter:         execKillAfter(),
 		Kill:              stop.kill,
 	}
-	p := a.presenter(mode)
+	p := a.presenter(mode, output.anonymous)
 	p.attach(&ropts)
 	results := runner.Run(jobs, ropts)
 	p.finish(results)
@@ -266,12 +268,17 @@ func failureReason(r runner.Result) string {
 }
 
 // printLine is line mode: each line a Host printed becomes "[label] line" on
-// the stream it came from. It is one Write per line, so a line is never
-// mixed with another's, and nothing waits for more output before it is shown.
-func (a *app) printLine(l runner.Line) {
+// the stream it came from, or just "line" when anonymous (-a). It is one Write
+// per line, so a line is never mixed with another's, and nothing waits for more
+// output before it is shown.
+func (a *app) printLine(l runner.Line, anonymous bool) {
 	w := a.out
 	if l.Stream == runner.Stderr {
 		w = a.err
+	}
+	if anonymous {
+		fmt.Fprintf(w, "%s\n", l.Text)
+		return
 	}
 	fmt.Fprintf(w, "[%s] %s\n", l.Label, l.Text)
 }
