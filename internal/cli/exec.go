@@ -139,6 +139,7 @@ func (a *app) cmdExec(args []string) int {
 			labels[i] = j.Label
 		}
 		if !a.confirmExec(remote, labels) {
+			fmt.Fprintln(a.err, "hh: cancelled")
 			return ExitError
 		}
 	}

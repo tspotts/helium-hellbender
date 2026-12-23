@@ -22,7 +22,11 @@ func (a *app) confirmExec(remote, labels []string) bool {
 		fmt.Fprintf(a.err, "  %s\n", l)
 	}
 	fmt.Fprintf(a.err, "Run on %d %s? [y/N] ", len(labels), noun)
-	answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil {
+		// The end of input, so no Enter moved the cursor off the question.
+		fmt.Fprintln(a.err)
+	}
 	answer = strings.TrimSpace(answer)
 	return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes")
 }
