@@ -142,7 +142,7 @@ db-01.example.internal ansible_host=192.0.2.21
 	if err != nil {
 		t.Fatal(err)
 	}
-	words := shellWords(t, strings.TrimPrefix(string(line), "hh exec "))
+	words := shellWords(t, strings.TrimSuffix(strings.TrimPrefix(string(line), "hh exec "), "\n"))
 	dash := slices.Index(words, "--")
 	if dash < 0 {
 		t.Fatalf("no -- in %q", line)
@@ -153,8 +153,14 @@ db-01.example.internal ansible_host=192.0.2.21
 		t.Fatalf("hh %s: code %d out %q err %q", strings.Join(args, " "), code, out, errs)
 	}
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], "192.0.2.11") || !strings.Contains(lines[1], "192.0.2.13") {
-		t.Fatalf("dry-run lines %q, want one for 192.0.2.11 and one for 192.0.2.13", lines)
+	// An FQDN beats an IP by default, so each ssh line targets the Host's name.
+	if len(lines) != len(shown) {
+		t.Fatalf("dry-run lines %q, want one for each of %q", lines, shown)
+	}
+	for i, l := range lines {
+		if !strings.Contains(l, " -- "+shown[i]+" ") {
+			t.Errorf("line %q is not for %s", l, shown[i])
+		}
 	}
 	for _, l := range lines {
 		if !strings.HasSuffix(l, " uname -r") {
