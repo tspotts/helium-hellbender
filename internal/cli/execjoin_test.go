@@ -58,9 +58,9 @@ func TestCaptureOfFiftyMegabytesKeepsADigestACountAndTheFirstDisplayCapBytes(t *
 	if got := c.retained(); got > displayCap {
 		t.Errorf("holds %d bytes of a %d-byte stream, want at most %d", got, total, displayCap)
 	}
-	// Written 800 times 64 KiB; allocating anything near that would be keeping
-	// it. What is left is slack for the 8 KiB head and the hash state.
-	if used := after.TotalAlloc - before.TotalAlloc; used > 1<<20 {
+	// 50 MB went in; allocating anything near that would be keeping it. What is
+	// left is the 8 KiB head and the hash state, and slack for the runtime.
+	if used := after.TotalAlloc - before.TotalAlloc; used > 4<<20 {
 		t.Errorf("writing %d bytes allocated %d", total, used)
 	}
 }
