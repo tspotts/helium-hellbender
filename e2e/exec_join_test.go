@@ -74,3 +74,34 @@ func TestExecJoinPrintsGroupsInTheOrderOfTheirFirstHost(t *testing.T) {
 		t.Errorf("got %+v\nwant stdout:\n%s", r, want)
 	}
 }
+
+// The exit status is part of what makes two Results the same: Hosts that print
+// the same and exit differently are different groups, each with its own status,
+// and the run exits 6 because some did not succeed.
+func TestExecJoinSeparatesHostsThatExitDifferently(t *testing.T) {
+	t.Parallel()
+	e, bin, targets := fleetEnv(t, 4)
+	for i, status := range []int{0, 3, 0, 4} {
+		e.scriptSSH(targets[i], sshScript{stdout: "done\n", exit: status})
+	}
+	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "deploy")
+	want := "4 Hosts, 3 distinct Results\n" +
+		"\n" +
+		"web-01.example.internal web-03.example.internal (2 of 4), exit 0\n" +
+		"  done\n" +
+		"\n" +
+		"web-02.example.internal (1 of 4), exit 3\n" +
+		"  done\n" +
+		"\n" +
+		"web-04.example.internal (1 of 4), exit 4\n" +
+		"  done\n"
+	if r.code != 6 || r.stdout != want {
+		t.Errorf("got %+v\nwant exit 6 and stdout:\n%s", r, want)
+	}
+	wantSummary := "hh: 4 Hosts, 2 succeeded\n" +
+		"web-02.example.internal: exited 3\n" +
+		"web-04.example.internal: exited 4\n"
+	if r.stderr != wantSummary {
+		t.Errorf("stderr = %q, want %q", r.stderr, wantSummary)
+	}
+}
