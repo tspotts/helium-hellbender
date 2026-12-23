@@ -1,16 +1,16 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/tspotts/helium-hellbender/internal/connect"
+	"github.com/tspotts/helium-hellbender/internal/runner"
 )
 
 // cmdExec runs `hh exec <terms...> [flags] -- <remote command...>`: the Terms
 // are what precedes the first --, the Remote command every word after it (ADR
-// 0020). So far it only prints, with --dry-run, the ssh line for each Host.
+// 0020). It runs ssh once for each Host, or with --dry-run prints each ssh line.
 func (a *app) cmdExec(args []string) int {
 	// Terms are what precedes the first --, the Remote command what follows it.
 	// Look for it first: a forgotten -- (hh exec web uname -r) should be told so,
@@ -23,11 +23,13 @@ func (a *app) cmdExec(args []string) int {
 
 	var terms, options []string
 	var addr string
-	dryRun := false
+	dryRun, yes := false, false
 	for i := 0; i < len(before); i++ {
 		switch arg := before[i]; arg {
 		case "--dry-run":
 			dryRun = true
+		case "--yes":
+			yes = true
 		case "-o", "--option":
 			if i+1 >= len(before) {
 				return a.usage(fmt.Sprintf("exec: %s needs a value", arg))
@@ -59,8 +61,9 @@ func (a *app) cmdExec(args []string) int {
 	case len(remote) == 0:
 		return a.usage("exec: nothing after --; a Remote command is required")
 	}
-	if !dryRun {
-		return a.fail(errors.New("exec: only --dry-run works so far; it prints the ssh line for each Host and runs nothing"))
+	if !dryRun && !yes {
+		// #427 replaces this with the prompt.
+		return a.usage("exec: exec asks before running, and the prompt is not built yet; pass --yes to run without being asked, or --dry-run to print the ssh lines")
 	}
 
 	// user@ on the first Term names the ssh user, as in Connect.
@@ -86,6 +89,7 @@ func (a *app) cmdExec(args []string) int {
 		opts.Probe = probeSSH
 	}
 	unreachable := false
+	var jobs []runner.Job
 	for _, h := range hosts {
 		cmd, err := connect.Resolve(h, opts)
 		if err != nil {
@@ -95,8 +99,14 @@ func (a *app) cmdExec(args []string) int {
 			unreachable = true
 			continue
 		}
-		fmt.Fprintln(a.out, connect.ShellLine(connect.ExecArgv(cmd, options, remote)))
+		argv := connect.ExecArgv(cmd, options, remote)
+		if dryRun {
+			fmt.Fprintln(a.out, connect.ShellLine(argv))
+			continue
+		}
+		jobs = append(jobs, runner.Job{Label: h.Name, Argv: argv})
 	}
+	runner.Run(jobs)
 	if unreachable {
 		return ExitExecFailed
 	}
