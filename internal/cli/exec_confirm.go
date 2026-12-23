@@ -23,5 +23,6 @@ func (a *app) confirmExec(remote, labels []string) bool {
 	}
 	fmt.Fprintf(a.err, "Run on %d %s? [y/N] ", len(labels), noun)
 	answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	return strings.TrimSpace(answer) == "y"
+	answer = strings.TrimSpace(answer)
+	return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes")
 }
