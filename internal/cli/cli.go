@@ -48,10 +48,12 @@ commands:
   search [--long | --json] [query]
                              print the matching FQDNs, one to a line; --long
                              adds address and Sources (never connects)
-  exec [--dry-run] [-o|--option key=val]... [--addr A] <terms...> -- <remote command...>
-                             have ssh run the Remote command on every matching Host
-                             (so far only --dry-run, which prints each ssh line
-                             and runs nothing)
+  exec [--yes] [--dry-run] [-m|--max-jobs N] [-o|--option key=val]... [--addr A] <terms...> -- <remote command...>
+                             have ssh run the Remote command on every matching Host,
+                             N at a time (default 50), and print each line it
+                             prints as "[host] line"; --dry-run prints each ssh
+                             line and runs nothing; --yes is required until the
+                             confirmation prompt exists
   sources [--json]           show each Source and Scope: last sync, stale, errors
   sample <source> [--count N] [--host NAME] [--scope SCOPE]
                              fetch a Source live and save a Sample of its first
@@ -71,6 +73,16 @@ commands:
 flags:
   --config FILE   config file (default ~/.config/hh/config.toml, or $HH_CONFIG)
   --version       print the one-line version
+
+exit codes:
+  0    ok
+  1    error, missing or invalid config, or the picker was cancelled
+  2    usage error
+  3    no match
+  4    several matches and no terminal to choose on
+  5    sync finished but a Scope failed
+  6    exec: a Host did not succeed (the command failed, or it was unreachable)
+  130  interrupted
 
 Setting flags replace the matching [settings] key of the config file for one
 run, before or after the command (see docs/configuration.md):
