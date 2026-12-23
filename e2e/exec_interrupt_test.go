@@ -348,3 +348,45 @@ func TestExecInterruptKillsAChildThatIgnoresSIGTERMAfterTheGraceDelay(t *testing
 		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
 	}
 }
+
+// A second signal while hh waits for the children skips the grace delay and
+// kills them. The delay here is ten minutes, so hh exits inside the test's bound
+// only because of the second signal. The first one is known to have been handled
+// once web-02, which does not ignore SIGTERM, is gone.
+func TestExecInterruptSecondSignalSkipsTheGraceDelay(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.interruptibleSSH(bin)
+	e.fakeProgram("web-01.example.internal", "trap '' TERM; hang")
+	e.fakeProgram("web-02.example.internal", "hang")
+	e.scriptSSH("web-03.example.internal", sshScript{stdout: "finished before the signal\n"})
+
+	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=10m"}, "exec", "web", "--yes", "--", "uname", "-r")
+	run.waitForStdout("[web-03.example.internal] finished before the signal\n")
+	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal")
+	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	web02 := e.recordedPids()["web-02.example.internal.sleep"]
+	interruptWaitFor(t, "the first signal to end web-02", func() bool { return pidGone(web02) })
+	select {
+	case <-run.exited:
+		t.Fatal("hh exited on the first signal although web-01 ignores SIGTERM and the delay is ten minutes")
+	default:
+	}
+	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	r := run.wait()
+
+	if r.code != 130 {
+		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
+	}
+	e.assertEveryRecordedPidGone(t)
+	wantSummary := "hh: 3 Hosts, 1 succeeded\n" +
+		"web-01.example.internal: interrupted\n" +
+		"web-02.example.internal: interrupted\n"
+	if !strings.HasSuffix(r.stderr, wantSummary) {
+		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
+	}
+}
