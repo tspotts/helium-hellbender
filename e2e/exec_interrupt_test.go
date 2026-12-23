@@ -1,8 +1,10 @@
 package e2e
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -198,6 +200,26 @@ type interruptRun struct {
 // The test kills it when it ends if it is still running.
 func (e *env) startHH(t *testing.T, binDir string, extraEnv []string, args ...string) *interruptRun {
 	t.Helper()
+	r := e.newInterruptRun(t, binDir, extraEnv, args...)
+	r.cmd.Stdout = r.stdout
+	r.start()
+	return r
+}
+
+// startHHToPipe is startHH with hh's stdout a pipe that the test reads, as in
+// `hh exec ... | head -1`; run.stdout stays empty.
+func (e *env) startHHToPipe(t *testing.T, binDir string, extraEnv []string, args ...string) (*interruptRun, io.ReadCloser) {
+	t.Helper()
+	r := e.newInterruptRun(t, binDir, extraEnv, args...)
+	pipe, err := r.cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	return r, pipe
+}
+
+func (e *env) newInterruptRun(t *testing.T, binDir string, extraEnv []string, args ...string) *interruptRun {
 	cmd := exec.Command(binPath, append([]string{"--config", e.config}, args...)...)
 	cmd.Env = append([]string{
 		"HOME=" + e.root,
@@ -207,20 +229,23 @@ func (e *env) startHH(t *testing.T, binDir string, extraEnv []string, args ...st
 		"XDG_STATE_HOME=" + filepath.Join(e.root, "xdg-state"),
 	}, extraEnv...)
 	r := &interruptRun{t: t, cmd: cmd, stdout: &interruptBuffer{}, stderr: &interruptBuffer{}, exited: make(chan struct{})}
-	cmd.Stdout, cmd.Stderr = r.stdout, r.stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
+	cmd.Stderr = r.stderr
+	return r
+}
+
+func (r *interruptRun) start() {
+	if err := r.cmd.Start(); err != nil {
+		r.t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	r.t.Cleanup(func() { _ = r.cmd.Process.Kill() })
 	go func() {
-		err := cmd.Wait()
+		err := r.cmd.Wait()
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
 			r.code = ee.ExitCode()
 		}
 		close(r.exited)
 	}()
-	return r
 }
 
 // waitForStdout waits until what hh has printed on stdout contains want.
@@ -397,4 +422,60 @@ func TestExecInterruptSecondSignalSkipsTheGraceDelay(t *testing.T) {
 	if !strings.HasSuffix(r.stderr, wantSummary) {
 		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
 	}
+}
+
+// hh exec ... | head -1: once the reader has gone away, hh's next write to
+// stdout fails. Go ends a program on a broken pipe to stdout unless SIGPIPE is
+// handled, which would leave the children running in their groups, so hh must
+// stop the run itself: kill the children, say nothing to the dead pipe, exit 1.
+//
+// Twelve Hosts under -m 4: four run, wait until the test has closed the pipe,
+// then print more and hang; eight never start.
+func TestExecStopsWhenTheReaderOfStdoutGoesAway(t *testing.T) {
+	t.Parallel()
+	e, bin, targets := fleetEnv(t, 12)
+	e.interruptibleSSH(bin)
+	for _, target := range targets {
+		e.fakeProgram(target, `echo "before the pipe closes"
+while [ ! -f "$d/release" ]; do sleep 0.1; done
+i=0; while [ "$i" -lt 20 ]; do echo "after the pipe closes $i"; i=$((i + 1)); done
+hang`)
+	}
+
+	run, stdout := e.startHHToPipe(t, bin, nil, "exec", "web", "--yes", "-m", "4", "--", "uname", "-r")
+	first := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(stdout).ReadString('\n')
+		first <- line
+	}()
+	select {
+	case line := <-first:
+		if !strings.HasSuffix(line, "] before the pipe closes\n") {
+			t.Fatalf("the first line hh printed is %q", line)
+		}
+	case <-time.After(interruptWait):
+		t.Fatal("hh printed nothing")
+	}
+	// head has its line and exits: the pipe has no reader from here on.
+	if err := stdout.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.fakeDir(), "release"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := run.wait()
+
+	if r.code != 1 {
+		t.Errorf("exit = %d, want 1\nstderr:\n%s", r.code, r.stderr)
+	}
+	e.assertEveryRecordedPidGone(t)
+	if got := len(e.recordedPids()); got != 8 {
+		t.Errorf("%d pids recorded, want a shell and a sleep for each of the 4 Hosts that ran", got)
+	}
+	for _, bad := range []string{"panic", "goroutine", "SIGPIPE", "broken pipe"} {
+		notContains(t, r.stderr, bad)
+	}
+	// The Results are not printed: stdout is dead, and a list of interrupted
+	// Hosts on the terminal would say nothing the user asked to see.
+	notContains(t, r.stderr, "interrupted")
 }
