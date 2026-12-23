@@ -40,7 +40,7 @@ func TestHelpListsAllCommands(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{"sync", "search [--long | --json]", "sources [--json]", "connect", "--dry-run", "--addr", "--config", "--version"} {
+	for _, want := range []string{"sync", "search [--long | --json]", "sources [--json]", "connect", "exec", "--option", "--dry-run", "--addr", "--config", "--version"} {
 		contains(t, r.stdout, want)
 	}
 }
