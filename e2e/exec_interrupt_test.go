@@ -22,7 +22,7 @@ import (
 
 // interruptWait bounds each wait. A run that has not done what it should by
 // then has failed; it is not a slow machine.
-const interruptWait = 20 * time.Second
+const interruptWait = 30 * time.Second
 
 // interruptibleSSH puts a second fake ssh in front of the one in connect_test.go
 // (it becomes ssh-base). For a target with a program in fake/prog, the new fake

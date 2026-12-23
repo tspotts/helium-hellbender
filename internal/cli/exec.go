@@ -131,14 +131,22 @@ func (a *app) cmdExec(args []string) int {
 		return code
 	}
 
+	stop := newExecStop()
+	release := stop.watchSignals()
 	results := runner.Run(jobs, runner.Options{
 		Limit:  maxJobs,
 		OnLine: a.printLine,
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.
 		UnreachableStatus: sshFailureStatus,
+		Stop:              stop.stop,
 	})
-	return a.summarize(results)
+	release()
+	code = a.summarize(results)
+	if slices.ContainsFunc(results, func(r runner.Result) bool { return r.Kind == runner.Interrupted }) {
+		return ExitInterrupted
+	}
+	return code
 }
 
 // flagValue is the word after the flag at args[i]; it is an error when the flag
@@ -180,6 +188,8 @@ func (a *app) summarize(results []runner.Result) int {
 // failureReason says in a few words why a Host's Result is not success.
 func failureReason(r runner.Result) string {
 	switch {
+	case r.Kind == runner.Interrupted:
+		return "interrupted"
 	case r.Kind == runner.Unreachable && r.Reason != "":
 		return "unreachable: " + r.Reason
 	case r.Kind == runner.Unreachable:

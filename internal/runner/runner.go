@@ -52,6 +52,11 @@ type Options struct {
 	// with it has the Result Unreachable, not Exited. Zero means no status is
 	// special.
 	UnreachableStatus int
+	// Stop, when closed, stops the run: a job that has not started never does,
+	// and each running job's process group is sent SIGTERM. Run still waits for
+	// them. Those jobs have the Result Interrupted. Nil means the run is never
+	// stopped.
+	Stop <-chan struct{}
 }
 
 // Kind is how a job ended.
@@ -65,6 +70,10 @@ const (
 	// Unreachable is a job that was not built (Job.Unreachable), that exited
 	// with Options.UnreachableStatus, or whose process could not be started.
 	Unreachable
+
+	// Interrupted is a job that was running when the run was stopped
+	// (Options.Stop), or had not started.
+	Interrupted
 )
 
 // Result is how one job ended.
@@ -100,7 +109,20 @@ func Run(jobs []Job, opts Options) []Result {
 	var wg sync.WaitGroup
 	for i, j := range jobs {
 		if slots != nil {
-			slots <- struct{}{}
+			select {
+			case slots <- struct{}{}:
+			case <-opts.Stop:
+			}
+		}
+		select {
+		case <-opts.Stop:
+			// This job and the ones after it never start.
+			for k := i; k < len(jobs); k++ {
+				results[k] = Result{Label: jobs[k].Label, Kind: Interrupted}
+			}
+			wg.Wait()
+			return results
+		default:
 		}
 		wg.Add(1)
 		go func() {
@@ -128,8 +150,8 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 	// on anything.
 	cmd := exec.Command(j.Argv[0], j.Argv[1:]...)
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, stdout), io.MultiWriter(&errOut, stderr)
-	err := cmd.Run()
-	// Run has returned, so no copy is still writing: a last line without a
+	stopped, err := runInOwnGroup(cmd, opts.Stop)
+	// The process has ended and no copy is still writing: a last line without a
 	// newline is complete now.
 	stdout.flush()
 	stderr.flush()
@@ -137,6 +159,8 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 
 	var ee *exec.ExitError
 	switch {
+	case stopped:
+		res.Kind = Interrupted
 	case err == nil:
 		res.Kind = Succeeded
 	case errors.As(err, &ee):
