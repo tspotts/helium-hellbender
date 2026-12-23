@@ -22,6 +22,7 @@ const (
 // exclude each other, and -a (line mode only) adds its check to mode.
 type outputFlags struct {
 	group, join bool
+	anonymous   bool // -a: no label in front of a line, line mode only
 }
 
 // mode is the output mode the flags ask for, or an error naming the flags that
@@ -29,6 +30,12 @@ type outputFlags struct {
 func (f outputFlags) mode() (outputMode, error) {
 	if f.group && f.join {
 		return 0, errors.New("exec: -g/--group and -j/--join cannot be used together")
+	}
+	if f.anonymous && f.group {
+		return 0, errors.New("exec: -a/--anonymous cannot be used with -g/--group: only line mode has a label to hide")
+	}
+	if f.anonymous && f.join {
+		return 0, errors.New("exec: -a/--anonymous cannot be used with -j/--join: only line mode has a label to hide")
 	}
 	if f.group {
 		return modeGroup, nil
@@ -49,23 +56,28 @@ type presenter interface {
 }
 
 // presenter returns what shows the output of an Exec in mode.
-func (a *app) presenter(mode outputMode) presenter {
+func (a *app) presenter(mode outputMode, anonymous bool) presenter {
 	switch mode {
 	case modeGroup:
 		return &groupPresenter{out: a.out, err: a.err}
 	case modeJoin:
 		return newJoinPresenter(a.out)
 	}
-	return linePresenter{a}
+	return linePresenter{a, anonymous}
 }
 
 // linePresenter is line mode: see printLine.
-type linePresenter struct{ a *app }
+type linePresenter struct {
+	a         *app
+	anonymous bool // print no label
+}
 
 // attach makes each line a Host prints the runner's OnLine, so calls never
 // overlap and each gets one whole line.
-func (p linePresenter) attach(o *runner.Options) { o.OnLine = p.a.printLine }
-func (linePresenter) finish([]runner.Result)     {}
+func (p linePresenter) attach(o *runner.Options) {
+	o.OnLine = func(l runner.Line) { p.a.printLine(l, p.anonymous) }
+}
+func (linePresenter) finish([]runner.Result) {}
 
 // groupPresenter is group mode. Lines are shown as they arrive, and a heading
 // goes before a line whenever its Host is not the Host of the line shown last,
