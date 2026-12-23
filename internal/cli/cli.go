@@ -24,6 +24,7 @@ const (
 	ExitNoMatch     = 3
 	ExitMany        = 4
 	ExitScopeFailed = 5
+	ExitExecFailed  = 6 // an Exec had a Result that was not success
 
 	ExitInterrupted = 130
 )
@@ -47,6 +48,10 @@ commands:
   search [--long | --json] [query]
                              print the matching FQDNs, one to a line; --long
                              adds address and Sources (never connects)
+  exec [--dry-run] [-o|--option key=val]... [--addr A] <terms...> -- <remote command...>
+                             have ssh run the Remote command on every matching Host
+                             (so far only --dry-run, which prints each ssh line
+                             and runs nothing)
   sources [--json]           show each Source and Scope: last sync, stale, errors
   sample <source> [--count N] [--host NAME] [--scope SCOPE]
                              fetch a Source live and save a Sample of its first
@@ -169,7 +174,7 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 		return a.cmdConnect(nil)
 	}
 	switch rest[0] {
-	case "sync", "search", "sources":
+	case "sync", "search", "sources", "exec":
 		c, err := cache.Open(cachePath())
 		if err != nil {
 			return a.fail(err)
@@ -184,6 +189,9 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 		}
 		if rest[0] == "sync" {
 			return a.cmdSync(rest[1:])
+		}
+		if rest[0] == "exec" {
+			return a.cmdExec(rest[1:])
 		}
 		return a.cmdSearch(rest[1:])
 	case "sample":

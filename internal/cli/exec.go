@@ -1,0 +1,104 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/tspotts/helium-hellbender/internal/connect"
+)
+
+// cmdExec runs `hh exec <terms...> [flags] -- <remote command...>`: the Terms
+// are what precedes the first --, the Remote command every word after it (ADR
+// 0020). So far it only prints, with --dry-run, the ssh line for each Host.
+func (a *app) cmdExec(args []string) int {
+	// Terms are what precedes the first --, the Remote command what follows it.
+	// Look for it first: a forgotten -- (hh exec web uname -r) should be told so,
+	// not blamed on the -r.
+	dash := slices.Index(args, "--")
+	if dash < 0 {
+		return a.usage("exec: missing --; write hh exec <terms...> -- <remote command...>")
+	}
+	before, remote := args[:dash], args[dash+1:]
+
+	var terms, options []string
+	var addr string
+	dryRun := false
+	for i := 0; i < len(before); i++ {
+		switch arg := before[i]; arg {
+		case "--dry-run":
+			dryRun = true
+		case "-o", "--option":
+			if i+1 >= len(before) {
+				return a.usage(fmt.Sprintf("exec: %s needs a value", arg))
+			}
+			options = append(options, before[i+1])
+			i++
+		case "--addr":
+			if i+1 >= len(before) {
+				return a.usage("exec: --addr needs a value")
+			}
+			addr = before[i+1]
+			if err := connect.CheckAddr(addr); err != nil {
+				return a.usage(err.Error())
+			}
+			i++
+		default:
+			// A Term never starts with "-" (a hostname or a key:value cannot, and
+			// Negation is "!"), and F3's guard of a -- before the Terms does not
+			// carry over: here -- starts the Remote command.
+			if isFlag(arg) {
+				return a.usage(fmt.Sprintf("exec: unknown flag %q (a Term never starts with \"-\"; Negation is \"!\")", arg))
+			}
+			terms = append(terms, arg)
+		}
+	}
+	switch {
+	case len(terms) == 0:
+		return a.usage("exec: no Terms before --; a Query is required")
+	case len(remote) == 0:
+		return a.usage("exec: nothing after --; a Remote command is required")
+	}
+	if !dryRun {
+		return a.fail(errors.New("exec: only --dry-run works so far; it prints the ssh line for each Host and runs nothing"))
+	}
+
+	// user@ on the first Term names the ssh user, as in Connect.
+	queryUser := ""
+	if m := userAtQuery.FindStringSubmatch(terms[0]); m != nil {
+		queryUser, terms[0] = m[1], m[2]
+	}
+	_, hosts, code := a.loadAndSearch(terms, true)
+	if code != ExitOK {
+		return code
+	}
+	if len(hosts) == 0 {
+		fmt.Fprintln(a.err, "hh: no match")
+		return ExitNoMatch
+	}
+
+	opts := connect.Options{
+		Preference: a.cfg.Settings.AddressPreference,
+		Addr:       addr,
+		QueryUser:  queryUser,
+	}
+	if a.cfg.Settings.ProbeSSHConfig {
+		opts.Probe = probeSSH
+	}
+	unreachable := false
+	for _, h := range hosts {
+		cmd, err := connect.Resolve(h, opts)
+		if err != nil {
+			// One Host with no Address does not stop the others; a real Exec
+			// would have a failing Result for it.
+			fmt.Fprintf(a.err, "%s: unreachable: %v\n", h.Name, err)
+			unreachable = true
+			continue
+		}
+		fmt.Fprintln(a.out, connect.ShellLine(connect.ExecArgv(cmd, options, remote)))
+	}
+	if unreachable {
+		return ExitExecFailed
+	}
+	return ExitOK
+}

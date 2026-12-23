@@ -9,8 +9,9 @@ import (
 	"testing"
 )
 
-// execInv is the fleet these tests ask about. web-03 has no ansible_host, so
-// it has no internal Address.
+// execInv is the fleet these tests ask about. An ansible_host is an Address
+// whose kind comes from its value, and 192.0.2.0/24 is not a private range, so
+// these are external Addresses. web-03 has no ansible_host, so it has none.
 const execInv = `web-01.example.internal ansible_host=192.0.2.11
 web-02.example.internal ansible_host=192.0.2.12
 web-03.example.internal
@@ -145,7 +146,7 @@ func TestExecDryRunSSHOptions(t *testing.T) {
 // --dry-run` would connect to.
 func TestExecChoosesTheTargetConnectWould(t *testing.T) {
 	t.Parallel()
-	const preferInternal = "[settings]\naddress_preference = [\"internal\"]\n"
+	const preferExternal = "[settings]\naddress_preference = [\"external\"]\n"
 	for _, c := range []struct {
 		name     string
 		settings string
@@ -156,10 +157,10 @@ func TestExecChoosesTheTargetConnectWould(t *testing.T) {
 		probed   bool
 	}{
 		{"the FQDN by default", "", "", nil, "web-01", "web-01.example.internal", true},
-		{"address_preference", preferInternal, "", nil, "web-01", "192.0.2.11", true},
-		{"a name-specific ssh config block beats address_preference", preferInternal, "user alice\n", nil, "web-01", "web-01.example.internal", true},
-		{"probe_ssh_config off", preferInternal + "probe_ssh_config = false\n", "user alice\n", nil, "web-01", "192.0.2.11", false},
-		{"--addr internal", "", "user alice\n", []string{"--addr", "internal"}, "web-01", "192.0.2.11", false},
+		{"address_preference", preferExternal, "", nil, "web-01", "192.0.2.11", true},
+		{"a name-specific ssh config block beats address_preference", preferExternal, "user alice\n", nil, "web-01", "web-01.example.internal", true},
+		{"probe_ssh_config off", preferExternal + "probe_ssh_config = false\n", "user alice\n", nil, "web-01", "192.0.2.11", false},
+		{"--addr external", "", "user alice\n", []string{"--addr", "external"}, "web-01", "192.0.2.11", false},
 		{"--addr name", "", "", []string{"--addr", "name"}, "web-01", "web-01.example.internal", true},
 		{"--addr literal", "", "", []string{"--addr", "192.0.2.99"}, "web-01", "192.0.2.99", false},
 		{"user@ on the first Term", "", "", nil, "root@web-01", "root@web-01.example.internal", true},
@@ -197,7 +198,7 @@ func TestExecChoosesTheTargetConnectWould(t *testing.T) {
 func TestExecHostWithNoAddressIsUnreachableAndTheOthersStillPrint(t *testing.T) {
 	t.Parallel()
 	e, bin, argv := execEnv(t, "")
-	r := e.runSSH(bin, nil, "exec", "web", "--addr", "internal", "--dry-run", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web", "--addr", "external", "--dry-run", "--", "uname", "-r")
 	want := sshLine(defaultOptions, "192.0.2.11", "uname -r") + sshLine(defaultOptions, "192.0.2.12", "uname -r")
 	if r.stdout != want {
 		t.Errorf("stdout = %q, want %q", r.stdout, want)
@@ -206,7 +207,7 @@ func TestExecHostWithNoAddressIsUnreachableAndTheOthersStillPrint(t *testing.T) 
 		t.Errorf("exit = %d, want 6", r.code)
 	}
 	contains(t, r.stderr, "web-03.example.internal: unreachable: ")
-	contains(t, r.stderr, "no internal address")
+	contains(t, r.stderr, "no external address")
 	if _, err := os.Stat(argv); err == nil {
 		t.Error("ssh was executed during --dry-run")
 	}
@@ -225,8 +226,8 @@ func TestExecUsageErrors(t *testing.T) {
 		{"nothing after --", []string{"exec", "web", "--dry-run", "--"}, "exec: nothing after --"},
 		{"an unknown flag", []string{"exec", "web", "--bogus", "--", "uname"}, `exec: unknown flag "--bogus"`},
 		{"a Term starting with -", []string{"exec", "web", "-x", "--", "uname"}, `exec: unknown flag "-x"`},
-		{"-o without a value", []string{"exec", "web", "-o"}, "exec: -o needs a value"},
-		{"--addr without a value", []string{"exec", "web", "--addr"}, "exec: --addr needs a value"},
+		{"-o without a value", []string{"exec", "web", "-o", "--", "uname"}, "exec: -o needs a value"},
+		{"--addr without a value", []string{"exec", "web", "--addr", "--", "uname"}, "exec: --addr needs a value"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := e.runSSH(bin, nil, c.args...)

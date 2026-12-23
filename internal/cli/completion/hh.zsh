@@ -5,10 +5,10 @@ _hh() {
 	local cur=$words[CURRENT] prev=$words[CURRENT-1]
 	local sub="" skip=0 i w
 	local -a flags
-	local -a subcommands=(sync search sources sample config connect clear-cache completion init example-config version)
+	local -a subcommands=(sync search exec sources sample config connect clear-cache completion init example-config version)
 	# Setting flags; the ones in valueflags take a value in the next word.
 	local -a settingflags=(--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices --picker-selection)
-	local -a valueflags=(--count --host --scope --stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices --picker-selection)
+	local -a valueflags=(--count --host --scope --option -o --stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices --picker-selection)
 
 	if [[ $prev == --config ]]; then
 		_files
@@ -25,7 +25,7 @@ _hh() {
 		fi
 		case $w in
 		--config | --addr) skip=1 ;;
-		--) return ;; # everything after -- goes to ssh
+		--) return ;; # everything after -- goes to ssh (connect) or is the Remote command (exec)
 		-*) ((${valueflags[(Ie)$w]})) && skip=1 ;;
 		*) [[ -z $sub ]] && sub=$w ;;
 		esac
@@ -36,6 +36,7 @@ _hh() {
 		"") flags=(--config --version --help) ;;
 		sync) flags=(--config) ;;
 		search) flags=(--long --json --config) ;;
+		exec) flags=(--addr --dry-run --option --config) ;;
 		sources) flags=(--json --config) ;;
 		sample) flags=(--count --host --scope --config) ;;
 		clear-cache | completion | init | config | example-config | version) flags=(--config) ;;
