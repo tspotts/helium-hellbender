@@ -266,6 +266,8 @@ func TestExecInterruptStopsTheRunAndLeavesNothingRunning(t *testing.T) {
 
 			run := e.startHH(t, bin, nil, "exec", "example", "--yes", "-m", "2", "--", "uname", "-r")
 			run.waitForStdout("[db-01.example.internal] finished before the signal\n")
+			// web-02 starts only when db-01 has ended and freed its slot, so once
+			// both hang, db-01's Result is settled and the signal cannot reach it.
 			e.waitForPids(t, "web-01.example.internal", "web-02.example.internal")
 			if err := run.cmd.Process.Signal(c.sig); err != nil {
 				t.Fatal(err)
@@ -325,13 +327,15 @@ func TestExecInterruptKillsAChildThatIgnoresSIGTERMAfterTheGraceDelay(t *testing
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
 	e.interruptibleSSH(bin)
+	e.scriptSSH("db-01.example.internal", sshScript{stdout: "finished before the signal\n"})
 	e.fakeProgram("web-01.example.internal", "trap '' TERM; hang")
 	e.fakeProgram("web-02.example.internal", "hang")
-	e.scriptSSH("web-03.example.internal", sshScript{stdout: "finished before the signal\n"})
+	e.fakeProgram("web-03.example.internal", "hang")
 
-	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=1s"}, "exec", "web", "--yes", "--", "uname", "-r")
-	run.waitForStdout("[web-03.example.internal] finished before the signal\n")
-	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal")
+	// With -m 3, web-03 starts only when db-01 has finished and freed its slot.
+	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=1s"}, "exec", "example", "--yes", "-m", "3", "--", "uname", "-r")
+	run.waitForStdout("[db-01.example.internal] finished before the signal\n")
+	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal", "web-03.example.internal")
 	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
 		t.Fatal(err)
 	}
@@ -341,9 +345,10 @@ func TestExecInterruptKillsAChildThatIgnoresSIGTERMAfterTheGraceDelay(t *testing
 		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
 	}
 	e.assertEveryRecordedPidGone(t)
-	wantSummary := "hh: 3 Hosts, 1 succeeded\n" +
+	wantSummary := "hh: 4 Hosts, 1 succeeded\n" +
 		"web-01.example.internal: interrupted\n" +
-		"web-02.example.internal: interrupted\n"
+		"web-02.example.internal: interrupted\n" +
+		"web-03.example.internal: interrupted\n"
 	if !strings.HasSuffix(r.stderr, wantSummary) {
 		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
 	}
@@ -357,13 +362,15 @@ func TestExecInterruptSecondSignalSkipsTheGraceDelay(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
 	e.interruptibleSSH(bin)
+	e.scriptSSH("db-01.example.internal", sshScript{stdout: "finished before the signal\n"})
 	e.fakeProgram("web-01.example.internal", "trap '' TERM; hang")
 	e.fakeProgram("web-02.example.internal", "hang")
-	e.scriptSSH("web-03.example.internal", sshScript{stdout: "finished before the signal\n"})
+	e.fakeProgram("web-03.example.internal", "hang")
 
-	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=10m"}, "exec", "web", "--yes", "--", "uname", "-r")
-	run.waitForStdout("[web-03.example.internal] finished before the signal\n")
-	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal")
+	// With -m 3, web-03 starts only when db-01 has finished and freed its slot.
+	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=10m"}, "exec", "example", "--yes", "-m", "3", "--", "uname", "-r")
+	run.waitForStdout("[db-01.example.internal] finished before the signal\n")
+	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal", "web-03.example.internal")
 	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
 		t.Fatal(err)
 	}
@@ -383,9 +390,10 @@ func TestExecInterruptSecondSignalSkipsTheGraceDelay(t *testing.T) {
 		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
 	}
 	e.assertEveryRecordedPidGone(t)
-	wantSummary := "hh: 3 Hosts, 1 succeeded\n" +
+	wantSummary := "hh: 4 Hosts, 1 succeeded\n" +
 		"web-01.example.internal: interrupted\n" +
-		"web-02.example.internal: interrupted\n"
+		"web-02.example.internal: interrupted\n" +
+		"web-03.example.internal: interrupted\n"
 	if !strings.HasSuffix(r.stderr, wantSummary) {
 		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
 	}

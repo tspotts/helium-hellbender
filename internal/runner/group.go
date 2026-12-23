@@ -17,8 +17,8 @@ const defaultKillAfter = 3 * time.Second
 // the process.
 //
 // When opts.Stop is closed while cmd runs, the group is sent SIGTERM, and
-// stopped is true. A group that has not ended opts.KillAfter later is sent
-// SIGKILL.
+// stopped is true. A group that has not ended opts.KillAfter later, or when
+// opts.Kill is closed, is sent SIGKILL.
 func runInOwnGroup(cmd *exec.Cmd, opts Options) (stopped bool, err error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
@@ -46,6 +46,9 @@ func runInOwnGroup(cmd *exec.Cmd, opts Options) (stopped bool, err error) {
 		select {
 		case <-done:
 		case <-timer.C:
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			<-done
+		case <-opts.Kill:
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)
 			<-done
 		}

@@ -61,6 +61,9 @@ type Options struct {
 	// KillAfter is how long a stopped job's group has to end before it is sent
 	// SIGKILL. Zero means three seconds.
 	KillAfter time.Duration
+	// Kill, when closed, ends that wait: each running job's group is sent
+	// SIGKILL at once. Nil means the wait is never cut short.
+	Kill <-chan struct{}
 }
 
 // Kind is how a job ended.

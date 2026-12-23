@@ -141,6 +141,7 @@ func (a *app) cmdExec(args []string) int {
 		UnreachableStatus: sshFailureStatus,
 		Stop:              stop.stop,
 		KillAfter:         execKillAfter(),
+		Kill:              stop.kill,
 	})
 	release()
 	code = a.summarize(results)
