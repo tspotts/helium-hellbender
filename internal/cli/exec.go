@@ -140,6 +140,7 @@ func (a *app) cmdExec(args []string) int {
 		// too; the two cannot be told apart, so 255 is unreachable.
 		UnreachableStatus: sshFailureStatus,
 		Stop:              stop.stop,
+		KillAfter:         execKillAfter(),
 	})
 	release()
 	code = a.summarize(results)

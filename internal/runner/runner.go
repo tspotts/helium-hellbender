@@ -10,6 +10,7 @@ import (
 	"io"
 	"os/exec"
 	"sync"
+	"time"
 )
 
 // Job is one process to run. Label names it in output.
@@ -53,10 +54,13 @@ type Options struct {
 	// special.
 	UnreachableStatus int
 	// Stop, when closed, stops the run: a job that has not started never does,
-	// and each running job's process group is sent SIGTERM. Run still waits for
-	// them. Those jobs have the Result Interrupted. Nil means the run is never
-	// stopped.
+	// and each running job's process group is sent SIGTERM, then SIGKILL after
+	// KillAfter. Run still waits for them. Those jobs have the Result
+	// Interrupted. Nil means the run is never stopped.
 	Stop <-chan struct{}
+	// KillAfter is how long a stopped job's group has to end before it is sent
+	// SIGKILL. Zero means three seconds.
+	KillAfter time.Duration
 }
 
 // Kind is how a job ended.
@@ -150,7 +154,7 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 	// on anything.
 	cmd := exec.Command(j.Argv[0], j.Argv[1:]...)
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, stdout), io.MultiWriter(&errOut, stderr)
-	stopped, err := runInOwnGroup(cmd, opts.Stop)
+	stopped, err := runInOwnGroup(cmd, opts)
 	// The process has ended and no copy is still writing: a last line without a
 	// newline is complete now.
 	stdout.flush()
