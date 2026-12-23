@@ -3,7 +3,9 @@ package runner
 import (
 	"runtime"
 	"strconv"
+	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -74,6 +76,33 @@ func TestTimeoutKillsAJobAndKeepsItsOutput(t *testing.T) {
 	}
 	if quick := results[1]; quick.Kind != Succeeded || string(quick.Stdout) != "line 0\nline 1\n" {
 		t.Errorf("quick job: kind %d, stdout %q", quick.Kind, quick.Stdout)
+	}
+}
+
+// A job's timeout kills the whole process group, not only the process: a child
+// the job started (an ssh's ProxyCommand, a script's sleep) would otherwise
+// outlive it. The shell here does not exec its sleep, so a kill of the shell's
+// pid alone leaves the sleep running; the job prints the sleep's pid so the
+// test can look for it.
+func TestTimeoutKillsTheChildrenOfAJob(t *testing.T) {
+	job := Job{Label: "hung", Argv: []string{"sh", "-c", "sleep 30 & echo $!; wait"}}
+	got := Run([]Job{job}, Options{Timeout: time.Second})[0]
+	if got.Kind != TimedOut {
+		t.Fatalf("kind %d, reason %q, want TimedOut", got.Kind, got.Reason)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(got.Stdout)))
+	if err != nil {
+		t.Fatalf("the job's stdout %q is not the pid of its sleep: %v", got.Stdout, err)
+	}
+	// The sleep is gone once it is not a process any more (a killed one is a
+	// zombie until its new parent reaps it).
+	deadline := time.Now().Add(5 * time.Second)
+	for syscall.Kill(pid, 0) == nil {
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("the job's sleep (pid %d) was still running 5s after its job timed out", pid)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
