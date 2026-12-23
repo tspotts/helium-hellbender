@@ -81,7 +81,7 @@ exit codes:
   3    no match
   4    several matches and no terminal to choose on
   5    sync finished but a Scope failed
-  6    exec: a Host did not succeed (the command failed, or it was unreachable)
+  6    exec: a Host did not succeed (the Remote command failed, or it was unreachable)
   130  interrupted
 
 Setting flags replace the matching [settings] key of the config file for one

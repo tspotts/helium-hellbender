@@ -203,5 +203,5 @@ See [ui.md](ui.md) for the layout.
 | 3 | No match |
 | 4 | Several matches and no terminal to choose on |
 | 5 | `hh sync` finished but a Scope failed |
-| 6 | `hh exec` ran, but at least one Host did not succeed: its command exited non-zero, or it was unreachable (ssh failed, or the Host has no Address) |
+| 6 | `hh exec` ran, but at least one Host did not succeed: its Remote command exited with a status other than 0 or 255, or it was unreachable (the Host has no Address, or the process exited 255; ssh uses 255 for its own failures, and a Remote command that exits 255 cannot be told from that, so it is reported as unreachable too) |
 | 130 | Interrupted while waiting for another sync |
