@@ -48,12 +48,14 @@ commands:
   search [--long | --json] [query]
                              print the matching FQDNs, one to a line; --long
                              adds address and Sources (never connects)
-  exec [--yes] [--dry-run] [-m|--max-jobs N] [-o|--option key=val]... [--addr A] <terms...> -- <remote command...>
+  exec [--yes] [--dry-run] [-g|--group] [-m|--max-jobs N] [-o|--option key=val]... [--addr A] <terms...> -- <remote command...>
                              have ssh run the Remote command on every matching Host,
                              N at a time (default 50), and print each line it
-                             prints as "[host] line"; --dry-run prints each ssh
-                             line and runs nothing; --yes is required until the
-                             confirmation prompt exists
+                             prints as "[host] line", or with --group under a
+                             "==> host <==" heading shown when output switches
+                             Host; --dry-run prints each ssh line and runs
+                             nothing; on a terminal it asks first (--yes skips
+                             that; so does exec_confirm = false)
   sources [--json]           show each Source and Scope: last sync, stale, errors
   sample <source> [--count N] [--host NAME] [--scope SCOPE]
                              fetch a Source live and save a Sample of its first
@@ -62,8 +64,9 @@ commands:
                              report problems (offline; exit 1 on any problem)
   clear-cache                delete the Cache (the next sync refills it)
   completion <zsh|bash>      print a shell completion script
-  init <zsh|bash>            print the shell integration: F3 in the Picker returns
-                             to the prompt with "hh search <query>" typed in
+  init <zsh|bash>            print the shell integration: F3 and F4 in the Picker
+                             return to the prompt with "hh search <query>" or
+                             "hh exec <query> -- " typed in
   example-config [type]      print the Example config, or with a Source type
                              (inventory, gcp, chef, relbase) one entry to append
   version                    print the build facts (with the Wordmark on a terminal)
@@ -97,6 +100,7 @@ run, before or after the command (see docs/configuration.md):
                                               Tab completes the Filter term at the Caret
   --picker-empty-choices dim|hide|keep        how the Completion box shows Empty Choices
   --picker-selection NAME                     how the Host list draws the Selection
+  --exec-confirm, --no-exec-confirm           have exec ask before it runs
 `
 
 // Run executes hh with args (excluding argv[0]) and returns the exit code.

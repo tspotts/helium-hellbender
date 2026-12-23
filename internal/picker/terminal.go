@@ -147,6 +147,8 @@ func keyFromMsg(k tea.KeyPressMsg) (Key, bool) {
 		return Key{Kind: KeyTheme}, true
 	case tea.KeyF3:
 		return Key{Kind: KeySearch}, true
+	case tea.KeyF4:
+		return Key{Kind: KeyExec}, true
 	case tea.KeyEscape:
 		return Key{Kind: KeyEsc}, true
 	}

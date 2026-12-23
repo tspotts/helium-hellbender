@@ -100,7 +100,7 @@ hh sources                 # show each Source and Scope: last sync, staleness, h
 hh sample chef --count 3   # fetch a Source live, save a Sample of its first Hosts, print every path
 hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
-hh init zsh                # shell integration: F3 in the Picker puts "hh search <query>" on your prompt
+hh init zsh                # shell integration: F3 and F4 in the Picker put "hh search <query>" or "hh exec <query> -- " on your prompt
 hh example-config          # print a sample config.toml with every setting
 hh example-config gcp      # print one Source type's entry, to append to your config
 hh config check            # check every Template against the Samples (run hh sample first)

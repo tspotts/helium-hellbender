@@ -64,6 +64,10 @@ type Options struct {
 	// Kill, when closed, ends that wait: each running job's group is sent
 	// SIGKILL at once. Nil means the wait is never cut short.
 	Kill <-chan struct{}
+	// DiscardOutput leaves Result.Stdout and Result.Stderr empty. A caller that
+	// shows every line through OnLine and never reads them sets it, so a job
+	// that prints a lot does not grow memory; the lines still arrive in OnLine.
+	DiscardOutput bool
 }
 
 // Kind is how a job ended.
@@ -92,7 +96,8 @@ type Result struct {
 	// Reason says more where the Kind and Status do not: why a process could not
 	// be started or a job was not built, or the signal that ended a process.
 	Reason string
-	// Stdout and Stderr are everything the job printed, on each stream.
+	// Stdout and Stderr are everything the job printed, on each stream; empty
+	// when Options.DiscardOutput is set.
 	Stdout, Stderr []byte
 }
 
@@ -157,6 +162,9 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 	// on anything.
 	cmd := exec.Command(j.Argv[0], j.Argv[1:]...)
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, stdout), io.MultiWriter(&errOut, stderr)
+	if opts.DiscardOutput {
+		cmd.Stdout, cmd.Stderr = stdout, stderr
+	}
 	stopped, err := runInOwnGroup(cmd, opts)
 	// The process has ended and no copy is still writing: a last line without a
 	// newline is complete now.
