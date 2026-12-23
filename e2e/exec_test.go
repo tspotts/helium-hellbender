@@ -588,6 +588,7 @@ func TestExecSummaryNamesEachHostThatDidNotSucceed(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "partial\n", stderr: "boom\n", exit: 2})
+	// UNVERIFIED: guessed shape; this stderr text is hand-written, not a recording of ssh.
 	e.scriptSSH("web-02.example.internal", sshScript{stderr: "ssh: connect to host web-02.example.internal port 22: Connection refused\n", exit: 255})
 	e.scriptSSH("web-03.example.internal", sshScript{stdout: "fine\n"})
 	r := e.runSSH(bin, nil, "exec", "web", "--yes", "--", "uname", "-r")
