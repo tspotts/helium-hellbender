@@ -48,7 +48,7 @@ commands:
   search [--long | --json] [query]
                              print the matching FQDNs, one to a line; --long
                              adds address and Sources (never connects)
-  exec [--yes] [--dry-run] [-g|--group] [-j|--join] [-t|--trim] [-a|--anonymous] [-m|--max-jobs N] [--timeout DUR] [-o|--option key=val]... [--addr A] <terms...> -- <remote command...>
+  exec [-m|--max-jobs N] [-g|--group] [-j|--join] [-t|--trim] [-a|--anonymous] [-o|--option key=val]... [--timeout DUR] [--dry-run] [--yes] [--addr A] <terms...> -- <remote command...>
                              have ssh run the Remote command on every matching Host,
                              N at a time (default 50), and print each line it
                              prints as "[host] line", or with --group under a
@@ -89,7 +89,7 @@ flags:
 
 exit codes:
   0    ok
-  1    error, missing or invalid config, or the picker was cancelled
+  1    error, missing or invalid config, the picker was cancelled, or exec was answered n
   2    usage error
   3    no match
   4    several matches and no terminal to choose on
