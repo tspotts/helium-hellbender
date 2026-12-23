@@ -14,8 +14,9 @@ import (
 //   - one whose name is another's prefix, or has another Host's name as its
 //     own prefix (web-01 and web-01.example.internal): no prefix separates the
 //     two, and a cut of the longer name would read as if it were the shorter
-//     Host. The same goes for two Hosts with one name, which the Cache never
-//     holds;
+//     Host. The same goes for two Hosts with one name, which the Cache can hold
+//     (a short name does not link Hosts: see merge), so a label does not name
+//     one Host;
 //   - an IP address, which has no domain to cut off: "192.0.2.5" shown as
 //     "192" would read as a different thing and collide with "192.0.2.6".
 //

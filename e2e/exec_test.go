@@ -324,6 +324,11 @@ func TestExecUsageErrors(t *testing.T) {
 		{"-m 0", []string{"exec", "web", "--yes", "-m", "0", "--", "uname"}, `exec: -m needs a number of at least 1, got "0"`},
 		{"--max-jobs negative", []string{"exec", "web", "--yes", "--max-jobs", "-2", "--", "uname"}, `exec: --max-jobs needs a number of at least 1, got "-2"`},
 		{"-m not a number", []string{"exec", "web", "--yes", "-m", "many", "--", "uname"}, `exec: -m needs a number of at least 1, got "many"`},
+		// Every job would go to the one address, so a command that is not safe to
+		// repeat would run on one machine as many times as the question counts
+		// Hosts.
+		{"a literal --addr with several Hosts", []string{"exec", "web", "--addr", "192.0.2.99", "--yes", "--", "uname"}, "exec: --addr 192.0.2.99 is one address, but the Query matches 3 Hosts"},
+		{"a literal --addr with several Hosts, dry run", []string{"exec", "web", "--addr", "192.0.2.99", "--dry-run", "--", "uname"}, "exec: --addr 192.0.2.99 is one address, but the Query matches 3 Hosts"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := e.runSSH(bin, nil, c.args...)
@@ -408,7 +413,7 @@ func hostLines(out string) []string {
 }
 
 // Line mode: each line a Host prints gets the Host's label, on the stream it
-// came from, so `hh exec ... | grep` sees only what the command wrote to stdout.
+// came from, so `hh exec ... | grep` sees only what the Remote command wrote to stdout.
 func TestExecLineModeLabelsEachLineOnItsOwnStream(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
@@ -513,7 +518,8 @@ func fleetEnv(t *testing.T, n int) (e *env, binDir string, targets []string) {
 // writes a line with one Write. Either alone keeps this passing (on macOS even
 // a long Write to a pipe is not mixed with another's), so it fails only when
 // both are gone; internal/runner's TestOnLineCallsNeverOverlap pins the
-// runner's half.
+// runner's half, and internal/cli's TestPrintLineWritesLabelTextAndNewlineWithOneWrite
+// the other.
 func TestExecLineModeNeverMixesLinesFromConcurrentHosts(t *testing.T) {
 	t.Parallel()
 	const hosts, perStream, width = 20, 30, 5000
@@ -566,7 +572,7 @@ func TestExecSummaryWhenEveryHostSucceeds(t *testing.T) {
 
 // ssh exits 255 for its own failures and the Remote command can also exit 255;
 // the two cannot be told apart, so 255 is unreachable. Every other non-zero
-// status is the command's. What the failing Hosts printed is still printed.
+// status is the Remote command's. What the failing Hosts printed is still printed.
 func TestExecSummaryNamesEachHostThatDidNotSucceed(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")

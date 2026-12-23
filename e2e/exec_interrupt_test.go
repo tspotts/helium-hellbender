@@ -22,6 +22,14 @@ import (
 // bound (interruptWait) and every process the fake recorded is killed when the
 // test ends, pass or fail, so a red run leaves nothing behind.
 
+// interruptedSummary is the end of stderr when four Hosts were run, db-01
+// finished and the other three (two running, one never started) were
+// interrupted.
+const interruptedSummary = "hh: 4 Hosts, 1 succeeded\n" +
+	"web-01.example.internal: interrupted\n" +
+	"web-02.example.internal: interrupted\n" +
+	"web-03.example.internal: interrupted\n"
+
 // interruptWait bounds each wait. A run that has not done what it should by
 // then has failed; it is not a slow machine.
 const interruptWait = 30 * time.Second
@@ -37,21 +45,14 @@ const interruptWait = 30 * time.Second
 // shapes hh builds (`-o k=v ... -- target words` for an Exec).
 func (e *env) interruptibleSSH(binDir string) {
 	e.t.Helper()
-	if err := os.Rename(filepath.Join(binDir, "ssh"), filepath.Join(binDir, "ssh-base")); err != nil {
-		e.t.Fatal(err)
-	}
+	e.putFakeSSHBehind(binDir)
 	d := e.fakeDir()
 	script := `#!/bin/sh
 # UNVERIFIED: hand-written fake, not a recording of ssh.
 d='` + d + `'
 base="$(dirname "$0")/ssh-base"
 if [ "$1" = "-G" ]; then exec "$base" "$@"; fi
-tgt() {
-  while [ $# -gt 0 ]; do
-    case "$1" in -o) shift 2;; --) shift; break;; -*) shift;; *) break;; esac
-  done
-  echo "${1#*@}"
-}
+` + fakeSSHTarget + `
 t=$(tgt "$@")
 [ -f "$d/prog/$t" ] || exec "$base" "$@"
 mkdir -p "$d/pids"
@@ -310,11 +311,7 @@ func TestExecInterruptStopsTheRunAndLeavesNothingRunning(t *testing.T) {
 			contains(t, r.stdout, "[db-01.example.internal] finished before the signal\n")
 			notContains(t, r.stderr, "db-01.example.internal:")
 			// Those still running, and the one that never started, are named.
-			wantSummary := "hh: 4 Hosts, 1 succeeded\n" +
-				"web-01.example.internal: interrupted\n" +
-				"web-02.example.internal: interrupted\n" +
-				"web-03.example.internal: interrupted\n"
-			if !strings.HasSuffix(r.stderr, wantSummary) {
+			if !strings.HasSuffix(r.stderr, interruptedSummary) {
 				t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
 			}
 			// web-03 was never started: the fake ssh ran for db-01 alone (the two
@@ -338,7 +335,7 @@ func TestExecWithoutASignalLeavesNoChildBehind(t *testing.T) {
 	run := e.startHH(t, bin, nil, "exec", "web", "--yes", "--", "uname", "-r")
 	r := run.wait()
 	if r.code != 0 || r.stderr != "hh: 3 Hosts, 3 succeeded\n" {
-		t.Fatalf("got %+v", r)
+		t.Errorf("got %+v", r)
 	}
 	contains(t, r.stdout, "[web-01.example.internal] one\n")
 	contains(t, r.stdout, "[web-02.example.internal] two\n")
@@ -370,11 +367,7 @@ func TestExecInterruptKillsAChildThatIgnoresSIGTERMAfterTheGraceDelay(t *testing
 		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
 	}
 	e.assertEveryRecordedPidGone(t)
-	wantSummary := "hh: 4 Hosts, 1 succeeded\n" +
-		"web-01.example.internal: interrupted\n" +
-		"web-02.example.internal: interrupted\n" +
-		"web-03.example.internal: interrupted\n"
-	if !strings.HasSuffix(r.stderr, wantSummary) {
+	if !strings.HasSuffix(r.stderr, interruptedSummary) {
 		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
 	}
 }
@@ -415,11 +408,7 @@ func TestExecInterruptSecondSignalSkipsTheGraceDelay(t *testing.T) {
 		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
 	}
 	e.assertEveryRecordedPidGone(t)
-	wantSummary := "hh: 4 Hosts, 1 succeeded\n" +
-		"web-01.example.internal: interrupted\n" +
-		"web-02.example.internal: interrupted\n" +
-		"web-03.example.internal: interrupted\n"
-	if !strings.HasSuffix(r.stderr, wantSummary) {
+	if !strings.HasSuffix(r.stderr, interruptedSummary) {
 		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
 	}
 }
@@ -479,4 +468,45 @@ hang`)
 	// The Results are not printed: stdout is dead, and a list of interrupted
 	// Hosts on the terminal would say nothing the user asked to see.
 	notContains(t, r.stderr, "interrupted")
+}
+
+// Ctrl-C in a pipeline (hh exec ... | grep, then Ctrl-C) sends SIGINT to hh and to
+// the reader alike, so the reader is gone when hh's children write their last
+// words while they are stopped. Ctrl-C comes first, so that is what the exit
+// code says: 130, with the summary, not the 1 of a reader that went away on its
+// own (see TestExecStopsWhenTheReaderOfStdoutGoesAway).
+//
+// The order is fixed by the test and not by timing: the reader has gone before
+// the signal is sent, and the Host writes only when it is stopped (its shell
+// prints on SIGTERM).
+func TestExecInterruptIsStill130WhenStdoutHasClosedByThen(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.interruptibleSSH(bin)
+	e.fakeProgram("web-01.example.internal", `trap 'echo "stopped by SIGTERM"; exit 0' TERM
+echo "before the pipe closes"
+hang`)
+
+	run, stdout := e.startHHToPipe(t, bin, nil, "exec", "web-01", "--yes", "--", "uname", "-r")
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || line != "[web-01.example.internal] before the pipe closes\n" {
+		t.Fatalf("the first line hh printed is %q (%v)", line, err)
+	}
+	e.waitForPids(t, "web-01.example.internal")
+	// The reader has gone, as when Ctrl-C ends grep; then the signal.
+	if err := stdout.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	r := run.wait()
+
+	if r.code != 130 {
+		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
+	}
+	e.assertEveryRecordedPidGone(t)
+	if want := "hh: 1 Host, 0 succeeded\nweb-01.example.internal: interrupted\n"; !strings.HasSuffix(r.stderr, want) {
+		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
+	}
 }

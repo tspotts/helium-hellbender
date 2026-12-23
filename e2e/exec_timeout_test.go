@@ -187,7 +187,7 @@ func TestExecTimeoutThatIsNotAPositiveDurationIsAUsageError(t *testing.T) {
 			args := append([]string{"exec", "web", "--yes"}, c.args...)
 			r := e.runSSH(bin, nil, append(args, "--", "uname")...)
 			if r.code != 2 || r.stdout != "" {
-				t.Fatalf("got %+v", r)
+				t.Errorf("got %+v", r)
 			}
 			contains(t, r.stderr, c.want)
 			if runs := e.sshRuns(); len(runs) != 0 {

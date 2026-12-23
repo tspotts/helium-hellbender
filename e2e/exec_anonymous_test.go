@@ -2,8 +2,8 @@ package e2e
 
 import "testing"
 
-// -a (--anonymous) prints each line without its "[label] " prefix, so a single
-// Host's output can be used as plain text. It changes nothing but the prefix:
+// -a (--anonymous) prints each line without its "[label] ", so a single
+// Host's output can be used as plain text. It changes nothing but the label:
 // stdout and stderr stay on their streams, and the summary still names a Host
 // that did not succeed.
 
@@ -79,7 +79,7 @@ func TestExecAnonymousWithGroupOrJoinIsAUsageError(t *testing.T) {
 			args := append(append([]string{"exec", "web"}, c.flags...), "--yes", "--", "true")
 			r := e.runSSH(bin, nil, args...)
 			if r.code != 2 || r.stdout != "" {
-				t.Fatalf("got %+v, want exit 2 and no stdout", r)
+				t.Errorf("got %+v, want exit 2 and no stdout", r)
 			}
 			for _, name := range c.named {
 				contains(t, r.stderr, name)

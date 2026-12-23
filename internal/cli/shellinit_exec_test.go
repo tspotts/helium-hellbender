@@ -114,7 +114,7 @@ func TestBashWrapperKeepsTheSpaceAfterTheDoubleDash(t *testing.T) {
 	}
 }
 
-// The line F4 hands over, with a command after it and --dry-run before the --,
+// The line F4 hands over, with a Remote command after it and --dry-run before the --,
 // is a valid hh exec that matches the Hosts the Picker showed.
 func TestTheLineF4HandsOverIsAValidExecForTheSameHosts(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "prompt")

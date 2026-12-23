@@ -16,11 +16,15 @@ import (
 )
 
 // waitDelay is how long Run waits, once a process has exited or been killed,
-// for the copying of its output to finish before it closes the pipes and goes
-// on. A local process the child started (a ProxyCommand, a ControlPersist
-// master) can hold the pipes open long after the child is gone, and Wait would
-// block on it.
-const waitDelay = 3 * time.Second
+// for a pipe of its output that has nothing to read: it lets go of a pipe that
+// is still open and has been quiet for that long. A local process the child
+// started (a ProxyCommand, a ControlPersist master) can hold the pipes open long
+// after the child is gone. It does not limit how long Run takes to deliver what
+// was read: a slow OnLine or Tee writer can take as long as it likes, and loses
+// nothing.
+//
+// It is a variable so that a test can shorten it.
+var waitDelay = 3 * time.Second
 
 // Job is one process to run. Label names it in output.
 type Job struct {
@@ -55,7 +59,9 @@ type Options struct {
 	Limit int
 	// OnLine is called with each line a job prints, as soon as the line is
 	// complete. Calls never overlap, so the handler can write a whole line to a
-	// shared writer without a lock of its own. Nothing is truncated.
+	// shared writer without a lock of its own. Nothing is truncated: a handler
+	// that is slow, or blocks, holds up the reading of every job's output, so
+	// each job's own writes block once its pipe is full, and no line is lost.
 	OnLine func(Line)
 	// UnreachableStatus is an exit status the caller treats as the job having
 	// been unable to do its work, not as the job failing: a process that exits
@@ -78,14 +84,15 @@ type Options struct {
 	// that prints a lot does not grow memory; the lines still arrive in OnLine.
 	DiscardOutput bool
 	// Tee, when set, is called once for each stream of each job whose process
-	// starts, with the job's Label, and a non-nil writer it returns is given
-	// every byte the job writes on that stream, in the order written, with the
+	// starts, with the job's position in the jobs given to Run (not its Label,
+	// which two jobs can share), and a non-nil writer it returns is given every
+	// byte the job writes on that stream, in the order written, with the
 	// newlines it wrote (OnLine cuts lines and cannot tell "a\n" from "a"). It is
 	// how a caller keeps its own bounded copy of a job's output: with
 	// DiscardOutput the runner keeps none. Run may call Tee from several
 	// goroutines at once; each writer is written by one goroutine, and is not
 	// written again once Run returns. Off by default.
-	Tee func(label string, stream Stream) io.Writer
+	Tee func(job int, stream Stream) io.Writer
 	// Timeout, when positive, bounds each job: measured from when its process
 	// starts, a job still running when it expires is killed and its Result is
 	// TimedOut, with the output it had produced. Zero means no bound.
@@ -163,7 +170,7 @@ func Run(jobs []Job, opts Options) []Result {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = runOne(j, opts, emit)
+			results[i] = runOne(i, j, opts, emit)
 			if slots != nil {
 				<-slots
 			}
@@ -173,7 +180,7 @@ func Run(jobs []Job, opts Options) []Result {
 	return results
 }
 
-func runOne(j Job, opts Options, emit func(Line)) Result {
+func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 	res := Result{Label: j.Label}
 	if j.Unreachable != nil {
 		res.Kind, res.Reason = Unreachable, j.Unreachable.Error()
@@ -206,20 +213,40 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 		outs, errs = append(outs, stdout), append(errs, stderr)
 	}
 	if opts.Tee != nil {
-		if w := opts.Tee(j.Label, Stdout); w != nil {
+		if w := opts.Tee(i, Stdout); w != nil {
 			outs = append(outs, w)
 		}
-		if w := opts.Tee(j.Label, Stderr); w != nil {
+		if w := opts.Tee(i, Stderr); w != nil {
 			errs = append(errs, w)
 		}
 	}
-	cmd.Stdout, cmd.Stderr = fanOut(outs), fanOut(errs)
-	cmd.WaitDelay = waitDelay
-	stopped, err := runInOwnGroup(ctx, cmd, opts)
-	if errors.Is(err, exec.ErrWaitDelay) {
-		// The process exited 0 but something still held its pipes open when the
-		// delay ran out. Its Result is its exit status, with the output so far.
-		err = nil
+	// The runner reads each stream from a pipe of its own (see drain), so a
+	// consumer that is slow to take the output never loses any of it.
+	var drains []*drain
+	var err error
+	if w := multiWriter(outs); w != nil {
+		var d *drain
+		if d, err = newDrain(w); err == nil {
+			drains, cmd.Stdout = append(drains, d), d.w
+		}
+	}
+	if w := multiWriter(errs); w != nil && err == nil {
+		var d *drain
+		if d, err = newDrain(w); err == nil {
+			drains, cmd.Stderr = append(drains, d), d.w
+		}
+	}
+	var stopped bool
+	if err == nil {
+		stopped, err = runInOwnGroup(ctx, cmd, opts)
+	}
+	// Once the process has ended, a pipe that stays open with nothing to read is
+	// let go after waitDelay; what is already in it is still all delivered.
+	for _, d := range drains {
+		d.jobEnded()
+	}
+	for _, d := range drains {
+		d.wait()
 	}
 	// The process has ended and no copy is still writing: a last line without a
 	// newline is complete now.
@@ -252,8 +279,8 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 	return res
 }
 
-// fanOut is a writer that writes to every writer in ws; nil when ws is empty.
-func fanOut(ws []io.Writer) io.Writer {
+// multiWriter is a writer that writes to every writer in ws; nil when ws is empty.
+func multiWriter(ws []io.Writer) io.Writer {
 	switch len(ws) {
 	case 0:
 		return nil

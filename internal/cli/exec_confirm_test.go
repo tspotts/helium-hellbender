@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // The confirmation prompt is the one part of exec that needs a terminal, so
@@ -106,7 +108,7 @@ func TestExecPromptShowsTheRemoteCommandAndTheHostsAndYRuns(t *testing.T) {
 	runs := execPromptEnv(t, execInv, "y\n")
 	code, out, errs := connectWith("exec", "web", "--", "sh", "-c", "ps | wc -l")
 	if code != 0 || out != "" {
-		t.Fatalf("%d %q %q", code, out, errs)
+		t.Errorf("%d %q %q", code, out, errs)
 	}
 	want := "Remote command: sh -c 'ps | wc -l'\n" +
 		"3 Hosts:\n" +
@@ -179,7 +181,7 @@ func TestExecPromptYesInAnyCaseRuns(t *testing.T) {
 			runs := execPromptEnv(t, execInv, answer)
 			code, out, errs := connectWith("exec", "web-01", "--", "uname", "-r")
 			if code != 0 || out != "" || !strings.HasSuffix(errs, "hh: 1 Host, 1 succeeded\n") {
-				t.Fatalf("%d %q %q", code, out, errs)
+				t.Errorf("%d %q %q", code, out, errs)
 			}
 			if got, want := runs(), []string{sshArgv("web-01.example.internal", "uname", "-r")}; !slices.Equal(got, want) {
 				t.Errorf("ssh ran with %q, want %q", got, want)
@@ -251,5 +253,92 @@ func TestExecPromptListsTenHostsThenCountsTheRest(t *testing.T) {
 				t.Errorf("ssh ran %d times, want %d", len(got), c.hosts)
 			}
 		})
+	}
+}
+
+// The question is asked on stderr and answered on stdin, so it needs both to be
+// terminals; the usage error that says it cannot be asked names the one that is
+// not, so that `hh exec web -- cmd 2>log` is not told its stdin is the problem.
+func TestExecGateErrorNamesWhichOfStdinAndStderrIsNotATerminal(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		stdin, stderr bool // is a terminal
+		want          string
+	}{
+		{"neither", false, false, "stdin and stderr are not terminals"},
+		{"stdin only", false, true, "stdin is not a terminal"},
+		{"stderr only", true, false, "stderr is not a terminal"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			runs := execPromptEnv(t, execInv, "")
+			// execPromptEnv fakes a terminal; this is the real rule on faked fds.
+			isTTY = func() bool { return stdinIsTerminal() && stderrIsTerminal() }
+			oldIn, oldErr := stdinIsTerminal, stderrIsTerminal
+			stdinIsTerminal, stderrIsTerminal = func() bool { return c.stdin }, func() bool { return c.stderr }
+			t.Cleanup(func() { stdinIsTerminal, stderrIsTerminal = oldIn, oldErr })
+
+			code, out, errs := connectWith("exec", "web-01", "--", "uname", "-r")
+			if code != ExitUsage || out != "" {
+				t.Errorf("%d %q %q, want a usage error", code, out, errs)
+			}
+			if !strings.Contains(errs, "but "+c.want+" ") {
+				t.Errorf("stderr %q does not say %q", errs, c.want)
+			}
+			for _, want := range []string{"--yes", "exec_confirm = false"} {
+				if !strings.Contains(errs, want) {
+					t.Errorf("stderr %q does not name %q", errs, want)
+				}
+			}
+			if got := runs(); got != nil {
+				t.Errorf("ssh ran with %q", got)
+			}
+		})
+	}
+}
+
+// Resolving a Host can run `ssh -G` (once for its name and once for each alias),
+// and an Exec resolves every Host before it asks or prints anything, so doing it
+// one Host after another leaves hh silent for as long as all the probes take.
+// Hosts are resolved several at a time. The fake probe returns only once three
+// probes are in flight at once, or after 300 ms (goroutines, not processes, so
+// that is long): with one Host at a time the peak stays at one.
+func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
+	runs := execPromptEnv(t, fleetInv(6), "")
+	var mu sync.Mutex
+	var inflight, peak int
+	reached := make(chan struct{})
+	var once sync.Once
+	old := probeSSH
+	probeSSH = func(argv []string) ([]byte, error) {
+		mu.Lock()
+		inflight++
+		peak = max(peak, inflight)
+		if inflight >= 3 {
+			once.Do(func() { close(reached) })
+		}
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			inflight--
+			mu.Unlock()
+		}()
+		select {
+		case <-reached:
+		case <-time.After(300 * time.Millisecond):
+		}
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSH = old })
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--yes", "--", "uptime")
+	if code != 0 || errs != "hh: 6 Hosts, 6 succeeded\n" {
+		t.Errorf("%d %q", code, errs)
+	}
+	if peak < 3 {
+		t.Errorf("at most %d probes were in flight at once, want Hosts resolved several at a time", peak)
+	}
+	if got := runs(); len(got) != 6 {
+		t.Errorf("ssh ran %d times, want 6: %q", len(got), got)
 	}
 }

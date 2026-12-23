@@ -44,10 +44,10 @@ func TestF4DoesNothingWhileTheThemeModalIsOpen(t *testing.T) {
 func TestF3StillLeavesTheQueryForHhSearchBesideF4(t *testing.T) {
 	m := typeString(New(engine, ""), "web !db")
 	if _, act := m.Update(Key{Kind: KeySearch}); act.Kind != ActionSearch || act.Query != "web !db" {
-		t.Fatalf("F3: got %+v, want ActionSearch with the Query", act)
+		t.Errorf("F3: got %+v, want ActionSearch with the Query", act)
 	}
 	if _, act := m.Update(Key{Kind: KeyExec}); act.Kind != ActionExec || act.Query != "web !db" {
-		t.Fatalf("F4: got %+v, want ActionExec with the Query", act)
+		t.Errorf("F4: got %+v, want ActionExec with the Query", act)
 	}
 }
 

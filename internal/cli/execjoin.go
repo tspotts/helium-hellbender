@@ -82,34 +82,35 @@ func (c *capture) retained() int { return cap(c.head) }
 type joinPresenter struct {
 	out  io.Writer
 	mu   sync.Mutex
-	caps map[string]*[2]capture // by Host label: its stdout and its stderr
+	caps map[int]*[2]capture // by the Host's position in the Host list: its stdout and its stderr
 }
 
 func newJoinPresenter(out io.Writer) *joinPresenter {
-	return &joinPresenter{out: out, caps: map[string]*[2]capture{}}
+	return &joinPresenter{out: out, caps: map[int]*[2]capture{}}
 }
 
 // attach asks the runner for each stream's bytes, and for no lines.
 func (j *joinPresenter) attach(o *runner.Options) { o.Tee = j.tee }
 
 // tee is the runner's Options.Tee. The runner calls it from a goroutine per
-// Host; the capture it returns is written by one goroutine only.
-func (j *joinPresenter) tee(label string, s runner.Stream) io.Writer {
+// Host; the capture it returns is written by one goroutine only. Hosts are told
+// apart by position, not by label: two Hosts can have one name.
+func (j *joinPresenter) tee(job int, s runner.Stream) io.Writer {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	c := j.caps[label]
+	c := j.caps[job]
 	if c == nil {
 		c = new([2]capture)
-		j.caps[label] = c
+		j.caps[job] = c
 	}
 	return &c[s]
 }
 
 // joinKey is what makes two Results the same.
 type joinKey struct {
-	kind     runner.Kind // so an unreachable or timed-out Host never joins one that ran
-	status   int
-	out, err streamKey
+	kind           runner.Kind // so an unreachable or timed-out Host never joins one that ran
+	status         int
+	stdout, stderr streamKey
 }
 
 // joinGroup is the Hosts that share one Result, and that Result.
@@ -126,12 +127,12 @@ func (j *joinPresenter) finish(results []runner.Result) {
 	index := map[joinKey]*joinGroup{}
 	j.mu.Lock() // the Hosts have ended, so nothing else writes; this is for the map
 	defer j.mu.Unlock()
-	for _, r := range results {
-		c := j.caps[r.Label]
+	for i, r := range results {
+		c := j.caps[i]
 		if c == nil { // a Host that never started a process printed nothing
 			c = new([2]capture)
 		}
-		k := joinKey{kind: r.Kind, status: r.Status, out: c[runner.Stdout].key(), err: c[runner.Stderr].key()}
+		k := joinKey{kind: r.Kind, status: r.Status, stdout: c[runner.Stdout].key(), stderr: c[runner.Stderr].key()}
 		g := index[k]
 		if g == nil {
 			g = &joinGroup{result: r, stdout: &c[runner.Stdout], stderr: &c[runner.Stderr]}

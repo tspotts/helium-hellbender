@@ -10,6 +10,28 @@ import (
 	"testing"
 )
 
+// fakeSSHTarget is the shell function the fake ssh scripts use to find the
+// target of an Exec: the word after ssh's options (`-o k=v ... -- target`),
+// without any user@. Call it as `t=$(tgt "$@")`.
+const fakeSSHTarget = `tgt() {
+    while [ $# -gt 0 ]; do
+      case "$1" in -o) shift 2;; --) shift; break;; -*) shift;; *) break;; esac
+    done
+    echo "${1#*@}"
+  }`
+
+// putFakeSSHBehind renames the fake ssh in binDir to ssh-base and returns its
+// path, so that a script written as the new ssh can hand every run it does not
+// handle to the first fake.
+func (e *env) putFakeSSHBehind(binDir string) (base string) {
+	e.t.Helper()
+	base = filepath.Join(binDir, "ssh-base")
+	if err := os.Rename(filepath.Join(binDir, "ssh"), base); err != nil {
+		e.t.Fatal(err)
+	}
+	return base
+}
+
 // fakeSSH installs an `ssh` script in a bin dir that records its argv (one
 // per line) to argv.txt and exits with $FAKE_SSH_EXIT (default 0).
 //
@@ -65,12 +87,7 @@ fi
 for a in "$@"; do printf '%s\n' "$a"; done > '` + argvFile + `'
 d='` + e.fakeDir() + `'
 if [ -d "$d" ]; then
-  tgt() {
-    while [ $# -gt 0 ]; do
-      case "$1" in -o) shift 2;; --) shift; break;; -*) shift;; *) break;; esac
-    done
-    echo "${1#*@}"
-  }
+  ` + fakeSSHTarget + `
   t=$(tgt "$@")
   s="$d/script/$t"
   printf '%s\n' "$@" > "$d/argv/$t"
@@ -123,13 +140,9 @@ func (e *env) runSSH(binDir string, extraEnv []string, args ...string) result {
 	return e.runSSHStdin(binDir, "", extraEnv, args...)
 }
 
-// runSSHStdin is runSSH with hh's stdin set to stdin (empty means /dev/null).
-func (e *env) runSSHStdin(binDir, stdin string, extraEnv []string, args ...string) result {
-	e.t.Helper()
+// sshCmd is hh, not yet run, with a fake ssh first on PATH.
+func (e *env) sshCmd(binDir string, extraEnv []string, args ...string) *exec.Cmd {
 	cmd := exec.Command(binPath, append([]string{"--config", e.config}, args...)...)
-	if stdin != "" {
-		cmd.Stdin = strings.NewReader(stdin)
-	}
 	cmd.Env = append([]string{
 		"HOME=" + e.root,
 		"PATH=" + binDir + ":" + os.Getenv("PATH"),
@@ -137,6 +150,16 @@ func (e *env) runSSHStdin(binDir, stdin string, extraEnv []string, args ...strin
 		"XDG_CACHE_HOME=" + filepath.Join(e.root, "xdg-cache"),
 		"XDG_STATE_HOME=" + filepath.Join(e.root, "xdg-state"),
 	}, extraEnv...)
+	return cmd
+}
+
+// runSSHStdin is runSSH with hh's stdin set to stdin (empty means /dev/null).
+func (e *env) runSSHStdin(binDir, stdin string, extraEnv []string, args ...string) result {
+	e.t.Helper()
+	cmd := e.sshCmd(binDir, extraEnv, args...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	var so, se bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err := cmd.Run()

@@ -20,7 +20,9 @@ type execStop struct {
 	// kill is closed when the children should be killed without more waiting.
 	kill     chan struct{}
 	killOnce sync.Once
-	// outputGone is set when a write to stdout failed.
+	// signaled is set when a signal asked for the stop; outputGone when a write
+	// to stdout failed. Both can be set: Ctrl-C in a pipeline ends the reader too.
+	signaled   atomic.Bool
 	outputGone atomic.Bool
 }
 
@@ -57,6 +59,7 @@ func (s *execStop) watchSignals() (release func()) {
 		for {
 			select {
 			case <-sigs:
+				s.signaled.Store(true)
 				if !s.requestStop() {
 					s.requestKill()
 				}

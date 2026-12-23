@@ -143,7 +143,7 @@ F4 does nothing while the Query is empty, so it never hands over a line that wou
 hh exec [flags] <terms...> -- <remote command...>
 ```
 
-- The **Terms** are the words before the first `--`. They are the Query of `hh search`: Filter terms, Negation and free terms mean the same (`hh exec web '!web-02' -- uptime`). A Term of four or more characters tolerates a typo, so check what a Query matches with `hh search <terms>` first. The question under [Asking first](#asking-first) lists the Hosts as well.
+- The **Terms** are the words before the first `--`. They are the Query of `hh search`: Filter terms, Negation and free terms mean the same (`hh exec web '!web-02' -- uptime`). A Term of four or more characters tolerates a typo, so check what a Query matches with `hh search <terms>` first. A Query that does not mean what it looks like (a double negation, an unknown Filter key) is reported on stderr, as `hh search` does. The question under [Asking first](#asking-first) lists the Hosts as well.
 - The **Remote command** is every word after `--`, each its own argument. `--` is required because it is the only way `exec` can tell where the Query ends. Flags go before it.
 - `user@` on the first Term connects as that user, as in Connect: `hh exec admin@web -- id`.
 - These are usage errors (exit 2), so that a stray `hh exec -- reboot` never means every Host:
@@ -169,7 +169,7 @@ hh exec web -- ps aux | grep -c nginx                # not this: your shell pipe
 
 ### Flags
 
-Flags go before the `--`, among the Terms or ahead of them.
+Flags go before the `--`, among the Terms or ahead of them. A long flag that takes a value also accepts it after an equals sign: `--timeout=30s`.
 
 | Flag | Meaning |
 | --- | --- |
@@ -183,7 +183,7 @@ Flags go before the `--`, among the Terms or ahead of them.
 | `--dry-run` | Print the ssh line for each Host, run nothing and never ask. |
 | `--yes` | Skip the question for this run. |
 | `--exec-confirm`, `--no-exec-confirm` | The [`exec_confirm`](configuration.md#settings) setting for this run. |
-| `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. Use a kind: a literal address would be used for every Host. |
+| `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. A literal address is for one Host: with a Query that matches several it is a usage error, because every Host would be reached at the one address. |
 | `--config FILE` | Use another config file. |
 
 ### ssh options
@@ -201,7 +201,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -- 
 
 Each Host's output is shown under its **Exec label**: the Host's name, or its trimmed form under `-t`. Remote stdout goes to `hh`'s stdout and remote stderr to `hh`'s stderr, so `hh exec web -- uname -r | grep 1009` sees only what the Hosts printed on stdout. `hh`'s own lines (the question and the summary) go to stderr. Nothing is coloured.
 
-**Line mode** (the default) prints `[label] line` as each line arrives, so the order is the order the Hosts answer. A line from one Host is never mixed into another's, a last line with no newline is still printed, and nothing is truncated.
+**Line mode** (the default) prints `[label] line` as each line arrives, so the order is the order the Hosts answer. A line from one Host is never mixed into another's, a last line with no newline is still printed, and nothing is truncated. For that, `hh` holds a line in memory until its newline arrives (or its Host ends): a Host that prints a great deal with no newline in it makes `hh` hold all of it. Joined output keeps only a digest and the first 8 KiB of each stream.
 
 ```
 $ hh exec web --yes -- uname -r
@@ -334,7 +334,7 @@ web-04: exited 3
 | 1 | you answered `n`, stdout was closed, or any other error |
 | 130 | interrupted |
 
-`--timeout DUR` is measured for each Host from when its ssh starts, not from when the run starts. A Host that is still running then is killed and has the Result `timed out`, with the output it had printed. A local process that holds a finished ssh's output open (a `ProxyCommand`, a `ControlPersist` master) is let go about 3 seconds after ssh ends. A remote background job that keeps the session's output open keeps ssh running, and so keeps that Host's slot until `--timeout`: redirect its output (see [Troubleshooting](troubleshooting.md#hh-exec)).
+`--timeout DUR` is measured for each Host from when its ssh starts, not from when the run starts. A Host that is still running then is killed and has the Result `timed out`, with the output it had printed. A local process that holds a finished ssh's output open (a `ProxyCommand`, a `ControlPersist` master) is let go once that output has had nothing to read for about 3 seconds after ssh ends. A reader that is slow to take `hh`'s own output (a pager) is never let go: `hh` waits for it, nothing is dropped, and meanwhile each Host's ssh blocks writing. A remote background job that keeps the session's output open keeps ssh running, and so keeps that Host's slot until `--timeout`: redirect its output (see [Troubleshooting](troubleshooting.md#hh-exec)).
 
 ### Interrupting
 
@@ -353,7 +353,7 @@ web-04.example.internal: interrupted
 
 That is the output after Ctrl-C was pressed while web-02 and web-03 were still running; web-04 had not started. Killing ssh does not promise that a command already running on a Host stopped there.
 
-If the program reading `hh`'s stdout goes away (`hh exec ... | head -1`), the run stops the same way, `hh` prints `hh: exec: stdout is closed; stopped the run` on stderr and exits 1. Ctrl-Z is not handled: the ssh children keep running while `hh` is suspended.
+If the program reading `hh`'s stdout goes away (`hh exec ... | head -1`), the run stops the same way, `hh` prints `hh: exec: stdout is closed; stopped the run` on stderr and exits 1. Ctrl-C comes first: in a pipeline it ends the reader as well, so when Ctrl-C interrupted a Host the exit is 130 and the summary is printed, whether or not stdout has closed since. Ctrl-Z is not handled: the ssh children keep running while `hh` is suspended.
 
 ## Queries
 

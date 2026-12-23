@@ -4,11 +4,17 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/connect"
+	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/runner"
 )
+
+// resolveLimit is how many Hosts an Exec resolves at once.
+const resolveLimit = 16
 
 // defaultMaxJobs is how many Hosts an Exec runs at once unless -m says otherwise.
 const defaultMaxJobs = 50
@@ -24,7 +30,7 @@ func (a *app) cmdExec(args []string) int {
 	if dash < 0 {
 		return a.usage("exec: missing --; write hh exec <terms...> -- <remote command...>")
 	}
-	before, remote := args[:dash], args[dash+1:]
+	before, remote := splitEquals(args[:dash]), args[dash+1:]
 
 	var terms, options []string
 	var addr string
@@ -112,7 +118,7 @@ func (a *app) cmdExec(args []string) int {
 	// or --dry-run says not to.
 	ask := !dryRun && !yes && a.cfg.Settings.ExecConfirm
 	if ask && !isTTY() {
-		return a.usage("exec: asks before running, but stdin is not a terminal (the question needs stdin and stderr on one); pass --yes to run without being asked, or set exec_confirm = false")
+		return a.usage("exec: asks before running, but " + notTerminal() + " (the question is asked on stderr and answered on stdin); pass --yes to run without being asked, or set exec_confirm = false")
 	}
 
 	// user@ on the first Term names the ssh user, as in Connect.
@@ -120,13 +126,24 @@ func (a *app) cmdExec(args []string) int {
 	if m := userAtQuery.FindStringSubmatch(terms[0]); m != nil {
 		queryUser, terms[0] = m[1], m[2]
 	}
-	_, hosts, code := a.loadAndSearch(terms, true)
+	loaded, hosts, code := a.loadAndSearch(terms, true)
 	if code != ExitOK {
 		return code
 	}
+	// A Query that does not mean what it looks like is reported as search does:
+	// a mistyped "!" widens the Host set, and --yes removes the question that
+	// would show it.
+	for _, w := range queryWarnings(loaded.hosts, strings.Join(terms, " ")) {
+		fmt.Fprintln(a.err, "hh: "+w)
+	}
 	if len(hosts) == 0 {
-		fmt.Fprintln(a.err, "hh: no match")
-		return ExitNoMatch
+		return a.noMatch()
+	}
+	// A literal address is one address: every job would go to it, while the
+	// question counts the Hosts, so a command that is not safe to repeat would run
+	// on one machine as many times as there are Hosts.
+	if addr != "" && !model.ValidKind(addr) && len(hosts) > 1 {
+		return a.usage(fmt.Sprintf("exec: --addr %s is one address, but the Query matches %d Hosts; use a kind (internal, external or name), or narrow the Query to one Host", addr, len(hosts)))
 	}
 
 	opts := connect.Options{
@@ -148,16 +165,26 @@ func (a *app) cmdExec(args []string) int {
 		labels = trimLabels(labels)
 	}
 	// A Host with no Address becomes a job that is unreachable and starts no
-	// process, so it is a Result like the others and does not stop them.
+	// process, so it is a Result like the others and does not stop them. Resolving
+	// can run ssh -G, and nothing is printed until every Host is resolved, so
+	// several are resolved at a time.
 	jobs := make([]runner.Job, len(hosts))
+	var resolving sync.WaitGroup
+	slots := make(chan struct{}, resolveLimit)
 	for i, h := range hosts {
-		cmd, err := connect.Resolve(h, opts)
-		if err != nil {
-			jobs[i] = runner.Job{Label: labels[i], Unreachable: err}
-			continue
-		}
-		jobs[i] = runner.Job{Label: labels[i], Argv: connect.ExecArgv(cmd, options, remote)}
+		slots <- struct{}{}
+		resolving.Add(1)
+		go func() {
+			defer func() { <-slots; resolving.Done() }()
+			cmd, err := connect.Resolve(h, opts)
+			if err != nil {
+				jobs[i] = runner.Job{Label: labels[i], Unreachable: err}
+				return
+			}
+			jobs[i] = runner.Job{Label: labels[i], Argv: connect.ExecArgv(cmd, options, remote)}
+		}()
 	}
+	resolving.Wait()
 
 	if dryRun {
 		for _, j := range jobs {
@@ -203,17 +230,62 @@ func (a *app) cmdExec(args []string) int {
 	p.attach(&ropts)
 	results := runner.Run(jobs, ropts)
 	p.finish(results)
-	if stop.outputGone.Load() {
+	interrupted := stop.signaled.Load() && slices.ContainsFunc(results, func(r runner.Result) bool { return r.Kind == runner.Interrupted })
+	outputGone := stop.outputGone.Load()
+	code = ExitOK
+	if outputGone && !interrupted {
 		// Nothing more is printed to stdout, and the Results would only say that
 		// the Hosts were interrupted.
 		fmt.Fprintln(a.err, "hh: exec: stdout is closed; stopped the run")
+	} else {
+		code = a.summarize(results)
+	}
+	return execExitCode(interrupted, outputGone, code)
+}
+
+// execExitCode is the exit code of an Exec that has run: 130 when a signal
+// (Ctrl-C) interrupted a Host, else 1 when stdout was closed, else results, the
+// code the Results give (0 or 6). A signal comes first because Ctrl-C in a
+// pipeline ends the reader of stdout as well, so a closed stdout can be the
+// consequence of the interruption; only a reader that went away on its own
+// (| head -1) is a 1 (ADR 0020).
+func execExitCode(interrupted, outputGone bool, results int) int {
+	switch {
+	case interrupted:
+		return ExitInterrupted
+	case outputGone:
 		return ExitError
 	}
-	code = a.summarize(results)
-	if slices.ContainsFunc(results, func(r runner.Result) bool { return r.Kind == runner.Interrupted }) {
-		return ExitInterrupted
+	return results
+}
+
+// notTerminal says which of stdin and stderr, which the question needs, is not
+// a terminal.
+func notTerminal() string {
+	switch in, errOut := stdinIsTerminal(), stderrIsTerminal(); {
+	case !in && !errOut:
+		return "stdin and stderr are not terminals"
+	case !in:
+		return "stdin is not a terminal"
 	}
-	return code
+	return "stderr is not a terminal"
+}
+
+// valueFlags are the long flags of exec that take a value.
+var valueFlags = []string{"--option", "--max-jobs", "--timeout", "--addr"}
+
+// splitEquals turns --flag=value into --flag value for the flags that take a
+// value, as the Setting flags accept it.
+func splitEquals(args []string) []string {
+	out := make([]string, 0, len(args))
+	for _, arg := range args {
+		if name, value, ok := strings.Cut(arg, "="); ok && slices.Contains(valueFlags, name) {
+			out = append(out, name, value)
+			continue
+		}
+		out = append(out, arg)
+	}
+	return out
 }
 
 // flagValue is the word after the flag at args[i]; it is an error when the flag
