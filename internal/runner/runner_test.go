@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // printer is a job whose process prints n lines.
@@ -49,5 +50,46 @@ func TestOnLineCallsNeverOverlap(t *testing.T) {
 	}
 	if got := overlapped.Load(); got != 0 {
 		t.Errorf("%d calls of OnLine began while another was still running", got)
+	}
+}
+
+// A job still running when Options.Timeout expires is killed, and its Result is
+// TimedOut with the output it had printed on each stream. A job that ends in
+// time is not touched. The process hangs by becoming sleep, so killing it closes
+// its output; the bound is far from the timeout, so only a run that waited for
+// the sleep fails it.
+func TestTimeoutKillsAJobAndKeepsItsOutput(t *testing.T) {
+	hung := Job{Label: "hung", Argv: []string{"sh", "-c", "echo partial; echo oops >&2; exec sleep 30"}}
+	start := time.Now()
+	results := Run([]Job{hung, printer("quick", 2)}, Options{Timeout: 2 * time.Second})
+	if elapsed := time.Since(start); elapsed > 20*time.Second {
+		t.Errorf("Run took %v, so it waited for the hung job's 30s sleep", elapsed)
+	}
+	got := results[0]
+	if got.Kind != TimedOut || got.Reason != "timed out after 2s" {
+		t.Errorf("hung job: kind %d, reason %q, want TimedOut after 2s", got.Kind, got.Reason)
+	}
+	if string(got.Stdout) != "partial\n" || string(got.Stderr) != "oops\n" {
+		t.Errorf("hung job's output: stdout %q, stderr %q", got.Stdout, got.Stderr)
+	}
+	if quick := results[1]; quick.Kind != Succeeded || string(quick.Stdout) != "line 0\nline 1\n" {
+		t.Errorf("quick job: kind %d, stdout %q", quick.Kind, quick.Stdout)
+	}
+}
+
+// A timeout is written the way a person types it.
+func TestTimedOutReasonShortensTheDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		30 * time.Second:               "30s",
+		2 * time.Minute:                "2m",
+		90 * time.Second:               "1m30s",
+		time.Hour:                      "1h",
+		time.Hour + 30*time.Minute:     "1h30m",
+		1500 * time.Millisecond:        "1.5s",
+		10*time.Minute + 5*time.Second: "10m5s",
+	} {
+		if got := shortDuration(d); got != want {
+			t.Errorf("shortDuration(%v) = %q, want %q", d, got, want)
+		}
 	}
 }

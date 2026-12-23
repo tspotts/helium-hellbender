@@ -6,11 +6,21 @@ package runner
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os/exec"
+	"strings"
 	"sync"
+	"time"
 )
+
+// waitDelay is how long Run waits, once a process has exited or been killed,
+// for the copying of its output to finish before it closes the pipes and goes
+// on. A local process the child started (a ProxyCommand, a ControlPersist
+// master) can hold the pipes open long after the child is gone, and Wait would
+// block on it.
+const waitDelay = 3 * time.Second
 
 // Job is one process to run. Label names it in output.
 type Job struct {
@@ -56,6 +66,10 @@ type Options struct {
 	// shows every line through OnLine and never reads them sets it, so a job
 	// that prints a lot does not grow memory; the lines still arrive in OnLine.
 	DiscardOutput bool
+	// Timeout, when positive, bounds each job: measured from when its process
+	// starts, a job still running when it expires is killed and its Result is
+	// TimedOut, with the output it had produced. Zero means no bound.
+	Timeout time.Duration
 }
 
 // Kind is how a job ended.
@@ -69,6 +83,8 @@ const (
 	// Unreachable is a job that was not built (Job.Unreachable), that exited
 	// with Options.UnreachableStatus, or whose process could not be started.
 	Unreachable
+
+	TimedOut // the process was still running when Options.Timeout expired
 )
 
 // Result is how one job ended.
@@ -129,14 +145,26 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 	var out, errOut bytes.Buffer
 	stdout := &lineWriter{emit: func(s string) { emit(Line{j.Label, Stdout, s}) }}
 	stderr := &lineWriter{emit: func(s string) { emit(Line{j.Label, Stderr, s}) }}
+	ctx := context.Background()
+	if opts.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, opts.Timeout)
+		defer cancel()
+	}
 	// With Stdin nil, exec reads from the null device, so a prompt cannot wait
-	// on anything.
-	cmd := exec.Command(j.Argv[0], j.Argv[1:]...)
+	// on anything. When ctx is done, exec kills the process.
+	cmd := exec.CommandContext(ctx, j.Argv[0], j.Argv[1:]...)
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, stdout), io.MultiWriter(&errOut, stderr)
 	if opts.DiscardOutput {
 		cmd.Stdout, cmd.Stderr = stdout, stderr
 	}
+	cmd.WaitDelay = waitDelay
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		// The process exited 0 but something still held its pipes open when the
+		// delay ran out. Its Result is its exit status, with the output so far.
+		err = nil
+	}
 	// Run has returned, so no copy is still writing: a last line without a
 	// newline is complete now.
 	stdout.flush()
@@ -147,6 +175,9 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 	switch {
 	case err == nil:
 		res.Kind = Succeeded
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		res.Kind, res.Status = TimedOut, -1
+		res.Reason = "timed out after " + shortDuration(opts.Timeout)
 	case errors.As(err, &ee):
 		res.Status = ee.ExitCode()
 		res.Kind = Exited
@@ -191,4 +222,16 @@ func (w *lineWriter) flush() {
 		w.emit(string(w.buf))
 		w.buf = nil
 	}
+}
+
+// shortDuration is d as a person would write it: 2m, not 2m0s.
+func shortDuration(d time.Duration) string {
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
 }
