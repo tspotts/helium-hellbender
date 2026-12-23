@@ -106,7 +106,7 @@ func TestExecPromptShowsTheRemoteCommandAndTheHostsAndYRuns(t *testing.T) {
 	runs := execPromptEnv(t, execInv, "y\n")
 	code, out, errs := connectWith("exec", "web", "--", "sh", "-c", "ps | wc -l")
 	if code != 0 || out != "" {
-		t.Fatalf("%d %q %q", code, out, errs)
+		t.Errorf("%d %q %q", code, out, errs)
 	}
 	want := "Remote command: sh -c 'ps | wc -l'\n" +
 		"3 Hosts:\n" +
@@ -179,7 +179,7 @@ func TestExecPromptYesInAnyCaseRuns(t *testing.T) {
 			runs := execPromptEnv(t, execInv, answer)
 			code, out, errs := connectWith("exec", "web-01", "--", "uname", "-r")
 			if code != 0 || out != "" || !strings.HasSuffix(errs, "hh: 1 Host, 1 succeeded\n") {
-				t.Fatalf("%d %q %q", code, out, errs)
+				t.Errorf("%d %q %q", code, out, errs)
 			}
 			if got, want := runs(), []string{sshArgv("web-01.example.internal", "uname", "-r")}; !slices.Equal(got, want) {
 				t.Errorf("ssh ran with %q, want %q", got, want)

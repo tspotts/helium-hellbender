@@ -62,10 +62,7 @@ func TestExecGroupPrintsAHeadingThenEachHostsLines(t *testing.T) {
 // shape of an Exec (`-o k=v ... -- target words`).
 func (e *env) stepsSSH(binDir string) {
 	e.t.Helper()
-	base := filepath.Join(binDir, "ssh-base")
-	if err := os.Rename(filepath.Join(binDir, "ssh"), base); err != nil {
-		e.t.Fatal(err)
-	}
+	base := e.putFakeSSHBehind(binDir)
 	if err := os.MkdirAll(filepath.Join(e.fakeDir(), "sync"), 0o755); err != nil {
 		e.t.Fatal(err)
 	}
@@ -73,10 +70,8 @@ func (e *env) stepsSSH(binDir string) {
 # UNVERIFIED: hand-written fake, not a recording of ssh.
 [ "$1" = "-G" ] && exec '` + base + `' "$@"
 d='` + e.fakeDir() + `'
-while [ $# -gt 0 ]; do
-  case "$1" in -o) shift 2;; --) shift; break;; -*) shift;; *) break;; esac
-done
-t="${1#*@}"
+` + fakeSSHTarget + `
+t=$(tgt "$@")
 steps="$d/script/$t/steps"
 [ -f "$steps" ] || exec '` + base + `' "$@"
 echo "$t" >> "$d/runs.log"

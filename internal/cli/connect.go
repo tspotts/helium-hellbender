@@ -117,8 +117,7 @@ func (a *app) cmdConnect(args []string) int {
 		return code
 	}
 	if len(hosts) == 0 {
-		fmt.Fprintln(a.err, "hh: no match")
-		return ExitNoMatch
+		return a.noMatch()
 	}
 
 	host := hosts[0]

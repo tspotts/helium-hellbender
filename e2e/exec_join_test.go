@@ -314,7 +314,7 @@ func TestExecGroupWithJoinIsAUsageError(t *testing.T) {
 			args := append([]string{"exec", "web", "--yes"}, flags...)
 			r := e.runSSH(bin, nil, append(args, "--", "uname")...)
 			if r.code != 2 || r.stdout != "" {
-				t.Fatalf("got %+v", r)
+				t.Errorf("got %+v", r)
 			}
 			contains(t, r.stderr, "exec: -g/--group and -j/--join cannot be used together")
 			sshNotRun(t, argv)

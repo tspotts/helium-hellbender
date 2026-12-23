@@ -10,6 +10,28 @@ import (
 	"testing"
 )
 
+// fakeSSHTarget is the shell function the fake ssh scripts use to find the
+// target of an Exec: the word after ssh's options (`-o k=v ... -- target`),
+// without any user@. Call it as `t=$(tgt "$@")`.
+const fakeSSHTarget = `tgt() {
+    while [ $# -gt 0 ]; do
+      case "$1" in -o) shift 2;; --) shift; break;; -*) shift;; *) break;; esac
+    done
+    echo "${1#*@}"
+  }`
+
+// putFakeSSHBehind renames the fake ssh in binDir to ssh-base and returns its
+// path, so that a script written as the new ssh can hand every run it does not
+// handle to the first fake.
+func (e *env) putFakeSSHBehind(binDir string) (base string) {
+	e.t.Helper()
+	base = filepath.Join(binDir, "ssh-base")
+	if err := os.Rename(filepath.Join(binDir, "ssh"), base); err != nil {
+		e.t.Fatal(err)
+	}
+	return base
+}
+
 // fakeSSH installs an `ssh` script in a bin dir that records its argv (one
 // per line) to argv.txt and exits with $FAKE_SSH_EXIT (default 0).
 //
@@ -65,12 +87,7 @@ fi
 for a in "$@"; do printf '%s\n' "$a"; done > '` + argvFile + `'
 d='` + e.fakeDir() + `'
 if [ -d "$d" ]; then
-  tgt() {
-    while [ $# -gt 0 ]; do
-      case "$1" in -o) shift 2;; --) shift; break;; -*) shift;; *) break;; esac
-    done
-    echo "${1#*@}"
-  }
+  ` + fakeSSHTarget + `
   t=$(tgt "$@")
   s="$d/script/$t"
   printf '%s\n' "$@" > "$d/argv/$t"

@@ -22,7 +22,7 @@ func TestExecConfirmIsABooleanSetting(t *testing.T) {
 			e, bin, argv := execEnv(t, c.settings)
 			r := e.runSSH(bin, nil, "exec", "web-01", "--dry-run", "--", "id")
 			if want := sshLine(defaultOptions, "web-01.example.internal", "id"); r.code != 0 || r.stdout != want {
-				t.Fatalf("got %+v\nwant stdout: %s", r, want)
+				t.Errorf("got %+v\nwant stdout: %s", r, want)
 			}
 			sshNotRun(t, argv)
 		})
@@ -35,7 +35,7 @@ func TestExecConfirmThatIsNotABooleanIsAConfigError(t *testing.T) {
 	e.writeConfig("[settings]\nexec_confirm = \"yes\"\n")
 	r := e.runC("exec", "web", "--dry-run", "--", "id")
 	if r.code != 1 || r.stdout != "" {
-		t.Fatalf("got %+v", r)
+		t.Errorf("got %+v", r)
 	}
 	// The same error the other boolean Settings give: it names the key and the
 	// types, and does not call the key unknown.
@@ -85,7 +85,7 @@ func TestExecWithoutATerminalAndWithoutYesIsAUsageError(t *testing.T) {
 			args := append(append([]string{"exec", "web-01"}, c.args...), "--", "uname", "-r")
 			r := e.runSSHStdin(bin, c.stdin, nil, args...)
 			if r.code != 2 || r.stdout != "" {
-				t.Fatalf("got %+v", r)
+				t.Errorf("got %+v", r)
 			}
 			contains(t, r.stderr, "stdin and stderr are not terminals")
 			contains(t, r.stderr, "--yes")
@@ -120,7 +120,7 @@ func TestExecRunsWithoutAskingWhenToldNotTo(t *testing.T) {
 			args := append(append([]string{"exec", "web-01"}, c.args...), "--", "uname", "-r")
 			r := e.runSSHStdin(bin, "n\n", nil, args...)
 			if r.code != 0 || r.stdout != "[web-01.example.internal] ok\n" || r.stderr != "hh: 1 Host, 1 succeeded\n" {
-				t.Fatalf("got %+v", r)
+				t.Errorf("got %+v", r)
 			}
 			if got, want := e.sshRuns(), []string{"web-01.example.internal"}; !slices.Equal(got, want) {
 				t.Errorf("ssh ran for %q, want %q", got, want)

@@ -79,7 +79,7 @@ func TestExecAnonymousWithGroupOrJoinIsAUsageError(t *testing.T) {
 			args := append(append([]string{"exec", "web"}, c.flags...), "--yes", "--", "true")
 			r := e.runSSH(bin, nil, args...)
 			if r.code != 2 || r.stdout != "" {
-				t.Fatalf("got %+v, want exit 2 and no stdout", r)
+				t.Errorf("got %+v, want exit 2 and no stdout", r)
 			}
 			for _, name := range c.named {
 				contains(t, r.stderr, name)

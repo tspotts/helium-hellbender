@@ -59,10 +59,15 @@ func (a *app) cmdSearch(args []string) int {
 		}
 	}
 	if len(hosts) == 0 {
-		fmt.Fprintln(a.err, "hh: no match")
-		return ExitNoMatch
+		return a.noMatch()
 	}
 	return ExitOK
+}
+
+// noMatch reports that a Query matched no Host and returns the exit code for it.
+func (a *app) noMatch() int {
+	fmt.Fprintln(a.err, "hh: no match")
+	return ExitNoMatch
 }
 
 // loadAndSearch returns what loadAll loaded and the Hosts matching terms. It

@@ -133,8 +133,7 @@ func (a *app) cmdExec(args []string) int {
 		fmt.Fprintln(a.err, "hh: "+w)
 	}
 	if len(hosts) == 0 {
-		fmt.Fprintln(a.err, "hh: no match")
-		return ExitNoMatch
+		return a.noMatch()
 	}
 	// A literal address is one address: every job would go to it, while the
 	// question counts the Hosts, so a command that is not safe to repeat would run
