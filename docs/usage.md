@@ -201,7 +201,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -- 
 
 Each Host's output is shown under its **Exec label**: the Host's name, or its trimmed form under `-t`. Remote stdout goes to `hh`'s stdout and remote stderr to `hh`'s stderr, so `hh exec web -- uname -r | grep 1009` sees only what the Hosts printed on stdout. `hh`'s own lines (the question and the summary) go to stderr. Nothing is coloured.
 
-**Line mode** (the default) prints `[label] line` as each line arrives, so the order is the order the Hosts answer. A line from one Host is never mixed into another's, a last line with no newline is still printed, and nothing is truncated.
+**Line mode** (the default) prints `[label] line` as each line arrives, so the order is the order the Hosts answer. A line from one Host is never mixed into another's, a last line with no newline is still printed, and nothing is truncated. For that, `hh` holds a line in memory until its newline arrives (or its Host ends): a Host that prints a great deal with no newline in it makes `hh` hold all of it. Joined output keeps only a digest and the first 8 KiB of each stream.
 
 ```
 $ hh exec web --yes -- uname -r
