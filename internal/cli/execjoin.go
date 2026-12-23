@@ -170,16 +170,19 @@ func joinStatus(r runner.Result) string {
 }
 
 // writeStream writes what is printed of a stream, then a marker with the number
-// of bytes left out if it was cut.
+// of bytes left out if it was cut, or one that it ended without a newline (a
+// stream that ends with one is a different Result from one that does not, so
+// the two would otherwise read alike).
 func writeStream(b *strings.Builder, c *capture) {
 	shown, omitted := c.display()
 	writeIndented(b, shown)
-	if omitted > 0 {
-		unit := "bytes"
-		if omitted == 1 {
-			unit = "byte"
-		}
-		fmt.Fprintf(b, "  ... [truncated, %d more %s]\n", omitted, unit)
+	switch {
+	case omitted == 1:
+		b.WriteString("  ... [truncated, 1 more byte]\n")
+	case omitted > 1:
+		fmt.Fprintf(b, "  ... [truncated, %d more bytes]\n", omitted)
+	case len(shown) > 0 && shown[len(shown)-1] != '\n':
+		b.WriteString("  \\ No newline at end of output\n")
 	}
 }
 
