@@ -133,6 +133,10 @@ func (a *app) cmdExec(args []string) int {
 
 	stop := newExecStop()
 	release := stop.watchSignals()
+	defer release()
+	// From here a failed write to stdout stops the run: the presenters write to
+	// a.out and need no check of their own.
+	a.out = stop.guardOutput(a.out)
 	results := runner.Run(jobs, runner.Options{
 		Limit:  maxJobs,
 		OnLine: a.printLine,
@@ -143,7 +147,12 @@ func (a *app) cmdExec(args []string) int {
 		KillAfter:         execKillAfter(),
 		Kill:              stop.kill,
 	})
-	release()
+	if stop.outputGone.Load() {
+		// Nothing more is printed to stdout, and the Results would only say that
+		// the Hosts were interrupted.
+		fmt.Fprintln(a.err, "hh: exec: stdout is closed; stopped the run")
+		return ExitError
+	}
 	code = a.summarize(results)
 	if slices.ContainsFunc(results, func(r runner.Result) bool { return r.Kind == runner.Interrupted }) {
 		return ExitInterrupted

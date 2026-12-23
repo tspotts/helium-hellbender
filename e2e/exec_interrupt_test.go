@@ -429,15 +429,15 @@ func TestExecInterruptSecondSignalSkipsTheGraceDelay(t *testing.T) {
 // handled, which would leave the children running in their groups, so hh must
 // stop the run itself: kill the children, say nothing to the dead pipe, exit 1.
 //
-// Twelve Hosts under -m 4: four run, wait until the test has closed the pipe,
-// then print more and hang; eight never start.
+// Twelve Hosts under -m 4: four run and wait until the test has closed the
+// pipe, then print more and hang; eight never start.
 func TestExecStopsWhenTheReaderOfStdoutGoesAway(t *testing.T) {
 	t.Parallel()
 	e, bin, targets := fleetEnv(t, 12)
 	e.interruptibleSSH(bin)
 	for _, target := range targets {
 		e.fakeProgram(target, `echo "before the pipe closes"
-while [ ! -f "$d/release" ]; do sleep 0.1; done
+while [ ! -f "$d/release" ]; do snooze 0.1; done
 i=0; while [ "$i" -lt 20 ]; do echo "after the pipe closes $i"; i=$((i + 1)); done
 hang`)
 	}
@@ -450,9 +450,13 @@ hang`)
 	}()
 	select {
 	case line := <-first:
-		if !strings.HasSuffix(line, "] before the pipe closes\n") {
+		body, ok := strings.CutPrefix(line, "[")
+		label, rest, found := strings.Cut(body, "] ")
+		if !ok || !found || rest != "before the pipe closes\n" {
 			t.Fatalf("the first line hh printed is %q", line)
 		}
+		// That Host's fake ssh is running, so there is a child to be left behind.
+		e.waitForPids(t, label)
 	case <-time.After(interruptWait):
 		t.Fatal("hh printed nothing")
 	}
@@ -469,9 +473,6 @@ hang`)
 		t.Errorf("exit = %d, want 1\nstderr:\n%s", r.code, r.stderr)
 	}
 	e.assertEveryRecordedPidGone(t)
-	if got := len(e.recordedPids()); got != 8 {
-		t.Errorf("%d pids recorded, want a shell and a sleep for each of the 4 Hosts that ran", got)
-	}
 	for _, bad := range []string{"panic", "goroutine", "SIGPIPE", "broken pipe"} {
 		notContains(t, r.stderr, bad)
 	}
