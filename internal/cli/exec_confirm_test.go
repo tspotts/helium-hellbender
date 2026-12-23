@@ -219,3 +219,37 @@ func TestExecPromptAnythingElseCancelsAndRunsNothing(t *testing.T) {
 		})
 	}
 }
+
+// The question names at most ten Hosts and counts the rest, but its count is of
+// every Host, and every Host runs.
+func TestExecPromptListsTenHostsThenCountsTheRest(t *testing.T) {
+	for _, c := range []struct {
+		hosts int
+		want  string // after the "N Hosts:" line, before the last line
+	}{
+		{10, ""},
+		{11, "  +1 more\n"},
+		{12, "  +2 more\n"},
+	} {
+		t.Run(fmt.Sprintf("%d Hosts", c.hosts), func(t *testing.T) {
+			runs := execPromptEnv(t, fleetInv(c.hosts), "y\n")
+			code, _, errs := connectWith("exec", "web", "--", "uptime")
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, errs)
+			}
+			var want strings.Builder
+			fmt.Fprintf(&want, "Remote command: uptime\n%d Hosts:\n", c.hosts)
+			for i := 1; i <= 10; i++ {
+				fmt.Fprintf(&want, "  web-%02d.example.internal\n", i)
+			}
+			want.WriteString(c.want)
+			fmt.Fprintf(&want, "Run on %d Hosts? [y/N] hh: %d Hosts, %d succeeded\n", c.hosts, c.hosts, c.hosts)
+			if errs != want.String() {
+				t.Errorf("stderr:\n%s\nwant:\n%s", errs, want.String())
+			}
+			if got := runs(); len(got) != c.hosts {
+				t.Errorf("ssh ran %d times, want %d", len(got), c.hosts)
+			}
+		})
+	}
+}
