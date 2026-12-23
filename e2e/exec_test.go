@@ -77,6 +77,15 @@ func (e *env) scriptSSH(target string, s sshScript) {
 	}
 }
 
+// sshNotRun fails the test if the fake ssh ran: it writes argvFile on every run
+// except an `ssh -G` probe (see fakeSSH), so the file exists only after one.
+func sshNotRun(t *testing.T, argvFile string) {
+	t.Helper()
+	if _, err := os.Stat(argvFile); err == nil {
+		t.Error("ssh was executed")
+	}
+}
+
 // sshRuns is the target of every run of the fake ssh, sorted.
 func (e *env) sshRuns() []string {
 	b, _ := os.ReadFile(filepath.Join(e.fakeDir(), "runs.log"))
@@ -137,9 +146,7 @@ func TestExecDryRunPrintsOneSSHLinePerMatchingHost(t *testing.T) {
 	if r.code != 0 || r.stdout != want || r.stderr != "" {
 		t.Fatalf("got %+v\nwant stdout:\n%s", r, want)
 	}
-	if _, err := os.Stat(argv); err == nil {
-		t.Error("ssh was executed during --dry-run")
-	}
+	sshNotRun(t, argv)
 }
 
 // The Query means what it means to `hh search`: Negation, and more than one Term.
@@ -295,9 +302,7 @@ func TestExecHostWithNoAddressIsUnreachableAndTheOthersStillPrint(t *testing.T) 
 	}
 	contains(t, r.stderr, "web-03.example.internal: unreachable: ")
 	contains(t, r.stderr, "no external address")
-	if _, err := os.Stat(argv); err == nil {
-		t.Error("ssh was executed during --dry-run")
-	}
+	sshNotRun(t, argv)
 }
 
 func TestExecUsageErrors(t *testing.T) {
@@ -326,9 +331,7 @@ func TestExecUsageErrors(t *testing.T) {
 				t.Fatalf("got %+v", r)
 			}
 			contains(t, r.stderr, c.want)
-			if _, err := os.Stat(argv); err == nil {
-				t.Error("ssh was executed")
-			}
+			sshNotRun(t, argv)
 		})
 	}
 }
@@ -357,9 +360,7 @@ func TestExecWithoutYesOrDryRunRefusesAndRunsNothing(t *testing.T) {
 	if runs := e.sshRuns(); len(runs) != 0 {
 		t.Errorf("ssh ran for %v", runs)
 	}
-	if _, err := os.Stat(argv); err == nil {
-		t.Error("ssh was executed")
-	}
+	sshNotRun(t, argv)
 }
 
 // With --yes, the Remote command runs once on every matching Host, each time
@@ -637,9 +638,7 @@ func TestExecNothingMatchedStartsNoProcess(t *testing.T) {
 	if runs := e.sshRuns(); len(runs) != 0 {
 		t.Errorf("ssh ran for %v", runs)
 	}
-	if _, err := os.Stat(argv); err == nil {
-		t.Error("ssh was executed")
-	}
+	sshNotRun(t, argv)
 }
 
 // peakOf runs hh and returns the most runs of the fake ssh that any run saw in
