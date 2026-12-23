@@ -48,12 +48,14 @@ commands:
   search [--long | --json] [query]
                              print the matching FQDNs, one to a line; --long
                              adds address and Sources (never connects)
-  exec [--yes] [--dry-run] [-m|--max-jobs N] [-o|--option key=val]... [--addr A] <terms...> -- <remote command...>
+  exec [--yes] [--dry-run] [-g|--group] [-m|--max-jobs N] [-o|--option key=val]... [--addr A] <terms...> -- <remote command...>
                              have ssh run the Remote command on every matching Host,
                              N at a time (default 50), and print each line it
-                             prints as "[host] line"; --dry-run prints each ssh
-                             line and runs nothing; on a terminal it asks first
-                             (--yes skips that; so does exec_confirm = false)
+                             prints as "[host] line", or with --group under a
+                             "==> host <==" heading shown when output switches
+                             Host; --dry-run prints each ssh line and runs
+                             nothing; on a terminal it asks first (--yes skips
+                             that; so does exec_confirm = false)
   sources [--json]           show each Source and Scope: last sync, stale, errors
   sample <source> [--count N] [--host NAME] [--scope SCOPE]
                              fetch a Source live and save a Sample of its first

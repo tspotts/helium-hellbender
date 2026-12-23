@@ -27,6 +27,7 @@ func (a *app) cmdExec(args []string) int {
 
 	var terms, options []string
 	var addr string
+	var output outputFlags
 	dryRun, yes := false, false
 	maxJobs := defaultMaxJobs
 	for i := 0; i < len(before); i++ {
@@ -35,6 +36,8 @@ func (a *app) cmdExec(args []string) int {
 			dryRun = true
 		case "--yes":
 			yes = true
+		case "-g", "--group":
+			output.group = true
 		case "-o", "--option":
 			value, err := flagValue(before, i)
 			if err != nil {
@@ -78,6 +81,10 @@ func (a *app) cmdExec(args []string) int {
 		return a.usage("exec: no Terms before --; a Query is required")
 	case len(remote) == 0:
 		return a.usage("exec: nothing after --; a Remote command is required")
+	}
+	mode, err := output.mode()
+	if err != nil {
+		return a.usage(err.Error())
 	}
 	// An Exec asks before it runs (ADR 0020) unless --yes, exec_confirm = false
 	// or --dry-run says not to.
@@ -146,7 +153,12 @@ func (a *app) cmdExec(args []string) int {
 
 	results := runner.Run(jobs, runner.Options{
 		Limit:  maxJobs,
-		OnLine: a.printLine,
+		OnLine: a.lineHandler(mode),
+		// Line and group mode show every line as it arrives and never read a
+		// Result's output, so keeping a Host's whole output in memory would only
+		// let a chatty Host grow hh. A mode that reports from Results must not
+		// set this.
+		DiscardOutput: true,
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.
 		UnreachableStatus: sshFailureStatus,
