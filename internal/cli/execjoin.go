@@ -92,8 +92,8 @@ func (j *joinPresenter) tee(label string, s runner.Stream) io.Writer {
 
 // joinKey is what makes two Results the same.
 type joinKey struct {
-	status int
-	out    streamKey
+	status   int
+	out, err streamKey
 }
 
 // joinGroup is the Hosts that share one Result, and that Result.
@@ -115,7 +115,7 @@ func (j *joinPresenter) finish(results []runner.Result) {
 		if c == nil { // a Host that never started a process printed nothing
 			c = new([2]capture)
 		}
-		k := joinKey{status: r.Status, out: c[runner.Stdout].key()}
+		k := joinKey{status: r.Status, out: c[runner.Stdout].key(), err: c[runner.Stderr].key()}
 		g := index[k]
 		if g == nil {
 			g = &joinGroup{result: r, stdout: &c[runner.Stdout], stderr: &c[runner.Stderr]}
