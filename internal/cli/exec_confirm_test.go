@@ -253,3 +253,43 @@ func TestExecPromptListsTenHostsThenCountsTheRest(t *testing.T) {
 		})
 	}
 }
+
+// The question is asked on stderr and answered on stdin, so it needs both to be
+// terminals; the usage error that says it cannot be asked names the one that is
+// not, so that `hh exec web -- cmd 2>log` is not told its stdin is the problem.
+func TestExecGateErrorNamesWhichOfStdinAndStderrIsNotATerminal(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		stdin, stderr bool // is a terminal
+		want          string
+	}{
+		{"neither", false, false, "stdin and stderr are not terminals"},
+		{"stdin only", false, true, "stdin is not a terminal"},
+		{"stderr only", true, false, "stderr is not a terminal"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			runs := execPromptEnv(t, execInv, "")
+			// execPromptEnv fakes a terminal; this is the real rule on faked fds.
+			isTTY = func() bool { return stdinIsTerminal() && stderrIsTerminal() }
+			oldIn, oldErr := stdinIsTerminal, stderrIsTerminal
+			stdinIsTerminal, stderrIsTerminal = func() bool { return c.stdin }, func() bool { return c.stderr }
+			t.Cleanup(func() { stdinIsTerminal, stderrIsTerminal = oldIn, oldErr })
+
+			code, out, errs := connectWith("exec", "web-01", "--", "uname", "-r")
+			if code != ExitUsage || out != "" {
+				t.Errorf("%d %q %q, want a usage error", code, out, errs)
+			}
+			if !strings.Contains(errs, "but "+c.want+" ") {
+				t.Errorf("stderr %q does not say %q", errs, c.want)
+			}
+			for _, want := range []string{"--yes", "exec_confirm = false"} {
+				if !strings.Contains(errs, want) {
+					t.Errorf("stderr %q does not name %q", errs, want)
+				}
+			}
+			if got := runs(); got != nil {
+				t.Errorf("ssh ran with %q", got)
+			}
+		})
+	}
+}

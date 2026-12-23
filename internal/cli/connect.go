@@ -22,8 +22,11 @@ import (
 
 // Hooks so tests can drive Connect without a terminal.
 var (
+	stdinIsTerminal  = func() bool { return isatty.IsTerminal(os.Stdin.Fd()) }
+	stderrIsTerminal = func() bool { return isatty.IsTerminal(os.Stderr.Fd()) }
+	// isTTY is whether the Picker and the Exec question can be shown and answered.
 	isTTY = func() bool {
-		return isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stderr.Fd())
+		return stdinIsTerminal() && stderrIsTerminal()
 	}
 	runPicker = func(m picker.Model) (picker.Action, error) {
 		return picker.Run(m, os.Stdin, os.Stderr)
