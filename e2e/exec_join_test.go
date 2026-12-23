@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -356,4 +357,35 @@ func TestExecJoinPrintsTheSameBytesForTheSameResultsWhateverTheTiming(t *testing
 	if a != b {
 		t.Errorf("the reports differ:\n%+v\n%+v", a, b)
 	}
+}
+
+// A signal during a joined run stops it as in the other modes (the children are
+// killed and exit is 130), and the report still prints what is known: the Host
+// that finished, and one group for the Hosts that were interrupted, whether
+// they were running or never started. With -m 2 over four Hosts: db-01
+// finishes, web-01 and web-02 hang, and web-03 never starts.
+func TestExecJoinPrintsTheReportWhenInterrupted(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.interruptibleSSH(bin)
+	e.scriptSSH("db-01.example.internal", sshScript{stdout: "finished before the signal\n"})
+	e.fakeProgram("web-01.example.internal", "hang")
+	e.fakeProgram("web-02.example.internal", "hang")
+
+	run := e.startHH(t, bin, nil, "exec", "example", "--yes", "-j", "-m", "2", "--", "uname", "-r")
+	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal")
+	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	r := run.wait()
+	want := "4 Hosts, 2 distinct Results\n" +
+		"\n" +
+		"db-01.example.internal (1 of 4), exit 0\n" +
+		"  finished before the signal\n" +
+		"\n" +
+		"web-01.example.internal web-02.example.internal web-03.example.internal (3 of 4), interrupted\n"
+	if r.code != 130 || r.stdout != want {
+		t.Errorf("got %+v\nwant exit 130 and stdout:\n%s", r, want)
+	}
+	e.assertEveryRecordedPidGone(t)
 }
