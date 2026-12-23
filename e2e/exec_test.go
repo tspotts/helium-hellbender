@@ -555,3 +555,80 @@ func TestExecLineModeNeverMixesLinesFromConcurrentHosts(t *testing.T) {
 		}
 	}
 }
+
+// Every Host succeeds: exit 0, one summary line on stderr, nothing about failures.
+func TestExecSummaryWhenEveryHostSucceeds(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.scriptSSH("web-01.example.internal", sshScript{stdout: "ok\n"})
+	r := e.runSSH(bin, nil, "exec", "web", "--yes", "--", "uname", "-r")
+	if r.code != 0 || r.stdout != "[web-01.example.internal] ok\n" || r.stderr != "hh: 3 Hosts, 3 succeeded\n" {
+		t.Errorf("got %+v", r)
+	}
+	one := e.runSSH(bin, nil, "exec", "web-02", "--yes", "--", "uname", "-r")
+	if one.code != 0 || one.stderr != "hh: 1 Host, 1 succeeded\n" {
+		t.Errorf("for one Host got %+v", one)
+	}
+}
+
+// ssh exits 255 for its own failures and the Remote command can also exit 255;
+// the two cannot be told apart, so 255 is unreachable. Every other non-zero
+// status is the command's. What the failing Hosts printed is still printed.
+func TestExecSummaryNamesEachHostThatDidNotSucceed(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.scriptSSH("web-01.example.internal", sshScript{stdout: "partial\n", stderr: "boom\n", exit: 2})
+	e.scriptSSH("web-02.example.internal", sshScript{stderr: "ssh: connect to host web-02.example.internal port 22: Connection refused\n", exit: 255})
+	e.scriptSSH("web-03.example.internal", sshScript{stdout: "fine\n"})
+	r := e.runSSH(bin, nil, "exec", "web", "--yes", "--", "uname", "-r")
+	if r.code != 6 {
+		t.Errorf("exit = %d, want 6", r.code)
+	}
+	wantSummary := "hh: 3 Hosts, 1 succeeded\n" +
+		"web-01.example.internal: exited 2\n" +
+		"web-02.example.internal: unreachable\n"
+	if !strings.HasSuffix(r.stderr, wantSummary) {
+		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
+	}
+	contains(t, r.stdout, "[web-03.example.internal] fine\n")
+	contains(t, r.stdout, "[web-01.example.internal] partial\n")
+	contains(t, r.stderr, "[web-01.example.internal] boom\n")
+	contains(t, r.stderr, "[web-02.example.internal] ssh: connect to host")
+}
+
+// A Host with no Address is an unreachable Result and does not stop the others.
+func TestExecHostWithNoAddressIsUnreachableAndTheOthersRun(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.scriptSSH("192.0.2.11", sshScript{stdout: "eleven\n"})
+	e.scriptSSH("192.0.2.12", sshScript{stdout: "twelve\n"})
+	r := e.runSSH(bin, nil, "exec", "web", "--addr", "external", "--yes", "--", "uname", "-r")
+	if r.code != 6 {
+		t.Errorf("exit = %d, want 6", r.code)
+	}
+	if got, want := e.sshRuns(), []string{"192.0.2.11", "192.0.2.12"}; !slices.Equal(got, want) {
+		t.Errorf("ssh ran for %q, want %q", got, want)
+	}
+	contains(t, r.stdout, "[web-01.example.internal] eleven\n")
+	contains(t, r.stdout, "[web-02.example.internal] twelve\n")
+	contains(t, r.stderr, "hh: 3 Hosts, 2 succeeded\n")
+	contains(t, r.stderr, "web-03.example.internal: unreachable: ")
+	contains(t, r.stderr, "no external address")
+}
+
+func TestExecNothingMatchedStartsNoProcess(t *testing.T) {
+	t.Parallel()
+	e, bin, argv := execEnv(t, "")
+	r := e.runSSH(bin, nil, "exec", "nonesuch", "--yes", "--", "uname")
+	if r.code != 3 || r.stdout != "" {
+		t.Fatalf("got %+v", r)
+	}
+	contains(t, r.stderr, "no match")
+	notContains(t, r.stderr, "succeeded")
+	if runs := e.sshRuns(); len(runs) != 0 {
+		t.Errorf("ssh ran for %v", runs)
+	}
+	if _, err := os.Stat(argv); err == nil {
+		t.Error("ssh was executed")
+	}
+}
