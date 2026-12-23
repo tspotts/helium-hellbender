@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"crypto/sha256"
+	"fmt"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -112,5 +114,48 @@ func TestCaptureThatWasNeverWrittenToIsTheEmptyStream(t *testing.T) {
 	}
 	if len(never.head) != 0 || never.retained() != 0 {
 		t.Errorf("kept %d bytes of nothing", never.retained())
+	}
+}
+
+// numberedLines is n lines of width bytes each (the newline included), every
+// one different.
+func numberedLines(n, width int) []byte {
+	var b []byte
+	for i := range n {
+		line := fmt.Sprintf("line %04d ", i)
+		b = append(b, line+strings.Repeat("x", width-1-len(line))+"\n"...)
+	}
+	return b
+}
+
+// What is printed of a stream is what was kept of it, cut at the last line
+// boundary within displayCap bytes, and what was left out is counted, so the
+// report can say how much. A stream that fits is printed whole.
+func TestCaptureDisplayCutsAtALineBoundaryAndCountsWhatItLeftOut(t *testing.T) {
+	long := numberedLines(300, 100) // 30000 bytes; 81 lines of 100 fit in 8192
+	for _, tc := range []struct {
+		name        string
+		stream      []byte
+		wantShown   []byte
+		wantOmitted int64
+	}{
+		{"nothing", nil, nil, 0},
+		{"short", []byte("a\nb\n"), []byte("a\nb\n"), 0},
+		{"no final newline", []byte("a\nb"), []byte("a\nb"), 0},
+		{"exactly displayCap", bytes.Repeat([]byte("x"), displayCap), bytes.Repeat([]byte("x"), displayCap), 0},
+		{"over by one byte, no newline in it", bytes.Repeat([]byte("x"), displayCap+1), bytes.Repeat([]byte("x"), displayCap), 1},
+		{"long lines", long, long[:8100], 30000 - 8100},
+		{"one line longer than displayCap", bytes.Repeat([]byte("y"), 20000), bytes.Repeat([]byte("y"), displayCap), 20000 - displayCap},
+		{"newline is the last kept byte", append(bytes.Repeat([]byte("z"), displayCap-1), "\nmore\n"...), append(bytes.Repeat([]byte("z"), displayCap-1), '\n'), 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var c capture
+			c.Write(tc.stream)
+			shown, omitted := c.display()
+			if !bytes.Equal(shown, tc.wantShown) || omitted != tc.wantOmitted {
+				t.Errorf("display = %d bytes starting %.30q and %d omitted, want %d bytes starting %.30q and %d omitted",
+					len(shown), shown, omitted, len(tc.wantShown), tc.wantShown, tc.wantOmitted)
+			}
+		})
 	}
 }

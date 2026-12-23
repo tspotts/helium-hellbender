@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -141,4 +142,60 @@ func TestExecJoinSeparatesHostsByStderrAndLabelsItInsideTheGroup(t *testing.T) {
 	if want := "hh: 4 Hosts, 4 succeeded\n"; r.stderr != want {
 		t.Errorf("stderr = %q, want only hh's summary %q", r.stderr, want)
 	}
+}
+
+// A Host's output is printed only as far as the display cap (8 KiB a stream),
+// cut at a line boundary and followed by a marker that counts the bytes left
+// out; the cap never decides who is grouped. Hosts whose output is the same
+// for the first 8 KiB and differs after it are two groups that print alike,
+// each with the marker, and Hosts with the same long output are one group with
+// one marker, on stdout or on stderr.
+func TestExecJoinCapsTheDisplayButNeverTheGrouping(t *testing.T) {
+	t.Parallel()
+	// 200 lines of 100 bytes each: 81 whole lines fit in 8192 bytes, which
+	// leaves 20000 - 8100 = 11900 bytes out.
+	const width, shown = 99, 81
+	same := bigLines(200, width, 'a')
+	differs := bigLines(200, width, 'a')
+	differs[199] = bigLines(200, width, 'b')[199] // the same length, but only the last line differs
+	e, bin, targets := fleetEnv(t, 4)
+	e.scriptSSH(targets[0], sshScript{stdout: strings.Join(same, "\n") + "\n"})
+	e.scriptSSH(targets[1], sshScript{stdout: strings.Join(differs, "\n") + "\n"})
+	e.scriptSSH(targets[2], sshScript{stderr: strings.Join(same, "\n") + "\n"})
+	e.scriptSSH(targets[3], sshScript{stderr: strings.Join(same, "\n") + "\n"})
+
+	var body strings.Builder
+	for _, l := range same[:shown] {
+		body.WriteString("  " + l + "\n")
+	}
+	body.WriteString("  ... [truncated, 11900 more bytes]\n")
+	want := "4 Hosts, 3 distinct Results\n" +
+		"\n" +
+		"web-01.example.internal (1 of 4), exit 0\n" + body.String() +
+		"\n" +
+		"web-02.example.internal (1 of 4), exit 0\n" + body.String() +
+		"\n" +
+		"web-03.example.internal web-04.example.internal (2 of 4), exit 0\n" +
+		"  stderr:\n" + body.String()
+	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "cat", "big")
+	if r.code != 0 || r.stdout != want {
+		t.Errorf("got exit %d; stdout %d bytes, want %d", r.code, len(r.stdout), len(want))
+		t.Logf("stdout lines that are not the lines of a Host's output: %q", notBigLines(r.stdout, same))
+	}
+}
+
+// notBigLines are the lines of out that are not one of lines, indented, so a
+// failure shows what is different without printing 40 KiB.
+func notBigLines(out string, lines []string) []string {
+	known := map[string]bool{}
+	for _, l := range lines {
+		known["  "+l] = true
+	}
+	var got []string
+	for _, l := range strings.Split(out, "\n") {
+		if !known[l] {
+			got = append(got, l)
+		}
+	}
+	return got
 }
