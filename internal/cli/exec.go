@@ -106,9 +106,20 @@ func (a *app) cmdExec(args []string) int {
 		}
 		jobs = append(jobs, runner.Job{Label: h.Name, Argv: argv})
 	}
-	runner.Run(jobs)
+	runner.Run(jobs, runner.Options{OnLine: a.printLine})
 	if unreachable {
 		return ExitExecFailed
 	}
 	return ExitOK
+}
+
+// printLine is line mode: each line a Host printed becomes "[label] line" on
+// the stream it came from. It is one Write per line, so a line is never
+// mixed with another's, and nothing waits for more output before it is shown.
+func (a *app) printLine(l runner.Line) {
+	w := a.out
+	if l.Stream == runner.Stderr {
+		w = a.err
+	}
+	fmt.Fprintf(w, "[%s] %s\n", l.Label, l.Text)
 }
