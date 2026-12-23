@@ -183,7 +183,7 @@ Flags go before the `--`, among the Terms or ahead of them.
 | `--dry-run` | Print the ssh line for each Host, run nothing and never ask. |
 | `--yes` | Skip the question for this run. |
 | `--exec-confirm`, `--no-exec-confirm` | The [`exec_confirm`](configuration.md#settings) setting for this run. |
-| `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. Use a kind: a literal address would be used for every Host. |
+| `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. A literal address is for one Host: with a Query that matches several it is a usage error, because every Host would be reached at the one address. |
 | `--config FILE` | Use another config file. |
 
 ### ssh options

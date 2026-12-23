@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/connect"
+	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/runner"
 )
 
@@ -134,6 +135,12 @@ func (a *app) cmdExec(args []string) int {
 	if len(hosts) == 0 {
 		fmt.Fprintln(a.err, "hh: no match")
 		return ExitNoMatch
+	}
+	// A literal address is one address: every job would go to it, while the
+	// question counts the Hosts, so a command that is not safe to repeat would run
+	// on one machine as many times as there are Hosts.
+	if addr != "" && !model.ValidKind(addr) && len(hosts) > 1 {
+		return a.usage(fmt.Sprintf("exec: --addr %s is one address, but the Query matches %d Hosts; use a kind (internal, external or name), or narrow the Query to one Host", addr, len(hosts)))
 	}
 
 	opts := connect.Options{
