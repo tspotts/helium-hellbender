@@ -16,10 +16,12 @@ import (
 )
 
 // waitDelay is how long Run waits, once a process has exited or been killed,
-// for the copying of its output to finish before it closes the pipes and goes
-// on. A local process the child started (a ProxyCommand, a ControlPersist
-// master) can hold the pipes open long after the child is gone, and Wait would
-// block on it.
+// for a pipe of its output that has nothing to read: it lets go of a pipe that
+// is still open and has been quiet for that long. A local process the child
+// started (a ProxyCommand, a ControlPersist master) can hold the pipes open long
+// after the child is gone. It does not limit how long Run takes to deliver what
+// was read: a slow OnLine or Tee writer can take as long as it likes, and loses
+// nothing.
 //
 // It is a variable so that a test can shorten it.
 var waitDelay = 3 * time.Second
@@ -216,13 +218,33 @@ func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 			errs = append(errs, w)
 		}
 	}
-	cmd.Stdout, cmd.Stderr = fanOut(outs), fanOut(errs)
-	cmd.WaitDelay = waitDelay
-	stopped, err := runInOwnGroup(ctx, cmd, opts)
-	if errors.Is(err, exec.ErrWaitDelay) {
-		// The process exited 0 but something still held its pipes open when the
-		// delay ran out. Its Result is its exit status, with the output so far.
-		err = nil
+	// The runner reads each stream from a pipe of its own (see drain), so a
+	// consumer that is slow to take the output never loses any of it.
+	var drains []*drain
+	var err error
+	if w := fanOut(outs); w != nil {
+		var d *drain
+		if d, err = newDrain(w); err == nil {
+			drains, cmd.Stdout = append(drains, d), d.w
+		}
+	}
+	if w := fanOut(errs); w != nil && err == nil {
+		var d *drain
+		if d, err = newDrain(w); err == nil {
+			drains, cmd.Stderr = append(drains, d), d.w
+		}
+	}
+	var stopped bool
+	if err == nil {
+		stopped, err = runInOwnGroup(ctx, cmd, opts)
+	}
+	// Once the process has ended, a pipe that stays open with nothing to read is
+	// let go after waitDelay; what is already in it is still all delivered.
+	for _, d := range drains {
+		d.jobEnded()
+	}
+	for _, d := range drains {
+		d.wait()
 	}
 	// The process has ended and no copy is still writing: a last line without a
 	// newline is complete now.

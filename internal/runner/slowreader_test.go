@@ -84,3 +84,34 @@ func TestAJobEndedWhileAProcessHoldsItsPipesKeepsItsExitStatusAndOutput(t *testi
 		t.Errorf("output after the pid: stdout %q, stderr %q, want %q and %q", out, r.Stderr, "out\n", "err\n")
 	}
 }
+
+// While the consumer is stalled the runner stops reading, so the job's own
+// writes block once the pipe is full: hh holds a buffer of the output, not as
+// much as the job has to say. The job prints 8 MB, far more than a pipe holds,
+// and marks the file "done" when it has written it all; while OnLine is stuck on
+// its first line the job must not get that far. Nothing is lost when OnLine
+// goes on.
+func TestStalledOnLineBlocksTheJobInsteadOfBufferingItsOutput(t *testing.T) {
+	const total = 8_000_000
+	done := filepath.Join(t.TempDir(), "done")
+	script := `echo first; head -c 8000000 /dev/zero | tr '\0' x | fold -w 99; touch "$1"`
+	job := Job{Label: "j", Argv: []string{"sh", "-c", script, "sh", done}}
+
+	var delivered int
+	Run([]Job{job}, Options{DiscardOutput: true, OnLine: func(l Line) {
+		if l.Text == "first" {
+			time.Sleep(300 * time.Millisecond)
+			if _, err := os.Stat(done); err == nil {
+				t.Error("the job wrote all 8 MB while OnLine was stuck, so the output was buffered")
+			}
+			return
+		}
+		delivered += len(l.Text)
+	}})
+	if delivered != total {
+		t.Errorf("OnLine got %d bytes of text, want %d", delivered, total)
+	}
+	if _, err := os.Stat(done); err != nil {
+		t.Errorf("the job did not finish: %v", err)
+	}
+}
