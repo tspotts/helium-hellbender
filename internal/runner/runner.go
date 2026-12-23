@@ -20,7 +20,9 @@ import (
 // on. A local process the child started (a ProxyCommand, a ControlPersist
 // master) can hold the pipes open long after the child is gone, and Wait would
 // block on it.
-const waitDelay = 3 * time.Second
+//
+// It is a variable so that a test can shorten it.
+var waitDelay = 3 * time.Second
 
 // Job is one process to run. Label names it in output.
 type Job struct {
