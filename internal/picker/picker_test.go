@@ -390,7 +390,7 @@ func TestEscAndCtrlCCancel(t *testing.T) {
 }
 
 func TestViewGroupsLabelsUnderOneHeading(t *testing.T) {
-	labels := []string{"cluster=countercache", "cost_center=syseng", "team=storage"}
+	labels := []string{"cluster=webapp", "cost_center=syseng", "team=storage"}
 	g := model.Provenance{Source: "gcp", SourceType: "gcp", Scope: "proj", Rows: modeltest.LabelRows(labels...)}
 	h := model.Host{Name: "x.example.com", Sources: []model.Provenance{g, {Source: "chef", SourceType: "chef", Scope: "c"}}}
 	v := strip(New(fixedHosts(h), "").View(60, 40))

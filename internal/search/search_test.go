@@ -184,8 +184,8 @@ func TestHighlightAgreesWithMultibyteMatch(t *testing.T) {
 func filterHosts() []model.Host {
 	return []model.Host{
 		{
-			Name: "counter1.example.com", Sources: append(modeltest.LabelSources("chef-policy=countercache", "policy=a:b"), []model.Provenance{{Source: "chef", SourceType: "chef", Name: "counter1",
-				Rows: modeltest.AttrRows(map[string]model.Values{"chef.policy_name": {"countercache"}, "url": {"http://x=y"}})}}...),
+			Name: "counter1.example.com", Sources: append(modeltest.LabelSources("chef-policy=webapp", "policy=a:b"), []model.Provenance{{Source: "chef", SourceType: "chef", Name: "counter1",
+				Rows: modeltest.AttrRows(map[string]model.Values{"chef.policy_name": {"webapp"}, "url": {"http://x=y"}})}}...),
 		},
 		{
 			Name: "pre1", Sources: []model.Provenance{{Source: "inv", SourceType: "inventory", Name: "pre1",
@@ -209,11 +209,11 @@ func TestFilterTerms(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"policy-name=countercache", []string{"counter1.example.com"}},
-		{"policy_name:countercache", []string{"counter1.example.com"}},
-		{"chef.policy_name:countercache", []string{"counter1.example.com"}},
-		{"chef-policy:counter", []string{"counter1.example.com"}}, // substring of a label value
-		{"policy_name:COUNTER", []string{"counter1.example.com"}},
+		{"policy-name=webapp", []string{"counter1.example.com"}},
+		{"policy_name:webapp", []string{"counter1.example.com"}},
+		{"chef.policy_name:webapp", []string{"counter1.example.com"}},
+		{"chef-policy:webap", []string{"counter1.example.com"}}, // substring of a label value
+		{"policy_name:WEBAP", []string{"counter1.example.com"}},
 		{"policy:a:b", []string{"counter1.example.com"}},
 		{"policy=a:b", []string{"counter1.example.com"}},     // splits at =
 		{"url:http://x=y", []string{"counter1.example.com"}}, // splits at :
@@ -229,7 +229,7 @@ func TestFilterTerms(t *testing.T) {
 		{"source:che$", []string{}},
 		{"source:chef$", []string{"bar", "counter1.example.com"}},
 		{"source:CHEF", []string{"bar", "counter1.example.com"}},
-		{"olicy_name:countercache", []string{}}, // a suffix is whole dot-separated segments
+		{"olicy_name:webapp", []string{}}, // a suffix is whole dot-separated segments
 	} {
 		got := sorted(names(Run(filterHosts(), Parse(tt.query))))
 		if !reflect.DeepEqual(got, tt.want) && (len(got) != 0 || len(tt.want) != 0) {
