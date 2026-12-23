@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/tspotts/helium-hellbender/internal/buildinfo"
@@ -129,15 +130,20 @@ func TestStaleFooterHook(t *testing.T) {
 }
 
 // fakeProbe replaces the ssh config probe and records which names were probed.
+// An Exec probes several Hosts at once, so it locks; read what it returns only
+// after the command has returned.
 func fakeProbe(t *testing.T, matchName string) *[]string {
 	t.Helper()
+	var mu sync.Mutex
 	var probed []string
 	old := probeSSH
 	probeSSH = func(argv []string) ([]byte, error) {
 		// UNVERIFIED: guessed shape (a short `ssh -G` output)
 		// argv is ssh -G ... <name>; the name is the last non-passthrough arg.
 		name := argv[len(argv)-1]
+		mu.Lock()
 		probed = append(probed, name)
+		mu.Unlock()
 		if name == matchName {
 			return []byte("hostname " + name + "\nuser alice\nport 2222\n"), nil
 		}

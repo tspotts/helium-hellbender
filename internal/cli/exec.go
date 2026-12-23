@@ -5,12 +5,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/runner"
 )
+
+// resolveLimit is how many Hosts an Exec resolves at once.
+const resolveLimit = 16
 
 // defaultMaxJobs is how many Hosts an Exec runs at once unless -m says otherwise.
 const defaultMaxJobs = 50
@@ -161,16 +165,26 @@ func (a *app) cmdExec(args []string) int {
 		labels = trimLabels(labels)
 	}
 	// A Host with no Address becomes a job that is unreachable and starts no
-	// process, so it is a Result like the others and does not stop them.
+	// process, so it is a Result like the others and does not stop them. Resolving
+	// can run ssh -G, and nothing is printed until every Host is resolved, so
+	// several are resolved at a time.
 	jobs := make([]runner.Job, len(hosts))
+	var resolving sync.WaitGroup
+	slots := make(chan struct{}, resolveLimit)
 	for i, h := range hosts {
-		cmd, err := connect.Resolve(h, opts)
-		if err != nil {
-			jobs[i] = runner.Job{Label: labels[i], Unreachable: err}
-			continue
-		}
-		jobs[i] = runner.Job{Label: labels[i], Argv: connect.ExecArgv(cmd, options, remote)}
+		slots <- struct{}{}
+		resolving.Add(1)
+		go func() {
+			defer func() { <-slots; resolving.Done() }()
+			cmd, err := connect.Resolve(h, opts)
+			if err != nil {
+				jobs[i] = runner.Job{Label: labels[i], Unreachable: err}
+				return
+			}
+			jobs[i] = runner.Job{Label: labels[i], Argv: connect.ExecArgv(cmd, options, remote)}
+		}()
 	}
+	resolving.Wait()
 
 	if dryRun {
 		for _, j := range jobs {
