@@ -87,7 +87,7 @@ func TestExecWithoutATerminalAndWithoutYesIsAUsageError(t *testing.T) {
 			if r.code != 2 || r.stdout != "" {
 				t.Fatalf("got %+v", r)
 			}
-			contains(t, r.stderr, "stdin is not a terminal")
+			contains(t, r.stderr, "stdin and stderr are not terminals")
 			contains(t, r.stderr, "--yes")
 			contains(t, r.stderr, "exec_confirm = false")
 			if runs := e.sshRuns(); len(runs) != 0 {

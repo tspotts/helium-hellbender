@@ -112,7 +112,7 @@ func (a *app) cmdExec(args []string) int {
 	// or --dry-run says not to.
 	ask := !dryRun && !yes && a.cfg.Settings.ExecConfirm
 	if ask && !isTTY() {
-		return a.usage("exec: asks before running, but stdin is not a terminal (the question needs stdin and stderr on one); pass --yes to run without being asked, or set exec_confirm = false")
+		return a.usage("exec: asks before running, but " + notTerminal() + " (the question is asked on stderr and answered on stdin); pass --yes to run without being asked, or set exec_confirm = false")
 	}
 
 	// user@ on the first Term names the ssh user, as in Connect.
@@ -230,6 +230,18 @@ func execExitCode(interrupted, outputGone bool, results int) int {
 		return ExitError
 	}
 	return results
+}
+
+// notTerminal says which of stdin and stderr, which the question needs, is not
+// a terminal.
+func notTerminal() string {
+	switch in, errOut := stdinIsTerminal(), stderrIsTerminal(); {
+	case !in && !errOut:
+		return "stdin and stderr are not terminals"
+	case !in:
+		return "stdin is not a terminal"
+	}
+	return "stderr is not a terminal"
 }
 
 // flagValue is the word after the flag at args[i]; it is an error when the flag
