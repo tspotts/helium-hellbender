@@ -105,3 +105,40 @@ func TestExecJoinSeparatesHostsThatExitDifferently(t *testing.T) {
 		t.Errorf("stderr = %q, want %q", r.stderr, wantSummary)
 	}
 }
+
+// stdout and stderr are captured apart and both are part of the Result: Hosts
+// that print the same but for ssh's own warning on stderr are different groups
+// (the one with the warning does not hide in the group without it), and a
+// group's stderr is labelled inside it, after its stdout. Nothing a Host wrote
+// on stderr reaches hh's stderr: it is in the report.
+func TestExecJoinSeparatesHostsByStderrAndLabelsItInsideTheGroup(t *testing.T) {
+	t.Parallel()
+	// UNVERIFIED: ssh's warning as remembered, not a recording; the test needs
+	// only that it is a line on stderr that some Hosts have and others do not.
+	const warning = "Warning: Permanently added '192.0.2.2' (ED25519) to the list of known hosts.\n"
+	e, bin, targets := fleetEnv(t, 4)
+	e.scriptSSH(targets[0], sshScript{stdout: "ok\n"})
+	e.scriptSSH(targets[1], sshScript{stdout: "ok\n", stderr: warning})
+	e.scriptSSH(targets[2], sshScript{stdout: "ok\n", stderr: warning})
+	e.scriptSSH(targets[3], sshScript{stderr: "disk almost full\n"}) // nothing on stdout
+	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "true")
+	want := "4 Hosts, 3 distinct Results\n" +
+		"\n" +
+		"web-01.example.internal (1 of 4), exit 0\n" +
+		"  ok\n" +
+		"\n" +
+		"web-02.example.internal web-03.example.internal (2 of 4), exit 0\n" +
+		"  ok\n" +
+		"  stderr:\n" +
+		"  " + warning +
+		"\n" +
+		"web-04.example.internal (1 of 4), exit 0\n" +
+		"  stderr:\n" +
+		"  disk almost full\n"
+	if r.code != 0 || r.stdout != want {
+		t.Errorf("got %+v\nwant stdout:\n%s", r, want)
+	}
+	if want := "hh: 4 Hosts, 4 succeeded\n"; r.stderr != want {
+		t.Errorf("stderr = %q, want only hh's summary %q", r.stderr, want)
+	}
+}
