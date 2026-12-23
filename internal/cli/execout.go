@@ -31,6 +31,12 @@ func (f outputFlags) mode() (outputMode, error) {
 	if f.group && f.join {
 		return 0, errors.New("exec: -g/--group and -j/--join cannot be used together")
 	}
+	if f.anonymous && f.group {
+		return 0, errors.New("exec: -a/--anonymous cannot be used with -g/--group: only line mode has a label to hide")
+	}
+	if f.anonymous && f.join {
+		return 0, errors.New("exec: -a/--anonymous cannot be used with -j/--join: only line mode has a label to hide")
+	}
 	if f.group {
 		return modeGroup, nil
 	}
