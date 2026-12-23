@@ -26,7 +26,7 @@ func (a *app) cmdExec(args []string) int {
 	if dash < 0 {
 		return a.usage("exec: missing --; write hh exec <terms...> -- <remote command...>")
 	}
-	before, remote := args[:dash], args[dash+1:]
+	before, remote := splitEquals(args[:dash]), args[dash+1:]
 
 	var terms, options []string
 	var addr string
@@ -256,6 +256,23 @@ func notTerminal() string {
 		return "stdin is not a terminal"
 	}
 	return "stderr is not a terminal"
+}
+
+// valueFlags are the long flags of exec that take a value.
+var valueFlags = []string{"--option", "--max-jobs", "--timeout", "--addr"}
+
+// splitEquals turns --flag=value into --flag value for the flags that take a
+// value, as the Setting flags accept it.
+func splitEquals(args []string) []string {
+	out := make([]string, 0, len(args))
+	for _, arg := range args {
+		if name, value, ok := strings.Cut(arg, "="); ok && slices.Contains(valueFlags, name) {
+			out = append(out, name, value)
+			continue
+		}
+		out = append(out, arg)
+	}
+	return out
 }
 
 // flagValue is the word after the flag at args[i]; it is an error when the flag

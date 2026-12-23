@@ -169,7 +169,7 @@ hh exec web -- ps aux | grep -c nginx                # not this: your shell pipe
 
 ### Flags
 
-Flags go before the `--`, among the Terms or ahead of them.
+Flags go before the `--`, among the Terms or ahead of them. A long flag that takes a value also accepts it after an equals sign: `--timeout=30s`.
 
 | Flag | Meaning |
 | --- | --- |
