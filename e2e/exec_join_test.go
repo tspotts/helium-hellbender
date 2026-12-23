@@ -299,3 +299,31 @@ func TestExecJoinSaysWhenAStreamEndsWithoutANewline(t *testing.T) {
 		t.Errorf("got %+v\nwant stdout:\n%s", r, want)
 	}
 }
+
+// Group and join are two ways of showing the output, so asking for both is a
+// usage error that names both flags, whichever way each is spelt, and nothing
+// runs.
+func TestExecGroupWithJoinIsAUsageError(t *testing.T) {
+	t.Parallel()
+	e, bin, argv := execEnv(t, "")
+	for _, flags := range [][]string{{"-g", "-j"}, {"-j", "-g"}, {"--group", "--join"}, {"--join", "-g"}} {
+		t.Run(strings.Join(flags, " "), func(t *testing.T) {
+			args := append([]string{"exec", "web", "--yes"}, flags...)
+			r := e.runSSH(bin, nil, append(args, "--", "uname")...)
+			if r.code != 2 || r.stdout != "" {
+				t.Fatalf("got %+v", r)
+			}
+			contains(t, r.stderr, "exec: -g/--group and -j/--join cannot be used together")
+			sshNotRun(t, argv)
+		})
+	}
+}
+
+// The usage text names join mode in both its forms. (TestCompletionScriptsCoverUsageText
+// then holds both completion scripts to offering --join.)
+func TestHelpListsExecJoin(t *testing.T) {
+	t.Parallel()
+	r := newEnv(t).run("--help")
+	exec, _, _ := strings.Cut(r.stdout, "  sources [--json]")
+	contains(t, exec, "[-j|--join]")
+}
