@@ -142,7 +142,7 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 			res.Kind = Unreachable
 		}
 		if res.Status < 0 {
-			res.Reason = ee.ProcessState.String()
+			res.Reason = ee.String()
 		}
 	default:
 		// The process never ran: the program is missing, or could not be started.
