@@ -67,6 +67,22 @@ _Avoid_: Table output, verbose output
 Starting an ssh session to a chosen Host.
 _Avoid_: Login, jump
 
+**Exec**:
+Running one Remote command over ssh on every Host a Query matches, all at once up to a limit, and reporting a Result for each. Each Host is reached the way Connect would reach it. It is not Connect, which opens one interactive session on one Host.
+_Avoid_: Run, Execute, Parallel, Fan-out
+
+**Remote command**:
+The words after `--` in an Exec, which ssh runs on each Host. `hh` runs nothing of its own on a Host.
+_Avoid_: Command (alone; it collides with the ssh invocation Connect resolves), payload
+
+**Result**:
+One Host's outcome of an Exec: it succeeded, the Remote command exited non-zero, the Host was unreachable (ssh failed, or the Host has no Address), it timed out, or it was interrupted. It carries the output the Host produced.
+_Avoid_: Output, response, status
+
+**Joined output**:
+What `hh exec --join` prints: Hosts grouped by identical Results, each group listing its Hosts once. It is for reading in a terminal, like the Long listing. A Host that was unreachable is never grouped with Hosts that produced output.
+_Avoid_: Summary, grouped output (`--group` is a different mode that prints a Host's output under one heading)
+
 **Completion**:
 The shell offering subcommands and flags when the user presses TAB. It offers nothing that depends on the config or the Cache, so Completion never causes a Sync.
 _Avoid_: Autocomplete, suggestions

@@ -11,3 +11,5 @@ Each new subcommand or flag must also be added to the completion scripts. Revisi
 Completion once also offered Source and Host names from a hidden `hh __complete` command. We removed it so TAB shows only what the CLI defines, which makes the commands and flags easy to discover. The scripts are now static.
 
 See also [ADR 0019](0019-f3-hands-the-query-to-the-shell.md): `hh init` is the tenth command and is listed in both scripts.
+
+See also [ADR 0020](0020-exec-runs-the-system-ssh-and-asks-first.md): `hh exec` is the eleventh command and its flags are listed in both scripts.
