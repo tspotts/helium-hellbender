@@ -13,17 +13,18 @@ import (
 // stream. Run calls Tee from a goroutine per job, so it locks; the buffers are
 // each written by one copy, so they need no lock of their own.
 type teeRecorder struct {
+	jobs []Job // Tee is given a position; the label is the job's
 	mu   sync.Mutex
 	got  map[string]*bytes.Buffer // "label/stream" to the bytes
 	seen []string                 // every "label/stream" Tee was asked about
 }
 
-func (r *teeRecorder) tee(label string, s Stream) io.Writer {
+func (r *teeRecorder) tee(job int, s Stream) io.Writer {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	key := label + "/stdout"
+	key := r.jobs[job].Label + "/stdout"
 	if s == Stderr {
-		key = label + "/stderr"
+		key = r.jobs[job].Label + "/stderr"
 	}
 	if r.got == nil {
 		r.got = map[string]*bytes.Buffer{}
@@ -47,12 +48,12 @@ func (r *teeRecorder) bytes(key string) string {
 // two streams do not mix. It works with DiscardOutput, which is how a caller
 // that keeps its own bounded copy runs.
 func TestTeeGetsEveryByteOfEachStreamAsTheJobWroteIt(t *testing.T) {
-	var rec teeRecorder
 	jobs := []Job{
 		{Label: "ends-in-newline", Argv: []string{"sh", "-c", `printf 'a\nb\n'; printf 'e1\n' >&2`}},
 		{Label: "no-final-newline", Argv: []string{"sh", "-c", `printf 'a\nb'; printf 'e1\ne2' >&2`}},
 		{Label: "silent", Argv: []string{"true"}},
 	}
+	rec := teeRecorder{jobs: jobs}
 	results := Run(jobs, Options{DiscardOutput: true, Tee: rec.tee})
 	for _, r := range results {
 		if r.Kind != Succeeded || len(r.Stdout) != 0 || len(r.Stderr) != 0 {
@@ -77,16 +78,16 @@ func TestTeeGetsEveryByteOfEachStreamAsTheJobWroteIt(t *testing.T) {
 // built has no output to give. A Tee that returns nil for a stream takes none
 // of it, and the job still runs.
 func TestTeeIsAskedOnlyForJobsThatStartAndMayDeclineAStream(t *testing.T) {
-	var rec teeRecorder
 	jobs := []Job{
 		{Label: "never-built", Unreachable: errors.New("no address")},
 		{Label: "built", Argv: []string{"sh", "-c", `echo out; echo err >&2`}},
 	}
-	results := Run(jobs, Options{Tee: func(label string, s Stream) io.Writer {
+	rec := teeRecorder{jobs: jobs}
+	results := Run(jobs, Options{Tee: func(job int, s Stream) io.Writer {
 		if s == Stderr {
 			return nil
 		}
-		return rec.tee(label, s)
+		return rec.tee(job, s)
 	}})
 	if results[0].Kind != Unreachable || results[1].Kind != Succeeded {
 		t.Errorf("kinds %d and %d, want Unreachable and Succeeded", results[0].Kind, results[1].Kind)
@@ -112,7 +113,7 @@ func TestRunWithoutOnLineBuffersNoLines(t *testing.T) {
 	before := totalAlloc()
 	results := Run([]Job{{Label: "one-long-line", Argv: []string{"sh", "-c", "head -c 30000000 /dev/zero"}}}, Options{
 		DiscardOutput: true,
-		Tee: func(_ string, s Stream) io.Writer {
+		Tee: func(_ int, s Stream) io.Writer {
 			if s == Stderr {
 				return nil
 			}

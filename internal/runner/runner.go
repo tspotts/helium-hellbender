@@ -78,14 +78,15 @@ type Options struct {
 	// that prints a lot does not grow memory; the lines still arrive in OnLine.
 	DiscardOutput bool
 	// Tee, when set, is called once for each stream of each job whose process
-	// starts, with the job's Label, and a non-nil writer it returns is given
-	// every byte the job writes on that stream, in the order written, with the
+	// starts, with the job's position in the jobs given to Run (not its Label,
+	// which two jobs can share), and a non-nil writer it returns is given every
+	// byte the job writes on that stream, in the order written, with the
 	// newlines it wrote (OnLine cuts lines and cannot tell "a\n" from "a"). It is
 	// how a caller keeps its own bounded copy of a job's output: with
 	// DiscardOutput the runner keeps none. Run may call Tee from several
 	// goroutines at once; each writer is written by one goroutine, and is not
 	// written again once Run returns. Off by default.
-	Tee func(label string, stream Stream) io.Writer
+	Tee func(job int, stream Stream) io.Writer
 	// Timeout, when positive, bounds each job: measured from when its process
 	// starts, a job still running when it expires is killed and its Result is
 	// TimedOut, with the output it had produced. Zero means no bound.
@@ -163,7 +164,7 @@ func Run(jobs []Job, opts Options) []Result {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = runOne(j, opts, emit)
+			results[i] = runOne(i, j, opts, emit)
 			if slots != nil {
 				<-slots
 			}
@@ -173,7 +174,7 @@ func Run(jobs []Job, opts Options) []Result {
 	return results
 }
 
-func runOne(j Job, opts Options, emit func(Line)) Result {
+func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 	res := Result{Label: j.Label}
 	if j.Unreachable != nil {
 		res.Kind, res.Reason = Unreachable, j.Unreachable.Error()
@@ -206,10 +207,10 @@ func runOne(j Job, opts Options, emit func(Line)) Result {
 		outs, errs = append(outs, stdout), append(errs, stderr)
 	}
 	if opts.Tee != nil {
-		if w := opts.Tee(j.Label, Stdout); w != nil {
+		if w := opts.Tee(i, Stdout); w != nil {
 			outs = append(outs, w)
 		}
-		if w := opts.Tee(j.Label, Stderr); w != nil {
+		if w := opts.Tee(i, Stderr); w != nil {
 			errs = append(errs, w)
 		}
 	}

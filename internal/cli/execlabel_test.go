@@ -114,8 +114,8 @@ func TestTrimLabels(t *testing.T) {
 			[]string{"192", "web-01"},
 		},
 		{
-			// Cannot occur (the Cache has one Host per name), but it must not loop,
-			// and two Hosts that look alike cannot be told apart by a prefix.
+			// The Cache can hold two Hosts with one name (a short name does not link
+			// Hosts), and two Hosts that look alike cannot be told apart by a prefix.
 			"two Hosts with the same name",
 			[]string{"web-01.example.internal", "web-01.example.internal"},
 			[]string{"web-01.example.internal", "web-01.example.internal"},
