@@ -88,29 +88,79 @@ func (a *app) cmdExec(args []string) int {
 	if a.cfg.Settings.ProbeSSHConfig {
 		opts.Probe = probeSSH
 	}
-	unreachable := false
-	var jobs []runner.Job
-	for _, h := range hosts {
+	// A Host with no Address becomes a job that is unreachable and starts no
+	// process, so it is a Result like the others and does not stop them.
+	jobs := make([]runner.Job, len(hosts))
+	for i, h := range hosts {
 		cmd, err := connect.Resolve(h, opts)
 		if err != nil {
-			// One Host with no Address does not stop the others; a real Exec
-			// would have a failing Result for it.
-			fmt.Fprintf(a.err, "%s: unreachable: %v\n", h.Name, err)
-			unreachable = true
+			jobs[i] = runner.Job{Label: h.Name, Unreachable: err}
 			continue
 		}
-		argv := connect.ExecArgv(cmd, options, remote)
-		if dryRun {
-			fmt.Fprintln(a.out, connect.ShellLine(argv))
-			continue
-		}
-		jobs = append(jobs, runner.Job{Label: h.Name, Argv: argv})
+		jobs[i] = runner.Job{Label: h.Name, Argv: connect.ExecArgv(cmd, options, remote)}
 	}
-	runner.Run(jobs, runner.Options{OnLine: a.printLine})
-	if unreachable {
+
+	if dryRun {
+		code := ExitOK
+		for _, j := range jobs {
+			if j.Unreachable != nil {
+				// A real Exec would have a failing Result for it.
+				fmt.Fprintf(a.err, "%s: unreachable: %v\n", j.Label, j.Unreachable)
+				code = ExitExecFailed
+				continue
+			}
+			fmt.Fprintln(a.out, connect.ShellLine(j.Argv))
+		}
+		return code
+	}
+
+	results := runner.Run(jobs, runner.Options{
+		OnLine: a.printLine,
+		// ssh exits 255 for its own failures, and a Remote command can exit 255
+		// too; the two cannot be told apart, so 255 is unreachable.
+		UnreachableStatus: sshFailureStatus,
+	})
+	return a.summarize(results)
+}
+
+// sshFailureStatus is the exit status ssh uses for its own errors.
+const sshFailureStatus = 255
+
+// summarize prints, on stderr, how many Hosts succeeded and a line for each
+// that did not and why, and returns the exit code: 0 when every Result
+// succeeded, 6 when any did not.
+func (a *app) summarize(results []runner.Result) int {
+	var failed []string
+	for _, r := range results {
+		if r.Kind != runner.Succeeded {
+			failed = append(failed, r.Label+": "+why(r))
+		}
+	}
+	noun := "Hosts"
+	if len(results) == 1 {
+		noun = "Host"
+	}
+	fmt.Fprintf(a.err, "hh: %d %s, %d succeeded\n", len(results), noun, len(results)-len(failed))
+	for _, l := range failed {
+		fmt.Fprintln(a.err, l)
+	}
+	if len(failed) > 0 {
 		return ExitExecFailed
 	}
 	return ExitOK
+}
+
+// why says in a few words why a Host's Result is not success.
+func why(r runner.Result) string {
+	switch {
+	case r.Kind == runner.Unreachable && r.Reason != "":
+		return "unreachable: " + r.Reason
+	case r.Kind == runner.Unreachable:
+		return "unreachable"
+	case r.Reason != "":
+		return r.Reason // ended by a signal
+	}
+	return fmt.Sprintf("exited %d", r.Status)
 }
 
 // printLine is line mode: each line a Host printed becomes "[label] line" on

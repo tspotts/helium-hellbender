@@ -6,6 +6,7 @@ package runner
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os/exec"
 	"sync"
 )
@@ -14,6 +15,9 @@ import (
 type Job struct {
 	Label string
 	Argv  []string
+	// Unreachable, when set, means the job could not be built: no process is
+	// started, and its Result is Unreachable with this as the Reason.
+	Unreachable error
 }
 
 // Stream is one of a process's two output streams.
@@ -39,13 +43,34 @@ type Options struct {
 	// complete. Calls never overlap, so the handler can write a whole line to a
 	// shared writer without a lock of its own. Nothing is truncated.
 	OnLine func(Line)
+	// UnreachableStatus is an exit status that means the job could not do its
+	// work at all rather than that its command failed; a process that exits with
+	// it has the Result Unreachable. ssh uses 255 for its own failures. Zero
+	// means no status is special.
+	UnreachableStatus int
 }
+
+// Kind is how a job ended.
+type Kind int
+
+// The ways a job ends.
+const (
+	Succeeded   Kind = iota // the process exited 0
+	Exited                  // the process exited non-zero, or was killed
+	Unreachable             // see Job.Unreachable and Options.UnreachableStatus; or the process could not be started
+)
 
 // Result is how one job ended.
 type Result struct {
 	Label string
-	// Status is the process's exit status.
+	Kind  Kind
+	// Status is the process's exit status; -1 when a signal ended it.
 	Status int
+	// Reason says more where the Kind and Status do not: why a process could not
+	// be started or a job was not built, or the signal that ended a process.
+	Reason string
+	// Stdout and Stderr are everything the job printed, on each stream.
+	Stdout, Stderr []byte
 }
 
 // Run starts every job at once and returns a Result per job, in job order,
@@ -66,29 +91,49 @@ func Run(jobs []Job, opts Options) []Result {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = runOne(j, emit)
+			results[i] = runOne(j, opts, emit)
 		}()
 	}
 	wg.Wait()
 	return results
 }
 
-func runOne(j Job, emit func(Line)) Result {
+func runOne(j Job, opts Options, emit func(Line)) Result {
 	res := Result{Label: j.Label}
+	if j.Unreachable != nil {
+		res.Kind, res.Reason = Unreachable, j.Unreachable.Error()
+		return res
+	}
+	var out, errOut bytes.Buffer
 	stdout := &lineWriter{emit: func(s string) { emit(Line{j.Label, Stdout, s}) }}
 	stderr := &lineWriter{emit: func(s string) { emit(Line{j.Label, Stderr, s}) }}
 	// With Stdin nil, exec reads from the null device, so a prompt cannot wait
 	// on anything.
 	cmd := exec.Command(j.Argv[0], j.Argv[1:]...)
-	cmd.Stdout, cmd.Stderr = stdout, stderr
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, stdout), io.MultiWriter(&errOut, stderr)
 	err := cmd.Run()
-	// Wait has returned, so no copy is still writing: a last line without a
+	// Run has returned, so no copy is still writing: a last line without a
 	// newline is complete now.
 	stdout.flush()
 	stderr.flush()
+	res.Stdout, res.Stderr = out.Bytes(), errOut.Bytes()
+
 	var ee *exec.ExitError
-	if errors.As(err, &ee) {
+	switch {
+	case err == nil:
+		res.Kind = Succeeded
+	case errors.As(err, &ee):
 		res.Status = ee.ExitCode()
+		res.Kind = Exited
+		if opts.UnreachableStatus != 0 && res.Status == opts.UnreachableStatus {
+			res.Kind = Unreachable
+		}
+		if res.Status < 0 {
+			res.Reason = ee.ProcessState.String()
+		}
+	default:
+		// The process never ran: the program is missing, or could not be started.
+		res.Kind, res.Reason = Unreachable, err.Error()
 	}
 	return res
 }
