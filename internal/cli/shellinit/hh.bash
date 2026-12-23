@@ -1,8 +1,9 @@
 # hh shell integration for bash. Enable it with this line in ~/.bashrc:
 #   eval "$(hh init bash)"
-# It wraps hh so that F3 in the Picker returns to the prompt with
-# "hh search <query>" typed in, ready to edit or run. Everything else about hh
-# is unchanged.
+# It wraps hh so that F3 and F4 in the Picker return to the prompt with
+# "hh search <query>" or "hh exec <query> -- " typed in, ready to edit or run
+# (F4 leaves the Caret after the space, for the Remote command). Everything else
+# about hh is unchanged.
 #
 # Bash has no way to fill the next prompt from a function, so this binds a
 # readline macro to the terminal's "all OK" reply (ESC [ 0 n) and asks the
@@ -24,7 +25,7 @@ hh() {
 	HH_PROMPT_FILE=$f command hh "$@"
 	rc=$?
 	if [[ -s $f ]]; then
-		line=$(<"$f")
+		line=$(<"$f") # strips only newlines, so F4's space after -- stays
 		line=${line//\\/\\\\}
 		line=${line//\"/\\\"}
 		bind "\"\\e[0n\": \"$line\""

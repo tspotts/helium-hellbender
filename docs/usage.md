@@ -106,7 +106,9 @@ eval "$(hh init bash)"   # ~/.bashrc
 
 Open `hh`, narrow the Hosts down, then press F3. The Picker closes and your prompt comes back with `hh search devdbfailover` typed in, ready to edit or run. The terms are quoted for the shell where they need it, so `!staging` arrives as `'!staging'`.
 
-A program cannot type into its parent shell's prompt, so `hh init` prints a small `hh` shell function that runs the real `hh`, then puts the line on the prompt. The function tells `hh` where to leave the line in `$HH_PROMPT_FILE`. Without it, F3 prints the line to stdout, a note about `hh init` to stderr, and exits 0. F3 does nothing while the query is empty, and only the query is handed over: a `user@` prefix, `--addr` and ssh arguments are dropped.
+F4 does the same for `hh exec`: the prompt comes back with `hh exec devdbfailover -- ` typed in and the caret after the space, so you only type the Remote command. Add `--dry-run` before the `--` to see the ssh lines first.
+
+A program cannot type into its parent shell's prompt, so `hh init` prints a small `hh` shell function that runs the real `hh`, then puts the line on the prompt. The function tells `hh` where to leave the line in `$HH_PROMPT_FILE`. Without it, F3 and F4 print the line to stdout, a note about `hh init` to stderr, and exit 0. They do nothing while the query is empty, and only the query is handed over: a `user@` prefix, `--addr` and ssh arguments are dropped.
 
 - zsh puts the line on the prompt with `print -rz`.
 - bash has no such call, so the function binds a readline macro to the terminal's status reply (`ESC [ 0 n`) and asks for that reply. A terminal that does not answer leaves the prompt empty.
@@ -185,6 +187,7 @@ A Host has a name, aliases, addresses and `sources` (plus `"unaddressed": true` 
 | `?` or F1 | Open the Help box, a list of these keys (`?` only while the query is empty; the last Key hint reads `?: help`, or `F1: help` once you have typed) |
 | Ctrl-T / F2 | Open the [Theme modal](ui.md#theme-modal) |
 | F3 | Close the Picker and hand `hh search <query>` to the shell (needs the [shell integration](#shell-integration) to land on the prompt; otherwise it is printed) |
+| F4 | Close the Picker and hand `hh exec <query> -- ` to the shell, with the caret after the space for the Remote command (same shell integration; otherwise it is printed) |
 | Ctrl-W | Delete the previous term |
 | Ctrl-D | Delete the character under the caret |
 | Ctrl-U / Ctrl-K | Delete to the start / end of the line |

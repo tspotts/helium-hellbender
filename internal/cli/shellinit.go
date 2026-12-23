@@ -39,12 +39,12 @@ func (a *app) cmdInit(args []string) int {
 	return ExitOK
 }
 
-// handOffSearch is what F3 in the Picker does: it gives the shell the command
-// `hh search <query>`. With the shell integration active (promptFileEnv is set)
-// the line goes to that file for the wrapper to put on the prompt; without it
-// the line is printed, so it can be copied.
-func (a *app) handOffSearch(query string) int {
-	line := searchCommandLine(query)
+// handOff is what F3 and F4 in the Picker do: they give the shell one command
+// line (`hh search <query>`, or `hh exec <query> -- ` with a space after the
+// --, where the Caret should land). With the shell integration active
+// (promptFileEnv is set) the line goes to that file for the wrapper to put on
+// the prompt; without it the line is printed, so it can be copied.
+func (a *app) handOff(line string) int {
 	if path := os.Getenv(promptFileEnv); path != "" {
 		if err := os.WriteFile(path, []byte(line+"\n"), 0o600); err != nil {
 			return a.fail(fmt.Errorf("write %s: %w", promptFileEnv, err))
@@ -72,6 +72,19 @@ func searchCommandLine(query string) string {
 		parts = append(parts, shellQuote(t))
 	}
 	return strings.Join(parts, " ")
+}
+
+// execCommandLine is `hh exec` followed by the terms of query, each quoted for
+// a POSIX shell where it needs it, then " -- " with a trailing space: the
+// Remote command is what the user types next. F3's guard for a term that starts
+// with "-" does not apply, because -- starts the Remote command here; hh exec
+// names such a term in a usage error.
+func execCommandLine(query string) string {
+	parts := []string{"hh", "exec"}
+	for _, t := range strings.Fields(query) {
+		parts = append(parts, shellQuote(t))
+	}
+	return strings.Join(parts, " ") + " -- "
 }
 
 // shellSafe is what needs no quoting. "=" is safe except first, where zsh reads

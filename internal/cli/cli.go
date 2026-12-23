@@ -63,8 +63,9 @@ commands:
                              report problems (offline; exit 1 on any problem)
   clear-cache                delete the Cache (the next sync refills it)
   completion <zsh|bash>      print a shell completion script
-  init <zsh|bash>            print the shell integration: F3 in the Picker returns
-                             to the prompt with "hh search <query>" typed in
+  init <zsh|bash>            print the shell integration: F3 and F4 in the Picker
+                             return to the prompt with "hh search <query>" or
+                             "hh exec <query> -- " typed in
   example-config [type]      print the Example config, or with a Source type
                              (inventory, gcp, chef, relbase) one entry to append
   version                    print the build facts (with the Wordmark on a terminal)
