@@ -270,3 +270,32 @@ func TestExecJoinNeverGroupsATimedOutHostWithOneThatFinished(t *testing.T) {
 		t.Errorf("got %+v\nwant exit 6 and stdout:\n%s", r, want)
 	}
 }
+
+// A stream that ends without a newline is not the same as one that ends with
+// one: they are different keys, so they are different groups. The report says
+// which is which, or two groups would read alike.
+func TestExecJoinSaysWhenAStreamEndsWithoutANewline(t *testing.T) {
+	t.Parallel()
+	e, bin, targets := fleetEnv(t, 3)
+	e.scriptSSH(targets[0], sshScript{stdout: "ok\n"})
+	e.scriptSSH(targets[1], sshScript{stdout: "ok"})
+	e.scriptSSH(targets[2], sshScript{stdout: "ok\n", stderr: "oops"})
+	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "true")
+	want := "3 Hosts, 3 distinct Results\n" +
+		"\n" +
+		"web-01.example.internal (1 of 3), exit 0\n" +
+		"  ok\n" +
+		"\n" +
+		"web-02.example.internal (1 of 3), exit 0\n" +
+		"  ok\n" +
+		"  \\ No newline at end of output\n" +
+		"\n" +
+		"web-03.example.internal (1 of 3), exit 0\n" +
+		"  ok\n" +
+		"  stderr:\n" +
+		"  oops\n" +
+		"  \\ No newline at end of output\n"
+	if r.code != 0 || r.stdout != want {
+		t.Errorf("got %+v\nwant stdout:\n%s", r, want)
+	}
+}
