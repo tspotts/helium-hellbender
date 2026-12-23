@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -305,18 +304,24 @@ func TestExecGateErrorNamesWhichOfStdinAndStderrIsNotATerminal(t *testing.T) {
 // that is long): with one Host at a time the peak stays at one.
 func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 	runs := execPromptEnv(t, fleetInv(6), "")
-	var inflight, peak atomic.Int32
+	var mu sync.Mutex
+	var inflight, peak int
 	reached := make(chan struct{})
 	var once sync.Once
 	old := probeSSH
 	probeSSH = func(argv []string) ([]byte, error) {
-		n := inflight.Add(1)
-		defer inflight.Add(-1)
-		for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
-		}
-		if n >= 3 {
+		mu.Lock()
+		inflight++
+		peak = max(peak, inflight)
+		if inflight >= 3 {
 			once.Do(func() { close(reached) })
 		}
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			inflight--
+			mu.Unlock()
+		}()
 		select {
 		case <-reached:
 		case <-time.After(300 * time.Millisecond):
@@ -330,8 +335,8 @@ func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 	if code != 0 || errs != "hh: 6 Hosts, 6 succeeded\n" {
 		t.Errorf("%d %q", code, errs)
 	}
-	if got := peak.Load(); got < 3 {
-		t.Errorf("at most %d probes were in flight at once, want Hosts resolved several at a time", got)
+	if peak < 3 {
+		t.Errorf("at most %d probes were in flight at once, want Hosts resolved several at a time", peak)
 	}
 	if got := runs(); len(got) != 6 {
 		t.Errorf("ssh ran %d times, want 6: %q", len(got), got)
