@@ -6,7 +6,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // The confirmation prompt is the one part of exec that needs a terminal, so
@@ -291,5 +294,46 @@ func TestExecGateErrorNamesWhichOfStdinAndStderrIsNotATerminal(t *testing.T) {
 				t.Errorf("ssh ran with %q", got)
 			}
 		})
+	}
+}
+
+// Resolving a Host can run `ssh -G` (once for its name and once for each alias),
+// and an Exec resolves every Host before it asks or prints anything, so doing it
+// one Host after another leaves hh silent for as long as all the probes take.
+// Hosts are resolved several at a time. The fake probe returns only once three
+// probes are in flight at once, or after 300 ms (goroutines, not processes, so
+// that is long): with one Host at a time the peak stays at one.
+func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
+	runs := execPromptEnv(t, fleetInv(6), "")
+	var inflight, peak atomic.Int32
+	reached := make(chan struct{})
+	var once sync.Once
+	old := probeSSH
+	probeSSH = func(argv []string) ([]byte, error) {
+		n := inflight.Add(1)
+		defer inflight.Add(-1)
+		for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
+		}
+		if n >= 3 {
+			once.Do(func() { close(reached) })
+		}
+		select {
+		case <-reached:
+		case <-time.After(300 * time.Millisecond):
+		}
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSH = old })
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--yes", "--", "uptime")
+	if code != 0 || errs != "hh: 6 Hosts, 6 succeeded\n" {
+		t.Errorf("%d %q", code, errs)
+	}
+	if got := peak.Load(); got < 3 {
+		t.Errorf("at most %d probes were in flight at once, want Hosts resolved several at a time", got)
+	}
+	if got := runs(); len(got) != 6 {
+		t.Errorf("ssh ran %d times, want 6: %q", len(got), got)
 	}
 }
