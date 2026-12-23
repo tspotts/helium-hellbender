@@ -51,14 +51,16 @@ func TestExecJoinGroupsHostsThatPrintTheSame(t *testing.T) {
 }
 
 // Groups come in the order of their first Host in the Host list, not of who
-// finished first or of the output: the odd Host is third, so the group of the
-// other four (whose first Host is first) comes first, and the Hosts of a group
-// keep their Host list order.
+// finished first or of the output: the odd Host is first in the list and the
+// last to finish, so its group comes first and the group of the other four
+// (whose first Host is second) follows. The Hosts of a group keep their Host
+// list order. Finishing order is only how the test makes the two orders differ:
+// the expected report does not depend on it.
 func TestExecJoinPrintsGroupsInTheOrderOfTheirFirstHost(t *testing.T) {
 	t.Parallel()
 	e, bin, targets := fleetEnv(t, 5)
 	for i, target := range targets {
-		if i == 2 {
+		if i == 0 {
 			e.scriptSSH(target, sshScript{stdout: "odd\n", delay: "0.5"}) // the last to finish
 			continue
 		}
@@ -67,11 +69,11 @@ func TestExecJoinPrintsGroupsInTheOrderOfTheirFirstHost(t *testing.T) {
 	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "true")
 	want := "5 Hosts, 2 distinct Results\n" +
 		"\n" +
-		"web-01.example.internal web-02.example.internal web-04.example.internal web-05.example.internal (4 of 5), exit 0\n" +
-		"  even\n" +
+		"web-01.example.internal (1 of 5), exit 0\n" +
+		"  odd\n" +
 		"\n" +
-		"web-03.example.internal (1 of 5), exit 0\n" +
-		"  odd\n"
+		"web-02.example.internal web-03.example.internal web-04.example.internal web-05.example.internal (4 of 5), exit 0\n" +
+		"  even\n"
 	if r.code != 0 || r.stdout != want {
 		t.Errorf("got %+v\nwant stdout:\n%s", r, want)
 	}

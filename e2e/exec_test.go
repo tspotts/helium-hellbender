@@ -518,7 +518,8 @@ func fleetEnv(t *testing.T, n int) (e *env, binDir string, targets []string) {
 // writes a line with one Write. Either alone keeps this passing (on macOS even
 // a long Write to a pipe is not mixed with another's), so it fails only when
 // both are gone; internal/runner's TestOnLineCallsNeverOverlap pins the
-// runner's half.
+// runner's half, and internal/cli's TestPrintLineWritesLabelTextAndNewlineWithOneWrite
+// the other.
 func TestExecLineModeNeverMixesLinesFromConcurrentHosts(t *testing.T) {
 	t.Parallel()
 	const hosts, perStream, width = 20, 30, 5000
