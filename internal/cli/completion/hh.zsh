@@ -36,7 +36,7 @@ _hh() {
 		"") flags=(--config --version --help) ;;
 		sync) flags=(--config) ;;
 		search) flags=(--long --json --config) ;;
-		exec) flags=(--addr --dry-run --max-jobs --option --yes --config) ;;
+		exec) flags=(--addr --dry-run --group --max-jobs --option --yes --config) ;;
 		sources) flags=(--json --config) ;;
 		sample) flags=(--count --host --scope --config) ;;
 		clear-cache | completion | init | config | example-config | version) flags=(--config) ;;
