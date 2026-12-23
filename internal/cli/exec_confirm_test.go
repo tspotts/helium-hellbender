@@ -60,7 +60,8 @@ func execPromptEnv(t *testing.T, inv, input string) (runs func() []string) {
 	}
 	// UNVERIFIED: hand-written fake, not a recording of ssh. It records its argv,
 	// each word in brackets.
-	script := "#!/bin/sh\nfor a in \"$@\"; do printf '[%s]' \"$a\"; done >> '" + log + "'\necho >> '" + log + "'\n"
+	// One write per run, so runs that overlap do not mix their lines.
+	script := "#!/bin/sh\nl=\nfor a in \"$@\"; do l=\"$l[$a]\"; done\necho \"$l\" >> '" + log + "'\n"
 	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
