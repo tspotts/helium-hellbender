@@ -241,6 +241,7 @@ Each tile is as wide as its content needs (badge, rows, Row groups, plus border 
 | `?`, F1 | open the [Help box](#help-box) (`?` only while the Query is empty) |
 | Ctrl-T, F2 | open the [Theme modal](#theme-modal) |
 | F3 | (not while the Query is empty, or the Help box or Theme modal is open) leave the Picker with `hh search <Query>` for the shell: on the prompt with the [shell integration](usage.md#shell-integration), else printed; exit code 0 |
+| F4 | (same conditions as F3) leave the Picker with `hh exec <Query> -- ` for the shell, the Caret after the space; on the prompt with the shell integration, else printed; exit code 0 |
 | Esc, Ctrl-C | cancel: "no host chosen", exit code 1 |
 
 ## Help box
