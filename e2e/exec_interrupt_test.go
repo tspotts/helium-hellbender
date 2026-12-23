@@ -253,6 +253,8 @@ func TestExecInterruptStopsTheRunAndLeavesNothingRunning(t *testing.T) {
 		sig  syscall.Signal
 	}{
 		{"SIGINT", syscall.SIGINT},
+		{"SIGTERM", syscall.SIGTERM},
+		{"SIGHUP", syscall.SIGHUP},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
