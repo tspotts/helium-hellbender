@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/runner"
@@ -29,6 +30,7 @@ func (a *app) cmdExec(args []string) int {
 	var addr string
 	dryRun, yes := false, false
 	maxJobs := defaultMaxJobs
+	var timeout time.Duration // zero: no bound on a Host's run
 	for i := 0; i < len(before); i++ {
 		switch arg := before[i]; arg {
 		case "--dry-run":
@@ -52,6 +54,20 @@ func (a *app) cmdExec(args []string) int {
 				return a.usage(fmt.Sprintf("exec: %s needs a number of at least 1, got %q", arg, value))
 			}
 			maxJobs = n
+			i++
+		case "--timeout":
+			value, err := flagValue(before, i)
+			if err != nil {
+				return a.usage(err.Error())
+			}
+			d, err := time.ParseDuration(value)
+			switch {
+			case err != nil:
+				return a.usage(fmt.Sprintf("exec: --timeout needs a duration such as 30s or 2m, got %q", value))
+			case d <= 0:
+				return a.usage(fmt.Sprintf("exec: --timeout needs a duration above zero, got %q", value))
+			}
+			timeout = d
 			i++
 		case "--addr":
 			value, err := flagValue(before, i)
@@ -132,8 +148,9 @@ func (a *app) cmdExec(args []string) int {
 	}
 
 	results := runner.Run(jobs, runner.Options{
-		Limit:  maxJobs,
-		OnLine: a.printLine,
+		Limit:   maxJobs,
+		Timeout: timeout,
+		OnLine:  a.printLine,
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.
 		UnreachableStatus: sshFailureStatus,
