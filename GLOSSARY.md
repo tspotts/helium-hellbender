@@ -316,7 +316,7 @@ The line `unknown filter key "x" (did you mean "y"?)` shown when a Filter term's
 _Avoid_: Typo warning, error
 
 **Key hints**:
-The last line of the Picker, listing the keys to choose a Host (Connect) and to cancel.
+The last line of the Picker, listing the keys to choose a Host (Connect) and to cancel, and, over a non-empty Query, F3 and F4.
 _Avoid_: Status bar, help line, shortcuts
 
 **Performance Baseline**:

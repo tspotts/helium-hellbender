@@ -246,7 +246,7 @@ Each tile is as wide as its content needs (badge, rows, Row groups, plus border 
 
 ## Help box
 
-`?` (while the Query is empty) or F1 opens the Help box over the Picker: a centred box titled "Keyboard shortcuts", listing the keys in four groups (Choose, Move, Complete, Edit the Query); F3 and F4 are in Choose as "leave with an hh search line" and "leave with an hh exec line". It takes two columns when the terminal is wide enough and is cut to the lines that fit when it is short. The last Key hint reads `?: help` while the Query is empty and `F1: help` once something is typed, because `?` then goes into the Query; it is hidden while the Completion box is open. The Key hints do not list F3 or F4; the Help box is where to find them. Esc, Ctrl-C, F1, `?` or `q` closes the box, and every other key does nothing while it is open.
+`?` (while the Query is empty) or F1 opens the Help box over the Picker: a centred box titled "Keyboard shortcuts", listing the keys in four groups (Choose, Move, Complete, Edit the Query); F3 and F4 are in Choose as "leave with an hh search line" and "leave with an hh exec line". It takes two columns when the terminal is wide enough and is cut to the lines that fit when it is short. The last Key hint reads `?: help` while the Query is empty and `F1: help` once something is typed, because `?` then goes into the Query; it is hidden while the Completion box is open. The Key hints list `F3: search  F4: exec` once the Query is not empty (the keys do nothing before), just before the help hint. Esc, Ctrl-C, F1, `?` or `q` closes the box, and every other key does nothing while it is open.
 
 ## Theme modal
 

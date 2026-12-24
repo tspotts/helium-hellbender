@@ -30,7 +30,7 @@
   ␛[1;4;4mr␛[m␛[1;4;4me␛[m␛[1;4;4ml␛[m␛[1;4;4mb␛[m␛[1;4;4ma␛[m␛[1;4;4ms␛[m␛[1;4;4me␛[m-025.prod.example.com ␛[2m│␛[m 
   ␛[1;4;4mr␛[m␛[1;4;4me␛[m␛[1;4;4ml␛[m␛[1;4;4mb␛[m␛[1;4;4ma␛[m␛[1;4;4ms␛[m␛[1;4;4me␛[m-026.prod.example.com ␛[2m│␛[m 
   ␛[1;4;4mr␛[m␛[1;4;4me␛[m␛[1;4;4ml␛[m␛[1;4;4mb␛[m␛[1;4;4ma␛[m␛[1;4;4ms␛[m␛[1;4;4me␛[m-027.prod.example.com ␛[2m│␛[m 
-␛[2menter: connect  esc: cancel  F1: help␛[m
+␛[2menter: connect  esc: cancel  F3: search  F4: exec  F1: help␛[m
 
 == mixed phase 0 120x30 ==
 ␛[1;38;2;199;146;234m❯ ␛[mname:db source:gcp 
@@ -50,7 +50,7 @@
                              ␛[2m│␛[m ␛[38;2;66;133;244m│␛[m ␛[38;2;85;85;85m│␛[m ␛[2mcluster␛[m db   ␛[38;2;85;85;85m│␛[m        ␛[38;2;66;133;244m│␛[m ␛[38;2;241;139;33m│␛[m                     ␛[38;2;241;139;33m│␛[m ␛[38;2;107;107;107m│␛[m                 ␛[38;2;107;107;107m│␛[m
                              ␛[2m│␛[m ␛[38;2;66;133;244m│␛[m ␛[38;2;85;85;85m╰──────────────╯␛[m        ␛[38;2;66;133;244m│␛[m ␛[38;2;241;139;33m│␛[m                     ␛[38;2;241;139;33m│␛[m ␛[38;2;107;107;107m│␛[m                 ␛[38;2;107;107;107m│␛[m
                              ␛[2m│␛[m ␛[38;2;66;133;244m╰─────────────────────────╯␛[m ␛[38;2;241;139;33m╰─────────────────────╯␛[m ␛[38;2;107;107;107m╰─────────────────╯␛[m
-␛[2menter: connect  esc: cancel  F1: help␛[m
+␛[2menter: connect  esc: cancel  F3: search  F4: exec  F1: help␛[m
 
 == reporter caret on 120x30 ==
 ␛[1;38;2;199;146;234m❯ ␛[mrelbase␛[7m ␛[m
@@ -82,5 +82,5 @@
   ␛[1;4;4mr␛[m␛[1;4;4me␛[m␛[1;4;4ml␛[m␛[1;4;4mb␛[m␛[1;4;4ma␛[m␛[1;4;4ms␛[m␛[1;4;4me␛[m-025.prod.example.com ␛[2m│␛[m 
   ␛[1;4;4mr␛[m␛[1;4;4me␛[m␛[1;4;4ml␛[m␛[1;4;4mb␛[m␛[1;4;4ma␛[m␛[1;4;4ms␛[m␛[1;4;4me␛[m-026.prod.example.com ␛[2m│␛[m 
   ␛[1;4;4mr␛[m␛[1;4;4me␛[m␛[1;4;4ml␛[m␛[1;4;4mb␛[m␛[1;4;4ma␛[m␛[1;4;4ms␛[m␛[1;4;4me␛[m-027.prod.example.com ␛[2m│␛[m 
-␛[2menter: connect  esc: cancel  F1: help␛[m
+␛[2menter: connect  esc: cancel  F3: search  F4: exec  F1: help␛[m
 
