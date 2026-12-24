@@ -67,10 +67,10 @@ func TestExecJoinKeepsTwoHostsWithOneNameApart(t *testing.T) {
 		"  1  █████       exit 0  from 192.0.2.11 (+199 lines)\n" +
 		"  1  █████       exit 0  from 192.0.2.12 (+199 lines)\n" +
 		"\n" +
-		"web-01 (1 of 2), exit 0\n" +
+		"web-01#1 (1 of 2), exit 0\n" +
 		strings.Repeat("  from 192.0.2.11\n", 200) +
 		"\n" +
-		"web-01 (1 of 2), exit 0\n" +
+		"web-01#2 (1 of 2), exit 0\n" +
 		strings.Repeat("  from 192.0.2.12\n", 200)
 	if out != want {
 		t.Errorf("stdout:\n%.400s\nwant:\n%.400s", out, want)
@@ -89,7 +89,7 @@ func TestExecGroupKeepsTwoHostsWithOneNameApart(t *testing.T) {
 	headings, target := 0, ""
 	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
 		switch {
-		case line == "==> web-01 <==":
+		case strings.HasPrefix(line, "==> web-01#") && strings.HasSuffix(line, " <=="):
 			headings++
 			target = ""
 		case target == "":
@@ -100,5 +100,19 @@ func TestExecGroupKeepsTwoHostsWithOneNameApart(t *testing.T) {
 	}
 	if headings < 2 {
 		t.Errorf("%d heading(s), want one at least for each of the two Hosts", headings)
+	}
+}
+
+// In line mode the label in front of a line says which of the two Hosts wrote it.
+func TestExecLineModeTellsTwoHostsWithOneNameApart(t *testing.T) {
+	sameNameEnv(t)
+	code, out, errs := connectWith("exec", "web-01", "--", "uname")
+	if code != 0 {
+		t.Fatalf("%d %q", code, errs)
+	}
+	for _, want := range []string{"[web-01#1] from 192.0.2.1", "[web-01#2] from 192.0.2.1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks %q: %.300s", want, out)
+		}
 	}
 }

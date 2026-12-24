@@ -62,3 +62,7 @@ func trimLabels(names []string) []string {
 	}
 	return shown
 }
+
+// tellApart is labels with "#k" added to each label that more than one Host has.
+// (A stub: the next commit makes it do that.)
+func tellApart(labels []string) []string { return slices.Clone(labels) }

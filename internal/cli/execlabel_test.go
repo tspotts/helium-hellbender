@@ -163,3 +163,34 @@ func TestTrimLabelsAreUniqueAndStartOfTheName(t *testing.T) {
 		}
 	}
 }
+
+// Two Hosts can have one name, and a label that names two Hosts tells the reader
+// nothing in the summary or the header of a Joined group: such a label gets
+// "#k", k counting from 1 in the order of the Hosts. A label no other Host has
+// is left as it is.
+func TestTellApart(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		labels []string
+		want   []string
+	}{
+		{"no duplicate", []string{"web-01", "web-02"}, []string{"web-01", "web-02"}},
+		{"a pair", []string{"web-01", "web-01"}, []string{"web-01#1", "web-01#2"}},
+		{"a pair among others", []string{"db", "web-01", "app", "web-01"}, []string{"db", "web-01#1", "app", "web-01#2"}},
+		{"three", []string{"a", "a", "a"}, []string{"a#1", "a#2", "a#3"}},
+		{"two pairs", []string{"a", "b", "a", "b"}, []string{"a#1", "b#1", "a#2", "b#2"}},
+		{"none", nil, []string{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := slices.Clone(c.labels)
+			got := tellApart(in)
+			if !slices.Equal(got, c.want) {
+				t.Errorf("tellApart(%q) = %q, want %q", c.labels, got, c.want)
+			}
+			if !slices.Equal(in, c.labels) {
+				t.Errorf("tellApart changed its argument: %q", in)
+			}
+		})
+	}
+}

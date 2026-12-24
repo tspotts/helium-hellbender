@@ -80,6 +80,17 @@ func TestWriteColumnsFillsDownThenAcrossWithoutTrailingSpaces(t *testing.T) {
 	}
 }
 
+// A wide character takes two columns of the terminal, so a name with some is as
+// wide as its cells, and the columns are as wide as the widest name.
+func TestWriteColumnsCountsWideCharactersAsTwoColumns(t *testing.T) {
+	labels := []string{"日本", "ab", "cd"}
+	var b strings.Builder
+	writeColumns(&b, labels, labels, 80)
+	if want := "日本  ab    cd\n"; b.String() != want {
+		t.Errorf("writeColumns = %q, want %q", b.String(), want)
+	}
+}
+
 // capOf is a capture of a stream that was written s.
 func capOf(s string) *capture {
 	c := &capture{}
@@ -164,6 +175,8 @@ func TestPreviewIsTheFirstLineCutToTheRoom(t *testing.T) {
 		{"a tab is a blank", groupOf(1, "a\tb\n"), 40, "a b"},
 		{"an escape is a blank", groupOf(1, "a\x1b[31mb\n"), 40, "a [31mb"},
 		{"characters, not bytes", groupOf(1, "ééééééééééééé\n"), 10, "ééééééééé…"},
+		{"wide characters take two columns", groupOf(1, "日本語日本語日本語\n"), 10, "日本語日…"},
+		{"wide characters that fit are not cut", groupOf(1, "日本語\n"), 10, "日本語"},
 		{"a cut display says more than it kept", big, 60, fmt.Sprintf("0123456789abcdef (+%d or more lines)", 8192/17-1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
