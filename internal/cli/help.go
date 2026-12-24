@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/tspotts/helium-hellbender/internal/buildinfo"
 )
@@ -26,8 +28,85 @@ func (a *app) cmdHelp(rest []string, info buildinfo.Info) int {
 	if len(rest) > 0 && rest[0] == "exec" {
 		page = execHelp
 	}
-	fmt.Fprint(a.out, info.Banner()+"\n"+page)
+	k := newInk(a.out)
+	var b strings.Builder
+	for _, r := range info.BannerRows() {
+		b.WriteString(k.paint(magenta, r.Art) + r.Gap + k.paint(dim, r.Text) + "\n")
+	}
+	fmt.Fprint(a.out, b.String()+"\n"+paintHelp(k, page))
 	return ExitOK
+}
+
+// The help is coloured in two tones, by its structure and not by what its words
+// mean: a heading is bold yellow; what you pick from a list (a flag, a command,
+// an environment variable, the 0 of the exit codes) is green, and any other exit
+// code red; what you run or open (a usage
+// line, an example's command, a line under MORE that names a command or a URL) is
+// cyan; the words inside a sentence that you could type or find (a flag, a
+// command, a path, a quoted value) are blue, marked with { } in the text; the
+// banner's art is magenta and the text beside it dim (cmdHelp). A page
+// with the zero ink comes out as it went in.
+
+var helpHeadingRE = regexp.MustCompile(`^([A-Z][A-Z ]*[A-Z]:)(.*)$`)
+
+// paintHelp is page with the colour of k added.
+func paintHelp(k ink, page string) string {
+	rows := strings.Split(page, "\n")
+	section := ""
+	for i, l := range rows {
+		if m := helpHeadingRE.FindStringSubmatch(l); m != nil {
+			section = strings.TrimSuffix(m[1], ":")
+			rows[i] = k.paint(yellowBold, m[1]) + m[2]
+			continue
+		}
+		trimmed := strings.TrimSpace(l)
+		switch {
+		case section == "USAGE" && strings.HasPrefix(l, "    hh "),
+			section == "EXAMPLES" && strings.HasPrefix(l, "      "),
+			section == "MORE" && (strings.HasPrefix(trimmed, "Run hh ") || strings.HasPrefix(trimmed, "https://")):
+			rows[i] = k.paint(cyan, l)
+		case isHelpTable(section) && len(l) > 2 && l[:2] == "  " && l[2] != ' ':
+			rows[i] = paintTableRow(k, l, section)
+		}
+	}
+	return helpSpanRE.ReplaceAllStringFunc(strings.Join(rows, "\n"), func(m string) string {
+		return k.paint(blue, m[1:len(m)-1])
+	})
+}
+
+// helpSpanRE is a span of a sentence that is coloured blue: the words you could
+// type or find, written between { and } in the help text, which no page uses
+// otherwise. The marks go whether or not there is colour.
+var helpSpanRE = regexp.MustCompile(`\{[^{}\n]*\}`)
+
+// isHelpTable is whether a section lists entries, each with a description in a
+// column: the commands, every table of options, the environment, the exit codes.
+func isHelpTable(section string) bool {
+	return section == "COMMANDS" || section == "ENVIRONMENT" || section == "EXIT CODES" ||
+		strings.HasSuffix(section, "OPTIONS")
+}
+
+// paintTableRow paints the entry at the start of a row of a table green, and
+// leaves the gap and the description plain. An entry runs to the first two
+// spaces, or to the end of a row that has no description (a spec too long for
+// the column). Of "-h, --help" the short and the long flag are each green, and
+// the comma between them is not, in a table of options. In the exit codes 0 is
+// green and every other code is red, as a Result is in hh exec.
+func paintTableRow(k ink, l, section string) string {
+	end := strings.Index(l[2:], "  ")
+	if end < 0 {
+		end = len(l)
+	} else {
+		end += 2
+	}
+	entry, rest := l[2:end], l[end:]
+	if section == "EXIT CODES" && entry != "0" {
+		return "  " + k.paint(red, entry) + rest
+	}
+	if short, long, ok := strings.Cut(entry, ", "); ok && strings.HasSuffix(section, "OPTIONS") {
+		return "  " + k.paint(green, short) + ", " + k.paint(green, long) + rest
+	}
+	return "  " + k.paint(green, entry) + rest
 }
 
 const overviewHelp = `Find Hosts across your Sources, then connect to one or run a command on many.
@@ -40,12 +119,12 @@ COMMANDS:
   [connect] [query]          Connect to the matching Host; with several, pick
                              one in the Picker. The default command.
   search [--long | --json] [query]
-                             Print the matching FQDNs, one to a line. --long
-                             adds the address and Sources; --json is for
+                             Print the matching FQDNs, one to a line. {--long}
+                             adds the address and Sources; {--json} is for
                              programs. Never connects.
   exec <terms...> -- <remote command...>
                              Run a command on every matching Host. For its
-                             options, see "hh exec --help".
+                             options, see {"hh exec --help"}.
   sync [source...]           Pull Sources into the Cache.
   sources [--json]           Show each Source and Scope: last sync, stale,
                              errors.
@@ -85,8 +164,8 @@ EXAMPLES:
 
 OPTIONS:
   -h, --help                 Print this message and exit.
-  --config <file>            Config file, defaults to ~/.config/hh/config.toml
-                             (or $HH_CONFIG).
+  --config <file>            Config file, defaults to {~/.config/hh/config.toml}
+                             (or {$HH_CONFIG}).
   --version                  Print the one-line version and exit.
 
 SETTING OPTIONS: (each replaces its [settings] key for one run)
@@ -130,12 +209,12 @@ const execHelp = `Run a command on every Host a Query matches, with the system s
 USAGE:
     hh exec [options] <terms...> -- <remote command...>
 
-    The terms are a Query, as in hh search; user@ on the first one connects as
-    that user. The remote command is every word after the first --, each one
-    an argument to ssh. Options go before the --.
+    The terms are a Query, as in {hh search}; {user@} on the first one connects as
+    that user. The remote command is every word after the first {--}, each one
+    an argument to ssh. Options go before the {--}.
 
 EXAMPLES:
-    Run uname -r on every Host matching web, and print each line a Host
+    Run {uname -r} on every Host matching web, and print each line a Host
     prints with the Host's name in front.
 
       hh exec web -- uname -r
@@ -160,14 +239,14 @@ EXAMPLES:
       hh exec --dry-run web -- uptime
 
 OPTIONS:
-  -a, --anonymous            Hide the "[host] " prefix, defaults to false.
-                             Not with --group or --join.
-  -g, --group                Group output under a "==> host <==" heading
+  -a, --anonymous            Hide the {"[host] "} prefix, defaults to false.
+                             Not with {--group} or {--join}.
+  -g, --group                Group output under a {"==> host <=="} heading
                              shown when output switches Host.
   -h, --help                 Print this message and exit.
   -j, --join                 Print one report once every Host has ended,
                              grouping the Hosts that ended alike (same exit
-                             status, stdout and stderr). Not with --group.
+                             status, stdout and stderr). Not with {--group}.
   -m, --max-jobs <num>       Max Hosts to run at once, defaults to 50.
   -t, --trim                 Show each Host as the shortest dot-separated
                              prefix of its name that no other Host in the
@@ -175,8 +254,8 @@ OPTIONS:
   --addr <kind|address>      Address to reach each Host at: internal,
                              external or name; or one literal address, for
                              a Query that matches one Host.
-  --config <file>            Config file, defaults to ~/.config/hh/config.toml
-                             (or $HH_CONFIG).
+  --config <file>            Config file, defaults to {~/.config/hh/config.toml}
+                             (or {$HH_CONFIG}).
   --dry-run                  Print each ssh line and run nothing.
   --timeout <dur>            End a Host still running after dur (30s, 2m),
                              defaults to off.
@@ -188,13 +267,13 @@ JOIN OPTIONS: (with --join)
                              terminal too (it is columns there).
 
 SSH OPTIONS: (passed to ssh)
-  -o, --option <key=val>     An ssh option, as -o key=val. May be repeated.
-  -q, --quiet                Run ssh in quiet mode: no "Permanently added"
+  -o, --option <key=val>     An ssh option, as {-o key=val}. May be repeated.
+  -q, --quiet                Run ssh in quiet mode: no {"Permanently added"}
                              warnings, but no error text either.
 
 ENVIRONMENT: (output is coloured on a terminal)
   NO_COLOR                   Any value that is not empty turns colour off.
-  CLICOLOR_FORCE=1           Keep colour through a pipe, as in | less -R.
+  CLICOLOR_FORCE=1           Keep colour through a pipe, as in | {less -R}.
 
 EXIT CODES:
   0    Every Host succeeded.
@@ -205,7 +284,7 @@ EXIT CODES:
   130  Interrupted.
 
 MORE:
-    The Setting options of hh --help work here too.
+    The Setting options of {hh --help} work here too.
     Documentation:
       ` + buildinfo.Repo + `/blob/main/docs/usage.md#exec
 `

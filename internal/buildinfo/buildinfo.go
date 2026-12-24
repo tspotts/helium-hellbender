@@ -90,11 +90,16 @@ func (i Info) Line() string {
 // bannerGap is the number of columns between the art and the text beside it.
 const bannerGap = 2
 
-// Banner heads the help pages, as sshp's help is headed: the Wordmark's art with
-// the name and version, where the source is, when it was built and the licence
-// beside it, in one column. The first row of the art has no text, so the title
-// sits on the second. It ends with one newline.
-func (i Info) Banner() string {
+// BannerRow is one line of the Banner in three parts, so a caller can colour the
+// art and the text apart. Gap is the spaces between them, and is empty on a row
+// with no text.
+type BannerRow struct{ Art, Gap, Text string }
+
+// BannerRows are the rows of the Banner: the Wordmark's art with the name and
+// version, where the source is, when it was built and the licence beside it, in
+// one column. The first row of the art has no text, so the title sits on the
+// second.
+func (i Info) BannerRows() []BannerRow {
 	about := []string{"", Name + " (v" + strings.TrimPrefix(i.Version, "v") + ")", "Source: " + Repo}
 	if i.Date != "" {
 		about = append(about, "Built: "+i.Date)
@@ -105,13 +110,23 @@ func (i Info) Banner() string {
 	for _, row := range rows {
 		width = max(width, len(row))
 	}
-	var b strings.Builder
+	out := make([]BannerRow, len(rows))
 	for n, row := range rows {
-		line := row
+		out[n] = BannerRow{Art: row}
 		if n < len(about) && about[n] != "" {
-			line = row + strings.Repeat(" ", width+bannerGap-len(row)) + about[n]
+			out[n].Gap = strings.Repeat(" ", width+bannerGap-len(row))
+			out[n].Text = about[n]
 		}
-		b.WriteString(line + "\n")
+	}
+	return out
+}
+
+// Banner heads the help pages, as sshp's help is headed: the BannerRows, each
+// on a line. It ends with one newline.
+func (i Info) Banner() string {
+	var b strings.Builder
+	for _, r := range i.BannerRows() {
+		b.WriteString(r.Art + r.Gap + r.Text + "\n")
 	}
 	return b.String()
 }
