@@ -310,3 +310,28 @@ func TestRunSSHUntilStopsTheChildrenOfAProbe(t *testing.T) {
 		t.Error("the probe's child is still running after the probe was stopped")
 	}
 }
+
+// The name is masked in the values only, and a value both probes share is
+// compared as it is: a Host named like a keyword (port, user) or like a literal
+// value of a Host * block (User web, for Host web) is not a block of its own.
+func TestProbeIgnoresAHostNamedLikeAKeywordOrASharedValue(t *testing.T) {
+	for _, c := range []struct{ host, config string }{
+		{"port", "Host *\n  User alice\n"},
+		{"user", "Host *\n  User bob\n"},
+		{"web", "Host *\n  User web\n"},
+		{"web", "Host *\n  IdentityFile /keys/web.pem\n  IdentityFile ~/.ssh/id_%h\n"},
+	} {
+		m, err := probeSSHConfig(scratchSSH(t, c.config), c.host, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.matched {
+			t.Errorf("Host %q with %q was taken for a block of its own", c.host, c.config)
+		}
+	}
+	// A block of the Host's own is still found.
+	m, err := probeSSHConfig(scratchSSH(t, "Host port\n  User alice\n"), "port", "", nil)
+	if err != nil || !m.matched {
+		t.Errorf("a block for port is not found: %v %v", m, err)
+	}
+}

@@ -136,7 +136,7 @@ func fakeProbe(t *testing.T, matchName string) *[]string {
 	t.Helper()
 	var mu sync.Mutex
 	var probed []string
-	old := probeSSH
+	old, oldUntil := probeSSH, probeSSHUntil
 	probeSSH = func(argv []string) ([]byte, error) {
 		// UNVERIFIED: guessed shape (a short `ssh -G` output)
 		// argv is ssh -G ... <name>; the name is the last non-passthrough arg.
@@ -149,7 +149,11 @@ func fakeProbe(t *testing.T, matchName string) *[]string {
 		}
 		return []byte("hostname " + name + "\n"), nil
 	}
-	t.Cleanup(func() { probeSSH = old })
+	// An Exec probes through probeSSHUntil: both hooks answer, and both are put
+	// back, so that no test runs the ssh that is installed.
+	fake := probeSSH
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) { return fake(argv) }
+	t.Cleanup(func() { probeSSH, probeSSHUntil = old, oldUntil })
 	return &probed
 }
 

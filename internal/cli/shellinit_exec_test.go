@@ -202,3 +202,27 @@ db-01.example.internal ansible_host=192.0.2.21
 		}
 	}
 }
+
+// hh exec reads user@ on its first Term as the ssh user and searches the rest
+// (as Connect does), but the Picker searches the Term as typed: "alice@x.internal"
+// can match Hosts by an attribute that holds an address like that. A line that
+// ran the Query "x.internal" as alice would run on other Hosts than the Picker
+// showed, so F4 hands nothing over for such a first Term. Only the first Term
+// is read that way.
+func TestExecCommandLineRefusesAFirstTermThatReadsAsUserAtQuery(t *testing.T) {
+	for _, query := range []string{"alice@example.internal", "alice@example.internal web"} {
+		line, err := execCommandLine(query)
+		if err == nil || line != "" {
+			t.Errorf("execCommandLine(%q) = %q, %v, want an error and no line", query, line, err)
+			continue
+		}
+		if !strings.Contains(err.Error(), "alice@example.internal") {
+			t.Errorf("execCommandLine(%q) error %q does not name the Term", query, err)
+		}
+	}
+	for _, query := range []string{"web alice@example.internal", "owner:alice@example.internal", "@web"} {
+		if line, err := execCommandLine(query); err != nil || !strings.HasPrefix(line, "hh exec ") {
+			t.Errorf("execCommandLine(%q) = %q, %v, want a line", query, line, err)
+		}
+	}
+}

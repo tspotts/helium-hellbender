@@ -2,10 +2,16 @@ package cli
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/tspotts/helium-hellbender/internal/cache"
+	"github.com/tspotts/helium-hellbender/internal/config"
+	"github.com/tspotts/helium-hellbender/internal/syncer"
 )
 
 type failingWriter struct{}
@@ -165,5 +171,75 @@ func TestTheFirstSignalAfterAClosedStreamDoesNotKill(t *testing.T) {
 	case <-s.kill:
 	case <-time.After(2 * time.Second):
 		t.Fatal("the second signal did not kill")
+	}
+}
+
+// A signal that arrives after the run's own exit code was settled (while the
+// summary or a dry run's lines are written) still makes the run interrupted.
+func TestExitCodeIsInterruptedWheneverASignalCame(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		signaled, closed bool
+		code, want       int
+	}{
+		{"signal after a clean run", true, false, ExitOK, ExitInterrupted},
+		{"signal after failed Hosts", true, false, ExitExecFailed, ExitInterrupted},
+		{"signal and a closed stream", true, true, ExitError, ExitInterrupted},
+		{"closed stream alone", false, true, ExitOK, ExitError},
+		{"no signal, no closed stream", false, false, ExitExecFailed, ExitExecFailed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newExecStop()
+			s.signaled.Store(c.signaled)
+			if c.closed {
+				name := "stdout"
+				s.gone.Store(&name)
+			}
+			if got := s.exitCode(c.code); got != c.want {
+				t.Errorf("exitCode(%d) = %d, want %d", c.code, got, c.want)
+			}
+		})
+	}
+}
+
+// With an empty Cache the Exec syncs before it can resolve a Host, and that
+// can take long. The signals are consumed by the Exec, so it has to end the
+// wait itself: the first Ctrl-C ends hh with 130 although the sync goes on.
+func TestASignalEndsTheInitialSyncOfAnExec(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
+	invPath := filepath.Join(root, "inv.ini")
+	if err := os.WriteFile(invPath, []byte(execInv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(root, "config.toml")
+	if err := os.WriteFile(cfg, []byte("[settings]\nprobe_ssh_config = false\n"+
+		"[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\""+invPath+"\"]\n"+invT()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HH_CONFIG", cfg)
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	old := syncAll
+	syncAll = func(*config.Config, *cache.Cache, []string, time.Time) ([]syncer.Report, error) {
+		close(entered)
+		<-release
+		return nil, errors.New("released")
+	}
+	t.Cleanup(func() { syncAll = old; close(release) })
+
+	done := make(chan int, 1)
+	go func() { code, _, _ := connectWith("exec", "example", "--", "true"); done <- code }()
+	waitEntered(t, entered)
+	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case code := <-done:
+		if code != ExitInterrupted {
+			t.Errorf("exit = %d, want %d", code, ExitInterrupted)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the Exec was still waiting for the sync 3s after Ctrl-C")
 	}
 }
