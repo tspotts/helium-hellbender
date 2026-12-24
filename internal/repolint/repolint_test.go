@@ -119,3 +119,39 @@ func TestADRsLinkBothWays(t *testing.T) {
 		}
 	}
 }
+
+// readOnlyScripts need no opt-in variable: they change nothing and use no
+// credentials. Any other shell script under scripts/ must refuse to run
+// without HH_LIVE=1 or HH_DEMOS=1 (e2e/smoke_live_test.go and
+// e2e/demo_runner_test.go run the two main ones without it).
+var readOnlyScripts = map[string]bool{
+	"scripts/check-no-internal-names.sh": true,
+	"scripts/release-notes.sh":           true,
+	"scripts/demo/fleet.sh":              true, // sourced by run.sh, which guards
+}
+
+var optInGuard = regexp.MustCompile(`"\$\{HH_(LIVE|DEMOS):-\}" != "1"`)
+
+func TestScriptsRefuseWithoutOptIn(t *testing.T) {
+	err := filepath.WalkDir(filepath.Join(root, "scripts"), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".sh") {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		if readOnlyScripts[rel] {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !optInGuard.Match(b) {
+			t.Errorf("%s: no HH_LIVE/HH_DEMOS opt-in guard; add one or list it in readOnlyScripts", rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

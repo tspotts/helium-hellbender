@@ -22,7 +22,6 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 - Merging is tested for order-independence: the same Observations in any order give the same Hosts (`TestMergeIsIndependentOfObservationOrder`).
 - The lock is tested in `internal/lock` and again through the binary (`e2e/lock_test.go`): a foreground Sync waits for a held lock, a background Sync exits silently.
 - Build behaviour red-green, one slice at a time. Commit the failing test before the implementation so the order is visible in history.
-- Always run tests with `-count=1`. The e2e tests build the binary, and Go's test cache cannot see source changes, so a cached pass can be stale.
 - A test must be able to fail. If removing the behaviour would leave it green, it is a defect.
 - Golden files live in `testdata/golden/` beside the package, one file per case, which may hold several frames. The Picker's are text with ESC written as `␛` so diffs are reviewable (`internal/picker/golden_test.go`); `internal/characterization` has JSON ones. Each carries a header saying it is generated from our own code, not a recording of an external tool (a `# ...` line in text, a `_note` key in JSON), so the `UNVERIFIED` rule does not apply. Regenerate with the test's `-update` flag (`go test ./internal/picker -run Golden -update`) and review the diff. A change that claims to leave output alone must not touch them.
 
@@ -31,8 +30,7 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 <!-- Adapted from https://bitfieldconsulting.com/posts/crisp-code -->
 <!-- Google Go Style Guide: https://google.github.io/styleguide/go/ (CC BY 3.0), linked, not copied -->
 
-- Follow the [Google Go Style Guide](https://google.github.io/styleguide/go/): the Style Guide and Style Decisions bind, Best Practices is advisory and a review must not flag it. Where it conflicts with a rule in this file, this file wins. It applies to new and changed code; do not rewrite existing code to match it. `just lint` checks `gofmt` and the linters in `.golangci.yml` (`revive`, `staticcheck`, `errorlint`, `nakedret`); a finding is a defect to fix, not to suppress.
-- A `//nolint` comment names the linter and gives a reason. Do not add one for a linter that is off (`errcheck` is).
+- Follow the [Google Go Style Guide](https://google.github.io/styleguide/go/): the Style Guide and Style Decisions bind, Best Practices is advisory and a review must not flag it. Where it conflicts with a rule in this file, this file wins. It applies to new and changed code; do not rewrite existing code to match it. `just lint` checks `gofmt` and the linters in `.golangci.yml`; a finding is a defect to fix, not to suppress.
 - Overrides and exceptions:
   - Extract a helper at the third caller, not earlier (see below).
   - `internal/model` keeps its name, though the guide lists `model` as a package name to avoid.
@@ -45,12 +43,11 @@ Rules `/code-review` checks the Standards axis against. Domain words come from `
 
 ## Structure
 
-- One registry per concern. Adding a Source type touches each concern's registry once, and a second `switch` on `src.Type` is a defect. The sanctioned places are `adapters` (`internal/syncer/adapter.go`, fetching), `typedKeys` (`internal/config`, which keys belong to which type), `SourceTypes` (`internal/config`, the Example config), `tileOrder` (`internal/merge`, Tile order) and the colour table (`internal/picker/view.go`, the Tile badge tints). The `switch s.Type` in `internal/config/config.go` that validates each type's keys stays.
-- Keep shell scripts under `scripts/` clean under `shellcheck` and make them refuse to run without their opt-in variable (`HH_LIVE=1`, `HH_DEMOS=1`), with a test that they do.
+- One registry per concern. Adding a Source type touches each concern's registry once, and a second `switch` on `src.Type` is a defect (`internal/repolint` fails it). The sanctioned places are `adapters` (`internal/syncer/adapter.go`, fetching), `typedKeys` (`internal/config`, which keys belong to which type), `SourceTypes` (`internal/config`, the Example config), `tileOrder` (`internal/merge`, Tile order) and the colour table (`internal/picker/view.go`, the Tile badge tints). The `switch s.Type` in `internal/config/config.go` that validates each type's keys stays.
 - Do not ship test hooks in the production binary. Environment variables that only tests or profiling use belong behind a build tag: `hhtest` (`HH_GCP_ENDPOINT`, `HH_EXEC_KILL_AFTER` and `HH_EXEC_TERMINAL_WIDTH`), `hhprofile` (`HH_CPUPROFILE`) and `hhperf` (the Performance Baseline test). `just check` vets and lints all three and tests `hhtest` and `hhprofile`; `just perf` runs `hhperf`.
 - A removed config key becomes an unknown-key error, with no migration and no ignored key (ADR 0011).
 
 ## Process
 
 - Run `just check` and `just cross` before pushing. The `pre-push` hook from `just hooks` runs both; CI repeats them on every PR (see `CLAUDE.md`).
-- An ADR in `docs/adr/` starts with a `Status:` line (Accepted, or Superseded by or Amends another ADR), and links the ADRs it changes both ways.
+- ADR format (title, `Status:` line, links both ways) is checked by `internal/repolint`.
