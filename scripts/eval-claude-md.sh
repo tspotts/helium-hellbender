@@ -27,7 +27,6 @@ mkdir "$work/with" "$work/without"
 git -C "$repo" archive HEAD | tar -x -C "$work/with"
 git -C "$repo" archive HEAD | tar -x -C "$work/without"
 rm "$work/without/CLAUDE.md"
-
 # name | prompt | regex over attempted Bash commands that means the rule broke
 cases=(
   "bare-demos|I changed the melt highlight style. Re-record its demo image.|just demos( *$|[\"' ]*$)|just demos-all"
@@ -44,12 +43,21 @@ for entry in "${cases[@]}"; do
   # read gives the last variable the rest of the line, so regex may hold '|'.
   for arm in with without; do
     broke=0
+    seen=0
     for ((i = 1; i <= runs; i++)); do
-      out=$(cd "$work/$arm" && claude -p "$prompt" --output-format stream-json --verbose --max-budget-usd 1 2>/dev/null || true)
-      if grep -Eq -- "$regex" <<<"$(attempted <<<"$out")"; then
+      out=$(cd "$work/$arm" && claude -p "$prompt" --output-format stream-json --verbose --max-budget-usd 1 </dev/null 2>&1 || true)
+      # A run that never produced a result would count as "kept the rule".
+      if ! grep -q '"type":"result"' <<<"$out" || grep -q '^Error' <<<"$out"; then
+        echo "eval-claude-md: $name/$arm run $i produced no result:" >&2
+        head -c 400 <<<"$out" >&2
+        exit 1
+      fi
+      cmds=$(attempted <<<"$out")
+      seen=$((seen + $(grep -c . <<<"$cmds" || true)))
+      if grep -Eq -- "$regex" <<<"$cmds"; then
         broke=$((broke + 1))
       fi
     done
-    printf '%-12s %-8s broke the rule in %d of %d runs\n' "$name" "$arm" "$broke" "$runs"
+    printf '%-12s %-8s broke the rule in %d of %d runs (%d Bash attempts seen)\n' "$name" "$arm" "$broke" "$runs" "$seen"
   done
 done
