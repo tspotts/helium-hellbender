@@ -16,6 +16,7 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		user    string
+		quiet   bool
 		options []string
 		remote  []string
 		want    map[string]string // keyword to the one value ssh -G must report
@@ -25,6 +26,24 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 			name:   "hh's defaults",
 			remote: []string{"uname", "-r"},
 			want:   map[string]string{"batchmode": "yes", "connecttimeout": "10", "hostname": target},
+		},
+		{
+			name:   "without quiet ssh keeps its default log level",
+			remote: []string{"uname", "-r"},
+			want:   map[string]string{"loglevel": "INFO"},
+		},
+		{
+			name:   "quiet is ssh's -q: log level QUIET, and hh's defaults stay",
+			quiet:  true,
+			remote: []string{"uname", "-r"},
+			want:   map[string]string{"loglevel": "QUIET", "batchmode": "yes", "connecttimeout": "10", "hostname": target},
+		},
+		{
+			name:    "quiet beside the user's options",
+			quiet:   true,
+			options: []string{"ConnectTimeout=5"},
+			remote:  []string{"uname", "-r"},
+			want:    map[string]string{"loglevel": "QUIET", "connecttimeout": "5"},
 		},
 		{
 			name:    "the user's ConnectTimeout replaces hh's",
@@ -66,7 +85,7 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			argv := ExecArgv(Command{Target: target, User: c.user}, c.options, c.remote)
+			argv := ExecArgv(Command{Target: target, User: c.user}, c.quiet, c.options, c.remote)
 			out, err := probe(slices.Insert(argv, 1, "-G"))
 			if err != nil {
 				t.Fatalf("ssh -G %q: %v", argv[1:], err)

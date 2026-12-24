@@ -35,7 +35,7 @@ func (a *app) cmdExec(args []string) int {
 	var terms, options []string
 	var addr string
 	var output outputFlags
-	dryRun, trim := false, false
+	dryRun, trim, quiet := false, false, false
 	maxJobs := defaultMaxJobs
 	var timeout time.Duration // zero: no bound on a Host's run
 	for i := 0; i < len(before); i++ {
@@ -44,6 +44,8 @@ func (a *app) cmdExec(args []string) int {
 			dryRun = true
 		case "-t", "--trim":
 			trim = true
+		case "-q", "--quiet":
+			quiet = true
 		case "-a", "--anonymous":
 			output.anonymous = true
 		case "-g", "--group":
@@ -172,7 +174,7 @@ func (a *app) cmdExec(args []string) int {
 				jobs[i] = runner.Job{Label: labels[i], Unreachable: err}
 				return
 			}
-			jobs[i] = runner.Job{Label: labels[i], Argv: connect.ExecArgv(cmd, options, remote)}
+			jobs[i] = runner.Job{Label: labels[i], Argv: connect.ExecArgv(cmd, quiet, options, remote)}
 		}()
 	}
 	resolving.Wait()

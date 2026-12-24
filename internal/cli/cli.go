@@ -48,7 +48,7 @@ commands:
   search [--long | --json] [query]
                              print the matching FQDNs, one to a line; --long
                              adds address and Sources (never connects)
-  exec [-m|--max-jobs N] [-g|--group] [-j|--join] [-t|--trim] [-a|--anonymous] [-o|--option key=val]... [--timeout DUR] [--dry-run] [--addr A] <terms...> -- <remote command...>
+  exec [-m|--max-jobs N] [-g|--group] [-j|--join] [-t|--trim] [-a|--anonymous] [-q|--quiet] [-o|--option key=val]... [--timeout DUR] [--dry-run] [--addr A] <terms...> -- <remote command...>
                              have ssh run the Remote command on every matching Host,
                              N at a time (default 50), and print each line it
                              prints as "[host] line", or with --group under a
@@ -60,7 +60,9 @@ commands:
                              prefix of its name that no other Host in the run
                              shares (an IP address stays whole); --anonymous
                              prints lines with no "[host] " (not with --group
-                             or --join);
+                             or --join); --quiet runs ssh with -q, which hides
+                             its warnings such as "Permanently added ... to
+                             the list of known hosts" (and its error text);
                              --timeout kills a Host still running after
                              DUR (30s, 2m; off by default); --dry-run prints
                              each ssh line and runs nothing

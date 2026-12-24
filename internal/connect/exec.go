@@ -8,8 +8,10 @@ var execDefaults = []string{"BatchMode=yes", "ConnectTimeout=10"}
 
 // ExecArgv is the ssh argv for one Host of an Exec:
 //
-//	ssh <-o options> -- [user@]<target> <remote words...>
+//	ssh [-q] <-o options> -- [user@]<target> <remote words...>
 //
+// quiet puts ssh's own -q first: ssh then leaves out its warnings and
+// diagnostics, such as "Permanently added ... to the list of known hosts".
 // options are the user's `key=val` words, each passed as its own -o. ssh keeps
 // the first value it sees for an option and compares names without regard to
 // case, so a default is left out whenever an option of the user's sets the same
@@ -21,8 +23,11 @@ var execDefaults = []string{"BatchMode=yes", "ConnectTimeout=10"}
 //
 // It is not Command.Argv: Connect's passthrough words are ssh arguments and
 // follow the target on purpose, so c.Passthrough is ignored here.
-func ExecArgv(c Command, options, remote []string) []string {
+func ExecArgv(c Command, quiet bool, options, remote []string) []string {
 	argv := []string{"ssh"}
+	if quiet {
+		argv = append(argv, "-q")
+	}
 	for _, d := range execDefaults {
 		if !setsOption(options, optionKey(d)) {
 			argv = append(argv, "-o", d)
