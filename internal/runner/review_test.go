@@ -130,3 +130,46 @@ func TestLineWriterCutsBetweenCharacters(t *testing.T) {
 		t.Error("the pieces do not add up to the line")
 	}
 }
+
+// A background process that outlived the job and still prints holds the job's
+// pipes open and keeps them busy, so the idle limit never runs out. The second
+// signal (Kill) ends Run all the same.
+func TestKillEndsRunWhenAChattyProcessHoldsThePipe(t *testing.T) {
+	kill := make(chan struct{})
+	go func() { time.Sleep(300 * time.Millisecond); close(kill) }()
+	done := make(chan []Result, 1)
+	go func() {
+		done <- Run([]Job{{Label: "a", Argv: []string{"sh", "-c", "(while :; do echo x; sleep 0.05; done) & exit 0"}}},
+			Options{OnLine: func(Line) {}, DiscardOutput: true, Kill: kill})
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run was still waiting for a chatty process 10s after the kill")
+	}
+}
+
+// The timeout bounds the job, and so the output of a process that left its
+// group (setsid) and prints on: Run lets go of the pipe waitDelay after it.
+func TestTimeoutEndsRunWhenAProcessOutsideTheGroupKeepsPrinting(t *testing.T) {
+	if _, err := exec.LookPath("perl"); err != nil {
+		t.Skip("perl not installed")
+	}
+	old := waitDelay
+	waitDelay = 300 * time.Millisecond
+	t.Cleanup(func() { waitDelay = old })
+	script := `perl -MPOSIX -e 'POSIX::setsid(); exec "sh","-c","while :; do echo x; sleep 0.05; done"' & sleep 5`
+	done := make(chan []Result, 1)
+	go func() {
+		done <- Run([]Job{{Label: "a", Argv: []string{"sh", "-c", script}}},
+			Options{OnLine: func(Line) {}, DiscardOutput: true, Timeout: 500 * time.Millisecond})
+	}()
+	select {
+	case r := <-done:
+		if r[0].Kind != TimedOut {
+			t.Errorf("Kind = %v, want TimedOut", r[0].Kind)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run was still waiting 10s after a 0.5s timeout")
+	}
+}

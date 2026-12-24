@@ -247,3 +247,22 @@ func TestExecRejectsAQueryThatConstrainsNothing(t *testing.T) {
 		t.Errorf("ran %d Hosts, want 1: %q", len(got), got)
 	}
 }
+
+// A leading "!" is Negation and "key=" or "key:" starts a Filter: neither is a
+// user name before an @. `hh exec '!db@web'` must not connect as "!db", and an
+// email-valued Filter (owner=bob@example.com) must not connect as "owner=bob".
+func TestExecDoesNotTakeANegationOrAFilterForAUser(t *testing.T) {
+	for _, q := range []string{"!db@web", "name=web-01@example", "name:web-01@example", "!@web"} {
+		execRunEnv(t, execInv)
+		code, out, errs := connectWith("exec", q, "--dry-run", "--", "id")
+		for _, bad := range []string{"!db@", "name=", "name:", "!@"} {
+			if strings.Contains(out, bad) {
+				t.Errorf("%q: the dry run uses %q as a user:\n%s (%d %q)", q, bad, out, code, errs)
+			}
+		}
+	}
+	execRunEnv(t, execInv)
+	if _, out, _ := connectWith("exec", "alice@web-01", "--dry-run", "--", "id"); !strings.Contains(out, "alice@web-01.example.internal") {
+		t.Errorf("alice@ is still a user: %s", out)
+	}
+}

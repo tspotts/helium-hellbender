@@ -614,3 +614,80 @@ func TestExecExits1WhenTheSummaryCannotBeWritten(t *testing.T) {
 		t.Errorf("exit = %d, want 1 (stdout %q)", r.code, r.stdout)
 	}
 }
+
+// A dry run resolves Hosts the same way, so a signal during its probes ends it
+// the same way: exit 130, and no probe left running.
+func TestExecDryRunInterruptDuringTheProbeExits130(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "[settings]\nprobe_ssh_config = true\n")
+	e.putFakeSSHBehind(bin)
+	script := `#!/bin/sh
+# UNVERIFIED: hand-written fake, not a recording of ssh.
+d='` + e.fakeDir() + `'
+if [ "$1" = "-G" ]; then
+  mkdir -p "$d/pids"
+  echo $$ > "$d/pids/probe-$$.sh"
+  exec sleep 120
+fi
+exec "$(dirname "$0")/ssh-base" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.killRecordedPids)
+	run := e.startHH(t, bin, nil, "exec", "example", "--dry-run", "--", "uname", "-r")
+	interruptWaitFor(t, "a probe to start", func() bool { return len(e.recordedPids()) > 0 })
+	if err := run.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	r := run.wait()
+	if r.code != 130 {
+		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
+	}
+	e.assertEveryRecordedPidGone(t)
+}
+
+// Whatever hh writes to a closed stderr, even before the run starts (a Query
+// warning, a dry run), is an exit 1 and not a death by SIGPIPE.
+func TestExecExits1OnAClosedStderrBeforeTheRun(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{
+		{"exec", "!!web-01", "--dry-run", "--", "true"}, // a warning
+		{"exec", "nomatchatall", "--", "true"},          // no match
+	} {
+		e, bin, _ := execEnv(t, "")
+		run := e.newInterruptRun(t, bin, nil, args...)
+		pr, pw, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pr.Close()
+		run.cmd.Stderr = pw
+		run.cmd.Stdout = run.stdout
+		run.start()
+		pw.Close()
+		if r := run.wait(); r.code != 1 {
+			t.Errorf("%q: exit = %d, want 1", args, r.code)
+		}
+	}
+}
+
+// Every ssh has exited, but a process it started goes on printing into the
+// pipes, so hh is still draining them when the signal comes. The signal must
+// stop that: the group is signalled and hh exits 130.
+func TestExecInterruptWhileOutputIsStillDrainingExits130(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.interruptibleSSH(bin)
+	e.fakeProgram("web-01.example.internal", `(while :; do echo still here; sleep 0.1; done) &
+echo "the ssh itself is done"`)
+	run := e.startHH(t, bin, nil, "exec", "web-01", "--", "uname", "-r")
+	run.waitForStdout("the ssh itself is done\n")
+	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	r := run.wait()
+	if r.code != 130 {
+		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
+	}
+}

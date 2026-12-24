@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -244,5 +246,55 @@ func TestRunSSHStopsAProbeThatDoesNotEnd(t *testing.T) {
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("the probe took %v to be stopped", d)
+	}
+}
+
+// A Host * block whose values mention the host (ControlPath ...%h...) makes
+// `ssh -G` print a different value for each name, but it is no block of this
+// Host's own: the probe must not call it a match, or --addr and
+// address_preference are ignored for everyone.
+func TestProbeIgnoresAValueThatOnlyMentionsTheName(t *testing.T) {
+	probe := scratchSSH(t, "Host *\n  ControlPath ~/.ssh/cm-%r@%h:%p\n  IdentityFile ~/.ssh/id_%h\n")
+	m, err := probeSSHConfig(probe, "web", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.matched {
+		t.Error("a Host * block that only uses %h was taken for a block of this Host's own")
+	}
+	probe = scratchSSH(t, "Host web\n  Port 2200\nHost *\n  ControlPath ~/.ssh/cm-%r@%h:%p\n")
+	if m, err = probeSSHConfig(probe, "web", "", nil); err != nil || !m.matched {
+		t.Errorf("a block for web is no longer found: %v %v", m, err)
+	}
+}
+
+// A probe that is stopped takes what ssh started with it (a Match exec command
+// is a child of ssh), not just ssh.
+func TestRunSSHUntilStopsTheChildrenOfAProbe(t *testing.T) {
+	bin, pidFile := t.TempDir(), filepath.Join(t.TempDir(), "child.pid")
+	// UNVERIFIED: hand-written fake, not a recording of ssh. It starts a child, as
+	// ssh does for a Match exec command, and waits for it.
+	script := "#!/bin/sh\nsleep 30 &\necho $! > '" + pidFile + "'\nwait\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	stop := make(chan struct{})
+	go func() { time.Sleep(300 * time.Millisecond); close(stop) }()
+	if _, err := RunSSHUntil(stop, []string{"ssh", "-G", "--", "web"}); err == nil {
+		t.Fatal("a stopped probe returned no error")
+	}
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	deadline := time.Now().Add(3 * time.Second)
+	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if syscall.Kill(pid, 0) == nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Error("the probe's child is still running after the probe was stopped")
 	}
 }

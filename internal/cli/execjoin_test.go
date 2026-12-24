@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/tspotts/helium-hellbender/internal/runner"
 )
 
 // patterned is n bytes in which no two chunks of a few KiB are alike, so a
@@ -157,5 +159,19 @@ func TestCaptureDisplayCutsAtALineBoundaryAndCountsWhatItLeftOut(t *testing.T) {
 					len(shown), shown, omitted, len(tc.wantShown), tc.wantShown, tc.wantOmitted)
 			}
 		})
+	}
+}
+
+// Two Hosts that were each ended by a different signal did not do the same
+// thing, whatever their status (-1) says: they are two Results.
+func TestJoinKeepsHostsEndedByDifferentSignalsApart(t *testing.T) {
+	var b bytes.Buffer
+	j := newJoinPresenter(&b, ink{}, joinLayout{})
+	j.finish([]runner.Result{
+		{Label: "web-01", Kind: runner.Exited, Status: -1, Reason: "signal: killed"},
+		{Label: "web-02", Kind: runner.Exited, Status: -1, Reason: "signal: segmentation fault"},
+	})
+	if !strings.Contains(b.String(), "2 distinct Results") {
+		t.Errorf("the report:\n%s", b.String())
 	}
 }
