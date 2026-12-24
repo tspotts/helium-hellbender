@@ -15,4 +15,4 @@ Decisions that are surprising without context:
 - **Only the Query is handed over.** A `user@` prefix, `--addr` and the `--` ssh arguments mean nothing to `hh search`, so they are dropped. F3 does nothing in the Help box and the Theme modal, which take every key.
 - **Terms are quoted per term.** The Query is split on whitespace like Search does, and each term is single-quoted if it holds anything the shell would treat specially (`!`, `*`, `$`, a leading `=`). A term that starts with `-` follows a `--`, which `hh search` accepts so that such a term is not read as a flag.
 
-See also [ADR 0020](0020-exec-runs-the-system-ssh-and-asks-first.md): F4 uses this same hand-off with an `hh exec` line instead of an `hh search` line.
+See also [ADR 0020](0020-exec-runs-the-system-ssh-on-every-matching-host.md): F4 uses this same hand-off with an `hh exec` line instead of an `hh search` line.

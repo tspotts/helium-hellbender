@@ -12,4 +12,4 @@ Completion once also offered Source and Host names from a hidden `hh __complete`
 
 See also [ADR 0019](0019-f3-hands-the-query-to-the-shell.md): `hh init` is the tenth command and is listed in both scripts.
 
-See also [ADR 0020](0020-exec-runs-the-system-ssh-and-asks-first.md): `hh exec` is the eleventh command and its flags are listed in both scripts.
+See also [ADR 0020](0020-exec-runs-the-system-ssh-on-every-matching-host.md): `hh exec` is the eleventh command and its flags are listed in both scripts.

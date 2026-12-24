@@ -28,7 +28,7 @@ How the engineering skills should consume this repo's domain documentation when 
 | [0017](../adr/0017-public-repo-fake-names-only.md) | The public repository holds fake names only |
 | [0018](../adr/0018-search-prints-names-the-table-is-long.md) | `hh search` prints names; the table is `--long` |
 | [0019](../adr/0019-f3-hands-the-query-to-the-shell.md) | F3 hands the Query to the shell through a wrapper function |
-| [0020](../adr/0020-exec-runs-the-system-ssh-and-asks-first.md) | `hh exec` runs the system ssh on every matching Host, and asks first |
+| [0020](../adr/0020-exec-runs-the-system-ssh-on-every-matching-host.md) | `hh exec` runs the system ssh on every matching Host |
 
 If a file you expect is missing, proceed silently. The `/domain-modeling` skill creates glossary entries and ADRs lazily, when a term or decision is actually resolved.
 

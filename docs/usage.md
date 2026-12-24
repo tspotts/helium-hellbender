@@ -118,7 +118,7 @@ A program cannot type into its parent shell's prompt, so `hh init` prints a smal
 
 ## Exec
 
-`hh exec` runs one Remote command on every Host a Query matches, all at once up to a limit, and prints what each Host says. It replaces piping `hh search` into a separate parallel-ssh program, which reaches each Host by its name alone. `hh exec` reaches each Host the way `hh <host>` does (`address_preference`, `probe_ssh_config`, `--addr`, and a `user@` on the first Term; see [Connecting](#connecting)), because it runs the system `ssh` once for each Host. `hh` runs nothing else on a Host, and the reasons are in [ADR 0020](adr/0020-exec-runs-the-system-ssh-and-asks-first.md).
+`hh exec` runs one Remote command on every Host a Query matches, all at once up to a limit, and prints what each Host says. It replaces piping `hh search` into a separate parallel-ssh program, which reaches each Host by its name alone. `hh exec` reaches each Host the way `hh <host>` does (`address_preference`, `probe_ssh_config`, `--addr`, and a `user@` on the first Term; see [Connecting](#connecting)), because it runs the system `ssh` once for each Host. `hh` runs nothing else on a Host, and the reasons are in [ADR 0020](adr/0020-exec-runs-the-system-ssh-on-every-matching-host.md).
 
 ```sh
 hh exec web -- uptime                # on a terminal: lists the Hosts, asks, then runs
