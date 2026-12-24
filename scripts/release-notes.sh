@@ -10,7 +10,9 @@
 #  - an annotated tag with an empty message still yields one newline, so a plain
 #    "file is non-empty" test passes and the release gets a blank body;
 #  - a signed tag's %(contents) ends with its armored signature, which would
-#    count as text and land in the notes, so only the subject and body are used.
+#    count as text and land in the notes, so it is cut off. Using the subject
+#    and body fields instead would join the first paragraph's lines and drop the
+#    blank line after it, which breaks Markdown lists.
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -25,7 +27,9 @@ if [[ "$(git cat-file -t "refs/tags/${tag}" 2>/dev/null || true)" != tag ]]; the
   exit 1
 fi
 
-git tag -l --format='%(contents:subject)%0a%(contents:body)' "${tag}" >"${out}"
+contents=$(git tag -l --format='%(contents)' "${tag}")
+signature=$(git tag -l --format='%(contents:signature)' "${tag}")
+printf '%s\n' "${contents%"${signature}"}" >"${out}"
 cat "${out}"
 
 if ! grep -q '[^[:space:]]' "${out}"; then

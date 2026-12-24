@@ -71,8 +71,10 @@ func ptr(s string) *string { return &s }
 
 // TestReleaseNotesScript: the release workflow takes the release notes from an
 // annotated tag's message. A lightweight tag (whose "message" git reports as
-// its commit's) and a tag whose message is empty or blank must fail before
-// anything is published, because the notes would be wrong or empty.
+// its commit's) and a tag whose message is empty or blank, signed or not, must
+// fail before anything is published, because the notes would be wrong or empty.
+// A message that passes is written verbatim: its line and paragraph layout
+// survives and a signed tag's signature does not.
 func TestReleaseNotesScript(t *testing.T) {
 	script, err := filepath.Abs("../scripts/release-notes.sh")
 	if err != nil {
