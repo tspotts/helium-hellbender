@@ -1,13 +1,16 @@
 package runner
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // A process that exits on its own before the timeout has the Result its exit
@@ -85,5 +88,45 @@ func TestLineWriterCutsAnEndlessLine(t *testing.T) {
 	}
 	if len(pieces) < 3 {
 		t.Errorf("%d pieces, want the line cut", len(pieces))
+	}
+}
+
+// A job can pass Run's stop check and be stopped before its process starts. The
+// process must not start then: ssh would run the Remote command after Ctrl-C.
+func TestAStopBeforeTheProcessStartsStartsNothing(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "ran")
+	stop := make(chan struct{})
+	close(stop)
+	cmd := exec.Command("sh", "-c", "touch "+marker)
+	stopped, timedOut, err := runInOwnGroup(context.Background(), cmd, Options{Stop: stop})
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Error("the process ran although the run was already stopped")
+	}
+	if !stopped || timedOut || err != nil {
+		t.Errorf("stopped=%v timedOut=%v err=%v, want stopped and nothing else", stopped, timedOut, err)
+	}
+}
+
+// A line that is cut where it is too long is cut between characters: a piece
+// that ends inside a multi-byte character is not valid UTF-8, and neither is the
+// piece that begins with the rest of it.
+func TestLineWriterCutsBetweenCharacters(t *testing.T) {
+	var pieces []string
+	w := &lineWriter{emit: func(s string) { pieces = append(pieces, s) }}
+	line := strings.Repeat("a", maxLine-1) + "€" + "tail"
+	w.Write([]byte(line + "\n"))
+	if len(pieces) < 2 {
+		t.Fatalf("%d piece(s), want the line cut", len(pieces))
+	}
+	for i, p := range pieces {
+		if !utf8.ValidString(p) {
+			t.Errorf("piece %d is not valid UTF-8", i)
+		}
+		if len(p) > maxLine {
+			t.Errorf("piece %d has %d bytes, want at most %d", i, len(p), maxLine)
+		}
+	}
+	if got := strings.Join(pieces, ""); got != line {
+		t.Error("the pieces do not add up to the line")
 	}
 }

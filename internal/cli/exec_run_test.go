@@ -223,3 +223,27 @@ func TestExecProbesWithTheRunsSSHOptions(t *testing.T) {
 		}
 	}
 }
+
+// A Query whose every Term is incomplete (a field with no value yet, a lone "!",
+// a "!!") parses to no constraint, so it matches every Host: `hh exec name: --
+// reboot` would run on the fleet. It is a usage error, before anything is
+// searched or run. One complete Term beside an incomplete one still runs.
+func TestExecRejectsAQueryThatConstrainsNothing(t *testing.T) {
+	for _, query := range [][]string{{"name:"}, {"name="}, {"!"}, {"!!web"}, {"name:$"}, {"!", "name:"}, {"alice@name:"}} {
+		runs := execRunEnv(t, execInv)
+		code, out, errs := connectWith(append(append([]string{"exec"}, query...), "--", "reboot")...)
+		if code != ExitUsage || out != "" || !strings.Contains(errs, "every Host") {
+			t.Errorf("%q: %d %q %q, want a usage error that says the Query matches every Host", query, code, out, errs)
+		}
+		if got := runs(); got != nil {
+			t.Errorf("%q: ssh ran: %q", query, got)
+		}
+	}
+	runs := execRunEnv(t, execInv)
+	if code, _, errs := connectWith("exec", "web-01", "name:", "--", "true"); code != 0 {
+		t.Errorf("a complete Term beside an incomplete one: %d %q", code, errs)
+	}
+	if got := runs(); len(got) != 1 {
+		t.Errorf("ran %d Hosts, want 1: %q", len(got), got)
+	}
+}

@@ -77,6 +77,22 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 			want:   map[string]string{"user": "ops", "hostname": target},
 		},
 		{
+			// ssh keeps the first value it sees, and an -o before the target comes
+			// before user@. Connect's rule is that the user typed with the Query
+			// always wins, and the probe resolves Match blocks with it.
+			name:    "user@ beats the user's own -o User",
+			user:    "alice",
+			options: []string{"User=bob"},
+			remote:  []string{"id"},
+			want:    map[string]string{"user": "alice"},
+		},
+		{
+			name:    "the -o User is kept when no user@ was typed",
+			options: []string{"user bob"},
+			remote:  []string{"id"},
+			want:    map[string]string{"user": "bob"},
+		},
+		{
 			// Without the -- before the target, ssh reads options that come
 			// after it: `ssh -G host -o Port=2222` reports port 2222.
 			name:   "a Remote command that starts with a dash is not an ssh option",
@@ -115,5 +131,52 @@ func TestShellLineQuotesAWordThatStartsWithEquals(t *testing.T) {
 	got := ShellLine([]string{"echo", "=ls", "a=b"})
 	if want := "echo '=ls' a=b"; got != want {
 		t.Errorf("ShellLine = %q, want %q", got, want)
+	}
+}
+
+// Options of the user's ssh config can change the shape of the session hh
+// starts: RequestTTY force gives the command a terminal (stderr merges into
+// stdout and the bytes change), and a RemoteCommand makes ssh refuse a command
+// on the command line ("Cannot execute command-line and remote command."). hh's
+// defaults turn both off, and the user's own -o still replaces them.
+func TestExecArgvOverridesAConfigThatChangesTheSession(t *testing.T) {
+	probe := scratchSSH(t, "Host *\n  RequestTTY force\n  RemoteCommand uptime\n")
+	const target = "web-01.example.internal"
+
+	for _, c := range []struct {
+		name    string
+		options []string
+		want    map[string]string
+		not     map[string]string
+	}{
+		{
+			name: "no terminal, and the command line is the command",
+			want: map[string]string{"requesttty": "false|no"},
+			not:  map[string]string{"remotecommand": "uptime"},
+		},
+		{
+			name:    "the user's own RequestTTY replaces hh's",
+			options: []string{"RequestTTY=force"},
+			want:    map[string]string{"requesttty": "force"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			argv := ExecArgv(Command{Target: target}, false, c.options, []string{"uname", "-r"})
+			out, err := probe(slices.Insert(argv, 1, "-G"))
+			if err != nil {
+				t.Fatalf("ssh -G %q: %v", argv[1:], err)
+			}
+			got := parseG(out)
+			for k, v := range c.want {
+				if len(got[k]) != 1 || !slices.Contains(strings.Split(v, "|"), got[k][0]) {
+					t.Errorf("ssh -G %q reports %s %q, want %q", argv[1:], k, got[k], v)
+				}
+			}
+			for k, v := range c.not {
+				if slices.Contains(got[k], v) {
+					t.Errorf("ssh -G %q reports %s %q: the config's value got through", argv[1:], k, v)
+				}
+			}
+		})
 	}
 }

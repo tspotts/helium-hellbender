@@ -510,3 +510,107 @@ hang`)
 		t.Errorf("stderr does not end with the summary:\n%s", r.stderr)
 	}
 }
+
+// A signal can come while hh is still resolving Hosts: `ssh -G` runs any Match
+// exec of the user's config and can take a while. hh must already be handling
+// signals then: it stops the probes, runs nothing, says every Host was
+// interrupted and exits 130, and no probe is left running.
+//
+// UNVERIFIED: the fake ssh is hand-written. Its -G hangs, as a Match exec
+// command that does not return would make the real one.
+func TestExecInterruptDuringTheProbeStopsTheRun(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "[settings]\nprobe_ssh_config = true\n")
+	e.putFakeSSHBehind(bin)
+	d := e.fakeDir()
+	script := `#!/bin/sh
+# UNVERIFIED: hand-written fake, not a recording of ssh.
+d='` + d + `'
+if [ "$1" = "-G" ]; then
+  mkdir -p "$d/pids"
+  echo $$ > "$d/pids/probe-$$.sh"
+  exec sleep 120
+fi
+exec "$(dirname "$0")/ssh-base" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.killRecordedPids)
+
+	run := e.startHH(t, bin, nil, "exec", "example", "--", "uname", "-r")
+	interruptWaitFor(t, "a probe to start", func() bool { return len(e.recordedPids()) > 0 })
+	if err := run.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	r := run.wait()
+
+	if r.code != 130 {
+		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
+	}
+	e.assertEveryRecordedPidGone(t)
+	if !strings.Contains(r.stderr, "hh: 4 Hosts, 0 succeeded\n") || !strings.Contains(r.stderr, ": interrupted\n") {
+		t.Errorf("stderr has no summary of interrupted Hosts:\n%s", r.stderr)
+	}
+}
+
+// Every Host has succeeded and the Joined report is blocked on a stdout whose
+// reader has stopped reading. The second signal gives up on the write, so the
+// report is cut short: that is an interrupted run (130), not a clean 0, though
+// no Host was interrupted.
+func TestExecSecondSignalOnABlockedJoinedReportIsStill130(t *testing.T) {
+	t.Parallel()
+	e, bin, targets := fleetEnv(t, 20)
+	e.interruptibleSSH(bin)
+	for _, target := range targets {
+		// 80 lines of 100 bytes each that no other Host prints: more than the
+		// 8 KiB the report shows of each, and 20 Hosts of it fill any pipe.
+		e.fakeProgram(target, `i=0; while [ $i -lt 80 ]; do echo "$t line $i xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"; i=$((i + 1)); done`)
+	}
+	run, stdout := e.startHHToPipe(t, bin, nil, "exec", "web", "-j", "--", "uname", "-r")
+	defer stdout.Close() // open and never read
+	interruptWaitFor(t, "every Host to have run", func() bool {
+		pids := e.recordedPids()
+		for _, target := range targets {
+			if pids[target+".sh"] == 0 {
+				return false
+			}
+		}
+		return true
+	})
+	time.Sleep(time.Second) // the Hosts are done and the report is blocked on the pipe
+	for i := 0; i < 2; i++ {
+		if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	r := run.wait()
+
+	if r.code != 130 {
+		t.Errorf("exit = %d, want 130\nstderr:\n%s", r.code, r.stderr)
+	}
+}
+
+// The summary is the last thing hh writes, and a stderr that cannot take it is a
+// failure like any other write to stderr: exit 1, not the 0 the Hosts earned.
+func TestExecExits1WhenTheSummaryCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := execEnv(t, "")
+	e.scriptSSH("web-01.example.internal", sshScript{})
+	run := e.newInterruptRun(t, bin, nil, "exec", "web-01", "--", "true")
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr.Close() // the reader has gone: every write to pw fails
+	run.cmd.Stderr = pw
+	run.cmd.Stdout = run.stdout
+	run.start()
+	pw.Close()
+	r := run.wait()
+
+	if r.code != 1 {
+		t.Errorf("exit = %d, want 1 (stdout %q)", r.code, r.stdout)
+	}
+}

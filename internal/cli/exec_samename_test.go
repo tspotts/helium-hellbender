@@ -76,3 +76,29 @@ func TestExecJoinKeepsTwoHostsWithOneNameApart(t *testing.T) {
 		t.Errorf("stdout:\n%.400s\nwant:\n%.400s", out, want)
 	}
 }
+
+// Group mode puts a heading where output switches Host, and two Hosts can have
+// one name, so it is the Host that counts, not its label: each block holds the
+// lines of one Host only, and there is more than one block.
+func TestExecGroupKeepsTwoHostsWithOneNameApart(t *testing.T) {
+	sameNameEnv(t)
+	code, out, errs := connectWith("exec", "web-01", "-g", "--", "uname")
+	if code != 0 {
+		t.Fatalf("%d %q", code, errs)
+	}
+	headings, target := 0, ""
+	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+		switch {
+		case line == "==> web-01 <==":
+			headings++
+			target = ""
+		case target == "":
+			target = line
+		case line != target:
+			t.Fatalf("a block holds the lines of two Hosts: %q and %q", target, line)
+		}
+	}
+	if headings < 2 {
+		t.Errorf("%d heading(s), want one at least for each of the two Hosts", headings)
+	}
+}
