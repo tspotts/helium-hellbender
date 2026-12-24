@@ -53,6 +53,10 @@ func (a *app) cmdExec(args []string) int {
 			output.group = true
 		case "-j", "--join":
 			output.join = true
+		case "--one-per-line":
+			output.onePerLine = true
+		case "--diff":
+			output.diff = true
 		case "-o", "--option":
 			value, err := flagValue(before, i)
 			if err != nil {
@@ -208,6 +212,7 @@ func (a *app) cmdExec(args []string) int {
 	// Colour is decided for each stream on the writer as it is, before the guard
 	// below wraps stdout; --dry-run, above, never colours its pasteable lines.
 	a.outInk, a.errInk = newInk(a.out), newInk(a.err)
+	a.outWidth = terminalWidth(a.out)
 	stop := newExecStop()
 	release := stop.watchSignals()
 	defer release()
@@ -228,7 +233,7 @@ func (a *app) cmdExec(args []string) int {
 		KillAfter:         execKillAfter(),
 		Kill:              stop.kill,
 	}
-	p := a.presenter(mode, output.anonymous)
+	p := a.presenter(mode, output)
 	p.attach(&ropts)
 	results := runner.Run(jobs, ropts)
 	p.finish(results)
@@ -240,7 +245,8 @@ func (a *app) cmdExec(args []string) int {
 		// the Hosts were interrupted.
 		fmt.Fprintln(a.err, "hh: exec: stdout is closed; stopped the run")
 	} else {
-		code = a.summarize(results)
+		// A joined report on a terminal has just named every Host that failed.
+		code = a.summarize(results, mode == modeJoin && a.outWidth > 0)
 	}
 	return execExitCode(interrupted, outputGone, code)
 }
@@ -331,12 +337,24 @@ const sshFailureStatus = 255
 // summarize prints, on stderr, how many Hosts succeeded and a line for each
 // that did not and why, and returns the exit code: 0 when every Result
 // succeeded, 6 when any did not.
-func (a *app) summarize(results []runner.Result) int {
+//
+// reported is for a Joined output that is on a terminal: the report names the
+// Hosts that failed, group by group, with their status and their stderr, so the
+// summary only counts them ("2 failed") and leaves out their lines. It keeps the
+// line of a Host the report cannot explain, one that never ran (no Address, or
+// no ssh), because that reason is only here. With the report in a file or a
+// pipe it is not on the screen, and every Host that failed keeps its line.
+func (a *app) summarize(results []runner.Result, reported bool) int {
 	k := a.errInk
-	var failed []string
+	var failed, lines []string
 	for _, r := range results {
-		if r.Kind != runner.Succeeded {
-			failed = append(failed, k.paint(cyan, r.Label)+": "+k.paint(red, failureReason(r)))
+		if r.Kind == runner.Succeeded {
+			continue
+		}
+		line := k.paint(cyan, r.Label) + ": " + k.paint(red, failureReason(r))
+		failed = append(failed, line)
+		if !reported || (r.Kind == runner.Unreachable && r.Reason != "") {
+			lines = append(lines, line)
 		}
 	}
 	noun := "Hosts"
@@ -348,8 +366,12 @@ func (a *app) summarize(results []runner.Result) int {
 	if len(failed) > 0 {
 		succeeded = k.paint(red, strconv.Itoa(len(results)-len(failed)))
 	}
-	fmt.Fprintf(a.err, "hh: %s %s, %s succeeded\n", k.paint(magenta, strconv.Itoa(len(results))), noun, succeeded)
-	for _, l := range failed {
+	fmt.Fprintf(a.err, "hh: %s %s, %s succeeded", k.paint(magenta, strconv.Itoa(len(results))), noun, succeeded)
+	if reported && len(failed) > 0 {
+		fmt.Fprintf(a.err, ", %s failed", k.paint(red, strconv.Itoa(len(failed))))
+	}
+	fmt.Fprintln(a.err)
+	for _, l := range lines {
 		fmt.Fprintln(a.err, l)
 	}
 	if len(failed) > 0 {

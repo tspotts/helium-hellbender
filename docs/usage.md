@@ -177,6 +177,8 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 | `-m N`, `--max-jobs N` | The most Hosts running at once; the next starts when one ends. Default 50. |
 | `-g`, `--group` | [Group output](#output): a heading when output switches Host. |
 | `-j`, `--join` | [Joined output](#output): one report that groups the Hosts that ended alike. Not with `-g`. |
+| `--one-per-line` | With `-j`: keep a group's Hosts as a list, one to a line, on a terminal too (it is columns there). Long form only. |
+| `--diff` | With `-j`: show each group's stdout as a diff against the biggest group's. Off unless given. Long form only. |
 | `-t`, `--trim` | Show each Host as the shortest prefix of its name that no other Host in the run shares. |
 | `-a`, `--anonymous` | Print each line without its `[label] `. Line mode only: with `-g` or `-j` it is a usage error. |
 | `-q`, `--quiet` | Run ssh in quiet mode (`ssh -q`): no `Warning: Permanently added ... to the list of known hosts.` lines. It hides ssh's error text too. See [ssh options](#ssh-options). |
@@ -208,7 +210,7 @@ ssh -q -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new
 
 Each Host's output is shown under its **Exec label**: the Host's name, or its trimmed form under `-t`. Remote stdout goes to `hh`'s stdout and remote stderr to `hh`'s stderr, so `hh exec web -- uname -r | grep 1009` sees only what the Hosts printed on stdout. `hh`'s own lines (the Query warnings and the summary) go to stderr.
 
-**Colour** follows the terminal, as sshp's does. The label (or the group heading) is cyan, what a Host printed on stdout is green and on stderr red, and counts are magenta. In the summary the count of successes is green when every Host succeeded and red when not, and each failure line names its Host in cyan and the reason in red. In Joined output a group's Result is green for `exit 0` and red for any other, its stdout is green and its `stderr:` red. Stdout and stderr are judged on their own, so with stdout piped to a file and stderr on a terminal only what goes to stderr is coloured, and a pipe or a file never has colour. `NO_COLOR` (any value that is not empty) turns it off; `CLICOLOR_FORCE=1` keeps it through a pipe, as in `hh exec web -- uname -r | less -R`. The ssh lines of `--dry-run` are never coloured, because they are there to be pasted. There is no `--color` flag. A Remote command's own colour codes are passed on as they are, and one that resets the colour also ends `hh`'s for the rest of that line.
+**Colour** follows the terminal, as sshp's does. The label (or the group heading) is cyan, what a Host printed on stdout is green and on stderr red, and counts are magenta. In the summary the count of successes is green when every Host succeeded and red when not, and each failure line names its Host in cyan and the reason in red. In Joined output a group's Result is green for `exit 0` and red for any other, its stdout is green and its `stderr:` red; the bars of the index are magenta, and what `hh` itself adds (`(no output)`, `(+4 lines)`, and in a diff the line that says what it is against, the lines kept for context and `… 2 unchanged lines`) is dim, so it is told from what a Host printed. Stdout and stderr are judged on their own, so with stdout piped to a file and stderr on a terminal only what goes to stderr is coloured, and a pipe or a file never has colour. `NO_COLOR` (any value that is not empty) turns it off; `CLICOLOR_FORCE=1` keeps it through a pipe, as in `hh exec web -- uname -r | less -R`. The ssh lines of `--dry-run` are never coloured, because they are there to be pasted. There is no `--color` flag. A Remote command's own colour codes are passed on as they are, and one that resets the colour also ends `hh`'s for the rest of that line.
 
 **Line mode** (the default) prints `[label] line` as each line arrives, so the order is the order the Hosts answer. A line from one Host is never mixed into another's, a last line with no newline is still printed, and nothing is truncated. For that, `hh` holds a line in memory until its newline arrives (or its Host ends): a Host that prints a great deal with no newline in it makes `hh` hold all of it. Joined output keeps only a digest and the first 8 KiB of each stream.
 
@@ -240,11 +242,18 @@ Filesystem      Size  Used Avail Use% Mounted on
 hh: 4 Hosts, 4 succeeded
 ```
 
-**Joined output** (`-j`) waits until every Host has ended and then prints one report on stdout. Hosts are in the same group when their Result is the same: the kind of Result, the exit status, the full stdout and the full stderr, captured apart. The report starts with a count line. Each group then has one line of its Hosts, each named once, how many of the run they are and the Result, followed by the group's stdout indented two spaces and, if there is any, `stderr:` and its stderr. Groups come in the order of their first Host in the Host list (the order `hh search` prints), so the same Results always give the same report.
+**Joined output** (`-j`) waits until every Host has ended and then prints one report on stdout. Hosts are in the same group when their Result is the same: the kind of Result, the exit status, the full stdout and the full stderr, captured apart. The report is:
+
+1. A count line.
+2. An **index**, a row for each group: how many Hosts, a bar of `█` for their share of the run (ten wide, never less than one), the status, and the first line of what they printed (stdout, or stderr when there is no stdout, or `(no output)`) followed by `(+N lines)` when more follows it. The line is cut with `…` to the width of the terminal, and to 80 columns when stdout is not a terminal. With many groups it is the part to read first.
+3. The groups, **largest first**. Groups of the same size come in the order of their first Host in the Host list (the order `hh search` prints), so the same Results always give the same report, and the odd Hosts, which are usually what you ran it for, are the last thing above your prompt. Each group has its Hosts, each named once, how many of the run they are and the Result, followed by the group's stdout indented two spaces and, if there is any, `stderr:` and its stderr.
 
 ```
 $ hh exec -j web -- uname -r
 4 Hosts, 2 distinct Results
+
+  3  ████████    exit 0  6.8.0-1014-gcp
+  1  ███         exit 0  6.8.0-1009-gcp
 
 web-01.example.internal web-02.example.internal web-03.example.internal (3 of 4), exit 0
   6.8.0-1014-gcp
@@ -254,11 +263,79 @@ web-04.example.internal (1 of 4), exit 0
 hh: 4 Hosts, 4 succeeded
 ```
 
+**The Hosts of a group** depend on where stdout goes. On a terminal they are in columns, filled down and then across as `ls` does, as many as fit; a group whose names and `(k of N), status` fit on one line stays on one line, as above, and a group of one Host always does. This is the same run with six Hosts, in an 80-column terminal:
+
+```
+$ hh exec -j web -- uname -r
+6 Hosts, 2 distinct Results
+
+  5  ████████    exit 0  6.8.0-1014-gcp
+  1  ██          exit 0  6.8.0-1009-gcp
+
+web-01.example.internal  web-03.example.internal  web-05.example.internal
+web-02.example.internal  web-04.example.internal
+(5 of 6), exit 0
+  6.8.0-1014-gcp
+
+web-06.example.internal (1 of 6), exit 0
+  6.8.0-1009-gcp
+hh: 6 Hosts, 6 succeeded
+```
+
+When stdout is a pipe or a file the Hosts are one to a line, with `(k of N), status` on the line after the last (a group of one Host stays on one line), so that `grep`, `sort` and `wc -l` see one name to a line. `--one-per-line` asks for that on a terminal too. Neither depends on `-t`: it only makes the names shorter, which fits more columns.
+
+**`--diff`** shows how each group differs from the biggest one, for output of several lines (a config file, a package list) where the groups differ in a line or two. The biggest group is shown whole, and every other group whose stdout differs from it is a diff against it: a dim line that says what it is against, the lines that differ (`-` red for a line only the biggest group has, `+` green for one only this group has), one line of context around each, and `… N unchanged lines` for a longer run that is the same. The stderr and the status of a group are shown as always. There is no diff when the biggest group's stdout is a single line, for a group that printed nothing on stdout, for a group whose stdout is the same as the biggest group's (it differs in its status or stderr), or for output that was cut at the cap, that does not end in a newline or that is too long to compare: those are shown whole.
+
+```
+$ hh exec -j --diff web -t -- cat /etc/nginx/conf.d/limits.conf
+6 Hosts, 3 distinct Results
+
+  4  ███████     exit 0  worker_processes auto; (+4 lines)
+  1  ██          exit 0  worker_processes auto; (+4 lines)
+  1  ██          exit 1  cat: /etc/nginx/conf.d/limits.conf: No such file or di…
+
+web-01 web-02 web-03 web-04 (4 of 6), exit 0
+  worker_processes auto;
+  worker_connections 1024;
+  keepalive_timeout 65;
+  gzip on;
+  gzip_types text/plain;
+
+web-05 (1 of 6), exit 0
+  compared with the biggest group (4 Hosts):
+    worker_processes auto;
+  - worker_connections 1024;
+  + worker_connections 2048;
+    keepalive_timeout 65;
+    … 2 unchanged lines
+
+web-06 (1 of 6), exit 1
+  stderr:
+  cat: /etc/nginx/conf.d/limits.conf: No such file or directory
+hh: 6 Hosts, 5 succeeded, 1 failed
+```
+
+**The summary** of a joined run differs by where stdout goes. With the report on a terminal, the Hosts that failed are in it, each group with its status and its stderr, so the summary only counts them (`5 succeeded, 1 failed`, as above) and does not list them again. A Host that never ran, because it has no Address or ssh could not be started, has no output to show and a status of only `unreachable`, so its line stays, with the reason. With stdout redirected to a file or a pipe the report is not on the screen, so the summary lists every Host that failed, as it does in the other modes:
+
+```
+$ hh exec -j web -t -- cat /etc/nginx/conf.d/limits.conf > report.txt
+hh: 6 Hosts, 5 succeeded
+web-06: exited 1
+```
+
 A Host that could not be reached or that timed out is never in a group with Hosts that ran, and its group says so instead of an exit status:
 
 ```
 $ hh exec -j -t --timeout 2s example -- systemctl is-active nginx
 6 Hosts, 4 distinct Results
+
+  3  █████       exit 0              active
+  1  ██          unreachable         ssh: connect to host 192.0.2.21 port 22: Connection timed out
+  1  ██          timed out after 2s  (no output)
+  1  ██          exit 3              inactive
+
+web-01 web-02 web-03 (3 of 6), exit 0
+  active
 
 db-01 (1 of 6), unreachable
   stderr:
@@ -266,15 +343,9 @@ db-01 (1 of 6), unreachable
 
 db-02 (1 of 6), timed out after 2s
 
-web-01 web-02 web-03 (3 of 6), exit 0
-  active
-
 web-04 (1 of 6), exit 3
   inactive
-hh: 6 Hosts, 3 succeeded
-db-01: unreachable
-db-02: timed out after 2s
-web-04: exited 3
+hh: 6 Hosts, 3 succeeded, 3 failed
 ```
 
 - An unreachable group's header is only `unreachable`. The reason (a Host with no Address says `unreachable: host web-01.example.internal has no internal address`, for example) is in the summary on stderr. What ssh itself printed is part of the Host's output, so it is under `stderr:`, and because it usually names the address, Hosts that could not be reached usually each form a group of their own.

@@ -41,6 +41,10 @@ type app struct {
 	// outInk and errInk paint what hh exec prints to stdout and to stderr; the
 	// zero value is plain text. cmdExec sets them for a run that prints Results.
 	outInk, errInk ink
+	// outWidth is the number of columns of stdout when it is a terminal, and 0
+	// when it is not; cmdExec sets it with the inks. The Joined output is laid out
+	// by it.
+	outWidth int
 }
 
 const usageText = `usage: hh [--config FILE] <command>
@@ -51,14 +55,20 @@ commands:
   search [--long | --json] [query]
                              print the matching FQDNs, one to a line; --long
                              adds address and Sources (never connects)
-  exec [-m|--max-jobs N] [-g|--group] [-j|--join] [-t|--trim] [-a|--anonymous] [-q|--quiet] [-o|--option key=val]... [--timeout DUR] [--dry-run] [--addr A] <terms...> -- <remote command...>
+  exec [-m|--max-jobs N] [-g|--group] [-j|--join] [--one-per-line] [--diff] [-t|--trim] [-a|--anonymous] [-q|--quiet] [-o|--option key=val]... [--timeout DUR] [--dry-run] [--addr A] <terms...> -- <remote command...>
                              have ssh run the Remote command on every matching Host,
                              N at a time (default 50), and print each line it
                              prints as "[host] line", or with --group under a
                              "==> host <==" heading shown when output switches
                              Host, or with --join (not with --group) one report
                              after every Host has ended, grouping the Hosts that
-                             ended alike (same exit status, stdout and stderr);
+                             ended alike (same exit status, stdout and stderr),
+                             the largest group first, under an index with a row
+                             for each; a group's Hosts are in columns on a
+                             terminal and one to a line otherwise, and
+                             --one-per-line keeps the list on a terminal;
+                             --diff shows each group's stdout as a diff against
+                             the biggest group's;
                              --trim shows each Host as the shortest dot-separated
                              prefix of its name that no other Host in the run
                              shares (an IP address stays whole); --anonymous

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -81,14 +82,15 @@ func (c *capture) retained() int { return cap(c.head) }
 // Host while they run, and when all have ended prints one report that groups
 // the Hosts by identical Results.
 type joinPresenter struct {
-	out  io.Writer
-	ink  ink // paints the report, which is all on out
-	mu   sync.Mutex
-	caps map[int]*[2]capture // by the Host's position in the Host list: its stdout and its stderr
+	out    io.Writer
+	ink    ink        // paints the report, which is all on out
+	layout joinLayout // how wide it is and what it shows
+	mu     sync.Mutex
+	caps   map[int]*[2]capture // by the Host's position in the Host list: its stdout and its stderr
 }
 
-func newJoinPresenter(out io.Writer, k ink) *joinPresenter {
-	return &joinPresenter{out: out, ink: k, caps: map[int]*[2]capture{}}
+func newJoinPresenter(out io.Writer, k ink, l joinLayout) *joinPresenter {
+	return &joinPresenter{out: out, ink: k, layout: l, caps: map[int]*[2]capture{}}
 }
 
 // attach asks the runner for each stream's bytes, and for no lines.
@@ -122,8 +124,11 @@ type joinGroup struct {
 	stdout, stderr *capture      // the first Host's
 }
 
-// finish prints the report. Groups are in the order of their first Host in the
-// Host list, which is the order of results.
+// finish prints the report: the count, an index with a row for each group, and
+// the groups, the largest first and groups of a size in the order of their
+// first Host in the Host list (which is the order of results). The biggest
+// group is the usual case and the others are the ones to look at, so they end
+// up next to the prompt.
 func (j *joinPresenter) finish(results []runner.Result) {
 	var groups []*joinGroup
 	index := map[joinKey]*joinGroup{}
@@ -144,17 +149,20 @@ func (j *joinPresenter) finish(results []runner.Result) {
 		g.labels = append(g.labels, r.Label)
 	}
 
+	slices.SortStableFunc(groups, func(a, b *joinGroup) int { return len(b.labels) - len(a.labels) })
+
 	k := j.ink
 	count := func(n int) string { return k.paint(magenta, strconv.Itoa(n)) }
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s, %s distinct %s\n", count(len(results)), plural(len(results), "Host"), count(len(groups)), plural(len(groups), "Result"))
+	b.WriteByte('\n')
+	j.writeIndex(&b, groups, len(results))
 	for _, g := range groups {
-		names := make([]string, len(g.labels))
-		for i, l := range g.labels {
-			names[i] = k.paint(cyan, l)
+		b.WriteByte('\n')
+		j.writeHeader(&b, g, len(results))
+		if !j.writeDiff(&b, g, groups[0]) {
+			writeStream(&b, g.stdout, k, runner.Stdout)
 		}
-		fmt.Fprintf(&b, "\n%s (%s of %s), %s\n", strings.Join(names, " "), count(len(g.labels)), count(len(results)), k.result(g.result, joinStatus(g.result)))
-		writeStream(&b, g.stdout, k, runner.Stdout)
 		if g.stderr.n > 0 {
 			b.WriteString("  " + k.paint(red, "stderr:") + "\n")
 			writeStream(&b, g.stderr, k, runner.Stderr)

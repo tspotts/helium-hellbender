@@ -19,10 +19,13 @@ const (
 
 // outputFlags are the flags that choose the output mode. The mode and the
 // flags that do not go together are decided here and nowhere else: -g and -j
-// exclude each other, and -a (line mode only) adds its check to mode.
+// exclude each other, -a (line mode only) and --one-per-line and --diff (join
+// mode only) add their checks to mode.
 type outputFlags struct {
 	group, join bool
 	anonymous   bool // -a: no label in front of a line, line mode only
+	onePerLine  bool // --one-per-line: the Hosts of a group stay a list on a terminal, join mode only
+	diff        bool // --diff: show a group's stdout as a diff against the biggest group's, join mode only
 }
 
 // mode is the output mode the flags ask for, or an error naming the flags that
@@ -36,6 +39,14 @@ func (f outputFlags) mode() (outputMode, error) {
 	}
 	if f.anonymous && f.join {
 		return 0, errors.New("exec: -a/--anonymous cannot be used with -j/--join: only line mode has a label to hide")
+	}
+	if !f.join {
+		if f.onePerLine {
+			return 0, errors.New("exec: --one-per-line needs -j/--join: only the Joined output lists Hosts")
+		}
+		if f.diff {
+			return 0, errors.New("exec: --diff needs -j/--join: only the Joined output groups Hosts to compare")
+		}
 	}
 	if f.group {
 		return modeGroup, nil
@@ -56,14 +67,14 @@ type presenter interface {
 }
 
 // presenter returns what shows the output of an Exec in mode.
-func (a *app) presenter(mode outputMode, anonymous bool) presenter {
+func (a *app) presenter(mode outputMode, f outputFlags) presenter {
 	switch mode {
 	case modeGroup:
 		return &groupPresenter{out: a.out, err: a.err, outInk: a.outInk, errInk: a.errInk}
 	case modeJoin:
-		return newJoinPresenter(a.out, a.outInk)
+		return newJoinPresenter(a.out, a.outInk, joinLayout{width: a.outWidth, onePerLine: f.onePerLine, diff: f.diff})
 	}
-	return linePresenter{a, anonymous}
+	return linePresenter{a, f.anonymous}
 }
 
 // linePresenter is line mode: see printLine.

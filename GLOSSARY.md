@@ -80,7 +80,7 @@ One Host's outcome of an Exec: it succeeded, the Remote command exited non-zero,
 _Avoid_: Output, response, status
 
 **Joined output**:
-What `hh exec --join` prints on stdout: a count of the Hosts and of the distinct Results, then the Hosts grouped by identical Results (the kind of Result, the exit status, and the full stdout and stderr, captured apart), each group listing its Hosts once with the Result and what they printed. It is for reading in a terminal, like the Long listing. The display of each stream is capped at 8 KiB with a marker, and the cap never changes which Hosts group together. A Host that was unreachable or timed out is never grouped with Hosts that ran.
+What `hh exec --join` prints on stdout: a count of the Hosts and of the distinct Results, an index with a row for each group, then the Hosts grouped by identical Results (the kind of Result, the exit status, and the full stdout and stderr, captured apart), the largest group first, each group listing its Hosts once with the Result and what they printed. On a terminal the Hosts of a group are in columns, and otherwise one to a line; `--diff` shows a group's stdout as a diff against the biggest group's. It is for reading in a terminal, like the Long listing. The display of each stream is capped at 8 KiB with a marker, and the cap never changes which Hosts group together. A Host that was unreachable or timed out is never grouped with Hosts that ran.
 _Avoid_: Summary (that is the count and the lines for failed Hosts that `hh exec` prints on stderr after every run), grouped output (`--group` is a different mode that prints a Host's output under one heading)
 
 **Exec label**:

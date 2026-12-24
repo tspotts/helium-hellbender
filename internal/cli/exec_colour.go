@@ -19,6 +19,7 @@ const (
 	green   colour = "\x1b[0;32m" // what a Host printed on stdout; success
 	red     colour = "\x1b[0;31m" // what a Host printed on stderr; failure
 	magenta colour = "\x1b[0;35m" // counts, and the notes about a Host's output
+	dim     colour = "\x1b[2m"    // hh's own notes in the Joined output, told from what a Host printed
 
 	sgrReset = "\x1b[0m"
 )
