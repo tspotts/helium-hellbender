@@ -182,9 +182,9 @@ OPTIONS:
                              defaults to off.
 
 JOIN OPTIONS: (with --join)
-  --diff                     Show each group's stdout as a diff against the
+  -d, --diff                 Show each group's stdout as a diff against the
                              biggest group's, defaults to false.
-  --one-per-line             List a group's Hosts one to a line, on a
+  -1, --one-per-line         List a group's Hosts one to a line, on a
                              terminal too (it is columns there).
 
 SSH OPTIONS: (passed to ssh)

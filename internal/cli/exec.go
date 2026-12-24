@@ -89,9 +89,9 @@ func (a *app) execRun(args []string, stop *execStop) int {
 			output.group = true
 		case "-j", "--join":
 			output.join = true
-		case "--one-per-line":
+		case "-1", "--one-per-line":
 			output.onePerLine = true
-		case "--diff":
+		case "-d", "--diff":
 			output.diff = true
 		case "-o", "--option":
 			value, code := a.execWord(before, i)
@@ -351,12 +351,12 @@ func execExitCode(interrupted, outputGone bool, results int) int {
 // The letters of exec's short flags, for reading -jq as -j -q. Keep them in
 // step with the cases of cmdExec; the e2e tests of clusters use every letter.
 const (
-	switchLetters = "tqagj" // flags that stand alone
-	valueLetters  = "om"    // flags that take a value
+	switchLetters = "tqagjd1" // flags that stand alone (-1 is a digit, as in ls -1)
+	valueLetters  = "om"      // flags that take a value
 )
 
-// isShortCluster reports whether arg is one dash and two or more letters, which
-// getopt reads as several short flags: -jq.
+// isShortCluster reports whether arg is one dash and two or more letters (or
+// the digit of -1), which getopt reads as several short flags: -jq.
 func isShortCluster(arg string) bool {
 	return strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && utf8.RuneCountInString(arg) > 2
 }

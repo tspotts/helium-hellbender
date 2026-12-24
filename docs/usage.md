@@ -179,8 +179,8 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 | `-m N`, `--max-jobs N` | The most Hosts running at once; the next starts when one ends. Default 50. |
 | `-g`, `--group` | [Group output](#output): a heading when output switches Host. |
 | `-j`, `--join` | [Joined output](#output): one report that groups the Hosts that ended alike. Not with `-g`. |
-| `--one-per-line` | With `-j`: keep a group's Hosts as a list, one to a line, on a terminal too (it is columns there). Long form only. |
-| `--diff` | With `-j`: show each group's stdout as a diff against the biggest group's. Off unless given. Long form only. |
+| `-1`, `--one-per-line` | With `-j`: keep a group's Hosts as a list, one to a line, on a terminal too (it is columns there), as `ls -1`. |
+| `-d`, `--diff` | With `-j`: show each group's stdout as a diff against the biggest group's. Off unless given. |
 | `-t`, `--trim` | Show each Host as the shortest prefix of its name that no other Host in the run shares. |
 | `-a`, `--anonymous` | Print each line without its `[label] `. Line mode only: with `-g` or `-j` it is a usage error. |
 | `-q`, `--quiet` | Run ssh in quiet mode (`ssh -q`): no `Warning: Permanently added ... to the list of known hosts.` lines. It hides ssh's error text too. See [ssh options](#ssh-options). |
