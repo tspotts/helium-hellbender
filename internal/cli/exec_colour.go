@@ -30,7 +30,7 @@ type ink struct{ on bool }
 
 // newInk is the ink for w: colour when w is a colour terminal, or when
 // CLICOLOR_FORCE asks for it (to keep colour through a pipe, as in `| less -R`),
-// and never when NO_COLOR is set. Each stream has its own, so with stdout piped
+// and never when NO_COLOR is set to something (an empty value is ignored). Each stream has its own, so with stdout piped
 // and stderr on a terminal only what goes to stderr is coloured. Call it before
 // w is wrapped (guardOutput): colorprofile looks at the file itself.
 func newInk(w io.Writer) ink { return ink{on: wantsColour(w, os.Environ())} }

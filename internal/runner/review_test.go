@@ -37,11 +37,12 @@ func TestStopKillsAGroupMemberThatIgnoresSIGTERMAfterTheLeaderExits(t *testing.T
 	script := "(trap '' TERM; exec sleep 30) & echo $! > " + pidFile + "; wait"
 	stop := make(chan struct{})
 	go func() {
-		for {
+		// Stop the run when the script has written the pid, or after 5s, so that a
+		// script that never does is a failure below and not a hang.
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 			if b, _ := os.ReadFile(pidFile); strings.HasSuffix(string(b), "\n") {
 				break
 			}
-			time.Sleep(10 * time.Millisecond)
 		}
 		close(stop)
 	}()

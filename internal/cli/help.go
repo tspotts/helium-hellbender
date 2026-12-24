@@ -110,7 +110,7 @@ SETTING OPTIONS: (each replaces its [settings] key for one run)
 EXIT CODES:
   0    Ok.
   1    Error, missing or invalid config, the Picker was cancelled, or exec
-       lost its stdout.
+       lost its stdout or stderr.
   2    Usage error.
   3    No match.
   4    Several matches and no terminal to choose on.
@@ -198,7 +198,7 @@ ENVIRONMENT: (output is coloured on a terminal)
 
 EXIT CODES:
   0    Every Host succeeded.
-  1    Error, missing or invalid config, or hh lost its stdout.
+  1    Error, missing or invalid config, or hh lost its stdout or stderr.
   2    Usage error.
   3    No match.
   6    A Host did not succeed: it failed, was unreachable or timed out.

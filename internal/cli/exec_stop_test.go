@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -13,9 +14,22 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("broken p
 
 // blockedWriter is a pipe whose reader is alive and not reading: Write never
 // returns until release is closed.
-type blockedWriter struct{ release chan struct{} }
+// entered is closed by the first Write, so a test knows the write has begun.
+type blockedWriter struct {
+	release chan struct{}
+	entered chan struct{}
+	once    *sync.Once
+}
 
-func (b blockedWriter) Write(p []byte) (int, error) { <-b.release; return len(p), nil }
+func newBlockedWriter() blockedWriter {
+	return blockedWriter{release: make(chan struct{}), entered: make(chan struct{}), once: new(sync.Once)}
+}
+
+func (b blockedWriter) Write(p []byte) (int, error) {
+	b.once.Do(func() { close(b.entered) })
+	<-b.release
+	return len(p), nil
+}
 
 // A failed write to stderr stops the run as one to stdout does, and the stream
 // that failed is the one named.
@@ -36,17 +50,28 @@ func TestAFailedWriteStopsTheRunAndNamesTheStream(t *testing.T) {
 	}
 }
 
+// waitEntered waits for the Write of a test writer to have begun, so that the
+// kill that follows meets a write that is blocked, and not one yet to start.
+func waitEntered(t *testing.T, entered <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the write never began")
+	}
+}
+
 // A reader that stays open and stops reading blocks a write for good. The kill
 // (a second signal) gives up on it: the blocked write returns, what was meant
 // for the stream is discarded, and later writes do not block.
 func TestKillAbandonsABlockedWrite(t *testing.T) {
-	release := make(chan struct{})
-	defer close(release)
+	w := newBlockedWriter()
+	defer close(w.release)
 	s := newExecStop()
-	g := s.guardOutput(blockedWriter{release}, "stdout")
+	g := s.guardOutput(w, "stdout")
 	returned := make(chan struct{})
 	go func() { g.Write([]byte("x")); close(returned) }()
-	time.Sleep(50 * time.Millisecond) // let the write block
+	waitEntered(t, w.entered)
 	s.requestKill()
 	select {
 	case <-returned:
@@ -70,9 +95,11 @@ func TestKillAbandonsABlockedWrite(t *testing.T) {
 type recordingWriter struct {
 	release chan struct{}
 	got     chan string
+	entered chan struct{}
 }
 
 func (r recordingWriter) Write(p []byte) (int, error) {
+	close(r.entered)
 	<-r.release
 	r.got <- string(p)
 	return len(p), nil
@@ -82,13 +109,13 @@ func (r recordingWriter) Write(p []byte) (int, error) {
 // its buffer (fmt does); the write that is still blocked must go on holding what
 // it was given, not what the buffer holds by then.
 func TestAnAbandonedWriteKeepsItsOwnBytes(t *testing.T) {
-	r := recordingWriter{release: make(chan struct{}), got: make(chan string, 1)}
+	r := recordingWriter{release: make(chan struct{}), got: make(chan string, 1), entered: make(chan struct{})}
 	s := newExecStop()
 	g := s.guardOutput(r, "stdout")
 	buf := []byte("AAAA")
 	returned := make(chan struct{})
 	go func() { g.Write(buf); close(returned) }()
-	time.Sleep(50 * time.Millisecond) // let the write block
+	waitEntered(t, r.entered)
 	s.requestKill()
 	select {
 	case <-returned:

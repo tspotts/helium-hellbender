@@ -76,7 +76,7 @@ The words after `--` in an Exec, which ssh runs on each Host. `hh` runs nothing 
 _Avoid_: Command (alone; it collides with the ssh invocation Connect resolves), payload
 
 **Result**:
-One Host's outcome of an Exec: it succeeded, the Remote command exited non-zero, the Host was unreachable (ssh failed, the Host has no Address, or the process exited 255: ssh's own failures and a Remote command's own exit 255 cannot be told apart), it timed out, or it was interrupted. It carries the output the Host produced.
+One Host's outcome of an Exec: it succeeded, the Remote command exited non-zero, the Host was unreachable (ssh failed, the Host has no Address, or the process exited 255: ssh's own failures and a Remote command's own exit 255 cannot be told apart), it timed out, or it was interrupted. An Exec does not keep the output in the Result: it goes to the output of the mode (line, group) or to the capture of the Joined output.
 _Avoid_: Output, response, status
 
 **Joined output**:

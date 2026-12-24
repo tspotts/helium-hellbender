@@ -136,8 +136,8 @@ func TestExecSummaryIsColoured(t *testing.T) {
 }
 
 // Nothing is coloured unless the output is a terminal or colour is forced, and
-// NO_COLOR beats everything, whatever its value (no-color.org: any value that is
-// not empty), so a pipe, a log file and the demos see plain text.
+// NO_COLOR beats everything when it has a value (no-color.org: any value that is
+// not empty; an empty one is ignored), so a pipe, a log file and the demos see plain text.
 func TestExecIsPlainWhenColourIsNotAsked(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")

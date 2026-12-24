@@ -133,7 +133,7 @@ Nothing asks before it runs, on a terminal or not. When you are not sure which H
 ### From the Picker (F4)
 
 1. Open `hh` and type the Query until the Host list shows the Hosts you mean. The Query is what is handed over, not the Selection, so every Host in the list is in the Exec.
-2. Press F4. The Picker closes and your prompt comes back with `hh exec web prod -- ` typed in and the caret after the space. This needs the [shell integration](#shell-integration); without it the line is printed to stdout, with a note about `hh init` on stderr.
+2. Press F4. The Picker closes and your prompt comes back with `hh exec web prod -- ` typed in and the caret after the space. This needs the [shell integration](#shell-integration); without it the line is printed to stdout, with a note about `hh init` on stderr. `hh exec` cannot be given a Term that starts with `-` (`--` starts the Remote command, `--dry-run` or `-m` is a flag), so for a Query with one F4 says so on stderr, exits 1 and hands over nothing; F3 can, as it puts a `--` before the Terms.
 3. Type the Remote command after it. To change how it runs, edit the line first: add `--dry-run` to see the ssh lines, `-j` for a report, `--timeout 30s` to bound each Host.
 4. Press Enter. The command runs at once on every Host in the list, with no question first. If you are not sure which Hosts the Query matches, add `--dry-run` ([Previewing](#previewing)).
 
@@ -187,7 +187,7 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 | `-o key=val`, `--option key=val` | An ssh option, passed as `-o key=val`. Repeatable. See [ssh options](#ssh-options). |
 | `--timeout DUR` | End a Host that is still running `DUR` after its ssh started (`30s`, `2m`). Off unless given. |
 | `--dry-run` | Print the ssh line for each Host and run nothing. See [Previewing](#previewing). |
-| `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. A literal address is for one Host: with a Query that matches several it is a usage error, because every Host would be reached at the one address. |
+| `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. A literal address is for one Host: with a Query that matches several it is a usage error, because every Host would be reached at the one address. The value is never empty and never starts with `-` (an unset `$ADDR` or the next flag would be taken for it): that is a usage error too, as it is for `-o`. |
 | `--config FILE` | Use another config file. |
 
 ### ssh options
@@ -216,7 +216,7 @@ Each Host's output is shown under its **Exec label**: the Host's name, or its tr
 
 **Colour** follows the terminal, as sshp's does. The label (or the group heading) is cyan, what a Host printed on stdout is green and on stderr red, and counts are magenta. In the summary the count of successes is green when every Host succeeded and red when not, and each failure line names its Host in cyan and the reason in red. In Joined output a group's Result is green for `exit 0` and red for any other, its stdout is green and its `stderr:` red; the bars of the index are magenta, and what `hh` itself adds (`(no output)`, `(+4 lines)`, and in a diff the line that says what it is against, the lines kept for context and `… 2 unchanged lines`) is dim, so it is told from what a Host printed. Stdout and stderr are judged on their own, so with stdout piped to a file and stderr on a terminal only what goes to stderr is coloured, and a pipe or a file never has colour. `NO_COLOR` (any value that is not empty) turns it off; `CLICOLOR_FORCE=1` keeps it through a pipe, as in `hh exec web -- uname -r | less -R`. The ssh lines of `--dry-run` are never coloured, because they are there to be pasted. There is no `--color` flag. A Remote command's own colour codes are passed on as they are, and one that resets the colour also ends `hh`'s for the rest of that line.
 
-**Line mode** (the default) prints `[label] line` as each line arrives, so the order is the order the Hosts answer. A line from one Host is never mixed into another's, a last line with no newline is still printed, and nothing is truncated. For that, `hh` holds a line in memory until its newline arrives (or its Host ends): a Host that prints a great deal with no newline in it makes `hh` hold all of it. Joined output keeps only a digest and the first 8 KiB of each stream.
+**Line mode** (the default) prints `[label] line` as each line arrives, so the order is the order the Hosts answer. A line from one Host is never mixed into another's, a last line with no newline is still printed, and nothing is truncated. For that, `hh` holds a line in memory until its newline arrives (or its Host ends), except that a line of more than 1 MiB is printed in pieces of that size, each with its own label, so a Host that prints a great deal with no newline in it cannot grow `hh` without limit. Joined output keeps only a digest and the first 8 KiB of each stream.
 
 ```
 $ hh exec web -- uname -r
@@ -518,7 +518,7 @@ See [ui.md](ui.md) for the layout.
 | Code | Meaning |
 | --- | --- |
 | 0 | OK |
-| 1 | Error, missing or invalid config, the picker was cancelled, or `hh exec` lost its stdout |
+| 1 | Error, missing or invalid config, the picker was cancelled, or `hh exec` lost its stdout or stderr |
 | 2 | Usage error |
 | 3 | No match |
 | 4 | Several matches and no terminal to choose on |

@@ -283,7 +283,7 @@ func TestRunSSHUntilStopsTheChildrenOfAProbe(t *testing.T) {
 	go func() {
 		// Stop it once the fake has started its child.
 		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-			if b, err := os.ReadFile(pidFile); err == nil && strings.TrimSpace(string(b)) != "" {
+			if b, err := os.ReadFile(pidFile); err == nil && strings.HasSuffix(string(b), "\n") {
 				break
 			}
 		}
@@ -296,7 +296,11 @@ func TestRunSSHUntilStopsTheChildrenOfAProbe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	// A pid that did not parse is 0, and kill(0, ...) is the caller's own group.
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("the fake ssh did not record its child's pid: %q, %v", b, err)
+	}
 	deadline := time.Now().Add(3 * time.Second)
 	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)

@@ -124,7 +124,7 @@ func TestExecCountsAHostWithNoAddress(t *testing.T) {
 	}
 }
 
-// Resolving a Host can run `ssh -G` (once for its name and once for each alias),
+// Resolving a Host can run `ssh -G` (two probes for its name and for each alias),
 // and an Exec resolves every Host before it runs or prints anything, so doing it
 // one Host after another leaves hh silent for as long as all the probes take.
 // Hosts are resolved several at a time. The fake probe returns only once three

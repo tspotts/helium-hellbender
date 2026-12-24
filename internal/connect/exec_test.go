@@ -96,9 +96,9 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 			// Without the -- before the target, ssh reads options that come
 			// after it: `ssh -G host -o Port=2222` reports port 2222.
 			name:   "a Remote command that starts with a dash is not an ssh option",
-			remote: []string{"-p", "2222", "-o", "Port=2223", "-l", "root"},
+			remote: []string{"-p", "2222", "-o", "Port=2223", "-l", "zz-not-a-user"},
 			want:   map[string]string{"port": "22", "hostname": target},
-			not:    map[string]string{"user": "root"},
+			not:    map[string]string{"user": "zz-not-a-user"}, // not "root": ssh -G reports the login of whoever runs the test when none is set
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
