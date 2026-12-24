@@ -6,7 +6,7 @@ import (
 )
 
 // The scripts list subcommands and flags themselves (ADR 0001): adding a
-// subcommand or flag to usageText means adding it to both files.
+// subcommand or flag to the help pages (help.go) means adding it to both files.
 var (
 	//go:embed completion/hh.zsh
 	zshCompletion string

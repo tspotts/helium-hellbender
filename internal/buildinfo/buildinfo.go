@@ -17,14 +17,17 @@ const Name = "helium-hellbender"
 // Repo is where the project lives.
 const Repo = "https://github.com/tspotts/helium-hellbender"
 
-// Wordmark is the art `hh version` prints on a terminal: plain ASCII, no
-// colour, so it needs no NO_COLOR handling.
-const Wordmark = ` _     _
+// WordmarkArt is the lettering of the Wordmark: plain ASCII, no colour, so it
+// needs no NO_COLOR handling. The help pages set text beside it (Banner).
+const WordmarkArt = ` _     _
 | |__ | |__
 | '_ \| '_ \
 | | | | | | |
-|_| |_|_| |_|
-helium-hellbender`
+|_| |_|_| |_|`
+
+// Wordmark is the art `hh version` prints on a terminal: the lettering, then
+// the project's name.
+const Wordmark = WordmarkArt + "\n" + Name
 
 // Info is what a build knows about itself.
 type Info struct {
@@ -82,6 +85,35 @@ func (i Info) Line() string {
 		return line + " (" + i.Date + ")"
 	}
 	return line
+}
+
+// bannerGap is the number of columns between the art and the text beside it.
+const bannerGap = 2
+
+// Banner heads the help pages, as sshp's help is headed: the Wordmark's art with
+// the name and version, where the source is, when it was built and the licence
+// beside it, in one column. The first row of the art has no text, so the title
+// sits on the second. It ends with one newline.
+func (i Info) Banner() string {
+	about := []string{"", Name + " (v" + strings.TrimPrefix(i.Version, "v") + ")", "Source: " + Repo}
+	if i.Date != "" {
+		about = append(about, "Built: "+i.Date)
+	}
+	about = append(about, "MIT License")
+	rows := strings.Split(WordmarkArt, "\n")
+	width := 0
+	for _, row := range rows {
+		width = max(width, len(row))
+	}
+	var b strings.Builder
+	for n, row := range rows {
+		line := row
+		if n < len(about) && about[n] != "" {
+			line = row + strings.Repeat(" ", width+bannerGap-len(row)) + about[n]
+		}
+		b.WriteString(line + "\n")
+	}
+	return b.String()
 }
 
 // Block is the `hh version` report, headed by the Wordmark when art is true.

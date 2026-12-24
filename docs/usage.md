@@ -37,7 +37,8 @@ hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
 hh init zsh                # print the shell integration (zsh or bash)
 hh example-config          # print a sample config.toml with every setting
-hh --help                  # the commands and flags (-h works too)
+hh --help                  # the commands, examples, flags and exit codes (-h works too)
+hh exec --help             # the same for exec, which has the most flags
 hh --version
 ```
 

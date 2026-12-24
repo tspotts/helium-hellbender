@@ -47,86 +47,6 @@ type app struct {
 	outWidth int
 }
 
-const usageText = `usage: hh [--config FILE] <command>
-
-commands:
-  sync [source...]           pull Sources into the Cache (the detached auto-sync
-                             uses an internal --background flag)
-  search [--long | --json] [query]
-                             print the matching FQDNs, one to a line; --long
-                             adds address and Sources (never connects)
-  exec [-m|--max-jobs N] [-g|--group] [-j|--join] [--one-per-line] [--diff] [-t|--trim] [-a|--anonymous] [-q|--quiet] [-o|--option key=val]... [--timeout DUR] [--dry-run] [--addr A] <terms...> -- <remote command...>
-                             have ssh run the Remote command on every matching Host,
-                             N at a time (default 50), and print each line it
-                             prints as "[host] line", or with --group under a
-                             "==> host <==" heading shown when output switches
-                             Host, or with --join (not with --group) one report
-                             after every Host has ended, grouping the Hosts that
-                             ended alike (same exit status, stdout and stderr),
-                             the largest group first, under an index with a row
-                             for each; a group's Hosts are in columns on a
-                             terminal and one to a line otherwise, and
-                             --one-per-line keeps the list on a terminal;
-                             --diff shows each group's stdout as a diff against
-                             the biggest group's;
-                             --trim shows each Host as the shortest dot-separated
-                             prefix of its name that no other Host in the run
-                             shares (an IP address stays whole); --anonymous
-                             prints lines with no "[host] " (not with --group
-                             or --join); --quiet runs ssh with -q, which hides
-                             its warnings such as "Permanently added ... to
-                             the list of known hosts" (and its error text);
-                             --timeout kills a Host still running after
-                             DUR (30s, 2m; off by default); --dry-run prints
-                             each ssh line and runs nothing; output is coloured
-                             on a terminal (NO_COLOR turns it off); short flags
-                             combine (-jq is -j -q; -jm 10 is -j -m 10)
-  sources [--json]           show each Source and Scope: last sync, stale, errors
-  sample <source> [--count N] [--host NAME] [--scope SCOPE]
-                             fetch a Source live and save a Sample of its first
-                             Hosts (default 3); print each path with an example
-  config check               render every Template against the saved Samples and
-                             report problems (offline; exit 1 on any problem)
-  clear-cache                delete the Cache (the next sync refills it)
-  completion <zsh|bash>      print a shell completion script
-  init <zsh|bash>            print the shell integration: F3 and F4 in the Picker
-                             return to the prompt with "hh search <query>" or
-                             "hh exec <query> -- " typed in
-  example-config [type]      print the Example config, or with a Source type
-                             (inventory, gcp, chef, relbase) one entry to append
-  version                    print the build facts (with the Wordmark on a terminal)
-  [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
-                             connect to the matching Host
-
-flags:
-  --config FILE   config file (default ~/.config/hh/config.toml, or $HH_CONFIG)
-  --version       print the one-line version
-
-exit codes:
-  0    ok
-  1    error, missing or invalid config, the picker was cancelled, or exec lost its stdout
-  2    usage error
-  3    no match
-  4    several matches and no terminal to choose on
-  5    sync finished but a Scope failed
-  6    exec: a Host did not succeed (the Remote command failed, it was unreachable, or it timed out)
-  130  interrupted
-
-Setting flags replace the matching [settings] key of the config file for one
-run, before or after the command (see docs/configuration.md):
-  --auto-sync, --no-auto-sync                 start a background Sync when a Scope is due
-  --stale-after DUR, --retry-after DUR        how old data may get; backoff after a failure
-  --warn-stale, --no-warn-stale               warn on a terminal about Stale data
-  --address-preference KIND,...               order of internal, external, name
-  --probe-ssh-config, --no-probe-ssh-config   connect by plain name when ssh config has a block
-  --picker-layout NAME, --tile-flow NAME      Picker layout; how Source tiles flow
-  --picker-highlight NAME                     how the Picker draws the Highlight
-  --picker-autocomplete, --no-picker-autocomplete
-                                              Tab completes the Filter term at the Caret
-  --picker-empty-choices dim|hide|keep        how the Completion box shows Empty Choices
-  --picker-selection NAME                     how the Host list draws the Selection
-`
-
 // Run executes hh with args (excluding argv[0]) and returns the exit code.
 func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 	a := &app{out: stdout, err: stderr, now: time.Now}
@@ -134,6 +54,7 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 
 	var configFlag string
 	var rest []string
+	wantHelp := false
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--" {
 			// ssh passthrough, not inspected here.
@@ -145,8 +66,8 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 			fmt.Fprintln(stdout, info.Line())
 			return ExitOK
 		case "--help", "-h":
-			fmt.Fprint(stdout, usageText)
-			return ExitOK
+			// Which page is known once the command is: see below.
+			wantHelp = true
 		case "--config":
 			if i+1 >= len(args) {
 				return a.usage("--config needs a value")
@@ -159,6 +80,14 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 	}
 
 	overrides, rest, err := config.ParseOverrides(rest)
+	if wantHelp {
+		// Help wins over a bad flag, as it always did: it is for the user who is
+		// still working out the flags.
+		if err != nil {
+			rest = nil
+		}
+		return a.cmdHelp(rest, info)
+	}
 	if err != nil {
 		return a.usage(err.Error())
 	}
