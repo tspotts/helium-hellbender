@@ -1,5 +1,7 @@
 # 0017: The public repository holds fake names only
 
+Status: Accepted
+
 The repository became public and its test data turned out to carry real internal hostnames, GCP project names, dataset names and a Chef server and organisation: in recordings, goldens, inline fixtures, docs and a live smoke script. We removed them from the current tree and rewrote the whole history once, so no commit, tag or release carries them. Every fixture, golden, doc and example now uses fake names.
 
 ## Decisions

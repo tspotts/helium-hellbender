@@ -1,6 +1,6 @@
 # The order of the `[[source]]` entries decides which Source's name and Address wins
 
-Status: Accepted; amends the Address tie-break of [ADR 0007](0007-addresses-are-merge-keys-kind-from-value.md).
+Status: Accepted; amends the Address tie-break of [ADR 0007](0007-addresses-are-merge-keys-kind-from-value.md); narrowed in part by [ADR 0010](0010-sources-never-override-each-other.md), which says what Source order does not decide.
 
 #233 gave each Source one required `host_name` template that replaces the built-in rule, so a Source's name is no longer something it "derives itself", and the glossary's old rule that a Chef, inventory or Relbase name outranks GCP's internal DNS name no longer describes anything the user controls. #317 decided how a Host's display name is chosen among its Observations' rendered names.
 
