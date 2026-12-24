@@ -65,7 +65,8 @@ commands:
                              the list of known hosts" (and its error text);
                              --timeout kills a Host still running after
                              DUR (30s, 2m; off by default); --dry-run prints
-                             each ssh line and runs nothing
+                             each ssh line and runs nothing; short flags
+                             combine (-jq is -j -q; -jm 10 is -j -m 10)
   sources [--json]           show each Source and Scope: last sync, stale, errors
   sample <source> [--count N] [--host NAME] [--scope SCOPE]
                              fetch a Source live and save a Sample of its first

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/model"
@@ -95,6 +96,18 @@ func (a *app) cmdExec(args []string) int {
 			}
 			i++
 		default:
+			// -jq is -j -q: a cluster is replaced by its flags and read again. A
+			// flag's value never gets here (its case takes the next word), so a value
+			// such as -jq in `-o -jq` is not split.
+			if isShortCluster(arg) {
+				flags, err := expandShort(arg)
+				if err != nil {
+					return a.usage(err.Error())
+				}
+				before = slices.Replace(before, i, i+1, flags...)
+				i--
+				continue
+			}
 			// A Term never starts with "-" (a hostname or a key:value cannot, and
 			// Negation is "!"), and F3's guard of a -- before the Terms does not
 			// carry over: here -- starts the Remote command.
@@ -243,6 +256,44 @@ func execExitCode(interrupted, outputGone bool, results int) int {
 		return ExitError
 	}
 	return results
+}
+
+// The letters of exec's short flags, for reading -jq as -j -q. Keep them in
+// step with the cases of cmdExec; the e2e tests of clusters use every letter.
+const (
+	switchLetters = "tqagj" // flags that stand alone
+	valueLetters  = "om"    // flags that take a value
+)
+
+// isShortCluster reports whether arg is one dash and two or more letters, which
+// getopt reads as several short flags: -jq.
+func isShortCluster(arg string) bool {
+	return strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && utf8.RuneCountInString(arg) > 2
+}
+
+// expandShort spells out a cluster: -jq is -j -q. As in getopt, a flag that
+// takes a value ends the cluster, and its value is what remains of the word
+// (-jm2 is -j -m 2) or, when nothing remains, the next word (-jm 2), which
+// stays where it is. A letter that is no flag of exec is an error that names it.
+func expandShort(word string) ([]string, error) {
+	letters := word[1:]
+	var flags []string
+	for i, r := range letters {
+		flag := "-" + string(r)
+		switch {
+		case strings.ContainsRune(switchLetters, r):
+			flags = append(flags, flag)
+		case strings.ContainsRune(valueLetters, r):
+			flags = append(flags, flag)
+			if rest := letters[i+utf8.RuneLen(r):]; rest != "" {
+				flags = append(flags, rest)
+			}
+			return flags, nil
+		default:
+			return nil, fmt.Errorf("exec: unknown flag %q in %q (a Term never starts with \"-\"; Negation is \"!\")", flag, word)
+		}
+	}
+	return flags, nil
 }
 
 // valueFlags are the long flags of exec that take a value.

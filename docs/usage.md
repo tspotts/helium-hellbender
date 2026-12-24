@@ -170,7 +170,7 @@ hh exec web -- ps aux | grep -c nginx                # not this: your shell pipe
 
 ### Flags
 
-Flags go before the `--`, among the Terms or ahead of them. A long flag that takes a value also accepts it after an equals sign: `--timeout=30s`.
+Flags go before the `--`, among the Terms or ahead of them. A long flag that takes a value also accepts it after an equals sign: `--timeout=30s`. Short flags combine as in getopt: `-jq` is `-j -q`, and `-tq` is `-t -q`. A short flag that takes a value (`-m`, `-o`) ends the cluster, and its value is the next word or the rest of the word: `-jm 10` and `-jm10` are both `-j -m 10`, and `-qo Port=2222` is `-q -o Port=2222`. A letter that is not a flag is a usage error that names it.
 
 | Flag | Meaning |
 | --- | --- |

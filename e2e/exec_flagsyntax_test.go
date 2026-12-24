@@ -58,7 +58,7 @@ func TestExecShortFlagsCombine(t *testing.T) {
 	}
 
 	// The cluster really sets the flags: -jq gives ssh -q.
-	r := e.runSSH(bin, nil, "exec", "devdb-01", "-jq", "--dry-run", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web-01", "-jq", "--dry-run", "--", "uname", "-r")
 	if r.code != 0 || !strings.Contains(r.stdout, "ssh -q -o BatchMode=yes") {
 		t.Errorf("-jq: got %+v, want an ssh line that starts ssh -q -o BatchMode=yes", r)
 	}
