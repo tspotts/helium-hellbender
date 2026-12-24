@@ -39,7 +39,8 @@ func (a *app) cmdHelp(rest []string, info buildinfo.Info) int {
 
 // The help is coloured in two tones, by its structure and not by what its words
 // mean: a heading is bold yellow; what you pick from a list (a flag, a command,
-// an environment variable, an exit code) is green; what you run or open (a usage
+// an environment variable, the 0 of the exit codes) is green, and any other exit
+// code red; what you run or open (a usage
 // line, an example's command, a line under MORE that names a command or a URL) is
 // cyan; the banner's art is magenta and the text beside it dim (cmdHelp). A page
 // with the zero ink comes out as it went in.
@@ -63,7 +64,7 @@ func paintHelp(k ink, page string) string {
 			section == "MORE" && (strings.HasPrefix(trimmed, "Run hh ") || strings.HasPrefix(trimmed, "https://")):
 			rows[i] = k.paint(cyan, l)
 		case isHelpTable(section) && len(l) > 2 && l[:2] == "  " && l[2] != ' ':
-			rows[i] = paintTableRow(k, l, strings.HasSuffix(section, "OPTIONS"))
+			rows[i] = paintTableRow(k, l, section)
 		}
 	}
 	return strings.Join(rows, "\n")
@@ -80,8 +81,9 @@ func isHelpTable(section string) bool {
 // leaves the gap and the description plain. An entry runs to the first two
 // spaces, or to the end of a row that has no description (a spec too long for
 // the column). Of "-h, --help" the short and the long flag are each green, and
-// the comma between them is not, when flags is true.
-func paintTableRow(k ink, l string, flags bool) string {
+// the comma between them is not, in a table of options. In the exit codes 0 is
+// green and every other code is red, as a Result is in hh exec.
+func paintTableRow(k ink, l, section string) string {
 	end := strings.Index(l[2:], "  ")
 	if end < 0 {
 		end = len(l)
@@ -89,7 +91,10 @@ func paintTableRow(k ink, l string, flags bool) string {
 		end += 2
 	}
 	entry, rest := l[2:end], l[end:]
-	if short, long, ok := strings.Cut(entry, ", "); flags && ok {
+	if section == "EXIT CODES" && entry != "0" {
+		return "  " + k.paint(red, entry) + rest
+	}
+	if short, long, ok := strings.Cut(entry, ", "); ok && strings.HasSuffix(section, "OPTIONS") {
 		return "  " + k.paint(green, short) + ", " + k.paint(green, long) + rest
 	}
 	return "  " + k.paint(green, entry) + rest
