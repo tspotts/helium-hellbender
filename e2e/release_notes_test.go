@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// noteGit is gitIn with a fixed identity and signing off, so the scratch repo
+// scratchGit is gitIn with a fixed identity and signing off, so the scratch repo
 // behaves the same on every machine.
-func noteGit(t *testing.T, dir string, args ...string) {
+func scratchGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	gitIn(t, dir, append([]string{
 		"-c", "user.name=t", "-c", "user.email=t@example.invalid",
@@ -78,14 +78,14 @@ func TestReleaseNotesScript(t *testing.T) {
 	}
 
 	repo := t.TempDir()
-	noteGit(t, repo, "init", "-q", ".")
-	noteGit(t, repo, "commit", "-q", "--allow-empty", "-m", "the commit message, not release notes")
-	noteGit(t, repo, "tag", "-a", "v1.0.0", "-m", "Highlights\n\n- one thing\n- another")
-	noteGit(t, repo, "tag", "-a", "v1.0.1", "-m", "")
+	scratchGit(t, repo, "init", "-q", ".")
+	scratchGit(t, repo, "commit", "-q", "--allow-empty", "-m", "the commit message, not release notes")
+	scratchGit(t, repo, "tag", "-a", "v1.0.0", "-m", "Highlights\n\n- one thing\n- another")
+	scratchGit(t, repo, "tag", "-a", "v1.0.1", "-m", "")
 	// Git's default cleanup strips whitespace-only messages down to empty, so
 	// keep them verbatim or this case would just repeat v1.0.1.
-	noteGit(t, repo, "tag", "-a", "--cleanup=verbatim", "v1.0.2", "-m", "  \n\t ")
-	noteGit(t, repo, "tag", "v1.0.3")
+	scratchGit(t, repo, "tag", "-a", "--cleanup=verbatim", "v1.0.2", "-m", "  \n\t ")
+	scratchGit(t, repo, "tag", "v1.0.3")
 	signedTag(t, repo, "v1.0.4", "")
 	signedTag(t, repo, "v1.0.6", "Signed notes")
 
