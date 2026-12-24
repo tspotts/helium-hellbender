@@ -17,7 +17,7 @@ func TestExecAnonymousPrintsLinesWithNoLabel(t *testing.T) {
 			e, bin := trimEnv(t, trimInv)
 			e.scriptSSH(zoneA, sshScript{stdout: "kernel a\n"})
 			e.scriptSSH(zoneB, sshScript{stdout: "kernel b\n", stderr: "warning b\n"})
-			r := e.runSSH(bin, nil, "exec", "web", flag, "--yes", "-m", "1", "--", "uname", "-r")
+			r := e.runSSH(bin, nil, "exec", "web", flag, "-m", "1", "--", "uname", "-r")
 			if r.code != 0 || r.stdout != "kernel a\nkernel b\n" {
 				t.Errorf("got %+v\nwant stdout: kernel a, kernel b, no label", r)
 			}
@@ -45,7 +45,7 @@ func TestExecAnonymousStillNamesAFailedHostInTheSummary(t *testing.T) {
 			e, bin := trimEnv(t, trimInv)
 			e.scriptSSH(zoneA, sshScript{stdout: "fine\n"})
 			e.scriptSSH(zoneB, sshScript{stdout: "bad\n", exit: 3})
-			r := e.runSSH(bin, nil, append(append([]string{"exec", "web"}, c.flags...), "--yes", "-m", "1", "--", "deploy")...)
+			r := e.runSSH(bin, nil, append(append([]string{"exec", "web"}, c.flags...), "-m", "1", "--", "deploy")...)
 			if r.code != 6 || r.stdout != "fine\nbad\n" {
 				t.Errorf("got %+v\nwant exit 6 and stdout: fine, bad", r)
 			}
@@ -76,7 +76,7 @@ func TestExecAnonymousWithGroupOrJoinIsAUsageError(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			e, bin, argv := execEnv(t, "")
-			args := append(append([]string{"exec", "web"}, c.flags...), "--yes", "--", "true")
+			args := append(append([]string{"exec", "web"}, c.flags...), "--", "true")
 			r := e.runSSH(bin, nil, args...)
 			if r.code != 2 || r.stdout != "" {
 				t.Errorf("got %+v, want exit 2 and no stdout", r)

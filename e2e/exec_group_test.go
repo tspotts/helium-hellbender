@@ -22,7 +22,7 @@ func TestExecGroupPrintsAHeadingThenEachHostsLines(t *testing.T) {
 			e, bin, _ := execEnv(t, "")
 			e.scriptSSH("web-01.example.internal", sshScript{stdout: "web-01 line 1\nweb-01 line 2\nweb-01 line 3\n"})
 			e.scriptSSH("web-02.example.internal", sshScript{stdout: "web-02 line 1\nweb-02 line 2\nweb-02 line 3\n"})
-			r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--yes", flag, "-m", "1", "--", "journalctl", "-n", "3")
+			r := e.runSSH(bin, nil, "exec", "web", "!web-03", flag, "-m", "1", "--", "journalctl", "-n", "3")
 			want := "==> web-01.example.internal <==\n" +
 				"web-01 line 1\nweb-01 line 2\nweb-01 line 3\n" +
 				"==> web-02.example.internal <==\n" +
@@ -147,7 +147,7 @@ func TestExecGroupPrintsAHeadingEachTimeTheHostSwitches(t *testing.T) {
 	e.steps("web-02.example.internal",
 		"await a1", "sleep 0.3", "out web-02 line 1", "post b1",
 		"await a2", "sleep 0.3", "out web-02 line 2", "post b2")
-	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--yes", "-g", "--", "journalctl", "-n", "3")
+	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "-g", "--", "journalctl", "-n", "3")
 	if r.code != 0 || r.stderr != "hh: 2 Hosts, 2 succeeded\n" {
 		t.Fatalf("got %+v", r)
 	}
@@ -189,7 +189,7 @@ func TestExecGroupNeverPutsAHeadingInsideALine(t *testing.T) {
 		"part web-01 half-", "post p1", "await p2", "sleep 0.3", "out done")
 	e.steps("web-02.example.internal",
 		"await p1", "sleep 0.3", "out web-02 whole line", "post p2")
-	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--yes", "--group", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--group", "--", "true")
 	if r.code != 0 {
 		t.Fatalf("got %+v", r)
 	}
@@ -219,7 +219,7 @@ func TestExecGroupKeepsEachLineOnItsStreamUnderOneHeading(t *testing.T) {
 		"err web-01 warning 1", "out web-01 output 1", "err web-01 warning 2", "out web-01 output 2")
 	e.steps("web-02.example.internal",
 		"out web-02 output 1", "err web-02 warning 1")
-	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--yes", "-g", "-m", "1", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "-g", "-m", "1", "--", "true")
 	wantOut := "==> web-01.example.internal <==\nweb-01 output 1\nweb-01 output 2\n" +
 		"==> web-02.example.internal <==\nweb-02 output 1\n"
 	wantErr := "web-01 warning 1\nweb-01 warning 2\nweb-02 warning 1\nhh: 2 Hosts, 2 succeeded\n"
@@ -238,7 +238,7 @@ func TestExecGroupHostsWithoutOutputHaveNoHeadingAndAFailedHostStillShows(t *tes
 	e.scriptSSH("192.0.2.11", sshScript{stdout: "web-01 fine\n"})
 	// web-02 (192.0.2.12) succeeds and prints nothing.
 	e.scriptSSH("192.0.2.21", sshScript{stdout: "db-01 partial\n", stderr: "db-01 boom\n", exit: 2})
-	r := e.runSSH(bin, nil, "exec", "example", "--addr", "external", "--yes", "-g", "-m", "1", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "example", "--addr", "external", "-g", "-m", "1", "--", "true")
 	if r.code != 6 {
 		t.Errorf("exit = %d, want 6", r.code)
 	}

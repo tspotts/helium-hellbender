@@ -31,7 +31,7 @@ func TestExecJoinGroupsHostsThatPrintTheSame(t *testing.T) {
 				}
 				e.scriptSSH(target, sshScript{stdout: kernel + "\n"})
 			}
-			r := e.runSSH(bin, nil, "exec", "web", "--yes", flag, "--", "uname", "-r")
+			r := e.runSSH(bin, nil, "exec", "web", flag, "--", "uname", "-r")
 			want := "5 Hosts, 2 distinct Results\n" +
 				"\n" +
 				"web-01.example.internal web-02.example.internal web-03.example.internal web-04.example.internal (4 of 5), exit 0\n" +
@@ -66,7 +66,7 @@ func TestExecJoinPrintsGroupsInTheOrderOfTheirFirstHost(t *testing.T) {
 		}
 		e.scriptSSH(target, sshScript{stdout: "even\n"})
 	}
-	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "true")
 	want := "5 Hosts, 2 distinct Results\n" +
 		"\n" +
 		"web-01.example.internal (1 of 5), exit 0\n" +
@@ -88,7 +88,7 @@ func TestExecJoinSeparatesHostsThatExitDifferently(t *testing.T) {
 	for i, status := range []int{0, 3, 0, 4} {
 		e.scriptSSH(targets[i], sshScript{stdout: "done\n", exit: status})
 	}
-	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "deploy")
+	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "deploy")
 	want := "4 Hosts, 3 distinct Results\n" +
 		"\n" +
 		"web-01.example.internal web-03.example.internal (2 of 4), exit 0\n" +
@@ -125,7 +125,7 @@ func TestExecJoinSeparatesHostsByStderrAndLabelsItInsideTheGroup(t *testing.T) {
 	e.scriptSSH(targets[1], sshScript{stdout: "ok\n", stderr: warning})
 	e.scriptSSH(targets[2], sshScript{stdout: "ok\n", stderr: warning})
 	e.scriptSSH(targets[3], sshScript{stderr: "disk almost full\n"}) // nothing on stdout
-	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "true")
 	want := "4 Hosts, 3 distinct Results\n" +
 		"\n" +
 		"web-01.example.internal (1 of 4), exit 0\n" +
@@ -180,7 +180,7 @@ func TestExecJoinCapsTheDisplayButNeverTheGrouping(t *testing.T) {
 		"\n" +
 		"web-03.example.internal web-04.example.internal (2 of 4), exit 0\n" +
 		"  stderr:\n" + body.String()
-	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "cat", "big")
+	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "cat", "big")
 	if r.code != 0 || r.stdout != want {
 		t.Errorf("got exit %d; stdout %d bytes, want %d", r.code, len(r.stdout), len(want))
 		t.Logf("stdout lines that are not the lines of a Host's output: %q", notBigLines(r.stdout, same))
@@ -210,7 +210,7 @@ func notBigLines(out string, lines []string) []string {
 func TestExecJoinNeverGroupsAHostWithNoAddressWithHostsThatRan(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
-	r := e.runSSH(bin, nil, "exec", "web", "--addr", "external", "--yes", "-j", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web", "--addr", "external", "-j", "--", "true")
 	want := "3 Hosts, 2 distinct Results\n" +
 		"\n" +
 		"web-01.example.internal web-02.example.internal (2 of 3), exit 0\n" +
@@ -237,7 +237,7 @@ func TestExecJoinNeverGroupsAnSSHFailureWithHostsThatRanEvenWithTheSameStderr(t 
 	e, bin, _ := execEnv(t, "")
 	e.scriptSSH("web-01.example.internal", sshScript{stderr: refused})
 	e.scriptSSH("web-02.example.internal", sshScript{stderr: refused, exit: 255})
-	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--yes", "-j", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "-j", "--", "true")
 	want := "2 Hosts, 2 distinct Results\n" +
 		"\n" +
 		"web-01.example.internal (1 of 2), exit 0\n" +
@@ -261,7 +261,7 @@ func TestExecJoinNeverGroupsATimedOutHostWithOneThatFinished(t *testing.T) {
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "partial\n"})
 	e.scriptSSHFile("web-01.example.internal", "hang", longSleep)
 	e.scriptSSH("web-02.example.internal", sshScript{stdout: "partial\n"})
-	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--yes", "-j", "--timeout", "2s", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "-j", "--timeout", "2s", "--", "true")
 	want := "2 Hosts, 2 distinct Results\n" +
 		"\n" +
 		"web-01.example.internal (1 of 2), timed out after 2s\n" +
@@ -283,7 +283,7 @@ func TestExecJoinSaysWhenAStreamEndsWithoutANewline(t *testing.T) {
 	e.scriptSSH(targets[0], sshScript{stdout: "ok\n"})
 	e.scriptSSH(targets[1], sshScript{stdout: "ok"})
 	e.scriptSSH(targets[2], sshScript{stdout: "ok\n", stderr: "oops"})
-	r := e.runSSH(bin, nil, "exec", "web", "--yes", "-j", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "true")
 	want := "3 Hosts, 3 distinct Results\n" +
 		"\n" +
 		"web-01.example.internal (1 of 3), exit 0\n" +
@@ -311,7 +311,7 @@ func TestExecGroupWithJoinIsAUsageError(t *testing.T) {
 	e, bin, argv := execEnv(t, "")
 	for _, flags := range [][]string{{"-g", "-j"}, {"-j", "-g"}, {"--group", "--join"}, {"--join", "-g"}} {
 		t.Run(strings.Join(flags, " "), func(t *testing.T) {
-			args := append([]string{"exec", "web", "--yes"}, flags...)
+			args := append([]string{"exec", "web"}, flags...)
 			r := e.runSSH(bin, nil, append(args, "--", "uname")...)
 			if r.code != 2 || r.stdout != "" {
 				t.Errorf("got %+v", r)
@@ -349,7 +349,7 @@ func TestExecJoinPrintsTheSameBytesForTheSameResultsWhateverTheTiming(t *testing
 			}
 			e.scriptSSH(target, s)
 		}
-		args := append([]string{"exec", "web", "--yes", "-j"}, extra...)
+		args := append([]string{"exec", "web", "-j"}, extra...)
 		return e.runSSH(bin, nil, append(args, "--", "true")...)
 	}
 	a, b := report(0), report(4, "-m", "1")
@@ -374,7 +374,7 @@ func TestExecJoinPrintsTheReportWhenInterrupted(t *testing.T) {
 	e.fakeProgram("web-01.example.internal", "hang")
 	e.fakeProgram("web-02.example.internal", "hang")
 
-	run := e.startHH(t, bin, nil, "exec", "example", "--yes", "-j", "-m", "2", "--", "uname", "-r")
+	run := e.startHH(t, bin, nil, "exec", "example", "-j", "-m", "2", "--", "uname", "-r")
 	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal")
 	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
 		t.Fatal(err)

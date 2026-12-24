@@ -1,0 +1,172 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// These tests run exec in the test process, with a fake ssh on PATH that records
+// its argv. The rest of exec is tested through the binary in e2e/exec_test.go.
+
+// execInv is three Hosts. web-03 has no Address, so --addr external cannot
+// resolve it.
+const execInv = `web-01.example.internal ansible_host=192.0.2.11
+web-02.example.internal ansible_host=192.0.2.12
+web-03.example.internal
+`
+
+// fleetInv is n Hosts, web-01 to web-<n>.example.internal.
+func fleetInv(n int) string {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&b, "web-%02d.example.internal ansible_host=192.0.2.%d\n", i, i)
+	}
+	return b.String()
+}
+
+// execRunEnv syncs the inventory inv and puts a fake ssh first on PATH. It
+// returns a func that gives the argv of every run of the fake ssh as one line
+// each, sorted, each word in brackets (see sshArgv).
+//
+// The ssh config probe is off so the fake runs only for an Exec.
+func execRunEnv(t *testing.T, inv string) (runs func() []string) {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
+	invPath := filepath.Join(root, "inv.ini")
+	if err := os.WriteFile(invPath, []byte(inv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(root, "config.toml")
+	if err := os.WriteFile(cfg, []byte("[settings]\nprobe_ssh_config = false\n"+
+		"[[source]]\nname = \"inv\"\ntype = \"inventory\"\npaths = [\""+invPath+"\"]\n"+invT()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HH_CONFIG", cfg)
+	if code, _, errs := connectWith("sync"); code != 0 {
+		t.Fatalf("sync: %d %s", code, errs)
+	}
+
+	bin, log := filepath.Join(root, "bin"), filepath.Join(root, "runs.log")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// UNVERIFIED: hand-written fake, not a recording of ssh. It records its argv,
+	// each word in brackets.
+	// One write per run, so runs that overlap do not mix their lines.
+	script := "#!/bin/sh\nl=\nfor a in \"$@\"; do l=\"$l[$a]\"; done\necho \"$l\" >> '" + log + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+
+	return func() []string {
+		b, _ := os.ReadFile(log)
+		if len(b) == 0 {
+			return nil
+		}
+		got := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+		slices.Sort(got)
+		return got
+	}
+}
+
+// sshArgv is the argv hh gives ssh for one Host with hh's default options, as
+// the fake records it: each word in brackets.
+func sshArgv(target string, remote ...string) string {
+	words := append([]string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", target}, remote...)
+	return "[" + strings.Join(words, "][") + "]"
+}
+
+// The Remote command's words reach ssh as they were given, one argument each,
+// and it runs on every Host with nothing said before the summary.
+func TestExecRunsTheRemoteCommandOnEveryHost(t *testing.T) {
+	runs := execRunEnv(t, execInv)
+	code, out, errs := connectWith("exec", "web", "--", "sh", "-c", "ps | wc -l")
+	if code != 0 || out != "" || errs != "hh: 3 Hosts, 3 succeeded\n" {
+		t.Errorf("%d %q %q", code, out, errs)
+	}
+	wantRuns := []string{
+		sshArgv("web-01.example.internal", "sh", "-c", "ps | wc -l"),
+		sshArgv("web-02.example.internal", "sh", "-c", "ps | wc -l"),
+		sshArgv("web-03.example.internal", "sh", "-c", "ps | wc -l"),
+	}
+	if got := runs(); !slices.Equal(got, wantRuns) {
+		t.Errorf("ssh ran with\n%q\nwant\n%q", got, wantRuns)
+	}
+}
+
+// A Host that cannot be resolved is counted and named in the summary like the
+// others; it has no ssh to run, and is an unreachable Result.
+func TestExecCountsAHostWithNoAddress(t *testing.T) {
+	runs := execRunEnv(t, execInv)
+	code, _, errs := connectWith("exec", "web", "--addr", "external", "--", "uname", "-r")
+	if code != ExitExecFailed {
+		t.Errorf("exit = %d, want %d", code, ExitExecFailed)
+	}
+	for _, want := range []string{"hh: 3 Hosts, 2 succeeded\n", "web-03.example.internal: unreachable: "} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, errs)
+		}
+	}
+	wantRuns := []string{
+		sshArgv("192.0.2.11", "uname", "-r"),
+		sshArgv("192.0.2.12", "uname", "-r"),
+	}
+	if got := runs(); !slices.Equal(got, wantRuns) {
+		t.Errorf("ssh ran with\n%q\nwant\n%q", got, wantRuns)
+	}
+}
+
+// Resolving a Host can run `ssh -G` (once for its name and once for each alias),
+// and an Exec resolves every Host before it runs or prints anything, so doing it
+// one Host after another leaves hh silent for as long as all the probes take.
+// Hosts are resolved several at a time. The fake probe returns only once three
+// probes are in flight at once, or after 300 ms (goroutines, not processes, so
+// that is long): with one Host at a time the peak stays at one.
+func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
+	runs := execRunEnv(t, fleetInv(6))
+	var mu sync.Mutex
+	var inflight, peak int
+	reached := make(chan struct{})
+	var once sync.Once
+	old := probeSSH
+	probeSSH = func(argv []string) ([]byte, error) {
+		mu.Lock()
+		inflight++
+		peak = max(peak, inflight)
+		if inflight >= 3 {
+			once.Do(func() { close(reached) })
+		}
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			inflight--
+			mu.Unlock()
+		}()
+		select {
+		case <-reached:
+		case <-time.After(300 * time.Millisecond):
+		}
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSH = old })
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	if code != 0 || errs != "hh: 6 Hosts, 6 succeeded\n" {
+		t.Errorf("%d %q", code, errs)
+	}
+	if peak < 3 {
+		t.Errorf("at most %d probes were in flight at once, want Hosts resolved several at a time", peak)
+	}
+	if got := runs(); len(got) != 6 {
+		t.Errorf("ssh ran %d times, want 6: %q", len(got), got)
+	}
+}

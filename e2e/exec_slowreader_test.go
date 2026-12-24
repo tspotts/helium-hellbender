@@ -63,7 +63,7 @@ func TestExecLineModeLosesNothingWhenStdoutIsReadSlowly(t *testing.T) {
 			want = append(want, "["+target+"] "+l)
 		}
 	}
-	r := e.runSSHSlowReader(bin, stall, "exec", "web", "--yes", "--", "cat", "big")
+	r := e.runSSHSlowReader(bin, stall, "exec", "web", "--", "cat", "big")
 	got := map[string]bool{}
 	for _, l := range hostLines(r.stdout) {
 		got[l] = true

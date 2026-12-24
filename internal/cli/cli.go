@@ -48,7 +48,7 @@ commands:
   search [--long | --json] [query]
                              print the matching FQDNs, one to a line; --long
                              adds address and Sources (never connects)
-  exec [-m|--max-jobs N] [-g|--group] [-j|--join] [-t|--trim] [-a|--anonymous] [-o|--option key=val]... [--timeout DUR] [--dry-run] [--yes] [--addr A] <terms...> -- <remote command...>
+  exec [-m|--max-jobs N] [-g|--group] [-j|--join] [-t|--trim] [-a|--anonymous] [-o|--option key=val]... [--timeout DUR] [--dry-run] [--addr A] <terms...> -- <remote command...>
                              have ssh run the Remote command on every matching Host,
                              N at a time (default 50), and print each line it
                              prints as "[host] line", or with --group under a
@@ -63,9 +63,7 @@ commands:
                              or --join);
                              --timeout kills a Host still running after
                              DUR (30s, 2m; off by default); --dry-run prints
-                             each ssh line and runs nothing; on a terminal it
-                             asks first (--yes skips that; so does
-                             exec_confirm = false)
+                             each ssh line and runs nothing
   sources [--json]           show each Source and Scope: last sync, stale, errors
   sample <source> [--count N] [--host NAME] [--scope SCOPE]
                              fetch a Source live and save a Sample of its first
@@ -89,7 +87,7 @@ flags:
 
 exit codes:
   0    ok
-  1    error, missing or invalid config, the picker was cancelled, or exec was answered n
+  1    error, missing or invalid config, the picker was cancelled, or exec lost its stdout
   2    usage error
   3    no match
   4    several matches and no terminal to choose on

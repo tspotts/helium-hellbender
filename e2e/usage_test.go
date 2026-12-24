@@ -43,9 +43,11 @@ func TestHelpListsAllCommands(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{"sync", "search [--long | --json]", "sources [--json]", "connect", "exec", "--option", "--dry-run", "--yes", "--max-jobs", "--addr", "--config", "--version"} {
+	for _, want := range []string{"sync", "search [--long | --json]", "sources [--json]", "connect", "exec", "--option", "--dry-run", "--max-jobs", "--addr", "--config", "--version"} {
 		contains(t, r.stdout, want)
 	}
+	// exec has no confirmation to skip (ADR 0020).
+	notContains(t, r.stdout, "--yes")
 }
 
 // The usage text lists the exit codes, including 6, which exec uses when a

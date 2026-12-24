@@ -58,7 +58,7 @@ func sameNameEnv(t *testing.T) {
 // two goroutines, and sharing a capture between them is a data race.
 func TestExecJoinKeepsTwoHostsWithOneNameApart(t *testing.T) {
 	sameNameEnv(t)
-	code, out, errs := connectWith("exec", "web-01", "--yes", "-j", "--", "uname")
+	code, out, errs := connectWith("exec", "web-01", "-j", "--", "uname")
 	if code != 0 || errs != "hh: 2 Hosts, 2 succeeded\n" {
 		t.Errorf("%d, stderr %q", code, errs)
 	}

@@ -35,15 +35,13 @@ func (a *app) cmdExec(args []string) int {
 	var terms, options []string
 	var addr string
 	var output outputFlags
-	dryRun, yes, trim := false, false, false
+	dryRun, trim := false, false
 	maxJobs := defaultMaxJobs
 	var timeout time.Duration // zero: no bound on a Host's run
 	for i := 0; i < len(before); i++ {
 		switch arg := before[i]; arg {
 		case "--dry-run":
 			dryRun = true
-		case "--yes":
-			yes = true
 		case "-t", "--trim":
 			trim = true
 		case "-a", "--anonymous":
@@ -114,13 +112,6 @@ func (a *app) cmdExec(args []string) int {
 	if err != nil {
 		return a.usage(err.Error())
 	}
-	// An Exec asks before it runs (ADR 0020) unless --yes, exec_confirm = false
-	// or --dry-run says not to.
-	ask := !dryRun && !yes && a.cfg.Settings.ExecConfirm
-	if ask && !isTTY() {
-		return a.usage("exec: asks before running, but " + notTerminal() + " (the question is asked on stderr and answered on stdin); pass --yes to run without being asked, or set exec_confirm = false")
-	}
-
 	// user@ on the first Term names the ssh user, as in Connect.
 	queryUser := ""
 	if m := userAtQuery.FindStringSubmatch(terms[0]); m != nil {
@@ -131,17 +122,17 @@ func (a *app) cmdExec(args []string) int {
 		return code
 	}
 	// A Query that does not mean what it looks like is reported as search does:
-	// a mistyped "!" widens the Host set, and --yes removes the question that
-	// would show it.
+	// a mistyped "!" widens the Host set, and nothing asks before the run (ADR
+	// 0020).
 	for _, w := range queryWarnings(loaded.hosts, strings.Join(terms, " ")) {
 		fmt.Fprintln(a.err, "hh: "+w)
 	}
 	if len(hosts) == 0 {
 		return a.noMatch()
 	}
-	// A literal address is one address: every job would go to it, while the
-	// question counts the Hosts, so a command that is not safe to repeat would run
-	// on one machine as many times as there are Hosts.
+	// A literal address is one address: every job would go to it, so a command
+	// that is not safe to repeat would run on one machine as many times as there
+	// are Hosts.
 	if addr != "" && !model.ValidKind(addr) && len(hosts) > 1 {
 		return a.usage(fmt.Sprintf("exec: --addr %s is one address, but the Query matches %d Hosts; use a kind (internal, external or name), or narrow the Query to one Host", addr, len(hosts)))
 	}
@@ -155,8 +146,8 @@ func (a *app) cmdExec(args []string) int {
 		opts.Probe = probeSSH
 	}
 	// A job's label is the only name shown for its Host, so -t trims it here and
-	// every presenter, the question and the summary follow. The Host's own name
-	// is what Resolve and ssh get.
+	// every presenter and the summary follow. The Host's own name is what Resolve
+	// and ssh get.
 	labels := make([]string, len(hosts))
 	for i, h := range hosts {
 		labels[i] = h.Name
@@ -197,13 +188,6 @@ func (a *app) cmdExec(args []string) int {
 			fmt.Fprintln(a.out, connect.ShellLine(j.Argv))
 		}
 		return code
-	}
-
-	if ask {
-		if !a.confirmExec(remote, labels) {
-			fmt.Fprintln(a.err, "hh: cancelled")
-			return ExitError
-		}
 	}
 
 	stop := newExecStop()
@@ -257,18 +241,6 @@ func execExitCode(interrupted, outputGone bool, results int) int {
 		return ExitError
 	}
 	return results
-}
-
-// notTerminal says which of stdin and stderr, which the question needs, is not
-// a terminal.
-func notTerminal() string {
-	switch in, errOut := stdinIsTerminal(), stderrIsTerminal(); {
-	case !in && !errOut:
-		return "stdin and stderr are not terminals"
-	case !in:
-		return "stdin is not a terminal"
-	}
-	return "stderr is not a terminal"
 }
 
 // valueFlags are the long flags of exec that take a value.

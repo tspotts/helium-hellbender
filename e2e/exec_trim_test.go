@@ -8,7 +8,7 @@ import (
 
 // -t (--trim) shows each Host as the shortest dot-separated prefix of its name
 // that no other Host in the run shares, wherever a label is shown: in front of
-// each line, group headings, Joined output, the question and the summary. The
+// each line, group headings, Joined output and the summary. The
 // Host's real name is never changed, so ssh is still run for the whole name.
 // -a (--anonymous) hides the label in line mode.
 
@@ -48,7 +48,7 @@ func TestExecTrimShortensTheLabelOfEachLine(t *testing.T) {
 			e, bin := trimEnv(t, trimInv)
 			e.scriptSSH(zoneA, sshScript{stdout: "kernel a\n"})
 			e.scriptSSH(zoneB, sshScript{stdout: "kernel b\n", stderr: "warning b\n"})
-			r := e.runSSH(bin, nil, "exec", "web", flag, "--yes", "-m", "1", "--", "uname", "-r")
+			r := e.runSSH(bin, nil, "exec", "web", flag, "-m", "1", "--", "uname", "-r")
 			if r.code != 0 || r.stdout != "[web-01] kernel a\n[web-02] kernel b\n" {
 				t.Errorf("got %+v\nwant stdout [web-01] kernel a, [web-02] kernel b", r)
 			}
@@ -71,7 +71,7 @@ func TestExecTrimShortensTheGroupHeading(t *testing.T) {
 	e, bin := trimEnv(t, trimInv)
 	e.scriptSSH(zoneA, sshScript{stdout: "kernel a\n"})
 	e.scriptSSH(zoneB, sshScript{stdout: "kernel b\n"})
-	r := e.runSSH(bin, nil, "exec", "web", "-t", "--yes", "-g", "-m", "1", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web", "-t", "-g", "-m", "1", "--", "uname", "-r")
 	want := "==> web-01 <==\nkernel a\n==> web-02 <==\nkernel b\n"
 	if r.code != 0 || r.stdout != want {
 		t.Errorf("got %+v\nwant stdout:\n%s", r, want)
@@ -86,7 +86,7 @@ func TestExecTrimShortensTheHostsOfAJoinedOutput(t *testing.T) {
 	e.scriptSSH(zoneA, sshScript{stdout: "same\n"})
 	e.scriptSSH(zoneB, sshScript{stdout: "same\n"})
 	e.scriptSSH("web-03.us-central1-c.example.internal", sshScript{stdout: "other\n"})
-	r := e.runSSH(bin, nil, "exec", "web", "-t", "--yes", "-j", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web", "-t", "-j", "--", "uname", "-r")
 	want := "3 Hosts, 2 distinct Results\n" +
 		"\n" +
 		"web-01 web-02 (2 of 3), exit 0\n" +
@@ -105,7 +105,7 @@ func TestExecTrimShortensTheNamesInTheSummary(t *testing.T) {
 	e, bin := trimEnv(t, trimInv)
 	e.scriptSSH(zoneA, sshScript{stdout: "fine\n"})
 	e.scriptSSH(zoneB, sshScript{stdout: "bad\n", exit: 3})
-	r := e.runSSH(bin, nil, "exec", "web", "-t", "--yes", "-m", "1", "--", "deploy")
+	r := e.runSSH(bin, nil, "exec", "web", "-t", "-m", "1", "--", "deploy")
 	if r.code != 6 {
 		t.Errorf("exit = %d, want 6", r.code)
 	}
@@ -133,7 +133,7 @@ func TestExecTrimAddsLabelsWhereTheFirstDoNotSeparate(t *testing.T) {
 	for _, h := range []string{"web-01.example.internal", "web-01.other.internal", "db-01.example.internal"} {
 		e.scriptSSH(h, sshScript{stdout: "hi\n"})
 	}
-	r := e.runSSH(bin, nil, "exec", "01", "-t", "--yes", "-m", "1", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "01", "-t", "-m", "1", "--", "true")
 	got := lines(r.stdout)
 	slices.Sort(got)
 	want := []string{"[db-01] hi", "[web-01.example] hi", "[web-01.other] hi"}
@@ -148,7 +148,7 @@ func TestExecTrimIsUniqueAmongTheHostsOfTheRun(t *testing.T) {
 	t.Parallel()
 	e, bin := trimEnv(t, "web-01.example.internal\nweb-01.other.internal\n")
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "hi\n"})
-	r := e.runSSH(bin, nil, "exec", "web-01.example", "-t", "--yes", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web-01.example", "-t", "--", "true")
 	if r.code != 0 || r.stdout != "[web-01] hi\n" {
 		t.Errorf("got %+v", r)
 	}
@@ -162,14 +162,14 @@ func TestExecTrimLeavesAnIPAddressWhole(t *testing.T) {
 	e.scriptSSH("192.0.2.5", sshScript{stdout: "five\n"})
 	e.scriptSSH("192.0.2.6", sshScript{stdout: "six\n"})
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "web\n"})
-	r := e.runSSH(bin, nil, "exec", "192", "-t", "--yes", "-m", "1", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "192", "-t", "-m", "1", "--", "true")
 	got := lines(r.stdout)
 	slices.Sort(got)
 	want := []string{"[192.0.2.5] five", "[192.0.2.6] six"}
 	if r.code != 0 || !slices.Equal(got, want) {
 		t.Errorf("got %+v\nwant lines %q", r, want)
 	}
-	r = e.runSSH(bin, nil, "exec", "!zzz", "-t", "--yes", "-m", "1", "--", "true")
+	r = e.runSSH(bin, nil, "exec", "!zzz", "-t", "-m", "1", "--", "true")
 	got = lines(r.stdout)
 	slices.Sort(got)
 	want = []string{"[192.0.2.5] five", "[192.0.2.6] six", "[web-01] web"}

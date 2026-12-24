@@ -290,7 +290,7 @@ func TestExecInterruptStopsTheRunAndLeavesNothingRunning(t *testing.T) {
 			e.fakeProgram("web-01.example.internal", "hang")
 			e.fakeProgram("web-02.example.internal", "hang")
 
-			run := e.startHH(t, bin, nil, "exec", "example", "--yes", "-m", "2", "--", "uname", "-r")
+			run := e.startHH(t, bin, nil, "exec", "example", "-m", "2", "--", "uname", "-r")
 			run.waitForStdout("[db-01.example.internal] finished before the signal\n")
 			// web-02 starts only when db-01 has ended and freed its slot, so once
 			// both hang, db-01's Result is settled and the signal cannot reach it.
@@ -332,7 +332,7 @@ func TestExecWithoutASignalLeavesNoChildBehind(t *testing.T) {
 	e.fakeProgram("web-01.example.internal", "snooze 0.2; echo one")
 	e.fakeProgram("web-02.example.internal", "snooze 0.2; echo two")
 
-	run := e.startHH(t, bin, nil, "exec", "web", "--yes", "--", "uname", "-r")
+	run := e.startHH(t, bin, nil, "exec", "web", "--", "uname", "-r")
 	r := run.wait()
 	if r.code != 0 || r.stderr != "hh: 3 Hosts, 3 succeeded\n" {
 		t.Errorf("got %+v", r)
@@ -355,7 +355,7 @@ func TestExecInterruptKillsAChildThatIgnoresSIGTERMAfterTheGraceDelay(t *testing
 	e.fakeProgram("web-03.example.internal", "hang")
 
 	// With -m 3, web-03 starts only when db-01 has finished and freed its slot.
-	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=1s"}, "exec", "example", "--yes", "-m", "3", "--", "uname", "-r")
+	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=1s"}, "exec", "example", "-m", "3", "--", "uname", "-r")
 	run.waitForStdout("[db-01.example.internal] finished before the signal\n")
 	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal", "web-03.example.internal")
 	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
@@ -386,7 +386,7 @@ func TestExecInterruptSecondSignalSkipsTheGraceDelay(t *testing.T) {
 	e.fakeProgram("web-03.example.internal", "hang")
 
 	// With -m 3, web-03 starts only when db-01 has finished and freed its slot.
-	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=10m"}, "exec", "example", "--yes", "-m", "3", "--", "uname", "-r")
+	run := e.startHH(t, bin, []string{"HH_EXEC_KILL_AFTER=10m"}, "exec", "example", "-m", "3", "--", "uname", "-r")
 	run.waitForStdout("[db-01.example.internal] finished before the signal\n")
 	e.waitForPids(t, "web-01.example.internal", "web-02.example.internal", "web-03.example.internal")
 	if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
@@ -431,7 +431,7 @@ i=0; while [ "$i" -lt 20 ]; do echo "after the pipe closes $i"; i=$((i + 1)); do
 hang`)
 	}
 
-	run, stdout := e.startHHToPipe(t, bin, nil, "exec", "web", "--yes", "-m", "4", "--", "uname", "-r")
+	run, stdout := e.startHHToPipe(t, bin, nil, "exec", "web", "-m", "4", "--", "uname", "-r")
 	first := make(chan string, 1)
 	go func() {
 		line, _ := bufio.NewReader(stdout).ReadString('\n')
@@ -487,7 +487,7 @@ func TestExecInterruptIsStill130WhenStdoutHasClosedByThen(t *testing.T) {
 echo "before the pipe closes"
 hang`)
 
-	run, stdout := e.startHHToPipe(t, bin, nil, "exec", "web-01", "--yes", "--", "uname", "-r")
+	run, stdout := e.startHHToPipe(t, bin, nil, "exec", "web-01", "--", "uname", "-r")
 	line, err := bufio.NewReader(stdout).ReadString('\n')
 	if err != nil || line != "[web-01.example.internal] before the pipe closes\n" {
 		t.Fatalf("the first line hh printed is %q (%v)", line, err)

@@ -320,14 +320,13 @@ func TestExecUsageErrors(t *testing.T) {
 		{"a Term starting with -", []string{"exec", "web", "-x", "--", "uname"}, `exec: unknown flag "-x"`},
 		{"-o without a value", []string{"exec", "web", "-o", "--", "uname"}, "exec: -o needs a value"},
 		{"--addr without a value", []string{"exec", "web", "--addr", "--", "uname"}, "exec: --addr needs a value"},
-		{"-m without a value", []string{"exec", "web", "--yes", "-m", "--", "uname"}, "exec: -m needs a value"},
-		{"-m 0", []string{"exec", "web", "--yes", "-m", "0", "--", "uname"}, `exec: -m needs a number of at least 1, got "0"`},
-		{"--max-jobs negative", []string{"exec", "web", "--yes", "--max-jobs", "-2", "--", "uname"}, `exec: --max-jobs needs a number of at least 1, got "-2"`},
-		{"-m not a number", []string{"exec", "web", "--yes", "-m", "many", "--", "uname"}, `exec: -m needs a number of at least 1, got "many"`},
+		{"-m without a value", []string{"exec", "web", "-m", "--", "uname"}, "exec: -m needs a value"},
+		{"-m 0", []string{"exec", "web", "-m", "0", "--", "uname"}, `exec: -m needs a number of at least 1, got "0"`},
+		{"--max-jobs negative", []string{"exec", "web", "--max-jobs", "-2", "--", "uname"}, `exec: --max-jobs needs a number of at least 1, got "-2"`},
+		{"-m not a number", []string{"exec", "web", "-m", "many", "--", "uname"}, `exec: -m needs a number of at least 1, got "many"`},
 		// Every job would go to the one address, so a command that is not safe to
-		// repeat would run on one machine as many times as the question counts
-		// Hosts.
-		{"a literal --addr with several Hosts", []string{"exec", "web", "--addr", "192.0.2.99", "--yes", "--", "uname"}, "exec: --addr 192.0.2.99 is one address, but the Query matches 3 Hosts"},
+		// repeat would run on one machine as many times as there are Hosts.
+		{"a literal --addr with several Hosts", []string{"exec", "web", "--addr", "192.0.2.99", "--", "uname"}, "exec: --addr 192.0.2.99 is one address, but the Query matches 3 Hosts"},
 		{"a literal --addr with several Hosts, dry run", []string{"exec", "web", "--addr", "192.0.2.99", "--dry-run", "--", "uname"}, "exec: --addr 192.0.2.99 is one address, but the Query matches 3 Hosts"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -351,7 +350,7 @@ func TestExecNoMatchExits3(t *testing.T) {
 	contains(t, r.stderr, "no match")
 }
 
-// With --yes, the Remote command runs once on every matching Host, each time
+// The Remote command runs once on every matching Host, each time
 // with the argv --dry-run prints for it, and no run reads hh's stdin.
 func TestExecRunsTheRemoteCommandOncePerMatchingHost(t *testing.T) {
 	t.Parallel()
@@ -360,15 +359,15 @@ func TestExecRunsTheRemoteCommandOncePerMatchingHost(t *testing.T) {
 		args []string            // after "exec"
 		want map[string][]string // the argv recorded for each target the fake ran for
 	}{
-		{"the dry-run argv", []string{"web", "--yes", "--", "uname", "-r"}, map[string][]string{
+		{"the dry-run argv", []string{"web", "--", "uname", "-r"}, map[string][]string{
 			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-01.example.internal", "uname", "-r"},
 			"web-02.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-02.example.internal", "uname", "-r"},
 			"web-03.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-03.example.internal", "uname", "-r"},
 		}},
-		{"options, and a Remote command starting with a dash", []string{"web-01", "--yes", "-o", "ConnectTimeout=5", "-o", "Port=2222", "--", "-n", "--bogus"}, map[string][]string{
+		{"options, and a Remote command starting with a dash", []string{"web-01", "-o", "ConnectTimeout=5", "-o", "Port=2222", "--", "-n", "--bogus"}, map[string][]string{
 			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "Port=2222", "--", "web-01.example.internal", "-n", "--bogus"},
 		}},
-		{"user@ on the first Term", []string{"root@web-02", "--yes", "--", "id"}, map[string][]string{
+		{"user@ on the first Term", []string{"root@web-02", "--", "id"}, map[string][]string{
 			"web-02.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "root@web-02.example.internal", "id"},
 		}},
 	} {
@@ -419,7 +418,7 @@ func TestExecLineModeLabelsEachLineOnItsOwnStream(t *testing.T) {
 	e, bin, _ := execEnv(t, "")
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "Linux 6.1\n\nsecond line\n", stderr: "warning: one\nwarning: two\n"})
 	e.scriptSSH("web-02.example.internal", sshScript{stdout: "Linux 6.2\n"})
-	r := e.runSSH(bin, nil, "exec", "web-0", "--yes", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web-0", "--", "uname", "-r")
 	if r.code != 0 {
 		t.Fatalf("got %+v", r)
 	}
@@ -453,7 +452,7 @@ func TestExecLineModeDeliversALastLineWithoutANewline(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "first\nlast stdout", stderr: "last stderr"})
-	r := e.runSSH(bin, nil, "exec", "web-01", "--yes", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web-01", "--", "true")
 	if want := "[web-01.example.internal] first\n[web-01.example.internal] last stdout\n"; r.stdout != want {
 		t.Errorf("stdout = %q, want %q", r.stdout, want)
 	}
@@ -480,7 +479,7 @@ func TestExecLineModeLosesNothingOnLongLines(t *testing.T) {
 	e, bin, _ := execEnv(t, "")
 	want := bigLines(200, 5000, 'x')
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: strings.Join(want, "\n") + "\n"})
-	r := e.runSSH(bin, nil, "exec", "web-01", "--yes", "--", "cat", "big")
+	r := e.runSSH(bin, nil, "exec", "web-01", "--", "cat", "big")
 	got := hostLines(r.stdout)
 	if len(got) != len(want) {
 		t.Fatalf("got %d lines, want %d", len(got), len(want))
@@ -533,7 +532,7 @@ func TestExecLineModeNeverMixesLinesFromConcurrentHosts(t *testing.T) {
 			want["["+target+"] "+l] = true
 		}
 	}
-	r := e.runSSH(bin, []string{"FAKE_SSH_BARRIER=" + strconv.Itoa(hosts)}, "exec", "web", "--yes", "--", "cat", "big")
+	r := e.runSSH(bin, []string{"FAKE_SSH_BARRIER=" + strconv.Itoa(hosts)}, "exec", "web", "--", "cat", "big")
 	if r.code != 0 {
 		t.Fatalf("exit %d, stderr %d bytes", r.code, len(r.stderr))
 	}
@@ -560,11 +559,11 @@ func TestExecSummaryWhenEveryHostSucceeds(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "ok\n"})
-	r := e.runSSH(bin, nil, "exec", "web", "--yes", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web", "--", "uname", "-r")
 	if r.code != 0 || r.stdout != "[web-01.example.internal] ok\n" || r.stderr != "hh: 3 Hosts, 3 succeeded\n" {
 		t.Errorf("got %+v", r)
 	}
-	one := e.runSSH(bin, nil, "exec", "web-02", "--yes", "--", "uname", "-r")
+	one := e.runSSH(bin, nil, "exec", "web-02", "--", "uname", "-r")
 	if one.code != 0 || one.stderr != "hh: 1 Host, 1 succeeded\n" {
 		t.Errorf("for one Host got %+v", one)
 	}
@@ -580,7 +579,7 @@ func TestExecSummaryNamesEachHostThatDidNotSucceed(t *testing.T) {
 	// UNVERIFIED: guessed shape; this stderr text is hand-written, not a recording of ssh.
 	e.scriptSSH("web-02.example.internal", sshScript{stderr: "ssh: connect to host web-02.example.internal port 22: Connection refused\n", exit: 255})
 	e.scriptSSH("web-03.example.internal", sshScript{stdout: "fine\n"})
-	r := e.runSSH(bin, nil, "exec", "web", "--yes", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web", "--", "uname", "-r")
 	if r.code != 6 {
 		t.Errorf("exit = %d, want 6", r.code)
 	}
@@ -602,7 +601,7 @@ func TestExecHostWithNoAddressIsUnreachableAndTheOthersRun(t *testing.T) {
 	e, bin, _ := execEnv(t, "")
 	e.scriptSSH("192.0.2.11", sshScript{stdout: "eleven\n"})
 	e.scriptSSH("192.0.2.12", sshScript{stdout: "twelve\n"})
-	r := e.runSSH(bin, nil, "exec", "web", "--addr", "external", "--yes", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web", "--addr", "external", "--", "uname", "-r")
 	if r.code != 6 {
 		t.Errorf("exit = %d, want 6", r.code)
 	}
@@ -619,7 +618,7 @@ func TestExecHostWithNoAddressIsUnreachableAndTheOthersRun(t *testing.T) {
 func TestExecNothingMatchedStartsNoProcess(t *testing.T) {
 	t.Parallel()
 	e, bin, argv := execEnv(t, "")
-	r := e.runSSH(bin, nil, "exec", "nonesuch", "--yes", "--", "uname")
+	r := e.runSSH(bin, nil, "exec", "nonesuch", "--", "uname")
 	if r.code != 3 || r.stdout != "" {
 		t.Fatalf("got %+v", r)
 	}
@@ -646,7 +645,7 @@ func TestExecMaxJobsBoundsHowManyHostsRunAtOnce(t *testing.T) {
 	t.Run("-m 1 runs the Hosts one at a time", func(t *testing.T) {
 		t.Parallel()
 		e, bin, _ := execEnv(t, "")
-		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.3"}, "exec", "example", "--yes", "-m", "1", "--", "true")
+		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.3"}, "exec", "example", "-m", "1", "--", "true")
 		if r.code != 0 {
 			t.Fatalf("got %+v", r)
 		}
@@ -662,7 +661,7 @@ func TestExecMaxJobsBoundsHowManyHostsRunAtOnce(t *testing.T) {
 		e, bin, targets := fleetEnv(t, 8)
 		// Hold each run until three are in flight, so the peak reaches the limit
 		// however slowly the machine starts processes.
-		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.3", "FAKE_SSH_BARRIER=3"}, "exec", "web", "--yes", "--max-jobs", "3", "--", "true")
+		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.3", "FAKE_SSH_BARRIER=3"}, "exec", "web", "--max-jobs", "3", "--", "true")
 		if r.code != 0 {
 			t.Fatalf("got %+v", r)
 		}
@@ -676,7 +675,7 @@ func TestExecMaxJobsBoundsHowManyHostsRunAtOnce(t *testing.T) {
 	t.Run("the default is 50", func(t *testing.T) {
 		t.Parallel()
 		e, bin, targets := fleetEnv(t, 60)
-		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.5", "FAKE_SSH_BARRIER=50"}, "exec", "web", "--yes", "--", "true")
+		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.5", "FAKE_SSH_BARRIER=50"}, "exec", "web", "--", "true")
 		if r.code != 0 {
 			t.Fatalf("got %+v", r)
 		}

@@ -85,7 +85,7 @@ func TestExecTimeoutEndsAHostThatRunsTooLong(t *testing.T) {
 	e.scriptSSH("web-03.example.internal", sshScript{stdout: "three\n", stderr: "careful\n"})
 
 	start := time.Now()
-	r := e.runSSH(bin, nil, "exec", "web", "--yes", "--timeout", "2s", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web", "--timeout", "2s", "--", "uname", "-r")
 	if elapsed := time.Since(start); elapsed > promptly {
 		t.Errorf("hh took %v, so it waited for the fake's %ss sleep", elapsed, longSleep)
 	}
@@ -129,7 +129,7 @@ func TestExecTimeoutFreesTheHostsSlot(t *testing.T) {
 	e.scriptSSH("web-02.example.internal", sshScript{stdout: "two\n"})
 
 	start := time.Now()
-	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "--yes", "-m", "1", "--timeout", "2s", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "-m", "1", "--timeout", "2s", "--", "true")
 	if elapsed := time.Since(start); elapsed > promptly {
 		t.Errorf("hh took %v, so the slow Host kept its slot", elapsed)
 	}
@@ -158,7 +158,7 @@ func TestExecWithoutTimeoutNeverKillsASlowHost(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "late\n", delay: "3"})
-	r := e.runSSH(bin, nil, "exec", "web-01", "--yes", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web-01", "--", "true")
 	if r.code != 0 || r.stdout != "[web-01.example.internal] late\n" || r.stderr != "hh: 1 Host, 1 succeeded\n" {
 		t.Errorf("got %+v", r)
 	}
@@ -184,7 +184,7 @@ func TestExecTimeoutThatIsNotAPositiveDurationIsAUsageError(t *testing.T) {
 		{"with --dry-run", []string{"--dry-run", "--timeout", "soon"}, notADuration + `soon"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			args := append([]string{"exec", "web", "--yes"}, c.args...)
+			args := append([]string{"exec", "web"}, c.args...)
 			r := e.runSSH(bin, nil, append(args, "--", "uname")...)
 			if r.code != 2 || r.stdout != "" {
 				t.Errorf("got %+v", r)
@@ -211,7 +211,7 @@ func TestExecProcessHoldingTheOutputOpenDoesNotHoldUpTheRun(t *testing.T) {
 	e.scriptSSHFile("web-01.example.internal", "holdpipe", longSleep)
 
 	start := time.Now()
-	r := e.runSSH(bin, nil, "exec", "web-01", "--yes", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web-01", "--", "true")
 	if elapsed := time.Since(start); elapsed > promptly {
 		t.Errorf("hh took %v, so it waited for the sleep holding its output", elapsed)
 	}
@@ -230,7 +230,7 @@ func TestExecProcessHoldingTheOutputOpenDoesNotChangeAFailingResult(t *testing.T
 	e.scriptSSHFile("web-02.example.internal", "holdpipe", longSleep)
 
 	start := time.Now()
-	r := e.runSSH(bin, nil, "exec", "web-02", "--yes", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web-02", "--", "true")
 	if elapsed := time.Since(start); elapsed > promptly {
 		t.Errorf("hh took %v, so it waited for the sleep holding its output", elapsed)
 	}
@@ -254,7 +254,7 @@ func TestExecTimedOutHostWhoseOutputIsStillHeldDoesNotHoldUpTheRun(t *testing.T)
 	e.scriptSSHFile("web-01.example.internal", "holdpipe", longSleep)
 
 	start := time.Now()
-	r := e.runSSH(bin, nil, "exec", "web-01", "--yes", "--timeout", "2s", "--", "true")
+	r := e.runSSH(bin, nil, "exec", "web-01", "--timeout", "2s", "--", "true")
 	if elapsed := time.Since(start); elapsed > promptly {
 		t.Errorf("hh took %v, so it waited for the sleep holding its output", elapsed)
 	}

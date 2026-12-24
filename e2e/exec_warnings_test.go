@@ -4,9 +4,8 @@ import "testing"
 
 // A Query that does not mean what it looks like is reported by exec as it is by
 // search. It matters more here: a mistyped "!" widens the Host set quietly, and
-// --yes or exec_confirm = false removes the question that would show it
-// (ADR 0020). The warning goes to stderr before anything runs, and the run goes
-// on as it would have.
+// nothing asks before the run (ADR 0020). The warning goes to stderr before
+// anything runs, and the run goes on as it would have.
 func TestExecReportsADoubleNegationAndAnUnknownFilterKeyLikeSearch(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
