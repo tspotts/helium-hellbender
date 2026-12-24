@@ -42,7 +42,9 @@ func (a *app) cmdHelp(rest []string, info buildinfo.Info) int {
 // an environment variable, the 0 of the exit codes) is green, and any other exit
 // code red; what you run or open (a usage
 // line, an example's command, a line under MORE that names a command or a URL) is
-// cyan; the banner's art is magenta and the text beside it dim (cmdHelp). A page
+// cyan; the words inside a sentence that you could type or find (a flag, a
+// command, a path, a quoted value) are blue, marked with { } in the text; the
+// banner's art is magenta and the text beside it dim (cmdHelp). A page
 // with the zero ink comes out as it went in.
 
 var helpHeadingRE = regexp.MustCompile(`^([A-Z][A-Z ]*[A-Z]:)(.*)$`)
@@ -67,8 +69,15 @@ func paintHelp(k ink, page string) string {
 			rows[i] = paintTableRow(k, l, section)
 		}
 	}
-	return strings.Join(rows, "\n")
+	return helpSpanRE.ReplaceAllStringFunc(strings.Join(rows, "\n"), func(m string) string {
+		return k.paint(blue, m[1:len(m)-1])
+	})
 }
+
+// helpSpanRE is a span of a sentence that is coloured blue: the words you could
+// type or find, written between { and } in the help text, which no page uses
+// otherwise. The marks go whether or not there is colour.
+var helpSpanRE = regexp.MustCompile(`\{[^{}\n]*\}`)
 
 // isHelpTable is whether a section lists entries, each with a description in a
 // column: the commands, every table of options, the environment, the exit codes.
@@ -110,12 +119,12 @@ COMMANDS:
   [connect] [query]          Connect to the matching Host; with several, pick
                              one in the Picker. The default command.
   search [--long | --json] [query]
-                             Print the matching FQDNs, one to a line. --long
-                             adds the address and Sources; --json is for
+                             Print the matching FQDNs, one to a line. {--long}
+                             adds the address and Sources; {--json} is for
                              programs. Never connects.
   exec <terms...> -- <remote command...>
                              Run a command on every matching Host. For its
-                             options, see "hh exec --help".
+                             options, see {"hh exec --help"}.
   sync [source...]           Pull Sources into the Cache.
   sources [--json]           Show each Source and Scope: last sync, stale,
                              errors.
@@ -155,8 +164,8 @@ EXAMPLES:
 
 OPTIONS:
   -h, --help                 Print this message and exit.
-  --config <file>            Config file, defaults to ~/.config/hh/config.toml
-                             (or $HH_CONFIG).
+  --config <file>            Config file, defaults to {~/.config/hh/config.toml}
+                             (or {$HH_CONFIG}).
   --version                  Print the one-line version and exit.
 
 SETTING OPTIONS: (each replaces its [settings] key for one run)
@@ -200,12 +209,12 @@ const execHelp = `Run a command on every Host a Query matches, with the system s
 USAGE:
     hh exec [options] <terms...> -- <remote command...>
 
-    The terms are a Query, as in hh search; user@ on the first one connects as
-    that user. The remote command is every word after the first --, each one
-    an argument to ssh. Options go before the --.
+    The terms are a Query, as in {hh search}; {user@} on the first one connects as
+    that user. The remote command is every word after the first {--}, each one
+    an argument to ssh. Options go before the {--}.
 
 EXAMPLES:
-    Run uname -r on every Host matching web, and print each line a Host
+    Run {uname -r} on every Host matching web, and print each line a Host
     prints with the Host's name in front.
 
       hh exec web -- uname -r
@@ -230,14 +239,14 @@ EXAMPLES:
       hh exec --dry-run web -- uptime
 
 OPTIONS:
-  -a, --anonymous            Hide the "[host] " prefix, defaults to false.
-                             Not with --group or --join.
-  -g, --group                Group output under a "==> host <==" heading
+  -a, --anonymous            Hide the {"[host] "} prefix, defaults to false.
+                             Not with {--group} or {--join}.
+  -g, --group                Group output under a {"==> host <=="} heading
                              shown when output switches Host.
   -h, --help                 Print this message and exit.
   -j, --join                 Print one report once every Host has ended,
                              grouping the Hosts that ended alike (same exit
-                             status, stdout and stderr). Not with --group.
+                             status, stdout and stderr). Not with {--group}.
   -m, --max-jobs <num>       Max Hosts to run at once, defaults to 50.
   -t, --trim                 Show each Host as the shortest dot-separated
                              prefix of its name that no other Host in the
@@ -245,8 +254,8 @@ OPTIONS:
   --addr <kind|address>      Address to reach each Host at: internal,
                              external or name; or one literal address, for
                              a Query that matches one Host.
-  --config <file>            Config file, defaults to ~/.config/hh/config.toml
-                             (or $HH_CONFIG).
+  --config <file>            Config file, defaults to {~/.config/hh/config.toml}
+                             (or {$HH_CONFIG}).
   --dry-run                  Print each ssh line and run nothing.
   --timeout <dur>            End a Host still running after dur (30s, 2m),
                              defaults to off.
@@ -258,13 +267,13 @@ JOIN OPTIONS: (with --join)
                              terminal too (it is columns there).
 
 SSH OPTIONS: (passed to ssh)
-  -o, --option <key=val>     An ssh option, as -o key=val. May be repeated.
-  -q, --quiet                Run ssh in quiet mode: no "Permanently added"
+  -o, --option <key=val>     An ssh option, as {-o key=val}. May be repeated.
+  -q, --quiet                Run ssh in quiet mode: no {"Permanently added"}
                              warnings, but no error text either.
 
 ENVIRONMENT: (output is coloured on a terminal)
   NO_COLOR                   Any value that is not empty turns colour off.
-  CLICOLOR_FORCE=1           Keep colour through a pipe, as in | less -R.
+  CLICOLOR_FORCE=1           Keep colour through a pipe, as in | {less -R}.
 
 EXIT CODES:
   0    Every Host succeeded.
@@ -275,7 +284,7 @@ EXIT CODES:
   130  Interrupted.
 
 MORE:
-    The Setting options of hh --help work here too.
+    The Setting options of {hh --help} work here too.
     Documentation:
       ` + buildinfo.Repo + `/blob/main/docs/usage.md#exec
 `

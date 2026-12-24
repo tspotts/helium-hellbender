@@ -160,9 +160,9 @@ func TestHelpWhatYouRunIsCyan(t *testing.T) {
 	helpHas(t, over, "    Documentation:")
 	ex := colouredHelp(t, "exec", "--help")
 	helpHas(t, ex, paint(cyan, "    hh exec [options] <terms...> -- <remote command...>"))
-	helpHas(t, ex, "    The terms are a Query, as in hh search; user@ on the first one connects as")
+	helpHas(t, ex, "    that user. The remote command is every word after the first "+paint(blue, "--")+", each one")
 	helpHas(t, ex, paint(cyan, "      hh exec -j --diff -t web -- cat /etc/hosts"))
-	helpHas(t, ex, "    The Setting options of hh --help work here too.")
+	helpHas(t, ex, "    The Setting options of "+paint(blue, "hh --help")+" work here too.")
 }
 
 // What you pick from a list is green: the entry, not its description. A short
@@ -174,8 +174,7 @@ func TestHelpWhatYouPickIsGreen(t *testing.T) {
 	t.Parallel()
 	over := colouredHelp(t, "--help")
 	helpHas(t, over, "  "+paint(green, "-h")+", "+paint(green, "--help")+"                 Print this message and exit.")
-	helpHas(t, over, "  "+paint(green, "--config <file>")+"            Config file, defaults to ~/.config/hh/config.toml")
-	helpHas(t, over, "                             (or $HH_CONFIG).")
+	helpHas(t, over, "  "+paint(green, "--config <file>")+"            Config file, defaults to "+paint(blue, "~/.config/hh/config.toml"))
 	helpHas(t, over, "  "+paint(green, "--auto-sync")+"                    Start a background Sync when a Scope is due.")
 	helpHas(t, over, "  "+paint(green, "--picker-empty-choices <how>")+"   Empty Choices: dim, hide or keep.")
 	helpHas(t, over, "  "+paint(green, "sync [source...]")+"           Pull Sources into the Cache.")
@@ -188,9 +187,9 @@ func TestHelpWhatYouPickIsGreen(t *testing.T) {
 	helpHas(t, ex, "  "+paint(green, "0")+"    Every Host succeeded.")
 	helpHas(t, ex, "  "+paint(red, "6")+"    A Host did not succeed: it failed, was unreachable or timed out.")
 	helpHas(t, ex, "  "+paint(green, "-1")+", "+paint(green, "--one-per-line")+"         List a group's Hosts one to a line, on a")
-	helpHas(t, ex, "  "+paint(green, "-o")+", "+paint(green, "--option <key=val>")+"     An ssh option, as -o key=val. May be repeated.")
+	helpHas(t, ex, "  "+paint(green, "-o")+", "+paint(green, "--option <key=val>")+"     An ssh option, as "+paint(blue, "-o key=val")+". May be repeated.")
 	helpHas(t, ex, "  "+paint(green, "NO_COLOR")+"                   Any value that is not empty turns colour off.")
-	helpHas(t, ex, "  "+paint(green, "CLICOLOR_FORCE=1")+"           Keep colour through a pipe, as in | less -R.")
+	helpHas(t, ex, "  "+paint(green, "CLICOLOR_FORCE=1")+"           Keep colour through a pipe, as in | "+paint(blue, "less -R")+".")
 }
 
 // Inside a sentence what you could type or find is blue: a flag, a command, a
