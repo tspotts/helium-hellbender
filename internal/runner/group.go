@@ -28,6 +28,14 @@ const defaultKillAfter = 3 * time.Second
 // just before the deadline is not a timeout whatever the clock says afterwards.
 func runInOwnGroup(ctx context.Context, cmd *exec.Cmd, opts Options) (stopped, timedOut bool, err error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// Run looked at Stop before it started this job, and setting up the job took
+	// time: a stop that came in between must not start a process that would run
+	// the Remote command after Ctrl-C.
+	select {
+	case <-opts.Stop:
+		return true, false, nil
+	default:
+	}
 	if err := cmd.Start(); err != nil {
 		return false, false, err
 	}

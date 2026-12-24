@@ -23,7 +23,7 @@ Back to the [README](../README.md). Start with `hh sources`: it shows per-Scope 
 
 ## `hh exec`
 
-[`hh exec`](usage.md#exec) runs each ssh without a terminal: stdin is `/dev/null` and ssh gets `-o BatchMode=yes -o ConnectTimeout=10`, so nothing can ask a question. Most of what goes wrong follows from that. A Host's own error is in its output (a line of ssh's on stderr), and the summary at the end of the run names every Host that did not succeed.
+[`hh exec`](usage.md#exec) runs each ssh without a terminal: stdin is `/dev/null` and ssh gets `-o BatchMode=yes -o ConnectTimeout=10 -o RequestTTY=no -o RemoteCommand=none`, so nothing can ask a question and your ssh config cannot give the command a terminal or a command of its own. Most of what goes wrong follows from that. A Host's own error is in its output (a line of ssh's on stderr), and the summary at the end of the run names every Host that did not succeed.
 
 | Symptom | Fix |
 | --- | --- |

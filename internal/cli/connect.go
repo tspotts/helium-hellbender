@@ -30,6 +30,9 @@ var (
 	}
 	// probeSSH runs the ssh config probe (`ssh -G`).
 	probeSSH = connect.RunSSH
+	// probeSSHUntil is probeSSH for an Exec, which ends its probes when it is
+	// interrupted.
+	probeSSHUntil = connect.RunSSHUntil
 	// staleFooter is the picker's footer line; empty for none.
 	staleFooter = func(a *app, loaded loadResult) string {
 		if !a.cfg.Settings.WarnStale {

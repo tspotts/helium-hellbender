@@ -3,8 +3,13 @@ package connect
 import "strings"
 
 // execDefaults are the ssh options hh puts on every Exec so that no child
-// waits on a prompt or on a dead Host. The user's own -o replaces one.
-var execDefaults = []string{"BatchMode=yes", "ConnectTimeout=10"}
+// waits on a prompt or on a dead Host, and so that the user's ssh config cannot
+// change the shape of the session: RequestTTY=no keeps a terminal off the
+// command (stdout and stderr stay apart and the bytes are the command's), and
+// RemoteCommand=none keeps a RemoteCommand of the config from clashing with the
+// command hh gives ("Cannot execute command-line and remote command."). The
+// user's own -o replaces one.
+var execDefaults = []string{"BatchMode=yes", "ConnectTimeout=10", "RequestTTY=no", "RemoteCommand=none"}
 
 // ExecArgv is the ssh argv for one Host of an Exec:
 //
@@ -15,7 +20,10 @@ var execDefaults = []string{"BatchMode=yes", "ConnectTimeout=10"}
 // options are the user's `key=val` words, each passed as its own -o. ssh keeps
 // the first value it sees for an option and compares names without regard to
 // case, so a default is left out whenever an option of the user's sets the same
-// key; the user's options follow the remaining defaults in the order given.
+// key; the user's options follow the remaining defaults in the order given. The
+// user typed with the Query (c.User) always wins, as in Connect: an option of
+// the user's that sets User would come before it on the command line, and ssh
+// keeps the first, so it is left out.
 //
 // The -- ends ssh's options before the target. Without it ssh also reads
 // options that come after the target, so a Remote command that starts with a
@@ -34,6 +42,9 @@ func ExecArgv(c Command, quiet bool, options, remote []string) []string {
 		}
 	}
 	for _, o := range options {
+		if c.User != "" && strings.EqualFold(optionKey(o), "User") {
+			continue
+		}
 		argv = append(argv, "-o", o)
 	}
 	target := c.Target

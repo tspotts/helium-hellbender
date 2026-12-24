@@ -154,10 +154,11 @@ hh exec [flags] <terms...> -- <remote command...>
   hh: exec: missing --; write hh exec <terms...> -- <remote command...>
   hh: exec: no Terms before --; a Query is required
   hh: exec: nothing after --; a Remote command is required
+  hh: exec: the Query has no complete Term (blank, a field with no value, a lone "!"); it would match every Host
   hh: exec: unknown flag "-x" (a Term never starts with "-"; Negation is "!")
   ```
 
-  A Query that matches nothing prints `hh: no match` and exits 3, as `hh search` does.
+  A Query with no complete Term (`""`, `name:`, `!`) matches every Host in `hh search`, so `exec` refuses it (a `!!` term is only warned about, as in `hh search`); a complete Term beside an incomplete one is fine. A Query that matches nothing prints `hh: no match` and exits 3, as `hh search` does.
 
 **Quoting.** `hh` does not quote the Remote command. ssh joins its words with spaces and the shell on the Host parses the result, so a pipe, a redirect, `;`, `&&`, a glob or a variable that you want the Host to handle must reach ssh as one word that your own shell leaves alone:
 
@@ -193,18 +194,18 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 
 `-o key=val` is the way to give ssh an option, and it can be repeated; `-q` is the one ssh option with a flag of its own. The ones `hh` has no flag for are `-o` too: `-o IdentityFile=PATH` for ssh's `-i`, `-o Port=2222` for `-p` and `-o User=admin` for `-l` (`-l` already means `--long` in `hh search`).
 
-`hh` starts each ssh with `-o BatchMode=yes -o ConnectTimeout=10` and with stdin on `/dev/null`, so a password, a passphrase or a new-host-key question fails at once instead of fifty children asking at the same time. A `-o` of yours for the same key replaces the default, whatever its case: `-o ConnectTimeout=30` leaves out `-o ConnectTimeout=10`. A command-line option beats your `~/.ssh/config`, so `exec` also overrides a longer `ConnectTimeout` there with 10 seconds unless you pass one. See [Troubleshooting](troubleshooting.md#hh-exec).
+`hh` starts each ssh with `-o BatchMode=yes -o ConnectTimeout=10 -o RequestTTY=no -o RemoteCommand=none` and with stdin on `/dev/null`, so a password, a passphrase or a new-host-key question fails at once instead of fifty children asking at the same time. The last two keep your `~/.ssh/config` from changing the session: a `RequestTTY force` there would give the command a terminal (its stderr would merge into stdout), and a `RemoteCommand` there would make ssh refuse the command `hh` gives it. A `-o` of yours for the same key replaces the default, whatever its case: `-o ConnectTimeout=30` leaves out `-o ConnectTimeout=10`. A command-line option beats your `~/.ssh/config`, so `exec` also overrides a longer `ConnectTimeout` there with 10 seconds unless you pass one. A user typed with the Query (`hh exec alice@web -o User=bob -- id`) always wins over a `-o User`, as it does in `hh alice@web`: the command runs as `alice`. See [Troubleshooting](troubleshooting.md#hh-exec).
 
 ```
 $ hh exec web-01 --dry-run -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -- uptime
-ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -- web-01.example.internal uptime
+ssh -o BatchMode=yes -o RequestTTY=no -o RemoteCommand=none -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -- web-01.example.internal uptime
 ```
 
 `-q` (`--quiet`) puts ssh's own `-q` first in the line, so ssh leaves out its warnings and diagnostics. The one you will see most is `Warning: Permanently added 'web-01.example.internal' (ECDSA) to the list of known hosts.`, which every Host prints on its first run with `-o StrictHostKeyChecking=accept-new`. `-q` hides ssh's error text as well: a Host that cannot be reached is still `unreachable` (ssh exits 255), but without the `ssh: connect to host ...: Connection refused` line that says why, so leave it off while you are looking for a failure. It does not touch `hh`'s own lines: the summary and the Query warnings stay.
 
 ```
 $ hh exec web-01 --dry-run -q -o StrictHostKeyChecking=accept-new -- uptime
-ssh -q -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -- web-01.example.internal uptime
+ssh -q -o BatchMode=yes -o ConnectTimeout=10 -o RequestTTY=no -o RemoteCommand=none -o StrictHostKeyChecking=accept-new -- web-01.example.internal uptime
 ```
 
 ### Output
@@ -368,10 +369,10 @@ Nothing asks before `hh exec` runs: the Remote command goes to every Host the Qu
 
 ```
 $ hh exec web --dry-run -- 'systemctl restart nginx'
-ssh -o BatchMode=yes -o ConnectTimeout=10 -- web-01.example.internal 'systemctl restart nginx'
-ssh -o BatchMode=yes -o ConnectTimeout=10 -- web-02.example.internal 'systemctl restart nginx'
-ssh -o BatchMode=yes -o ConnectTimeout=10 -- web-03.example.internal 'systemctl restart nginx'
-ssh -o BatchMode=yes -o ConnectTimeout=10 -- web-04.example.internal 'systemctl restart nginx'
+ssh -o BatchMode=yes -o ConnectTimeout=10 -o RequestTTY=no -o RemoteCommand=none -- web-01.example.internal 'systemctl restart nginx'
+ssh -o BatchMode=yes -o ConnectTimeout=10 -o RequestTTY=no -o RemoteCommand=none -- web-02.example.internal 'systemctl restart nginx'
+ssh -o BatchMode=yes -o ConnectTimeout=10 -o RequestTTY=no -o RemoteCommand=none -- web-03.example.internal 'systemctl restart nginx'
+ssh -o BatchMode=yes -o ConnectTimeout=10 -o RequestTTY=no -o RemoteCommand=none -- web-04.example.internal 'systemctl restart nginx'
 ```
 
 Then run it again without `--dry-run`. `hh search <terms>` lists the same Hosts by name.
@@ -410,7 +411,7 @@ web-04: exited 3
 
 ### Interrupting
 
-Ctrl-C (and SIGTERM or SIGHUP) stops the run cleanly. `hh` starts no more Hosts, sends SIGTERM to each running ssh's process group and, if one is still running after about 3 seconds, SIGKILL; it waits for them, so nothing is left running on your machine. It then prints what finished, lists every Host that did not as `interrupted` and exits 130. In Joined output, the report is still printed, with an `interrupted` group. Another signal while it waits kills the children at once, and also gives up, after half a second, on output that a reader has stopped taking, so `hh` can exit. A process in an ssh group that ignores SIGTERM is waited for, and killed, after its ssh has exited.
+Ctrl-C (and SIGTERM or SIGHUP) stops the run cleanly. `hh` starts no more Hosts, sends SIGTERM to each running ssh's process group and, if one is still running after about 3 seconds, SIGKILL; it waits for them, so nothing is left running on your machine. It then prints what finished, lists every Host that did not as `interrupted` and exits 130. A signal while `hh` is still looking up the Hosts (`ssh -G`, see `probe_ssh_config`) stops those lookups and runs nothing. In Joined output, the report is still printed, with an `interrupted` group. Another signal while it waits kills the children at once, and also gives up, after half a second, on output that a reader has stopped taking, so `hh` can exit; a run whose output was given up on this way exits 130 even though every Host finished. A process in an ssh group that ignores SIGTERM is waited for, and killed, after its ssh has exited.
 
 ```
 $ hh exec web -m 2 -- logrotate -f /etc/logrotate.conf

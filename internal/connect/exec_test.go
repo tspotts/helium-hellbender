@@ -65,7 +65,7 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 			want:    map[string]string{"batchmode": "no", "connecttimeout": "10"},
 		},
 		{
-			name:    "another option is read beside hh's two",
+			name:    "another option is read beside hh's defaults",
 			options: []string{"StrictHostKeyChecking=accept-new"},
 			remote:  []string{"uname", "-r"},
 			want:    map[string]string{"batchmode": "yes", "connecttimeout": "10", "stricthostkeychecking": "accept-new"},

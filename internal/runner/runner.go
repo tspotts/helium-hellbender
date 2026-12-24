@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // waitDelay is how long Run waits, once a process has exited or been killed,
@@ -47,7 +48,10 @@ const (
 // Line is one line a job printed, without its newline. The last line of a
 // stream may have had none: it is still a line.
 type Line struct {
-	Label  string
+	Label string
+	// Job is the position of the job in the jobs given to Run. Two jobs can have
+	// one Label; they never have one Job.
+	Job    int
 	Stream Stream
 	Text   string
 }
@@ -188,8 +192,8 @@ func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 		return res
 	}
 	var out, errOut bytes.Buffer
-	stdout := &lineWriter{emit: func(s string) { emit(Line{j.Label, Stdout, s}) }}
-	stderr := &lineWriter{emit: func(s string) { emit(Line{j.Label, Stderr, s}) }}
+	stdout := &lineWriter{emit: func(s string) { emit(Line{Label: j.Label, Job: i, Stream: Stdout, Text: s}) }}
+	stderr := &lineWriter{emit: func(s string) { emit(Line{Label: j.Label, Job: i, Stream: Stderr, Text: s}) }}
 	ctx := context.Background()
 	if opts.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -322,10 +326,23 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 // cut emits the first maxLine bytes of a line that is longer, as a line of its
 // own, until at most maxLine bytes are left: a Host that prints without ever
 // ending a line cannot grow hh's memory without limit.
+//
+// The cut is made between characters when the output is UTF-8: a piece that
+// ended inside a character would be unreadable, and so would the next. Output
+// that is not UTF-8 is cut at maxLine.
 func (w *lineWriter) cut() {
 	for len(w.buf) > maxLine {
-		w.emit(string(w.buf[:maxLine]))
-		w.buf = append(w.buf[:0], w.buf[maxLine:]...)
+		at := maxLine
+		// buf[at] starts what is left; back up to where a character starts, which
+		// is at most utf8.UTFMax-1 bytes back in valid UTF-8.
+		for back := 0; back < utf8.UTFMax-1 && at > 0 && !utf8.RuneStart(w.buf[at]); back++ {
+			at--
+		}
+		if !utf8.RuneStart(w.buf[at]) || at == 0 {
+			at = maxLine // not UTF-8
+		}
+		w.emit(string(w.buf[:at]))
+		w.buf = append(w.buf[:0], w.buf[at:]...)
 	}
 }
 

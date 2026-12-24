@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/connect"
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/runner"
+	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
 // resolveLimit is how many Hosts an Exec resolves at once.
@@ -126,11 +128,7 @@ func (a *app) cmdExec(args []string) int {
 		return a.usage("exec: no Terms before --; a Query is required")
 	case len(remote) == 0:
 		return a.usage("exec: nothing after --; a Remote command is required")
-	// A blank Query matches every Host, so `hh exec "$query" -- reboot` with
-	// $query empty would run on the whole fleet; a blank command reaches ssh as
-	// no command at all.
-	case strings.TrimSpace(strings.Join(terms, " ")) == "":
-		return a.usage("exec: the Query is blank; a blank Query would match every Host")
+	// A blank command reaches ssh as no command at all.
 	case strings.TrimSpace(strings.Join(remote, " ")) == "":
 		return a.usage("exec: the Remote command is blank")
 	}
@@ -142,6 +140,13 @@ func (a *app) cmdExec(args []string) int {
 	queryUser := ""
 	if m := userAtQuery.FindStringSubmatch(terms[0]); m != nil {
 		queryUser, terms[0] = m[1], m[2]
+	}
+	// A Query with no complete Term (blank, "name:", a lone "!") matches every
+	// Host, so `hh exec "$query" -- reboot` with $query empty or half typed would
+	// run on the whole fleet. A "!!" term is the exception: it is reported as a
+	// warning and the run goes on (ADR 0020, TestExecReportsADoubleNegation...).
+	if q := search.Parse(strings.Join(terms, " ")); !q.Constrains() && len(q.DoubleNegations()) == 0 {
+		return a.usage("exec: the Query has no complete Term (blank, a field with no value, a lone \"!\"); it would match every Host")
 	}
 	loaded, hosts, code := a.loadAndSearch(terms, true)
 	if code != ExitOK {
@@ -163,6 +168,16 @@ func (a *app) cmdExec(args []string) int {
 		return a.usage(fmt.Sprintf("exec: --addr %s is one address, but the Query matches %d Hosts; use a kind (internal, external or name), or narrow the Query to one Host", addr, len(hosts)))
 	}
 
+	// Signals are handled from here: resolving a Host can run ssh -G, which runs
+	// the user's Match exec commands and can take a while, and a signal then must
+	// stop the probes and give the usual interrupted summary, not end hh with
+	// children behind it. (A dry run starts nothing but probes, so it leaves a
+	// signal to end it, as it always has.)
+	stop := newExecStop()
+	if !dryRun {
+		release := stop.watchSignals()
+		defer release()
+	}
 	opts := connect.Options{
 		Preference: a.cfg.Settings.AddressPreference,
 		Addr:       addr,
@@ -175,7 +190,7 @@ func (a *app) cmdExec(args []string) int {
 		opts.Passthrough = append(opts.Passthrough, "-o", o)
 	}
 	if a.cfg.Settings.ProbeSSHConfig {
-		opts.Probe = probeSSH
+		opts.Probe = func(argv []string) ([]byte, error) { return probeSSHUntil(stop.stop, argv) }
 	}
 	// A job's label is the only name shown for its Host, so -t trims it here and
 	// every presenter and the summary follow. The Host's own name is what Resolve
@@ -195,7 +210,13 @@ func (a *app) cmdExec(args []string) int {
 	var resolving sync.WaitGroup
 	slots := make(chan struct{}, resolveLimit)
 	for i, h := range hosts {
-		slots <- struct{}{}
+		select {
+		case slots <- struct{}{}:
+		case <-stop.stop:
+			// Stopped: no more probes. Run, below, sees the stop and runs nothing.
+			jobs[i] = runner.Job{Label: labels[i], Unreachable: errors.New("interrupted")}
+			continue
+		}
 		resolving.Add(1)
 		go func() {
 			defer func() { <-slots; resolving.Done() }()
@@ -226,9 +247,6 @@ func (a *app) cmdExec(args []string) int {
 	// below wraps stdout; --dry-run, above, never colours its pasteable lines.
 	a.outInk, a.errInk = newInk(a.out), newInk(a.err)
 	a.outWidth = terminalWidth(a.out)
-	stop := newExecStop()
-	release := stop.watchSignals()
-	defer release()
 	// From here a failed write to stdout or stderr stops the run: the presenters
 	// write to a.out and a.err and need no check of their own.
 	a.out = stop.guardOutput(a.out, "stdout")
@@ -251,11 +269,13 @@ func (a *app) cmdExec(args []string) int {
 	p.attach(&ropts)
 	results := runner.Run(jobs, ropts)
 	p.finish(results)
-	interrupted := stop.signaled.Load() && slices.ContainsFunc(results, func(r runner.Result) bool { return r.Kind == runner.Interrupted })
-	closed := stop.closedStream()
-	outputGone := closed != ""
+	// A signal made the run end early when a Host was interrupted, or when the
+	// second one gave up on a write that the reader was not taking (the report
+	// of a run whose Hosts all succeeded is then cut short).
+	interrupted := stop.signaled.Load() &&
+		(stop.abandoned.Load() || slices.ContainsFunc(results, func(r runner.Result) bool { return r.Kind == runner.Interrupted }))
 	code = ExitOK
-	if outputGone && !interrupted {
+	if closed := stop.closedStream(); closed != "" && !interrupted {
 		// Nothing more is printed to it, and the Results would only say that the
 		// Hosts were interrupted. (If it is stderr that is closed, this is lost too.)
 		fmt.Fprintf(a.err, "hh: exec: %s is closed; stopped the run\n", closed)
@@ -263,7 +283,9 @@ func (a *app) cmdExec(args []string) int {
 		// A joined report on a terminal has just named every Host that failed.
 		code = a.summarize(results, mode == modeJoin && a.outWidth > 0)
 	}
-	return execExitCode(interrupted, outputGone, code)
+	// The summary and the message above are writes to stderr, which can fail
+	// too (and nothing earlier says so), so what has closed is read last.
+	return execExitCode(interrupted, stop.closedStream() != "", code)
 }
 
 // execExitCode is the exit code of an Exec that has run: 130 when a signal

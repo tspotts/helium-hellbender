@@ -24,13 +24,30 @@ var probeTimeout = 10 * time.Second
 
 // RunSSH is the real ProbeFunc: it runs ssh from PATH. A probe that has not
 // ended after probeTimeout is killed and is an error that says so.
-func RunSSH(argv []string) ([]byte, error) {
+func RunSSH(argv []string) ([]byte, error) { return RunSSHUntil(nil, argv) }
+
+// errProbeStopped is what a probe that was stopped returns.
+var errProbeStopped = errors.New("ssh -G stopped")
+
+// RunSSHUntil is RunSSH, and a probe is also killed when stop is closed (nil
+// never is): an Exec that is interrupted while it resolves its Hosts ends the
+// probes it started.
+func RunSSHUntil(stop <-chan struct{}, argv []string) ([]byte, error) {
 	path, err := exec.LookPath("ssh")
 	if err != nil {
 		return nil, errors.New("ssh not found in PATH")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
+	if stop != nil {
+		go func() {
+			select {
+			case <-stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, path, argv[1:]...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -38,6 +55,11 @@ func RunSSH(argv []string) ([]byte, error) {
 	// Wait does not wait for it for longer than this.
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
+		select {
+		case <-stop:
+			return nil, errProbeStopped
+		default:
+		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("ssh -G timed out after %s", probeTimeout)
 		}

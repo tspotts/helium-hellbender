@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"os/signal"
@@ -25,6 +26,9 @@ type execStop struct {
 	// stream a write to failed. Both can be set: Ctrl-C in a pipeline ends the reader too.
 	signaled atomic.Bool
 	gone     atomic.Pointer[string]
+	// abandoned is set when the second signal gave up on a write that the reader
+	// was not taking: what hh meant to print is not all there.
+	abandoned atomic.Bool
 }
 
 func newExecStop() *execStop {
@@ -122,8 +126,11 @@ func (g *stopOnWriteError) Write(p []byte) (int, error) {
 	done := make(chan writeResult, 1)
 	// The write runs on its own goroutine so that the kill can end the wait for
 	// it; a write that stays blocked is left behind, and ends with the process.
+	// It gets a copy: Write returns when the write is abandoned, and the caller
+	// (fmt) then reuses p while the write is still blocked on it.
+	buf := bytes.Clone(p)
 	go func() {
-		n, err := g.w.Write(p)
+		n, err := g.w.Write(buf)
 		done <- writeResult{n, err}
 	}()
 	var r writeResult
@@ -134,6 +141,7 @@ func (g *stopOnWriteError) Write(p []byte) (int, error) {
 		case r = <-done:
 		case <-time.After(killWriteWait):
 			g.abandoned.Store(true)
+			g.s.abandoned.Store(true)
 			return len(p), nil
 		}
 	}

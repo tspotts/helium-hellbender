@@ -92,13 +92,15 @@ func (linePresenter) finish([]runner.Result) {}
 
 // groupPresenter is group mode. Lines are shown as they arrive, and a heading
 // goes before a line whenever its Host is not the Host of the line shown last,
-// so a Host's lines read together as long as it is the only one printing. A
+// so a Host's lines read together as long as it is the only one printing. Hosts
+// are told apart by position, not by label: two Hosts can have one name. A
 // line is the unit: the runner hands over a line only once its newline (or the
 // end of the process) has arrived, so a heading never lands inside a line.
 type groupPresenter struct {
 	out, err       io.Writer
 	outInk, errInk ink    // what paints each of the two
 	last           string // the label of the line shown last; "" before the first
+	lastJob        int    // the position of the Host of the line shown last
 }
 
 func (g *groupPresenter) attach(o *runner.Options) { o.OnLine = g.line }
@@ -106,8 +108,8 @@ func (*groupPresenter) finish([]runner.Result)     {}
 
 func (g *groupPresenter) line(l runner.Line) {
 	// A label is a Host's name, never empty, so "" means nothing was shown yet.
-	if l.Label != g.last {
-		g.last = l.Label
+	if l.Label != g.last || l.Job != g.lastJob {
+		g.last, g.lastJob = l.Label, l.Job
 		fmt.Fprintln(g.out, g.outInk.paint(cyan, "==> "+l.Label+" <=="))
 	}
 	// The heading is always on stdout; the line goes to the stream it came

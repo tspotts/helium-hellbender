@@ -128,13 +128,13 @@ func (e *env) sshPeak() int {
 	return peak
 }
 
-// sshLine is what `hh exec --dry-run` prints for one Host: hh's two default
+// sshLine is what `hh exec --dry-run` prints for one Host: hh's default
 // options, any more, then -- and the target and the Remote command's words.
 func sshLine(options, target, remote string) string {
 	return "ssh " + options + " -- " + target + " " + remote + "\n"
 }
 
-const defaultOptions = "-o BatchMode=yes -o ConnectTimeout=10"
+const defaultOptions = "-o BatchMode=yes -o ConnectTimeout=10 -o RequestTTY=no -o RemoteCommand=none"
 
 func TestExecDryRunPrintsOneSSHLinePerMatchingHost(t *testing.T) {
 	t.Parallel()
@@ -198,7 +198,7 @@ func TestExecDryRunLineIsPasteableAndRunsTheSameArgv(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
-			wantArgv := append([]string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-01.example.internal"}, c.remote...)
+			wantArgv := append([]string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "--", "web-01.example.internal"}, c.remote...)
 			if !slices.Equal(got, wantArgv) {
 				t.Errorf("pasted line ran argv %q, want %q", got, wantArgv)
 			}
@@ -215,20 +215,20 @@ func TestExecDryRunSSHOptions(t *testing.T) {
 		want  string // the options in the line
 	}{
 		{"none", nil, defaultOptions},
-		{"ConnectTimeout replaces hh's", []string{"-o", "ConnectTimeout=5"}, "-o BatchMode=yes -o ConnectTimeout=5"},
-		{"the key is compared case-insensitively", []string{"-o", "connecttimeout=5"}, "-o BatchMode=yes -o connecttimeout=5"},
-		{"the key may end at a space", []string{"-o", "ConnectTimeout 5"}, "-o BatchMode=yes -o 'ConnectTimeout 5'"},
-		{"BatchMode replaces hh's", []string{"-o", "batchmode=no"}, "-o ConnectTimeout=10 -o batchmode=no"},
-		{"another option follows hh's two", []string{"-o", "StrictHostKeyChecking=accept-new"}, defaultOptions + " -o StrictHostKeyChecking=accept-new"},
+		{"ConnectTimeout replaces hh's", []string{"-o", "ConnectTimeout=5"}, "-o BatchMode=yes -o RequestTTY=no -o RemoteCommand=none -o ConnectTimeout=5"},
+		{"the key is compared case-insensitively", []string{"-o", "connecttimeout=5"}, "-o BatchMode=yes -o RequestTTY=no -o RemoteCommand=none -o connecttimeout=5"},
+		{"the key may end at a space", []string{"-o", "ConnectTimeout 5"}, "-o BatchMode=yes -o RequestTTY=no -o RemoteCommand=none -o 'ConnectTimeout 5'"},
+		{"BatchMode replaces hh's", []string{"-o", "batchmode=no"}, "-o ConnectTimeout=10 -o RequestTTY=no -o RemoteCommand=none -o batchmode=no"},
+		{"another option follows hh's defaults", []string{"-o", "StrictHostKeyChecking=accept-new"}, defaultOptions + " -o StrictHostKeyChecking=accept-new"},
 		{"two options keep their order", []string{"-o", "ServerAliveInterval=5", "--option", "StrictHostKeyChecking=accept-new"},
 			defaultOptions + " -o ServerAliveInterval=5 -o StrictHostKeyChecking=accept-new"},
 		{"one key given twice is kept twice", []string{"-o", "IdentityFile=a", "-o", "IdentityFile=b"},
 			defaultOptions + " -o IdentityFile=a -o IdentityFile=b"},
-		{"-q is ssh's own -q, before hh's two", []string{"-q"}, "-q " + defaultOptions},
+		{"-q is ssh's own -q, before hh's defaults", []string{"-q"}, "-q " + defaultOptions},
 		{"--quiet is -q", []string{"--quiet"}, "-q " + defaultOptions},
 		{"-q comes first wherever it is written", []string{"-o", "StrictHostKeyChecking=accept-new", "-q"},
 			"-q " + defaultOptions + " -o StrictHostKeyChecking=accept-new"},
-		{"-q beside a replaced default", []string{"-q", "-o", "ConnectTimeout=5"}, "-q -o BatchMode=yes -o ConnectTimeout=5"},
+		{"-q beside a replaced default", []string{"-q", "-o", "ConnectTimeout=5"}, "-q -o BatchMode=yes -o RequestTTY=no -o RemoteCommand=none -o ConnectTimeout=5"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			args := append([]string{"exec", "web-01"}, c.flags...)
@@ -365,21 +365,21 @@ func TestExecRunsTheRemoteCommandOncePerMatchingHost(t *testing.T) {
 		want map[string][]string // the argv recorded for each target the fake ran for
 	}{
 		{"the dry-run argv", []string{"web", "--", "uname", "-r"}, map[string][]string{
-			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-01.example.internal", "uname", "-r"},
-			"web-02.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-02.example.internal", "uname", "-r"},
-			"web-03.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-03.example.internal", "uname", "-r"},
+			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "--", "web-01.example.internal", "uname", "-r"},
+			"web-02.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "--", "web-02.example.internal", "uname", "-r"},
+			"web-03.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "--", "web-03.example.internal", "uname", "-r"},
 		}},
 		{"options, and a Remote command starting with a dash", []string{"web-01", "-o", "ConnectTimeout=5", "-o", "Port=2222", "--", "-n", "--bogus"}, map[string][]string{
-			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "Port=2222", "--", "web-01.example.internal", "-n", "--bogus"},
+			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "-o", "ConnectTimeout=5", "-o", "Port=2222", "--", "web-01.example.internal", "-n", "--bogus"},
 		}},
 		{"user@ on the first Term", []string{"root@web-02", "--", "id"}, map[string][]string{
-			"web-02.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "root@web-02.example.internal", "id"},
+			"web-02.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "--", "root@web-02.example.internal", "id"},
 		}},
 		{"-q runs ssh in quiet mode", []string{"web-01", "-q", "--", "uname", "-r"}, map[string][]string{
-			"web-01.example.internal": {"-q", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-01.example.internal", "uname", "-r"},
+			"web-01.example.internal": {"-q", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "--", "web-01.example.internal", "uname", "-r"},
 		}},
 		{"a -q after the --, in the Remote command, is not hh's", []string{"web-01", "--", "uname", "-q"}, map[string][]string{
-			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-01.example.internal", "uname", "-q"},
+			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "--", "web-01.example.internal", "uname", "-q"},
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

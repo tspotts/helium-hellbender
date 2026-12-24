@@ -80,7 +80,7 @@ func execRunEnv(t *testing.T, inv string) (runs func() []string) {
 // sshArgv is the argv hh gives ssh for one Host with hh's default options, as
 // the fake records it: each word in brackets.
 func sshArgv(target string, remote ...string) string {
-	words := append([]string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", target}, remote...)
+	words := append([]string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "--", target}, remote...)
 	return "[" + strings.Join(words, "][") + "]"
 }
 
@@ -136,8 +136,8 @@ func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 	var inflight, peak int
 	reached := make(chan struct{})
 	var once sync.Once
-	old := probeSSH
-	probeSSH = func(argv []string) ([]byte, error) {
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
 		mu.Lock()
 		inflight++
 		peak = max(peak, inflight)
@@ -157,7 +157,7 @@ func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
 		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
 	}
-	t.Cleanup(func() { probeSSH = old })
+	t.Cleanup(func() { probeSSHUntil = old })
 
 	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
 	if code != 0 || errs != "hh: 6 Hosts, 6 succeeded\n" {
@@ -200,15 +200,15 @@ func TestExecProbesWithTheRunsSSHOptions(t *testing.T) {
 	execRunEnv(t, execInv)
 	var mu sync.Mutex
 	var probed [][]string
-	old := probeSSH
-	probeSSH = func(argv []string) ([]byte, error) {
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
 		mu.Lock()
 		probed = append(probed, argv)
 		mu.Unlock()
 		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
 		return []byte("hostname " + argv[2] + "\n"), nil
 	}
-	t.Cleanup(func() { probeSSH = old })
+	t.Cleanup(func() { probeSSHUntil = old })
 
 	code, _, errs := connectWith("--probe-ssh-config", "exec", "web-01", "-o", "User=admin", "--", "uptime")
 	if code != 0 {
@@ -224,12 +224,12 @@ func TestExecProbesWithTheRunsSSHOptions(t *testing.T) {
 	}
 }
 
-// A Query whose every Term is incomplete (a field with no value yet, a lone "!",
-// a "!!") parses to no constraint, so it matches every Host: `hh exec name: --
+// A Query whose every Term is incomplete (a field with no value yet, a lone "!")
+// parses to no constraint, so it matches every Host: `hh exec name: --
 // reboot` would run on the fleet. It is a usage error, before anything is
 // searched or run. One complete Term beside an incomplete one still runs.
 func TestExecRejectsAQueryThatConstrainsNothing(t *testing.T) {
-	for _, query := range [][]string{{"name:"}, {"name="}, {"!"}, {"!!web"}, {"name:$"}, {"!", "name:"}, {"alice@name:"}} {
+	for _, query := range [][]string{{"name:"}, {"name="}, {"!"}, {"name:$"}, {"!", "name:"}, {"alice@name:"}} {
 		runs := execRunEnv(t, execInv)
 		code, out, errs := connectWith(append(append([]string{"exec"}, query...), "--", "reboot")...)
 		if code != ExitUsage || out != "" || !strings.Contains(errs, "every Host") {
