@@ -22,12 +22,7 @@ jobs:
       - name: Read release notes from the tag message
         run: |
           git fetch --force origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
-          git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" > "${RUNNER_TEMP}/release-notes.md"
-          cat "${RUNNER_TEMP}/release-notes.md"
-          if [ ! -s "${RUNNER_TEMP}/release-notes.md" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} has no message; the release would have no notes"
-            exit 1
-          fi
+          scripts/release-notes.sh "${GITHUB_REF_NAME}" "${RUNNER_TEMP}/release-notes.md"
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
