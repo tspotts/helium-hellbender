@@ -268,15 +268,16 @@ func TestExecTimedOutHostWhoseOutputIsStillHeldDoesNotHoldUpTheRun(t *testing.T)
 	requireGone(t, "the timed-out ssh", e.sshPid("web-01.example.internal"))
 }
 
-// The usage text names --timeout, and says that a timed-out Host is one of the
-// ways exec exits 6. (TestCompletionScriptsCoverUsageText then holds both
-// completion scripts to offering it.)
+// The exec page names --timeout, and the overview says that a timed-out Host
+// is one of the ways exec exits 6. (TestCompletionScriptsCoverUsageText then
+// holds both completion scripts to offering it.)
 func TestHelpListsExecTimeout(t *testing.T) {
 	t.Parallel()
-	r := newEnv(t).run("--help")
-	exec, _, _ := strings.Cut(r.stdout, "  sources [--json]")
-	contains(t, exec, "[--timeout DUR]")
-	contains(t, r.stdout, "exec: a Host did not succeed (the Remote command failed, it was unreachable, or it timed out)")
+	e := newEnv(t)
+	contains(t, e.run("exec", "--help").stdout, "--timeout <dur>")
+	// The sentence wraps in the table, so read it with its line breaks closed up.
+	codes := strings.Join(helpSection(t, e.run("--help").stdout, "EXIT CODES"), " ")
+	contains(t, strings.Join(strings.Fields(codes), " "), "exec: a Host did not succeed (the Remote command failed, it was unreachable, or it timed out)")
 }
 
 // --timeout takes a value, so nothing is offered after it, in either shell.

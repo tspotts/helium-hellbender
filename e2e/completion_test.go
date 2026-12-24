@@ -59,19 +59,16 @@ func TestCompletionScriptsParse(t *testing.T) {
 }
 
 // The scripts hard-code subcommands and flags, so they must name everything
-// the usage text names.
-// usageSubcommands lists the subcommand words in the usage text's commands
+// the usage text names, on the overview and on the exec page.
+// usageSubcommands lists the subcommand words in the overview's COMMANDS
 // section. The bare "[connect]" form is not a word of its own.
 func usageSubcommands(usage string) []string {
 	var subs []string
 	inCommands := false
 	for _, l := range lines(usage) {
-		if strings.HasPrefix(l, "commands:") {
-			inCommands = true
+		if m := headingRE.FindStringSubmatch(l); m != nil {
+			inCommands = m[1] == "COMMANDS"
 			continue
-		}
-		if strings.HasPrefix(l, "flags:") {
-			inCommands = false
 		}
 		if inCommands && strings.HasPrefix(l, "  ") && !strings.HasPrefix(l, "   ") {
 			if w := strings.Fields(l)[0]; !strings.HasPrefix(w, "[") {
@@ -87,6 +84,7 @@ func TestCompletionScriptsCoverUsageText(t *testing.T) {
 	e := newEnv(t)
 	usage := e.run("--help").stdout
 	want := usageSubcommands(usage)
+	usage += e.run("exec", "--help").stdout
 	want = append(want, "connect") // the usage text shows it as the optional "[connect]"
 	for _, m := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(usage, -1) {
 		if m != "--background" { // internal flag, deliberately not offered

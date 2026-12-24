@@ -141,3 +141,65 @@ func TestWordmarkIsSmallPlainAscii(t *testing.T) {
 		t.Errorf("the Wordmark never says %s", Name)
 	}
 }
+
+func TestBannerSetsTheAboutLinesBesideTheWordmarkArt(t *testing.T) {
+	i := Collect("1.2.3", "abc123", "2026-12-18T15:56:55Z", nil)
+	got := strings.Split(strings.TrimSuffix(i.Banner(), "\n"), "\n")
+	art := strings.Split(WordmarkArt, "\n")
+	if len(got) != len(art) {
+		t.Fatalf("%d lines, want the %d rows of the art:\n%s", len(got), len(art), i.Banner())
+	}
+	for n, row := range art {
+		if !strings.HasPrefix(got[n], row) {
+			t.Errorf("line %d = %q, want it to start with the art row %q", n, got[n], row)
+		}
+	}
+	text := strings.Join(got, "\n")
+	for _, want := range []string{Name + " (v1.2.3)", "Source: " + Repo, "Built: 2026-12-18T15:56:55Z", "MIT License"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("banner missing %q:\n%s", want, text)
+		}
+	}
+}
+
+// The text sits in one column, so the art and the words read as two blocks.
+func TestBannerAlignsTheTextInOneColumn(t *testing.T) {
+	i := Collect("1.2.3", "", "2026-12-18T15:56:55Z", nil)
+	col := -1
+	for _, l := range strings.Split(i.Banner(), "\n") {
+		for _, key := range []string{Name + " (", "Source:", "Built:", "MIT License"} {
+			if at := strings.Index(l, key); at >= 0 {
+				if col >= 0 && at != col {
+					t.Errorf("%q starts at column %d, the others at %d", key, at, col)
+				}
+				col = at
+			}
+		}
+	}
+	if col < 0 {
+		t.Fatal("no text in the banner")
+	}
+}
+
+func TestBannerLeavesOutBuiltWithoutADate(t *testing.T) {
+	if got := Collect("1.2.3", "abc123", "", nil).Banner(); strings.Contains(got, "Built:") {
+		t.Errorf("a build with no date shows a Built line:\n%s", got)
+	}
+}
+
+// goreleaser's version has no "v" and a go install one has; the banner shows one.
+func TestBannerShowsTheVersionWithOneV(t *testing.T) {
+	for _, version := range []string{"1.2.3", "v1.2.3"} {
+		got := Collect(version, "", "", nil).Banner()
+		if !strings.Contains(got, "(v1.2.3)") || strings.Contains(got, "vv1.2.3") {
+			t.Errorf("version %q: banner is\n%s", version, got)
+		}
+	}
+}
+
+// Wordmark is the art, then the name; the banner uses the art alone.
+func TestWordmarkIsTheArtAndTheName(t *testing.T) {
+	if Wordmark != WordmarkArt+"\n"+Name {
+		t.Errorf("Wordmark = %q, want the art, a newline and %q", Wordmark, Name)
+	}
+}

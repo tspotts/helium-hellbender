@@ -186,11 +186,11 @@ func TestExecTrimLeavesAnIPAddressWhole(t *testing.T) {
 	}
 }
 
-// The usage text names both flags, in both their forms. (The completion
+// The exec page names both flags, in both their forms. (The completion
 // scripts offer the long forms and are checked in completion_test.go.)
 func TestHelpListsExecTrimAndAnonymous(t *testing.T) {
 	t.Parallel()
-	r := newEnv(t).run("--help")
-	contains(t, r.stdout, "-t|--trim")
-	contains(t, r.stdout, "-a|--anonymous")
+	r := newEnv(t).run("exec", "--help")
+	contains(t, r.stdout, "-t, --trim")
+	contains(t, r.stdout, "-a, --anonymous")
 }

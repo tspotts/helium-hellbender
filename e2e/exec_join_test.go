@@ -386,15 +386,14 @@ func TestExecGroupWithJoinIsAUsageError(t *testing.T) {
 	}
 }
 
-// The usage text names join mode in both its forms. (TestCompletionScriptsCoverUsageText
+// The exec page names join mode in both its forms. (TestCompletionScriptsCoverUsageText
 // then holds both completion scripts to offering --join.)
 func TestHelpListsExecJoin(t *testing.T) {
 	t.Parallel()
-	r := newEnv(t).run("--help")
-	exec, _, _ := strings.Cut(r.stdout, "  sources [--json]")
-	contains(t, exec, "[-j|--join]")
-	contains(t, exec, "[--one-per-line]")
-	contains(t, exec, "[--diff]")
+	r := newEnv(t).run("exec", "--help")
+	contains(t, r.stdout, "-j, --join")
+	contains(t, r.stdout, "--one-per-line")
+	contains(t, r.stdout, "--diff")
 }
 
 // The same Results always print the same report, byte for byte, whichever Host

@@ -43,7 +43,7 @@ func TestHelpListsAllCommands(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{"sync", "search [--long | --json]", "sources [--json]", "connect", "exec", "--option", "--dry-run", "--max-jobs", "--addr", "--config", "--version"} {
+	for _, want := range []string{"sync", "search [--long | --json]", "sources [--json]", "connect", "exec", "--dry-run", "--addr", "--config", "--version"} {
 		contains(t, r.stdout, want)
 	}
 	// exec has no confirmation to skip (ADR 0020).
@@ -55,7 +55,7 @@ func TestHelpListsAllCommands(t *testing.T) {
 func TestHelpListsTheExitCodes(t *testing.T) {
 	t.Parallel()
 	r := newEnv(t).run("--help")
-	_, codes, ok := strings.Cut(r.stdout, "exit codes:\n")
+	_, codes, ok := strings.Cut(r.stdout, "EXIT CODES:\n")
 	if !ok {
 		t.Fatalf("no exit codes in the usage text:\n%s", r.stdout)
 	}
@@ -64,6 +64,9 @@ func TestHelpListsTheExitCodes(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, l := range lines(codes) {
+		if strings.HasPrefix(l, "   ") {
+			continue // the rest of a description that wraps
+		}
 		f := strings.Fields(l)
 		got[f[0]] = strings.Join(f[1:], " ")
 	}

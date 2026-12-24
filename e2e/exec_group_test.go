@@ -259,9 +259,9 @@ func TestExecGroupHostsWithoutOutputHaveNoHeadingAndAFailedHostStillShows(t *tes
 	contains(t, r.stderr, wantSummary)
 }
 
-// The usage text names group mode, in both its forms.
+// The exec page names group mode, in both its forms.
 func TestHelpListsExecGroup(t *testing.T) {
 	t.Parallel()
-	r := newEnv(t).run("--help")
-	contains(t, r.stdout, "-g|--group")
+	r := newEnv(t).run("exec", "--help")
+	contains(t, r.stdout, "-g, --group")
 }
