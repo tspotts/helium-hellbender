@@ -90,7 +90,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 		case "--diff":
 			output.diff = true
 		case "-o", "--option":
-			value, code := a.execValue(before, i)
+			value, code := a.execWord(before, i)
 			if code != ExitOK {
 				return code
 			}
@@ -102,7 +102,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 				return code
 			}
 			n, err := strconv.Atoi(value)
-			if err != nil || n < 1 {
+			if err != nil || n < 1 || strings.Trim(value, "0123456789") != "" { // Atoi takes "+2"
 				return a.usage(fmt.Sprintf("exec: %s needs a number of at least 1, got %q", arg, value))
 			}
 			maxJobs = n
@@ -122,7 +122,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 			timeout = d
 			i++
 		case "--addr":
-			value, code := a.execValue(before, i)
+			value, code := a.execWord(before, i)
 			if code != ExitOK {
 				return code
 			}
@@ -134,7 +134,8 @@ func (a *app) execRun(args []string, stop *execStop) int {
 		default:
 			// -jq is -j -q: a cluster is replaced by its flags and read again. A
 			// flag's value never gets here (its case takes the next word), so a value
-			// such as -jq in `-o -jq` is not split.
+			// such as -jq in `-o -jq` is not split (an -o or --addr value that starts
+			// with "-" is a usage error, see execWord).
 			if isShortCluster(arg) {
 				flags, err := expandShort(arg)
 				if err != nil {
@@ -308,9 +309,9 @@ func (a *app) execRun(args []string, stop *execStop) int {
 }
 
 // execExitCode is the exit code of an Exec that has run: 130 when a signal
-// (Ctrl-C) interrupted a Host, else 1 when stdout was closed, else results, the
-// code the Results give (0 or 6). A signal comes first because Ctrl-C in a
-// pipeline ends the reader of stdout as well, so a closed stdout can be the
+// (Ctrl-C) interrupted a Host, else 1 when stdout or stderr was closed, else
+// results, the code the Results give (0 or 6). A signal comes first because
+// Ctrl-C in a pipeline ends the reader of stdout as well, so a closed stream can be the
 // consequence of the interruption; only a reader that went away on its own
 // (| head -1) is a 1 (ADR 0020).
 func execExitCode(interrupted, outputGone bool, results int) int {
@@ -393,6 +394,20 @@ func (a *app) execValue(args []string, i int) (string, int) {
 	value, err := flagValue(args, i)
 	if err != nil {
 		return "", a.usage(err.Error())
+	}
+	return value, ExitOK
+}
+
+// execWord is execValue for a flag whose value is a word: an address, or an ssh
+// option. Neither is empty (an unset $ADDR is, and an empty --addr would skip
+// the one-address guard) or starts with "-" (the next flag, taken as the value).
+func (a *app) execWord(args []string, i int) (string, int) {
+	value, code := a.execValue(args, i)
+	if code != ExitOK {
+		return "", code
+	}
+	if value == "" || isFlag(value) {
+		return "", a.usage(fmt.Sprintf("exec: %s needs a value, got %q", args[i], value))
 	}
 	return value, ExitOK
 }

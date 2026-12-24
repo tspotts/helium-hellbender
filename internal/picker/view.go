@@ -145,9 +145,9 @@ func (m Model) chrome(width, height int) (w int, head, tail []string, room int) 
 		hints = m.completionHints()
 	}
 	if !m.complete.open {
-		// F3 and F4 do nothing over an empty Query, so they are hinted only
-		// when they work.
-		if m.Query != "" {
+		// F3 and F4 do nothing over an empty Query (or one of blanks), so they
+		// are hinted only when they work.
+		if strings.TrimSpace(m.Query) != "" {
 			hints += "  F3: search  F4: exec"
 		}
 		hints += "  " + m.helpHint()

@@ -76,12 +76,20 @@ func searchCommandLine(query string) string {
 
 // execCommandLine is `hh exec` followed by the terms of query, each quoted for
 // a POSIX shell where it needs it, then " -- " with a trailing space: the
-// Remote command is what the user types next. F3's guard for a term that starts
-// with "-" does not apply, because -- starts the Remote command here; hh exec
-// names such a term in a usage error.
+// Remote command is what the user types next.
+//
+// A Term that starts with "-" cannot be handed over. F3's guard (a -- before
+// the Terms) does not carry over, since here -- starts the Remote command, and
+// hh exec reads "--" as that start, "--dry-run" or "-m" as a flag and any other
+// such word as a usage error. A line with it would mean something else than the
+// Query the Picker showed ("a -- b" would run b on the Host a), so it is an
+// error that names the Term, and nothing is handed over.
 func execCommandLine(query string) (string, error) {
 	parts := []string{"hh", "exec"}
 	for _, t := range strings.Fields(query) {
+		if isFlag(t) {
+			return "", fmt.Errorf("F4: hh exec cannot take the Term %q, which starts with \"-\"; use F3 (hh search) or change the Query", t)
+		}
 		parts = append(parts, shellQuote(t))
 	}
 	return strings.Join(parts, " ") + " -- ", nil

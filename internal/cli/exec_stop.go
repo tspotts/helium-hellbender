@@ -46,7 +46,7 @@ func (s *execStop) requestKill() {
 }
 
 // watchSignals stops the run on SIGINT, SIGTERM or SIGHUP until release is
-// called. A signal when the run is already stopping kills the children.
+// called. A second signal kills the children.
 //
 // It also handles SIGPIPE. Without a handler Go ends hh on a write to a closed
 // stdout or stderr, and the children, each in a group of its own, would keep
@@ -58,11 +58,15 @@ func (s *execStop) watchSignals() (release func()) {
 	signal.Notify(pipe, syscall.SIGPIPE)
 	done := make(chan struct{})
 	go func() {
+		// The second signal kills, whoever stopped the run first: a closed stdout
+		// has stopped it too, and the first Ctrl-C after that is still a first.
+		received := 0
 		for {
 			select {
 			case <-sigs:
 				s.signaled.Store(true)
-				if !s.requestStop() {
+				s.requestStop()
+				if received++; received > 1 {
 					s.requestKill()
 				}
 			case <-done:

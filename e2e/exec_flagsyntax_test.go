@@ -64,14 +64,15 @@ func TestExecShortFlagsCombine(t *testing.T) {
 	}
 }
 
-// A word that is the value of a flag is never read as a cluster of flags.
-func TestExecAFlagValueThatLooksLikeAClusterIsKept(t *testing.T) {
+// A word that is the value of a flag is never read as a cluster of flags. An
+// option never starts with "-", so -jq after -o is a usage error that names -o:
+// it is neither split into -j and -q (which would run) nor taken as an option.
+func TestExecAFlagValueThatLooksLikeAClusterIsNotSplit(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
 	r := e.runSSH(bin, nil, "exec", "web-01", "-o", "-jq", "--dry-run", "--", "uname")
-	want := sshLine(defaultOptions+" -o -jq", "web-01.example.internal", "uname")
-	if r.code != 0 || r.stdout != want {
-		t.Fatalf("got %+v\nwant stdout: %s", r, want)
+	if r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, `exec: -o needs a value, got "-jq"`) {
+		t.Fatalf("got %+v, want a usage error for -o's value -jq", r)
 	}
 }
 

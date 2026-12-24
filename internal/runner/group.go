@@ -64,6 +64,15 @@ func runInOwnGroup(ctx context.Context, cmd *exec.Cmd, opts Options) (stopped, t
 			watched <- outcome{timedOut: true}
 			return
 		case <-opts.Stop:
+			// select picks at random among what is ready: a process that ended in
+			// the same instant is not signalled (its group may be gone, and its
+			// pid someone else's) and is not Interrupted.
+			select {
+			case <-done:
+				watched <- outcome{}
+				return
+			default:
+			}
 		}
 		_ = syscall.Kill(-pgid, syscall.SIGTERM)
 		grace := opts.KillAfter
