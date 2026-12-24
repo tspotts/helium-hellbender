@@ -48,7 +48,6 @@ var overrideFlags = []overrideFlag{
 		return func(s *Settings) { s.AddressPreference = kinds }, nil
 	}},
 	boolFlag("probe-ssh-config", func(s *Settings, v bool) { s.ProbeSSHConfig = v }),
-	boolFlag("exec-confirm", func(s *Settings, v bool) { s.ExecConfirm = v }),
 	enumFlag("picker-layout", discard(settings.ParseLayout),
 		func(s *Settings, v string) { s.PickerLayout = v }),
 	enumFlag("tile-flow", discard(settings.ParseTileFlow),

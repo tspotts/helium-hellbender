@@ -48,3 +48,27 @@ func TestExecYesIsAnUnknownFlag(t *testing.T) {
 	}
 	sshNotRun(t, argv)
 }
+
+// The exec_confirm Setting is gone with the gate, key and flags both: an unknown
+// config key is an error and an unknown flag is a usage error (ADR 0011), with
+// nothing left to turn the question back on.
+func TestExecConfirmSettingIsGone(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.writeConfig("[settings]\nexec_confirm = false\n")
+	r := e.runC("search", "web")
+	if r.code != 1 || r.stdout != "" {
+		t.Errorf("exec_confirm in the config: got %+v", r)
+	}
+	contains(t, r.stderr, "unknown config keys: settings.exec_confirm")
+
+	e = newEnv(t)
+	e.writeConfig("[settings]\n")
+	for _, flag := range []string{"--exec-confirm", "--no-exec-confirm"} {
+		r := e.runC(flag, "search", "web")
+		if r.code != 2 || r.stdout != "" {
+			t.Errorf("%s: got %+v", flag, r)
+		}
+		contains(t, r.stderr, "unknown flag \""+flag+"\"")
+	}
+}

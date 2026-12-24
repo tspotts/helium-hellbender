@@ -40,9 +40,6 @@ type Settings struct {
 	AddressPreference []string `toml:"address_preference"`
 	ProbeSSHConfig    bool     `toml:"probe_ssh_config"`
 
-	// ExecConfirm makes `hh exec` ask before it runs; see ADR 0020.
-	ExecConfirm bool `toml:"exec_confirm"`
-
 	// PickerLayout is "stacked", "side-by-side" or "auto"; see the Picker's
 	// Layouts in GLOSSARY.md.
 	PickerLayout string `toml:"picker_layout"`
@@ -354,7 +351,6 @@ func Load(path string) (*Config, error) {
 		WarnStale:       true,
 		RetryAfter:      Duration{Duration: time.Hour},
 		ProbeSSHConfig:  true,
-		ExecConfirm:     true,
 		PickerLayout:    settings.DefaultLayout.String(),
 		TileFlow:        settings.DefaultTileFlow.String(),
 		PickerHighlight: settings.DefaultHighlight.String(),

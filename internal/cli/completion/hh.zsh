@@ -7,7 +7,7 @@ _hh() {
 	local -a flags
 	local -a subcommands=(sync search exec sources sample config connect clear-cache completion init example-config version)
 	# Setting flags; the ones in valueflags take a value in the next word.
-	local -a settingflags=(--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices --picker-selection --exec-confirm --no-exec-confirm)
+	local -a settingflags=(--auto-sync --no-auto-sync --stale-after --retry-after --warn-stale --no-warn-stale --address-preference --probe-ssh-config --no-probe-ssh-config --picker-layout --tile-flow --picker-highlight --picker-autocomplete --no-picker-autocomplete --picker-empty-choices --picker-selection)
 	local -a valueflags=(--count --host --scope --option -o --max-jobs -m --timeout --stale-after --retry-after --address-preference --picker-layout --tile-flow --picker-highlight --picker-empty-choices --picker-selection)
 
 	if [[ $prev == --config ]]; then

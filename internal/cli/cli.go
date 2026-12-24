@@ -108,7 +108,6 @@ run, before or after the command (see docs/configuration.md):
                                               Tab completes the Filter term at the Caret
   --picker-empty-choices dim|hide|keep        how the Completion box shows Empty Choices
   --picker-selection NAME                     how the Host list draws the Selection
-  --exec-confirm, --no-exec-confirm           have exec ask before it runs
 `
 
 // Run executes hh with args (excluding argv[0]) and returns the exit code.

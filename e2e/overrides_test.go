@@ -143,7 +143,6 @@ var settingFlags = []string{
 	"--picker-layout", "--tile-flow", "--picker-highlight",
 	"--picker-autocomplete", "--no-picker-autocomplete",
 	"--picker-empty-choices", "--picker-selection",
-	"--exec-confirm", "--no-exec-confirm",
 }
 
 func TestUsageTextNamesEverySettingFlag(t *testing.T) {
