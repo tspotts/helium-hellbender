@@ -67,6 +67,8 @@ func gpgHome(t *testing.T) string {
 	return dir
 }
 
+func ptr(s string) *string { return &s }
+
 // TestReleaseNotesScript: the release workflow takes the release notes from an
 // annotated tag's message. A lightweight tag (whose "message" git reports as
 // its commit's) and a tag whose message is empty or blank must fail before
@@ -86,25 +88,30 @@ func TestReleaseNotesScript(t *testing.T) {
 	// keep them verbatim or this case would just repeat v1.0.1.
 	scratchGit(t, repo, "tag", "-a", "--cleanup=verbatim", "v1.0.2", "-m", "  \n\t ")
 	scratchGit(t, repo, "tag", "v1.0.3")
-	signedTag(t, repo, "v1.0.4", "")
-	signedTag(t, repo, "v1.0.6", "Signed notes")
+	scratchGit(t, repo, "tag", "-a", "v1.0.7", "-m", "- fix A\n- fix B\n\nSecond paragraph\n- fix C")
 
 	cases := []struct {
 		name, tag string
+		signedMsg *string // when set, the subtest first makes tag a signed tag with this message
 		wantOK    bool
 		wantNotes string // substring of the notes file when wantOK
 		wantErr   string // substring of stderr otherwise
 	}{
-		{"annotated with a message", "v1.0.0", true, "- another", ""},
-		{"annotated with an empty message", "v1.0.1", false, "", "has no message"},
-		{"annotated with a blank message", "v1.0.2", false, "", "has no message"},
-		{"lightweight", "v1.0.3", false, "", "is not annotated"},
-		{"signed with an empty message", "v1.0.4", false, "", "has no message"},
-		{"signed with a message", "v1.0.6", true, "Signed notes", ""},
-		{"missing", "v9.9.9", false, "", "is not annotated"},
+		{"annotated with a message", "v1.0.0", nil, true, "Highlights\n\n- one thing\n- another", ""},
+		{"first paragraph keeps its lines", "v1.0.7", nil, true, "- fix A\n- fix B\n\nSecond paragraph\n- fix C", ""},
+		{"annotated with an empty message", "v1.0.1", nil, false, "", "has no message"},
+		{"annotated with a blank message", "v1.0.2", nil, false, "", "has no message"},
+		{"lightweight", "v1.0.3", nil, false, "", "is not annotated"},
+		{"signed with an empty message", "v1.0.4", ptr(""), false, "", "has no message"},
+		{"signed with a message", "v1.0.6", ptr("Signed notes\n\n- a\n- b"), true, "Signed notes\n\n- a\n- b", ""},
+		{"missing", "v9.9.9", nil, false, "", "is not annotated"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			// Made here, not before the loop: without gpg only these subtests skip.
+			if c.signedMsg != nil {
+				signedTag(t, repo, c.tag, *c.signedMsg)
+			}
 			out := filepath.Join(t.TempDir(), "release-notes.md")
 			cmd := exec.Command("bash", script, c.tag, out)
 			cmd.Dir = repo
