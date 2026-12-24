@@ -49,6 +49,7 @@ const (
 	KeyHelp     // open or close the Help box (F1)
 	KeyTheme    // open the Theme modal (ctrl-t, F2)
 	KeySearch   // leave the Picker with the Query, for `hh search` (F3); does nothing while the Query is empty
+	KeyExec     // leave the Picker with the Query, for `hh exec` (F4); does nothing while the Query is empty
 )
 
 // Key is one key press.
@@ -62,19 +63,20 @@ type Key struct {
 type ActionKind int
 
 // The ActionKinds: nothing to do, choose the Selection, cancel, or hand the
-// Query over to `hh search`.
+// Query over to `hh search` or `hh exec`.
 const (
 	ActionNone ActionKind = iota
 	ActionChoose
 	ActionCancel
 	ActionSearch // Query holds the text to search for
+	ActionExec   // Query holds the Terms to run a Remote command on
 )
 
 // Action is the result of an Update.
 type Action struct {
 	Kind  ActionKind
 	Host  model.Host
-	Query string // for ActionSearch: the Query as it stood
+	Query string // for ActionSearch and ActionExec: the Query as it stood
 }
 
 // Model is the picker state.
@@ -214,6 +216,12 @@ func (m Model) Update(k Key) (Model, Action) {
 			return m, Action{} // a bare "hh search" would say nothing
 		}
 		return m, Action{Kind: ActionSearch, Query: m.Query}
+	}
+	if k.Kind == KeyExec {
+		if strings.TrimSpace(m.Query) == "" {
+			return m, Action{} // a bare "hh exec" would run on no Query at all
+		}
+		return m, Action{Kind: ActionExec, Query: m.Query}
 	}
 	if m.completeKey(k) {
 		return m, Action{}

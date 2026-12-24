@@ -24,6 +24,7 @@ const (
 	ExitNoMatch     = 3
 	ExitMany        = 4
 	ExitScopeFailed = 5
+	ExitExecFailed  = 6 // an Exec had a Result that was not success
 
 	ExitInterrupted = 130
 )
@@ -37,50 +38,14 @@ type app struct {
 	overrides config.Overrides
 	cache     *cache.Cache
 	now       func() time.Time
+	// outInk and errInk paint what hh exec prints to stdout and to stderr; the
+	// zero value is plain text. cmdExec sets them for a run that prints Results.
+	outInk, errInk ink
+	// outWidth is the number of columns of stdout when it is a terminal, and 0
+	// when it is not; cmdExec sets it with the inks. The Joined output is laid out
+	// by it.
+	outWidth int
 }
-
-const usageText = `usage: hh [--config FILE] <command>
-
-commands:
-  sync [source...]           pull Sources into the Cache (the detached auto-sync
-                             uses an internal --background flag)
-  search [--long | --json] [query]
-                             print the matching FQDNs, one to a line; --long
-                             adds address and Sources (never connects)
-  sources [--json]           show each Source and Scope: last sync, stale, errors
-  sample <source> [--count N] [--host NAME] [--scope SCOPE]
-                             fetch a Source live and save a Sample of its first
-                             Hosts (default 3); print each path with an example
-  config check               render every Template against the saved Samples and
-                             report problems (offline; exit 1 on any problem)
-  clear-cache                delete the Cache (the next sync refills it)
-  completion <zsh|bash>      print a shell completion script
-  init <zsh|bash>            print the shell integration: F3 in the Picker returns
-                             to the prompt with "hh search <query>" typed in
-  example-config [type]      print the Example config, or with a Source type
-                             (inventory, gcp, chef, relbase) one entry to append
-  version                    print the build facts (with the Wordmark on a terminal)
-  [connect] [query] [--addr A] [--dry-run] [-- ssh-args...]
-                             connect to the matching Host
-
-flags:
-  --config FILE   config file (default ~/.config/hh/config.toml, or $HH_CONFIG)
-  --version       print the one-line version
-
-Setting flags replace the matching [settings] key of the config file for one
-run, before or after the command (see docs/configuration.md):
-  --auto-sync, --no-auto-sync                 start a background Sync when a Scope is due
-  --stale-after DUR, --retry-after DUR        how old data may get; backoff after a failure
-  --warn-stale, --no-warn-stale               warn on a terminal about Stale data
-  --address-preference KIND,...               order of internal, external, name
-  --probe-ssh-config, --no-probe-ssh-config   connect by plain name when ssh config has a block
-  --picker-layout NAME, --tile-flow NAME      Picker layout; how Source tiles flow
-  --picker-highlight NAME                     how the Picker draws the Highlight
-  --picker-autocomplete, --no-picker-autocomplete
-                                              Tab completes the Filter term at the Caret
-  --picker-empty-choices dim|hide|keep        how the Completion box shows Empty Choices
-  --picker-selection NAME                     how the Host list draws the Selection
-`
 
 // Run executes hh with args (excluding argv[0]) and returns the exit code.
 func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
@@ -89,6 +54,7 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 
 	var configFlag string
 	var rest []string
+	wantHelp := false
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--" {
 			// ssh passthrough, not inspected here.
@@ -100,8 +66,8 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 			fmt.Fprintln(stdout, info.Line())
 			return ExitOK
 		case "--help", "-h":
-			fmt.Fprint(stdout, usageText)
-			return ExitOK
+			// Which page is known once the command is: see below.
+			wantHelp = true
 		case "--config":
 			if i+1 >= len(args) {
 				return a.usage("--config needs a value")
@@ -114,6 +80,14 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 	}
 
 	overrides, rest, err := config.ParseOverrides(rest)
+	if wantHelp {
+		// Help wins over a bad flag, as it always did: it is for the user who is
+		// still working out the flags.
+		if err != nil {
+			rest = nil
+		}
+		return a.cmdHelp(rest, info)
+	}
 	if err != nil {
 		return a.usage(err.Error())
 	}
@@ -169,7 +143,7 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 		return a.cmdConnect(nil)
 	}
 	switch rest[0] {
-	case "sync", "search", "sources":
+	case "sync", "search", "sources", "exec":
 		c, err := cache.Open(cachePath())
 		if err != nil {
 			return a.fail(err)
@@ -184,6 +158,9 @@ func Run(args []string, stdout, stderr io.Writer, info buildinfo.Info) int {
 		}
 		if rest[0] == "sync" {
 			return a.cmdSync(rest[1:])
+		}
+		if rest[0] == "exec" {
+			return a.cmdExec(rest[1:])
 		}
 		return a.cmdSearch(rest[1:])
 	case "sample":

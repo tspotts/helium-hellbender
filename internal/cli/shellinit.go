@@ -39,12 +39,12 @@ func (a *app) cmdInit(args []string) int {
 	return ExitOK
 }
 
-// handOffSearch is what F3 in the Picker does: it gives the shell the command
-// `hh search <query>`. With the shell integration active (promptFileEnv is set)
-// the line goes to that file for the wrapper to put on the prompt; without it
-// the line is printed, so it can be copied.
-func (a *app) handOffSearch(query string) int {
-	line := searchCommandLine(query)
+// handOff is what F3 and F4 in the Picker do: they give the shell one command
+// line (`hh search <query>`, or `hh exec <query> -- ` with a space after the
+// --, where the Caret should land). With the shell integration active
+// (promptFileEnv is set) the line goes to that file for the wrapper to put on
+// the prompt; without it the line is printed, so it can be copied.
+func (a *app) handOff(line string) int {
 	if path := os.Getenv(promptFileEnv); path != "" {
 		if err := os.WriteFile(path, []byte(line+"\n"), 0o600); err != nil {
 			return a.fail(fmt.Errorf("write %s: %w", promptFileEnv, err))
@@ -72,6 +72,34 @@ func searchCommandLine(query string) string {
 		parts = append(parts, shellQuote(t))
 	}
 	return strings.Join(parts, " ")
+}
+
+// execCommandLine is `hh exec` followed by the terms of query, each quoted for
+// a POSIX shell where it needs it, then " -- " with a trailing space: the
+// Remote command is what the user types next.
+//
+// A Term that starts with "-" cannot be handed over. F3's guard (a -- before
+// the Terms) does not carry over, since here -- starts the Remote command, and
+// hh exec reads "--" as that start, "--dry-run" or "-m" as a flag and any other
+// such word as a usage error. A line with it would mean something else than the
+// Query the Picker showed ("a -- b" would run b on the Host a), so it is an
+// error that names the Term, and nothing is handed over.
+//
+// The same goes for a first Term that reads as user@Query: hh exec takes the
+// user and searches the rest, where the Picker searched "alice@x.internal"
+// as typed, so the Hosts would not be the ones it showed.
+func execCommandLine(query string) (string, error) {
+	parts := []string{"hh", "exec"}
+	for i, t := range strings.Fields(query) {
+		if isFlag(t) {
+			return "", fmt.Errorf("F4: hh exec cannot take the Term %q, which starts with \"-\"; use F3 (hh search) or change the Query", t)
+		}
+		if i == 0 && userAtQuery.MatchString(t) {
+			return "", fmt.Errorf("F4: hh exec would read the first Term %q as user@Query and search for something else than the Picker did; use F3 (hh search) or change the Query", t)
+		}
+		parts = append(parts, shellQuote(t))
+	}
+	return strings.Join(parts, " ") + " -- ", nil
 }
 
 // shellSafe is what needs no quoting. "=" is safe except first, where zsh reads

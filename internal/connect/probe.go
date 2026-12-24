@@ -2,29 +2,77 @@ package connect
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"sort"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // ProbeFunc runs an `ssh -G ...` argv (starting with "ssh") and returns its
 // stdout. On failure the error carries ssh's own message.
 type ProbeFunc func(argv []string) ([]byte, error)
 
-// RunSSH is the real ProbeFunc: it runs ssh from PATH.
-func RunSSH(argv []string) ([]byte, error) {
+// probeTimeout is how long RunSSH lets a probe run. `ssh -G` runs any `Match
+// exec` command of the user's config, and one that hangs would otherwise hold
+// up every Host that waits to be resolved.
+var probeTimeout = 10 * time.Second
+
+// RunSSH is the real ProbeFunc: it runs ssh from PATH. A probe that has not
+// ended after probeTimeout is killed and is an error that says so.
+func RunSSH(argv []string) ([]byte, error) { return RunSSHUntil(nil, argv) }
+
+// errProbeStopped is what a probe that was stopped returns.
+var errProbeStopped = errors.New("ssh -G stopped")
+
+// RunSSHUntil is RunSSH, and a probe is also killed when stop is closed (nil
+// never is): an Exec that is interrupted while it resolves its Hosts ends the
+// probes it started.
+func RunSSHUntil(stop <-chan struct{}, argv []string) ([]byte, error) {
 	path, err := exec.LookPath("ssh")
 	if err != nil {
 		return nil, errors.New("ssh not found in PATH")
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
+	if stop != nil {
+		go func() {
+			select {
+			case <-stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(path, argv[1:]...)
+	cmd := exec.CommandContext(ctx, path, argv[1:]...)
+	if stop != nil {
+		// A probe an Exec may stop runs in a group of its own, so that what ssh
+		// started (a Match exec command) is killed with it and not left behind.
+		// hh handles the terminal's Ctrl-C itself then; Connect, with no stop,
+		// keeps the probe in its group so that Ctrl-C reaches it.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	// A command that ssh started can hold the pipes open after ssh is killed;
+	// Wait does not wait for it for longer than this.
+	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
+		select {
+		case <-stop:
+			return nil, errProbeStopped
+		default:
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("ssh -G timed out after %s", probeTimeout)
+		}
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return nil, errors.New(msg)
 		}
@@ -70,15 +118,78 @@ func probeSSHConfig(probe ProbeFunc, name, queryUser string, passthrough []strin
 		return sshConfigMatch{}, fmt.Errorf("ssh config probe: %w", err)
 	}
 
+	// ssh -G expands %h in many values (ControlPath, IdentityFile), so a Host *
+	// block that mentions the host differs between any two names without being a
+	// block of this Host's own. The outputs are parsed first, and a value that
+	// both have is the same as it is (a Host * "User web" is no block of Host
+	// web's own). What is left of a keyword's values has each name replaced by a
+	// placeholder; keywords are never touched, so a Host named "port" or "user"
+	// is no different from any other. The hostname line is read as it is.
 	a, b := parseG(named), parseG(unmatched)
 	var m sshConfigMatch
-	if len(diffKeys(a, b)) > 0 {
+	if len(diffKeys(a, b, name, other)) > 0 {
 		m.matched = true
 	}
 	if h := a["hostname"]; len(h) > 0 && !strings.EqualFold(h[0], name) {
 		m.matched = true // a HostName entry
 	}
 	return m, nil
+}
+
+// maskName replaces each occurrence of name in a value of ssh -G output,
+// whatever its case and when it stands alone (not inside a longer word), with a
+// placeholder.
+func maskName(value, name string) string {
+	if name == "" {
+		return value
+	}
+	re := regexp.MustCompile(`(?i)(^|[^A-Za-z0-9])` + regexp.QuoteMeta(name) + `($|[^A-Za-z0-9])`)
+	// Twice: two occurrences can share the character between them.
+	masked := re.ReplaceAllString(value, "${1}\x00host\x00${2}")
+	return re.ReplaceAllString(masked, "${1}\x00host\x00${2}")
+}
+
+// withoutShared is a and b, each without the values the other has as many times.
+func withoutShared(a, b []string) (ra, rb []string) {
+	left := map[string]int{}
+	for _, v := range b {
+		left[v]++
+	}
+	for _, v := range a {
+		if left[v] > 0 {
+			left[v]--
+		} else {
+			ra = append(ra, v)
+		}
+	}
+	left = map[string]int{}
+	for _, v := range a {
+		left[v]++
+	}
+	for _, v := range b {
+		if left[v] > 0 {
+			left[v]--
+		} else {
+			rb = append(rb, v)
+		}
+	}
+	return ra, rb
+}
+
+// sameValues reports whether the values av of the probe of nameA and bv of the
+// probe of nameB are the same once the name each probe asked about is no
+// longer told apart.
+func sameValues(av, bv []string, nameA, nameB string) bool {
+	ra, rb := withoutShared(av, bv)
+	for i := range ra {
+		ra[i] = maskName(ra[i], nameA)
+	}
+	for i := range rb {
+		rb[i] = maskName(rb[i], nameB)
+	}
+	sort.Strings(ra)
+	sort.Strings(rb)
+	return strings.Join(ra, "\x00") == strings.Join(rb, "\x00")
 }
 
 // parseG groups `ssh -G` output as keyword -> sorted values, dropping the
@@ -99,7 +210,7 @@ func parseG(out []byte) map[string][]string {
 	return m
 }
 
-func diffKeys(a, b map[string][]string) []string {
+func diffKeys(a, b map[string][]string, nameA, nameB string) []string {
 	seen := map[string]bool{}
 	var keys []string
 	for _, m := range []map[string][]string{a, b} {
@@ -108,7 +219,7 @@ func diffKeys(a, b map[string][]string) []string {
 				continue
 			}
 			seen[k] = true
-			if strings.Join(a[k], "\x00") != strings.Join(b[k], "\x00") {
+			if !sameValues(a[k], b[k], nameA, nameB) {
 				keys = append(keys, k)
 			}
 		}

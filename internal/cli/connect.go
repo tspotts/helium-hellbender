@@ -30,6 +30,9 @@ var (
 	}
 	// probeSSH runs the ssh config probe (`ssh -G`).
 	probeSSH = connect.RunSSH
+	// probeSSHUntil is probeSSH for an Exec, which ends its probes when it is
+	// interrupted.
+	probeSSHUntil = connect.RunSSHUntil
 	// staleFooter is the picker's footer line; empty for none.
 	staleFooter = func(a *app, loaded loadResult) string {
 		if !a.cfg.Settings.WarnStale {
@@ -57,7 +60,7 @@ func (a *app) pickerData(loaded loadResult) picker.Reloaded {
 	}
 }
 
-var userAtQuery = regexp.MustCompile(`^([^@\s:]+)@(\S.*)$`)
+var userAtQuery = regexp.MustCompile(`^([^@\s:=!]+)@(\S.*)$`)
 
 // cmdConnect runs `hh [connect] [query...] [--addr A] [--dry-run] [-- ssh-args...]`.
 func (a *app) cmdConnect(args []string) int {
@@ -114,8 +117,7 @@ func (a *app) cmdConnect(args []string) int {
 		return code
 	}
 	if len(hosts) == 0 {
-		fmt.Fprintln(a.err, "hh: no match")
-		return ExitNoMatch
+		return a.noMatch()
 	}
 
 	host := hosts[0]
@@ -148,7 +150,14 @@ func (a *app) cmdConnect(args []string) int {
 		}
 		act, err := runPicker(m)
 		if err == nil && act.Kind == picker.ActionSearch {
-			return a.handOffSearch(act.Query)
+			return a.handOff(searchCommandLine(act.Query))
+		}
+		if err == nil && act.Kind == picker.ActionExec {
+			line, err := execCommandLine(act.Query)
+			if err != nil {
+				return a.fail(err)
+			}
+			return a.handOff(line)
 		}
 		if err != nil || act.Kind != picker.ActionChoose {
 			fmt.Fprintln(a.err, "hh: no host chosen")

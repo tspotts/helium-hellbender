@@ -62,8 +62,9 @@ mkdir -p "$scratch"
 touch "$scratch/$marker"
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$scratch"' EXIT
 
-# The shipped build plus the hhtest tag, whose only effect is to honour
-# HH_GCP_ENDPOINT so the GCP Source can reach the demo GCP server.
+# The shipped build plus the hhtest tag, which honours HH_GCP_ENDPOINT so the
+# GCP Source can reach the demo GCP server (the tag has a second hook,
+# HH_EXEC_KILL_AFTER, which a demo does not use).
 CGO_ENABLED=0 go build -tags hhtest -o "$scratch/hh" ./cmd/hh
 eval "$(scripts/demo/env.sh "$scratch/env" "$scratch/hh")"
 

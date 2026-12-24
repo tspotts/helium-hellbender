@@ -68,6 +68,13 @@ func Parse(q string) Query {
 	return out
 }
 
+// Constrains reports whether the Query has any complete Term. One without
+// (empty, a lone "!", a field with no value yet, a "!!" term) matches every
+// Host.
+func (q Query) Constrains() bool {
+	return len(q.terms)+len(q.notTerms)+len(q.filters) > 0
+}
+
 // separators are the characters that split a Filter term's key from its value.
 const separators = ":="
 

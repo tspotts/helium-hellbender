@@ -67,6 +67,26 @@ _Avoid_: Table output, verbose output
 Starting an ssh session to a chosen Host.
 _Avoid_: Login, jump
 
+**Exec**:
+Running one Remote command over ssh on every Host a Query matches, all at once up to a limit, and reporting a Result for each. Each Host is reached the way Connect would reach it. After a run it prints a summary on stderr: how many Hosts succeeded and a line for each that did not. It is not Connect, which opens one interactive session on one Host.
+_Avoid_: Run, Execute, Parallel, Fan-out
+
+**Remote command**:
+The words after `--` in an Exec, which ssh runs on each Host. `hh` runs nothing of its own on a Host.
+_Avoid_: Command (alone; it collides with the ssh invocation Connect resolves), payload
+
+**Result**:
+One Host's outcome of an Exec: it succeeded, the Remote command exited non-zero, the Host was unreachable (ssh failed, the Host has no Address, or the process exited 255: ssh's own failures and a Remote command's own exit 255 cannot be told apart), it timed out, or it was interrupted. An Exec does not keep the output in the Result: it goes to the output of the mode (line, group) or to the capture of the Joined output.
+_Avoid_: Output, response, status
+
+**Joined output**:
+What `hh exec --join` prints on stdout: a count of the Hosts and of the distinct Results, an index with a row for each group, then the Hosts grouped by identical Results (the kind of Result, the exit status, and the full stdout and stderr, captured apart), the largest group first, each group listing its Hosts once with the Result and what they printed. On a terminal the Hosts of a group are in columns, and otherwise one to a line; `--diff` shows a group's stdout as a diff against the biggest group's. It is for reading in a terminal, like the Long listing. The display of each stream is capped at 8 KiB with a marker, and the cap never changes which Hosts group together. A Host that was unreachable or timed out is never grouped with Hosts that ran.
+_Avoid_: Summary (that is the count and the lines for failed Hosts that `hh exec` prints on stderr after every run), grouped output (`--group` is a different mode that prints a Host's output under one heading)
+
+**Exec label**:
+The name an Exec shows for a Host: in front of each line in line mode, in a group heading, in the Hosts of a Joined output group and in the summary. It is the Host's name, shortened by `-t` to the shortest dot-separated prefix that no other Host in the run shares, and hidden by `-a` in line mode. The code calls it `label` (`runner.Job.Label`), because the runner knows nothing of Hosts. It is not a **Label**, which is a GCP `key=value` marker.
+_Avoid_: Prefix, tag
+
 **Completion**:
 The shell offering subcommands and flags when the user presses TAB. It offers nothing that depends on the config or the Cache, so Completion never causes a Sync.
 _Avoid_: Autocomplete, suggestions
@@ -296,7 +316,7 @@ The line `unknown filter key "x" (did you mean "y"?)` shown when a Filter term's
 _Avoid_: Typo warning, error
 
 **Key hints**:
-The last line of the Picker, listing the keys to choose a Host (Connect) and to cancel.
+The last line of the Picker, listing the keys to choose a Host (Connect) and to cancel, and, over a non-empty Query, F3 and F4.
 _Avoid_: Status bar, help line, shortcuts
 
 **Performance Baseline**:

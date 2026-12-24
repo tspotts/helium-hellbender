@@ -24,6 +24,9 @@ type loadResult struct {
 // loadAll syncs on first run if the Cache is empty, then returns every merged
 // Host with the Scope statuses behind them. A non-zero code means the error
 // is already reported.
+// syncAll is the Sync an empty Cache is filled with; a test replaces it.
+var syncAll = syncer.Sync
+
 func (a *app) loadAll() (loadResult, int) {
 	scopes, err := a.cache.Scopes()
 	if err != nil {
@@ -43,7 +46,7 @@ func (a *app) loadAll() (loadResult, int) {
 	}
 	if len(scopes) == 0 {
 		fmt.Fprintln(a.err, "hh: cache is empty, syncing...")
-		reports, err := syncer.Sync(a.cfg, a.cache, nil, a.now())
+		reports, err := syncAll(a.cfg, a.cache, nil, a.now())
 		if err != nil {
 			return loadResult{}, a.fail(err)
 		}

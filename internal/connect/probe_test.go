@@ -5,8 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
@@ -220,5 +223,115 @@ func TestAddrNameTargetsMatchedAliasWhenProbeMatchesAlias(t *testing.T) {
 	got := argv(t, h, Options{Addr: "name", Probe: probe})
 	if got != "ssh web-alias" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// A probe that does not end is stopped, and says so: a `Match exec` command that
+// hangs must not hold up the Hosts that are waiting to be resolved.
+func TestRunSSHStopsAProbeThatDoesNotEnd(t *testing.T) {
+	bin := t.TempDir()
+	// UNVERIFIED: hand-written fake, not a recording of ssh. It never ends.
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	old := probeTimeout
+	probeTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { probeTimeout = old })
+
+	start := time.Now()
+	_, err := RunSSH([]string{"ssh", "-G", "--", "web"})
+	if err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Errorf("err = %v, want it to say the probe timed out", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("the probe took %v to be stopped", d)
+	}
+}
+
+// A Host * block whose values mention the host (ControlPath ...%h...) makes
+// `ssh -G` print a different value for each name, but it is no block of this
+// Host's own: the probe must not call it a match, or --addr and
+// address_preference are ignored for everyone.
+func TestProbeIgnoresAValueThatOnlyMentionsTheName(t *testing.T) {
+	probe := scratchSSH(t, "Host *\n  ControlPath ~/.ssh/cm-%r@%h:%p\n  IdentityFile ~/.ssh/id_%h\n")
+	m, err := probeSSHConfig(probe, "web", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.matched {
+		t.Error("a Host * block that only uses %h was taken for a block of this Host's own")
+	}
+	probe = scratchSSH(t, "Host web\n  Port 2200\nHost *\n  ControlPath ~/.ssh/cm-%r@%h:%p\n")
+	if m, err = probeSSHConfig(probe, "web", "", nil); err != nil || !m.matched {
+		t.Errorf("a block for web is no longer found: %v %v", m, err)
+	}
+}
+
+// A probe that is stopped takes what ssh started with it (a Match exec command
+// is a child of ssh), not just ssh.
+func TestRunSSHUntilStopsTheChildrenOfAProbe(t *testing.T) {
+	bin, pidFile := t.TempDir(), filepath.Join(t.TempDir(), "child.pid")
+	// UNVERIFIED: hand-written fake, not a recording of ssh. It starts a child, as
+	// ssh does for a Match exec command, and waits for it.
+	script := "#!/bin/sh\nsleep 30 &\necho $! > '" + pidFile + "'\nwait\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	stop := make(chan struct{})
+	go func() {
+		// Stop it once the fake has started its child.
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if b, err := os.ReadFile(pidFile); err == nil && strings.HasSuffix(string(b), "\n") {
+				break
+			}
+		}
+		close(stop)
+	}()
+	if _, err := RunSSHUntil(stop, []string{"ssh", "-G", "--", "web"}); err == nil {
+		t.Fatal("a stopped probe returned no error")
+	}
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A pid that did not parse is 0, and kill(0, ...) is the caller's own group.
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("the fake ssh did not record its child's pid: %q, %v", b, err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if syscall.Kill(pid, 0) == nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Error("the probe's child is still running after the probe was stopped")
+	}
+}
+
+// The name is masked in the values only, and a value both probes share is
+// compared as it is: a Host named like a keyword (port, user) or like a literal
+// value of a Host * block (User web, for Host web) is not a block of its own.
+func TestProbeIgnoresAHostNamedLikeAKeywordOrASharedValue(t *testing.T) {
+	for _, c := range []struct{ host, config string }{
+		{"port", "Host *\n  User alice\n"},
+		{"user", "Host *\n  User bob\n"},
+		{"web", "Host *\n  User web\n"},
+		{"web", "Host *\n  IdentityFile /keys/web.pem\n  IdentityFile ~/.ssh/id_%h\n"},
+	} {
+		m, err := probeSSHConfig(scratchSSH(t, c.config), c.host, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.matched {
+			t.Errorf("Host %q with %q was taken for a block of its own", c.host, c.config)
+		}
+	}
+	// A block of the Host's own is still found.
+	m, err := probeSSHConfig(scratchSSH(t, "Host port\n  User alice\n"), "port", "", nil)
+	if err != nil || !m.matched {
+		t.Errorf("a block for port is not found: %v %v", m, err)
 	}
 }

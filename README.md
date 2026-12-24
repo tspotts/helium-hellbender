@@ -4,7 +4,7 @@
 
 # helium-hellbender
 
-`hh` searches hosts from GCP, Chef, Ansible inventories and Relbase (Etsy's registry of MySQL/Vitess database hosts) in a local cache and starts ssh to the one you pick. Type a few letters of a name, an IP or an attribute, and `hh` finds the host without you needing to know its FQDN.
+`hh` searches hosts from GCP, Chef, Ansible inventories and Relbase (Etsy's registry of MySQL/Vitess database hosts) in a local cache and starts ssh to the one you pick. Type a few letters of a name, an IP or an attribute, and `hh` finds the host without you needing to know its FQDN. `hh exec` runs one Remote command on every host a query matches instead.
 
 ![Typing "web prod" narrows the host list to three hosts, with a tile for each Source that knows the highlighted host; Enter connects.](docs/assets/demos/teaser.gif)
 
@@ -21,7 +21,7 @@
 
 | You need | When |
 | --- | --- |
-| `ssh` on your `PATH` | Always. `hh` hands the connection to it. |
+| `ssh` on your `PATH` | Always. `hh` hands the connection to it, and `hh exec` runs it once for each Host. |
 | `gcloud` | Only to log in once for `gcp` Sources (`gcloud auth application-default login`). `hh` reads the credentials file that writes, or `GOOGLE_APPLICATION_CREDENTIALS`, and never runs `gcloud`. It stores no credentials. |
 | Network access to Relbase | Only for `relbase` Sources. No tool and no credentials: `hh` makes one anonymous HTTP GET of the configured `/mysqld` URL per Sync. |
 | Go (version in `go.mod`) | Only to build from source. No C toolchain is needed. |
@@ -94,13 +94,16 @@ hh search web              # print the matching FQDNs, one to a line; never conn
 hh search --long web       # a table with the address and Sources
 hh search web | xargs -I{} ssh {} uptime   # the names pipe into other programs
 hh search --json policy_group:prod  # machine-readable output
+hh exec web -- uptime      # run a command on every matching host
+hh exec web --dry-run -- uptime     # print one ssh line per host and run nothing
+hh exec -j web -- uname -r          # one report that groups the hosts that printed the same
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
 hh sample chef --count 3   # fetch a Source live, save a Sample of its first Hosts, print every path
 hh clear-cache             # delete the Cache; the next sync refills it
 hh completion zsh          # print a shell completion script (zsh or bash)
-hh init zsh                # shell integration: F3 in the Picker puts "hh search <query>" on your prompt
+hh init zsh                # shell integration: F3 and F4 in the Picker put "hh search <query>" or "hh exec <query> -- " on your prompt
 hh example-config          # print a sample config.toml with every setting
 hh example-config gcp      # print one Source type's entry, to append to your config
 hh config check            # check every Template against the Samples (run hh sample first)
@@ -134,12 +137,12 @@ go tool pprof -top hh-profile cpu.pprof
 
 ## More documentation
 
-- [Usage](docs/usage.md): queries, JSON output, connecting, picker keys, exit codes and shell completion.
+- [Usage](docs/usage.md): queries, JSON output, connecting, running a command on every match (`hh exec`), picker keys, exit codes and shell completion.
 - [Configuration](docs/configuration.md): settings, Sources, excluding hosts, narrowing a Chef or Relbase Source and how syncing works.
 - [Templates](docs/templates.md): the functions and syntax for `host_name`, `keys` and `tile` Templates, with examples.
 - [Scheduled background sync](docs/scheduled-sync.md): keep the Cache fresh with cron, launchd or a systemd timer.
 - [Picker UI](docs/ui.md): layouts, tile flow and highlight styles.
-- [Troubleshooting and known issues](docs/troubleshooting.md)
+- [Troubleshooting and known issues](docs/troubleshooting.md), including [`hh exec`](docs/troubleshooting.md#hh-exec)
 - [Contributing](CONTRIBUTING.md) and [design decisions](docs/adr/)
 
 ## License

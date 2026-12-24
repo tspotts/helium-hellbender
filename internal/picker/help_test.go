@@ -15,7 +15,7 @@ func TestQuestionMarkOnAnEmptyQueryOpensTheHelpBox(t *testing.T) {
 	if !m.HelpOpen || m.Query != "" {
 		t.Fatalf("HelpOpen=%v Query=%q", m.HelpOpen, m.Query)
 	}
-	got := screen(m, 100, 32)
+	got := screen(m, 100, 36) // tall enough for the whole box, F4's line included
 	for _, want := range []string{"Keyboard shortcuts", "ctrl-w", "delete the Filter term", "shift-tab", "esc: close"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("help box lacks %q:\n%s", want, got)
@@ -110,5 +110,28 @@ func TestF1IsTheHelpKey(t *testing.T) {
 	got := keysFromMsg(tea.KeyPressMsg{Code: tea.KeyF1})
 	if len(got) != 1 || got[0].Kind != KeyHelp {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// F3 and F4 do nothing while the Query is empty, so the Key hints name them
+// only once there is a Query, and not while the Completion box is open.
+func TestKeyHintsListF3AndF4OnlyOverANonEmptyQuery(t *testing.T) {
+	m := New(engine, "")
+	if out := screen(m, 100, 20); strings.Contains(out, "F3") || strings.Contains(out, "F4") {
+		t.Fatalf("F3 or F4 hinted over an empty Query:\n%s", out)
+	}
+	m = typeString(m, "w")
+	out := screen(m, 100, 20)
+	if !strings.Contains(out, "F3: search") || !strings.Contains(out, "F4: exec") {
+		t.Fatalf("Key hints lack F3: search and F4: exec over a non-empty Query:\n%s", out)
+	}
+}
+
+// The keys do nothing over a Query that is only blanks (they check it trimmed),
+// so the hints do not name them there either.
+func TestKeyHintsDoNotListF3AndF4OverABlankQuery(t *testing.T) {
+	m := typeString(New(engine, ""), "  ")
+	if out := screen(m, 100, 20); strings.Contains(out, "F3") || strings.Contains(out, "F4") {
+		t.Fatalf("F3 or F4 hinted over a Query of blanks:\n%s", out)
 	}
 }

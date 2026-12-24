@@ -1,6 +1,9 @@
 package e2e
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestUnknownFlagsExitUsage(t *testing.T) {
 	t.Parallel()
@@ -40,7 +43,37 @@ func TestHelpListsAllCommands(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{"sync", "search [--long | --json]", "sources [--json]", "connect", "--dry-run", "--addr", "--config", "--version"} {
+	for _, want := range []string{"sync", "search [--long | --json]", "sources [--json]", "connect", "exec", "--dry-run", "--addr", "--config", "--version"} {
 		contains(t, r.stdout, want)
 	}
+	// exec has no confirmation to skip (ADR 0020).
+	notContains(t, r.stdout, "--yes")
+}
+
+// The usage text lists the exit codes, including 6, which exec uses when a
+// Host's Result was not success.
+func TestHelpListsTheExitCodes(t *testing.T) {
+	t.Parallel()
+	r := newEnv(t).run("--help")
+	_, codes, ok := strings.Cut(r.stdout, "EXIT CODES:\n")
+	if !ok {
+		t.Fatalf("no exit codes in the usage text:\n%s", r.stdout)
+	}
+	if rest, _, found := strings.Cut(codes, "\n\n"); found {
+		codes = rest
+	}
+	got := map[string]string{}
+	for _, l := range lines(codes) {
+		if strings.HasPrefix(l, "   ") {
+			continue // the rest of a description that wraps
+		}
+		f := strings.Fields(l)
+		got[f[0]] = strings.Join(f[1:], " ")
+	}
+	for _, code := range []string{"0", "1", "2", "3", "4", "5", "6", "130"} {
+		if got[code] == "" {
+			t.Errorf("exit code %s is not listed:\n%s", code, codes)
+		}
+	}
+	contains(t, got["6"], "exec")
 }

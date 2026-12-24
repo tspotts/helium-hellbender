@@ -59,19 +59,16 @@ func TestCompletionScriptsParse(t *testing.T) {
 }
 
 // The scripts hard-code subcommands and flags, so they must name everything
-// the usage text names.
-// usageSubcommands lists the subcommand words in the usage text's commands
+// the usage text names, on the overview and on the exec page.
+// usageSubcommands lists the subcommand words in the overview's COMMANDS
 // section. The bare "[connect]" form is not a word of its own.
 func usageSubcommands(usage string) []string {
 	var subs []string
 	inCommands := false
 	for _, l := range lines(usage) {
-		if strings.HasPrefix(l, "commands:") {
-			inCommands = true
+		if m := headingRE.FindStringSubmatch(l); m != nil {
+			inCommands = m[1] == "COMMANDS"
 			continue
-		}
-		if strings.HasPrefix(l, "flags:") {
-			inCommands = false
 		}
 		if inCommands && strings.HasPrefix(l, "  ") && !strings.HasPrefix(l, "   ") {
 			if w := strings.Fields(l)[0]; !strings.HasPrefix(w, "[") {
@@ -87,6 +84,7 @@ func TestCompletionScriptsCoverUsageText(t *testing.T) {
 	e := newEnv(t)
 	usage := e.run("--help").stdout
 	want := usageSubcommands(usage)
+	usage += e.run("exec", "--help").stdout
 	want = append(want, "connect") // the usage text shows it as the optional "[connect]"
 	for _, m := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(usage, -1) {
 		if m != "--background" { // internal flag, deliberately not offered
@@ -174,7 +172,7 @@ func withSettingFlags(own string) string {
 // and the scripts never run hh to find candidates.
 func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 	t.Parallel()
-	const subs = "sync search sources sample config connect clear-cache completion init example-config version"
+	const subs = "sync search exec sources sample config connect clear-cache completion init example-config version"
 	for _, shell := range []string{"bash", "zsh"} {
 		complete := completer(t, shell)
 		for _, tc := range []struct {
@@ -195,6 +193,13 @@ func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 			{withSettingFlags("--count --host --scope --config"), []string{"hh", "sample", "-"}},
 			{"", []string{"hh", "sample", "--count", ""}},
 			{withSettingFlags("--addr --dry-run --config"), []string{"hh", "connect", "-"}},
+			{withSettingFlags("--addr --anonymous --diff --dry-run --group --join --max-jobs --one-per-line --option --quiet --timeout --trim --config"), []string{"hh", "exec", "-"}},
+			{"", []string{"hh", "exec", "web", "-m", "-"}},
+			{"", []string{"hh", "exec", "web", "--max-jobs", "-"}},
+			{"", []string{"hh", "exec", "web", "-o", "-"}},
+			{"", []string{"hh", "exec", "web", "--option", "-"}},
+			{"", []string{"hh", "exec", "web", "--addr", ""}},
+			{"", []string{"hh", "exec", "web", "--", "uname", "-"}},
 		} {
 			if got := complete(tc.words...); got != tc.want {
 				t.Errorf("%s %v = %q, want %q", shell, tc.words, got, tc.want)

@@ -114,15 +114,26 @@ func TestF3HintNamesTheShellInUse(t *testing.T) {
 // leaves "hh search web" in the prompt file and exits 3, then runs script.
 func runWrapper(t *testing.T, shell, wrapper, script string) string {
 	t.Helper()
+	return runWrapperLine(t, shell, wrapper, "hh search web\n", "", script)
+}
+
+// runWrapperLine is runWrapper with the file's contents given (as the fake hh
+// writes them), and with before run in the shell ahead of the wrapper.
+func runWrapperLine(t *testing.T, shell, wrapper, fileContent, before, script string) string {
+	t.Helper()
 	if _, err := exec.LookPath(shell); err != nil {
 		t.Skipf("%s not installed", shell)
 	}
 	bin, tmp := t.TempDir(), t.TempDir()
-	fake := "#!/bin/sh\nprintf 'hh search web\\n' > \"$HH_PROMPT_FILE\"\nexit 3\n"
+	content := filepath.Join(bin, "content")
+	if err := os.WriteFile(content, []byte(fileContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fake := "#!/bin/sh\ncat '" + content + "' > \"$HH_PROMPT_FILE\"\nexit 3\n"
 	if err := os.WriteFile(filepath.Join(bin, "hh"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"-c", "source " + wrapper + "; hh; echo rc=$?; " + script}
+	args := []string{"-c", before + "\nsource " + wrapper + "; hh; echo rc=$?; " + script}
 	if shell == "zsh" {
 		args = append([]string{"-f"}, args...)
 	}
