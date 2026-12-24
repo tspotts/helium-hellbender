@@ -224,6 +224,11 @@ func TestExecDryRunSSHOptions(t *testing.T) {
 			defaultOptions + " -o ServerAliveInterval=5 -o StrictHostKeyChecking=accept-new"},
 		{"one key given twice is kept twice", []string{"-o", "IdentityFile=a", "-o", "IdentityFile=b"},
 			defaultOptions + " -o IdentityFile=a -o IdentityFile=b"},
+		{"-q is ssh's own -q, before hh's two", []string{"-q"}, "-q " + defaultOptions},
+		{"--quiet is -q", []string{"--quiet"}, "-q " + defaultOptions},
+		{"-q comes first wherever it is written", []string{"-o", "StrictHostKeyChecking=accept-new", "-q"},
+			"-q " + defaultOptions + " -o StrictHostKeyChecking=accept-new"},
+		{"-q beside a replaced default", []string{"-q", "-o", "ConnectTimeout=5"}, "-q -o BatchMode=yes -o ConnectTimeout=5"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			args := append([]string{"exec", "web-01"}, c.flags...)
@@ -369,6 +374,12 @@ func TestExecRunsTheRemoteCommandOncePerMatchingHost(t *testing.T) {
 		}},
 		{"user@ on the first Term", []string{"root@web-02", "--", "id"}, map[string][]string{
 			"web-02.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "root@web-02.example.internal", "id"},
+		}},
+		{"-q runs ssh in quiet mode", []string{"web-01", "-q", "--", "uname", "-r"}, map[string][]string{
+			"web-01.example.internal": {"-q", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-01.example.internal", "uname", "-r"},
+		}},
+		{"a -q after the --, in the Remote command, is not hh's", []string{"web-01", "--", "uname", "-q"}, map[string][]string{
+			"web-01.example.internal": {"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "web-01.example.internal", "uname", "-q"},
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
