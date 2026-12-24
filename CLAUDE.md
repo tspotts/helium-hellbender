@@ -10,6 +10,6 @@ Respond in ISO 24495-1:2023 plain language in chat replies. Keep all technical d
 
 ## Rules
 
-- Run `just check` before pushing (`just --list` shows the other recipes). `just smoke` uses live credentials: only on request.
+- Run `just check` before pushing (`just --list` shows the other recipes).
 - Coding rules: `CODING_STANDARDS.md`.
 - Recording demos is slow: name them (`just demos "melt drip"`). Never run bare `just demos` or `just demos-all` for a new or changed demo. Afterwards run `git status` and `git restore` any image you did not mean to change.
