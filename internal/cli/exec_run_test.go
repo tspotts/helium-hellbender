@@ -170,3 +170,56 @@ func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 		t.Errorf("ssh ran %d times, want 6: %q", len(got), got)
 	}
 }
+
+// An empty Query matches every cached Host, and a blank Remote command reaches
+// ssh as no command at all. `hh exec "$query" -- reboot` with $query unset must
+// not run reboot on the fleet, so both are usage errors, before anything is
+// searched or run.
+func TestExecRejectsABlankQueryOrRemoteCommand(t *testing.T) {
+	for _, args := range [][]string{
+		{"exec", "", "--", "reboot"},
+		{"exec", " ", "\t", "--", "reboot"},
+		{"exec", "web", "--", ""},
+		{"exec", "web", "--", " ", "\t"},
+	} {
+		runs := execRunEnv(t, execInv)
+		code, out, errs := connectWith(args...)
+		if code != ExitUsage || out != "" || !strings.Contains(errs, "blank") {
+			t.Errorf("%q: %d %q %q, want a usage error that says blank", args, code, out, errs)
+		}
+		if got := runs(); got != nil {
+			t.Errorf("%q: ssh ran: %q", args, got)
+		}
+	}
+}
+
+// The ssh config probe is given this run's -o options, as Connect gives it its
+// passthrough: with -o User=admin a `Match host web user admin` block applies,
+// and a probe made without it would not see the block.
+func TestExecProbesWithTheRunsSSHOptions(t *testing.T) {
+	execRunEnv(t, execInv)
+	var mu sync.Mutex
+	var probed [][]string
+	old := probeSSH
+	probeSSH = func(argv []string) ([]byte, error) {
+		mu.Lock()
+		probed = append(probed, argv)
+		mu.Unlock()
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + argv[2] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSH = old })
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "web-01", "-o", "User=admin", "--", "uptime")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if len(probed) == 0 {
+		t.Fatal("ssh -G was not run")
+	}
+	for _, argv := range probed {
+		if !slices.Equal(argv[len(argv)-2:], []string{"-o", "User=admin"}) {
+			t.Errorf("probe ran %q, want it to end with -o User=admin", argv)
+		}
+	}
+}

@@ -108,3 +108,12 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 		})
 	}
 }
+
+// zsh expands a word that starts with = to the path of the command it names, so
+// a dry run line that leaves `=ls` bare would run a different argv when pasted.
+func TestShellLineQuotesAWordThatStartsWithEquals(t *testing.T) {
+	got := ShellLine([]string{"echo", "=ls", "a=b"})
+	if want := "echo '=ls' a=b"; got != want {
+		t.Errorf("ShellLine = %q, want %q", got, want)
+	}
+}

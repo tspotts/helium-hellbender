@@ -281,3 +281,13 @@ func TestTerminalWidthOnATerminal(t *testing.T) {
 	}
 	t.Logf("the terminal is %d columns wide", got)
 }
+
+// A Host whose whole output is one blank line printed something: the index says
+// it is a blank line, so the report shows one and does not drop the Host's text.
+func TestWriteIndentedKeepsASoleBlankLine(t *testing.T) {
+	var b strings.Builder
+	writeIndented(&b, []byte("\n"), ink{}, runner.Stdout)
+	if got := b.String(); got != "\n" {
+		t.Errorf("got %q, want a blank line", got)
+	}
+}
