@@ -3,6 +3,7 @@ package cli
 import (
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -63,6 +64,24 @@ func trimLabels(names []string) []string {
 	return shown
 }
 
-// tellApart is labels with "#k" added to each label that more than one Host has.
-// (A stub: the next commit makes it do that.)
-func tellApart(labels []string) []string { return slices.Clone(labels) }
+// tellApart is labels with "#k" added to each label that more than one Host
+// has, k counting from 1 in the order of the Hosts, so a label in the summary,
+// a heading or the header of a Joined group names one Host. (The Cache can hold
+// two Hosts with one name: a short name does not link Hosts, see merge.) A label
+// no other Host has is left alone, and labels is not changed.
+func tellApart(labels []string) []string {
+	count := map[string]int{}
+	for _, l := range labels {
+		count[l]++
+	}
+	seen := map[string]int{}
+	out := make([]string, len(labels))
+	for i, l := range labels {
+		out[i] = l
+		if count[l] > 1 {
+			seen[l]++
+			out[i] = l + "#" + strconv.Itoa(seen[l])
+		}
+	}
+	return out
+}

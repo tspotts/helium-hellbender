@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/tspotts/helium-hellbender/internal/runner"
 )
 
@@ -36,9 +36,9 @@ func (l joinLayout) inColumns() bool { return l.width > 0 && !l.onePerLine }
 // in tenths.
 const barWidth = 10
 
-// runeLen is the width of s in columns, which is right for the names and the
-// text this report lays out. (It does not know of wide characters.)
-func runeLen(s string) int { return utf8.RuneCountInString(s) }
+// runeLen is the width of s in columns of the terminal: a wide character (CJK,
+// most emoji) takes two, a combining mark none.
+func runeLen(s string) int { return ansi.StringWidth(s) }
 
 // writeHeader writes a group's Hosts, how many of the run they are and their
 // Result. They are one line when the group is one Host, or when columns are
@@ -157,7 +157,7 @@ func (j *joinPresenter) preview(g *joinGroup, room int) string {
 	}
 	room = max(10, room-runeLen(more))
 	if runeLen(first) > room {
-		first = string([]rune(first)[:room-1]) + "…"
+		first = ansi.Truncate(first, room, "…")
 	}
 	if first == "" {
 		return k.paint(dim, "(blank line)") + k.paint(dim, more)

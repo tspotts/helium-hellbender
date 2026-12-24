@@ -222,6 +222,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	if trim {
 		labels = trimLabels(labels)
 	}
+	labels = tellApart(labels)
 	// A Host with no Address becomes a job that is unreachable and starts no
 	// process, so it is a Result like the others and does not stop them. Resolving
 	// can run ssh -G, and nothing is printed until every Host is resolved, so
