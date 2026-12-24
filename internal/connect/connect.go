@@ -149,7 +149,8 @@ func (c Command) Shell() string {
 }
 
 func shellQuote(s string) string {
-	if s != "" && strings.IndexFunc(s, func(r rune) bool {
+	// zsh expands a word that starts with = to a command's path.
+	if s != "" && s[0] != '=' && strings.IndexFunc(s, func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune("-_./:=@%+,", r)
 	}) < 0 {
 		return s

@@ -126,6 +126,13 @@ func (a *app) cmdExec(args []string) int {
 		return a.usage("exec: no Terms before --; a Query is required")
 	case len(remote) == 0:
 		return a.usage("exec: nothing after --; a Remote command is required")
+	// A blank Query matches every Host, so `hh exec "$query" -- reboot` with
+	// $query empty would run on the whole fleet; a blank command reaches ssh as
+	// no command at all.
+	case strings.TrimSpace(strings.Join(terms, " ")) == "":
+		return a.usage("exec: the Query is blank; a blank Query would match every Host")
+	case strings.TrimSpace(strings.Join(remote, " ")) == "":
+		return a.usage("exec: the Remote command is blank")
 	}
 	mode, err := output.mode()
 	if err != nil {
@@ -160,6 +167,12 @@ func (a *app) cmdExec(args []string) int {
 		Preference: a.cfg.Settings.AddressPreference,
 		Addr:       addr,
 		QueryUser:  queryUser,
+	}
+	// The probe is given the run's -o options, as Connect gives it its
+	// passthrough, so a Match block that tests them applies. ExecArgv ignores
+	// Passthrough, so this changes only the probe.
+	for _, o := range options {
+		opts.Passthrough = append(opts.Passthrough, "-o", o)
 	}
 	if a.cfg.Settings.ProbeSSHConfig {
 		opts.Probe = probeSSH

@@ -209,10 +209,12 @@ func writeStream(b *strings.Builder, c *capture, k ink, s runner.Stream) {
 // line, each indented two spaces so a group's output sits under its heading.
 // The text of a line is painted as a line of stream s is, the indent is not.
 func writeIndented(b *strings.Builder, text []byte, k ink, s runner.Stream) {
-	text = bytes.TrimSuffix(text, []byte("\n"))
 	if len(text) == 0 {
 		return
 	}
+	// Only the stream's last newline ends its last line; a stream that is one
+	// newline is one blank line.
+	text = bytes.TrimSuffix(text, []byte("\n"))
 	for _, l := range bytes.Split(text, []byte("\n")) {
 		if len(l) > 0 {
 			b.WriteString("  ")
