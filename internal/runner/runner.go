@@ -59,7 +59,8 @@ type Options struct {
 	Limit int
 	// OnLine is called with each line a job prints, as soon as the line is
 	// complete. Calls never overlap, so the handler can write a whole line to a
-	// shared writer without a lock of its own. Nothing is truncated: a handler
+	// shared writer without a lock of its own. Nothing is truncated, though a line
+	// longer than a megabyte comes in pieces of that size: a handler
 	// that is slow, or blocks, holds up the reading of every job's output, so
 	// each job's own writes block once its pipe is full, and no line is lost.
 	OnLine func(Line)
@@ -198,8 +199,8 @@ func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 	// With Stdin nil, exec reads from the null device, so a prompt cannot wait
 	// on anything. When ctx is done, runInOwnGroup kills the process's group:
 	// exec.CommandContext would kill only the process. ctx is bounded by the
-	// timeout alone, so its Err says DeadlineExceeded for a job that timed out;
-	// a job stopped by Options.Stop is told apart by runInOwnGroup's stopped.
+	// timeout alone; runInOwnGroup says whether it killed the job for the timeout
+	// (timedOut) or for Options.Stop (stopped).
 	cmd := exec.Command(j.Argv[0], j.Argv[1:]...)
 	// Each stream is copied to every writer in outs, which is empty when
 	// nothing wants it: exec then sends it to the null device.
@@ -236,9 +237,9 @@ func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 			drains, cmd.Stderr = append(drains, d), d.w
 		}
 	}
-	var stopped bool
+	var stopped, timedOut bool
 	if err == nil {
-		stopped, err = runInOwnGroup(ctx, cmd, opts)
+		stopped, timedOut, err = runInOwnGroup(ctx, cmd, opts)
 	}
 	// Once the process has ended, a pipe that stays open with nothing to read is
 	// let go after waitDelay; what is already in it is still all delivered.
@@ -260,7 +261,7 @@ func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 		res.Kind = Interrupted
 	case err == nil:
 		res.Kind = Succeeded
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+	case timedOut:
 		res.Kind, res.Status = TimedOut, -1
 		res.Reason = "timed out after " + shortDuration(opts.Timeout)
 	case errors.As(err, &ee):
@@ -290,13 +291,14 @@ func multiWriter(ws []io.Writer) io.Writer {
 	return io.MultiWriter(ws...)
 }
 
-// maxLine is the longest line lineWriter holds.
+// maxLine is the most bytes of one line lineWriter holds; a longer line comes
+// out in pieces of this size.
 const maxLine = 1 << 20
 
 // lineWriter cuts what is written to it into lines and passes each to emit.
 type lineWriter struct {
 	emit func(string)
-	buf  []byte // the start of a line whose end has not arrived
+	buf  []byte // the start of a line whose end has not arrived; at most maxLine bytes
 }
 
 func (w *lineWriter) Write(p []byte) (int, error) {
@@ -305,14 +307,26 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 		i := bytes.IndexByte(p, '\n')
 		if i < 0 {
 			w.buf = append(w.buf, p...)
+			w.cut()
 			break
 		}
 		w.buf = append(w.buf, p[:i]...)
+		w.cut()
 		w.emit(string(w.buf))
 		w.buf = w.buf[:0]
 		p = p[i+1:]
 	}
 	return n, nil
+}
+
+// cut emits the first maxLine bytes of a line that is longer, as a line of its
+// own, until at most maxLine bytes are left: a Host that prints without ever
+// ending a line cannot grow hh's memory without limit.
+func (w *lineWriter) cut() {
+	for len(w.buf) > maxLine {
+		w.emit(string(w.buf[:maxLine]))
+		w.buf = append(w.buf[:0], w.buf[maxLine:]...)
+	}
 }
 
 // flush emits a last line that had no newline.

@@ -229,9 +229,10 @@ func (a *app) cmdExec(args []string) int {
 	stop := newExecStop()
 	release := stop.watchSignals()
 	defer release()
-	// From here a failed write to stdout stops the run: the presenters write to
-	// a.out and need no check of their own.
+	// From here a failed write to stdout or stderr stops the run: the presenters
+	// write to a.out and a.err and need no check of their own.
 	a.out = stop.guardOutput(a.out, "stdout")
+	a.err = stop.guardOutput(a.err, "stderr")
 	ropts := runner.Options{
 		Limit:   maxJobs,
 		Timeout: timeout,
@@ -251,12 +252,13 @@ func (a *app) cmdExec(args []string) int {
 	results := runner.Run(jobs, ropts)
 	p.finish(results)
 	interrupted := stop.signaled.Load() && slices.ContainsFunc(results, func(r runner.Result) bool { return r.Kind == runner.Interrupted })
-	outputGone := stop.outputGone.Load()
+	closed := stop.closedStream()
+	outputGone := closed != ""
 	code = ExitOK
 	if outputGone && !interrupted {
-		// Nothing more is printed to stdout, and the Results would only say that
-		// the Hosts were interrupted.
-		fmt.Fprintln(a.err, "hh: exec: stdout is closed; stopped the run")
+		// Nothing more is printed to it, and the Results would only say that the
+		// Hosts were interrupted. (If it is stderr that is closed, this is lost too.)
+		fmt.Fprintf(a.err, "hh: exec: %s is closed; stopped the run\n", closed)
 	} else {
 		// A joined report on a terminal has just named every Host that failed.
 		code = a.summarize(results, mode == modeJoin && a.outWidth > 0)

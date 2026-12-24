@@ -18,30 +18,42 @@ const defaultKillAfter = 3 * time.Second
 // the process.
 //
 // There are two ways the group is ended early. When ctx is done (the job's
-// timeout), the group is sent SIGKILL at once, and stopped is false. When
+// timeout), the group is sent SIGKILL at once, and timedOut is true. When
 // opts.Stop is closed, the group is sent SIGTERM, and stopped is true; a group
 // that has not ended opts.KillAfter later, or when opts.Kill is closed, is sent
-// SIGKILL.
-func runInOwnGroup(ctx context.Context, cmd *exec.Cmd, opts Options) (stopped bool, err error) {
+// SIGKILL. The group has ended when its last member has, not its leader: a
+// member that ignores SIGTERM is waited for, and killed, after the leader exits.
+//
+// timedOut says what the supervisor did, so a process that exited on its own
+// just before the deadline is not a timeout whatever the clock says afterwards.
+func runInOwnGroup(ctx context.Context, cmd *exec.Cmd, opts Options) (stopped, timedOut bool, err error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
-		return false, err
+		return false, false, err
 	}
 	// Start has returned, so the process has exec'd and its group exists. The
 	// group is named by the process's pid, and stays valid while any member runs.
 	pgid := cmd.Process.Pid
 	done := make(chan struct{})
-	watched := make(chan bool)
+	type outcome struct{ stopped, timedOut bool }
+	watched := make(chan outcome)
 	go func() {
 		select {
 		case <-done:
-			watched <- false
+			watched <- outcome{}
 			return
 		case <-ctx.Done():
+			// The process may have ended in the same instant; then it is not a timeout.
+			select {
+			case <-done:
+				watched <- outcome{}
+				return
+			default:
+			}
 			// The timeout: no grace, as there was none before the group.
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)
 			<-done
-			watched <- false
+			watched <- outcome{timedOut: true}
 			return
 		case <-opts.Stop:
 		}
@@ -52,18 +64,46 @@ func runInOwnGroup(ctx context.Context, cmd *exec.Cmd, opts Options) (stopped bo
 		}
 		timer := time.NewTimer(grace)
 		defer timer.Stop()
+		killed := false
+		kill := func() {
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			killed = true
+		}
 		select {
 		case <-done:
 		case <-timer.C:
-			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			kill()
 			<-done
 		case <-opts.Kill:
-			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			kill()
 			<-done
 		}
-		watched <- true
+		// The leader has ended; a member of its group may not have.
+		for retries := 0; groupAlive(pgid); {
+			if killed {
+				// SIGKILL cannot be ignored; only the time init takes to reap is left.
+				if retries++; retries > 100 {
+					break
+				}
+			}
+			select {
+			case <-timer.C:
+				kill()
+			case <-opts.Kill:
+				kill()
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+		watched <- outcome{stopped: true}
 	}()
 	err = cmd.Wait()
 	close(done)
-	return <-watched, err
+	o := <-watched
+	return o.stopped, o.timedOut, err
+}
+
+// groupAlive reports whether any process of the group pgid is left.
+func groupAlive(pgid int) bool {
+	err := syscall.Kill(-pgid, 0)
+	return err == nil || err == syscall.EPERM
 }

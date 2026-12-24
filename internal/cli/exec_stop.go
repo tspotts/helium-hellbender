@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 )
 
 // execStop is how an Exec ends early. A signal (Ctrl-C, SIGTERM, SIGHUP) stops
@@ -20,10 +21,10 @@ type execStop struct {
 	// kill is closed when the children should be killed without more waiting.
 	kill     chan struct{}
 	killOnce sync.Once
-	// signaled is set when a signal asked for the stop; outputGone when a write
-	// to stdout failed. Both can be set: Ctrl-C in a pipeline ends the reader too.
-	signaled   atomic.Bool
-	outputGone atomic.Bool
+	// signaled is set when a signal asked for the stop; gone is the name of the
+	// stream a write to failed. Both can be set: Ctrl-C in a pipeline ends the reader too.
+	signaled atomic.Bool
+	gone     atomic.Pointer[string]
 }
 
 func newExecStop() *execStop {
@@ -76,27 +77,69 @@ func (s *execStop) watchSignals() (release func()) {
 }
 
 // closedStream is the name of the stream whose write failed, or "".
-func (s *execStop) closedStream() string { return "" }
+func (s *execStop) closedStream() string {
+	if n := s.gone.Load(); n != nil {
+		return *n
+	}
+	return ""
+}
 
-// guardOutput returns w, except that a failed write to it stops the run.
+// killWriteWait is how long a write that is in progress when the children are
+// to be killed (a second signal) has to finish before it is given up on.
+const killWriteWait = 500 * time.Millisecond
+
+// guardOutput returns w, named for what is said when it fails (stdout or
+// stderr), except that a failed write to it stops the run.
+//
+// A reader that is alive and has stopped reading blocks a write for good, and
+// hh must still be able to exit. After the second signal a write has
+// killWriteWait to finish, the summary of an interrupted run among them; one
+// that has not is abandoned, and so is everything written after it.
 func (s *execStop) guardOutput(w io.Writer, name string) io.Writer {
-	return &stopOnWriteError{w: w, s: s}
+	return &stopOnWriteError{w: w, s: s, name: name}
 }
 
 type stopOnWriteError struct {
-	w io.Writer
-	s *execStop
+	w         io.Writer
+	s         *execStop
+	name      string
+	abandoned atomic.Bool // a write did not finish after the kill; the reader is not reading
 }
 
 // Unwrap is the writer that is guarded; isTerminal looks through it, so that
 // guarding stdout does not make a terminal look like a pipe.
 func (g *stopOnWriteError) Unwrap() io.Writer { return g.w }
 
+type writeResult struct {
+	n   int
+	err error
+}
+
 func (g *stopOnWriteError) Write(p []byte) (int, error) {
-	n, err := g.w.Write(p)
-	if err != nil {
-		g.s.outputGone.Store(true)
+	if g.abandoned.Load() {
+		return len(p), nil
+	}
+	done := make(chan writeResult, 1)
+	// The write runs on its own goroutine so that the kill can end the wait for
+	// it; a write that stays blocked is left behind, and ends with the process.
+	go func() {
+		n, err := g.w.Write(p)
+		done <- writeResult{n, err}
+	}()
+	var r writeResult
+	select {
+	case r = <-done:
+	case <-g.s.kill:
+		select {
+		case r = <-done:
+		case <-time.After(killWriteWait):
+			g.abandoned.Store(true)
+			return len(p), nil
+		}
+	}
+	if r.err != nil {
+		g.s.gone.CompareAndSwap(nil, &g.name)
 		g.s.requestStop()
 	}
-	return n, err
+	return r.n, r.err
 }

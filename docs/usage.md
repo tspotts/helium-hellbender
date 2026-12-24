@@ -224,7 +224,7 @@ $ hh exec web -- uname -r
 hh: 4 Hosts, 4 succeeded
 ```
 
-**Group mode** (`-g`) prints a heading, `==> label <==`, on stdout whenever output switches to another Host, and then the lines. A Host's stdout and stderr lines sit under one heading, each still on its own stream. There is no blank line between groups. Hosts that print at the same time alternate, and each switch prints a heading again; `-m 1` runs the Hosts one by one, so each gets one heading.
+**Group mode** (`-g`) prints a heading, `==> label <==`, on stdout whenever output switches to another Host, and then the lines. A Host's stdout and stderr lines sit under one heading, each still on its own stream. There is no blank line between groups. A line longer than 1 MiB (a Host that prints without ending a line) is shown in pieces of that size. Hosts that print at the same time alternate, and each switch prints a heading again; `-m 1` runs the Hosts one by one, so each gets one heading.
 
 ```
 $ hh exec -g -t web -- df -h /
@@ -403,14 +403,14 @@ web-04: exited 3
 | 6 | any Host did not succeed: its command exited non-zero, it was unreachable or it timed out. `--dry-run` also exits 6 when a Host has no Address, because a real run would fail for it. |
 | 3 | no Host matched |
 | 2 | usage error |
-| 1 | stdout was closed, or any other error |
+| 1 | stdout or stderr was closed, or any other error |
 | 130 | interrupted |
 
 `--timeout DUR` is measured for each Host from when its ssh starts, not from when the run starts. A Host that is still running then is killed and has the Result `timed out`, with the output it had printed. A local process that holds a finished ssh's output open (a `ProxyCommand`, a `ControlPersist` master) is let go once that output has had nothing to read for about 3 seconds after ssh ends. A reader that is slow to take `hh`'s own output (a pager) is never let go: `hh` waits for it, nothing is dropped, and meanwhile each Host's ssh blocks writing. A remote background job that keeps the session's output open keeps ssh running, and so keeps that Host's slot until `--timeout`: redirect its output (see [Troubleshooting](troubleshooting.md#hh-exec)).
 
 ### Interrupting
 
-Ctrl-C (and SIGTERM or SIGHUP) stops the run cleanly. `hh` starts no more Hosts, sends SIGTERM to each running ssh's process group and, if one is still running after about 3 seconds, SIGKILL; it waits for them, so nothing is left running on your machine. It then prints what finished, lists every Host that did not as `interrupted` and exits 130. In Joined output, the report is still printed, with an `interrupted` group. Another signal while it waits kills the children at once.
+Ctrl-C (and SIGTERM or SIGHUP) stops the run cleanly. `hh` starts no more Hosts, sends SIGTERM to each running ssh's process group and, if one is still running after about 3 seconds, SIGKILL; it waits for them, so nothing is left running on your machine. It then prints what finished, lists every Host that did not as `interrupted` and exits 130. In Joined output, the report is still printed, with an `interrupted` group. Another signal while it waits kills the children at once, and also gives up, after half a second, on output that a reader has stopped taking, so `hh` can exit. A process in an ssh group that ignores SIGTERM is waited for, and killed, after its ssh has exited.
 
 ```
 $ hh exec web -m 2 -- logrotate -f /etc/logrotate.conf
@@ -425,7 +425,7 @@ web-04.example.internal: interrupted
 
 That is the output after Ctrl-C was pressed while web-02 and web-03 were still running; web-04 had not started. Killing ssh does not promise that a command already running on a Host stopped there.
 
-If the program reading `hh`'s stdout goes away (`hh exec ... | head -1`), the run stops the same way, `hh` prints `hh: exec: stdout is closed; stopped the run` on stderr and exits 1. Ctrl-C comes first: in a pipeline it ends the reader as well, so when Ctrl-C interrupted a Host the exit is 130 and the summary is printed, whether or not stdout has closed since. Ctrl-Z is not handled: the ssh children keep running while `hh` is suspended.
+If the program reading `hh`'s stdout goes away (`hh exec ... | head -1`), the run stops the same way, `hh` prints `hh: exec: stdout is closed; stopped the run` on stderr and exits 1. The same goes for stderr (`2>&1 | head -1`), with `stderr` in the message. Ctrl-C comes first: in a pipeline it ends the reader as well, so when Ctrl-C interrupted a Host the exit is 130 and the summary is printed, whether or not stdout has closed since. Ctrl-Z is not handled: the ssh children keep running while `hh` is suspended.
 
 ## Queries
 
@@ -484,7 +484,7 @@ A Host has a name, aliases, addresses and `sources` (plus `"unaddressed": true` 
 - `--dry-run` prints the ssh command instead of running it.
 - `--addr KIND|ADDRESS` chooses the address: `internal`, `external`, `name`, or a literal address. `ansible_host` is no longer a kind and is a usage error.
 - By default an FQDN beats any IP. Set `address_preference` to change that.
-- `hh` runs ssh with an FQDN or IP and nothing else: no `-l` and no `-p`, so the user and port come from your ssh config. (`hh admin@web` still connects as `admin`.) `hh` also runs `ssh -G` to see whether your ssh config has a block for the host. If it does, `hh` connects by plain name. Disable this with `probe_ssh_config = false`.
+- `hh` runs ssh with an FQDN or IP and nothing else: no `-l` and no `-p`, so the user and port come from your ssh config. (`hh admin@web` still connects as `admin`.) `hh` also runs `ssh -G` to see whether your ssh config has a block for the host. If it does, `hh` connects by plain name. A probe that has not ended after 10 seconds (a `Match exec` command that hangs) is stopped; `hh exec` then reports that Host as unreachable and runs the others. Disable the probe with `probe_ssh_config = false`.
 
 ![hh web-01.prod connects to its FQDN; hh --address-preference internal web-01.prod connects to the internal address 10.10.0.11.](assets/demos/address_preference.gif)
 
