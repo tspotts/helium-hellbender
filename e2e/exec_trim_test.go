@@ -89,7 +89,12 @@ func TestExecTrimShortensTheHostsOfAJoinedOutput(t *testing.T) {
 	r := e.runSSH(bin, nil, "exec", "web", "-t", "-j", "--", "uname", "-r")
 	want := "3 Hosts, 2 distinct Results\n" +
 		"\n" +
-		"web-01 web-02 (2 of 3), exit 0\n" +
+		indexRow("2", 7, "exit 0", 6, "same") +
+		indexRow("1", 3, "exit 0", 6, "other") +
+		"\n" +
+		"web-01\n" +
+		"web-02\n" +
+		"(2 of 3), exit 0\n" +
 		"  same\n" +
 		"\n" +
 		"web-03 (1 of 3), exit 0\n" +

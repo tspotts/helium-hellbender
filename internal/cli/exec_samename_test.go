@@ -64,6 +64,9 @@ func TestExecJoinKeepsTwoHostsWithOneNameApart(t *testing.T) {
 	}
 	want := "2 Hosts, 2 distinct Results\n" +
 		"\n" +
+		"  1  █████       exit 0  from 192.0.2.11 (+199 lines)\n" +
+		"  1  █████       exit 0  from 192.0.2.12 (+199 lines)\n" +
+		"\n" +
 		"web-01 (1 of 2), exit 0\n" +
 		strings.Repeat("  from 192.0.2.11\n", 200) +
 		"\n" +

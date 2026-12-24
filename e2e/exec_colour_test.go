@@ -19,6 +19,7 @@ const (
 	green   = "\x1b[0;32m"
 	red     = "\x1b[0;31m"
 	magenta = "\x1b[0;35m"
+	dim     = "\x1b[2m" // hh's own notes in the Joined output: "(no output)", "(+4 lines)", "… 3 unchanged lines"
 )
 
 // paint is text in colour c, as hh writes it.
@@ -76,13 +77,16 @@ func TestExecGroupModeColoursTheHeadingAndEachStream(t *testing.T) {
 
 // Join mode: Host names are cyan, counts magenta, a status green for exit 0 and
 // red for any other, and the text of a stream is painted as in line mode. The
-// indent is not painted.
+// indent is not painted. The index row has the counts, bar and status the same
+// colours, and its preview is the colour of the stream it is a line of.
 func TestExecJoinModeColoursNamesCountsStatusAndStreams(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := execEnv(t, "")
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "Linux 6.1\n", stderr: "warning\n"})
 	r := e.runSSH(bin, forceColour, "exec", "web-01", "-j", "--", "uname", "-r")
 	want := paint(magenta, "1") + " Host, " + paint(magenta, "1") + " distinct Result\n" +
+		"\n" +
+		"  1  " + paint(magenta, "██████████") + "  " + paint(green, "exit 0") + "  " + paint(green, "Linux 6.1") + "\n" +
 		"\n" +
 		paint(cyan, "web-01.example.internal") + " (" + paint(magenta, "1") + " of " + paint(magenta, "1") + "), " + paint(green, "exit 0") + "\n" +
 		"  " + paint(green, "Linux 6.1") + "\n" +
@@ -100,9 +104,10 @@ func TestExecJoinModeColoursAFailedStatusRed(t *testing.T) {
 	e.scriptSSH("web-01.example.internal", sshScript{stdout: "x\n", exit: 2})
 	e.scriptSSH("web-02.example.internal", sshScript{stdout: "x\n", exit: 2})
 	r := e.runSSH(bin, forceColour, "exec", "web-01", "web-02", "!web-03", "-j", "--", "false")
-	want := paint(cyan, "web-01.example.internal") + " " + paint(cyan, "web-02.example.internal") +
-		" (" + paint(magenta, "2") + " of " + paint(magenta, "2") + "), " + paint(red, "exit 2") + "\n"
+	want := paint(cyan, "web-01.example.internal") + "\n" + paint(cyan, "web-02.example.internal") + "\n" +
+		"(" + paint(magenta, "2") + " of " + paint(magenta, "2") + "), " + paint(red, "exit 2") + "\n"
 	contains(t, r.stdout, want)
+	contains(t, r.stdout, "  2  "+paint(magenta, "██████████")+"  "+paint(red, "exit 2")+"  "+paint(green, "x")+"\n")
 }
 
 // The summary: the total is magenta and the count of successes green, or red
@@ -171,4 +176,58 @@ func TestExecDryRunIsNeverColoured(t *testing.T) {
 		t.Errorf("got %+v, want no escape codes", r)
 	}
 	contains(t, r.stdout, sshLine(defaultOptions, "web-01.example.internal", "uname -r"))
+}
+
+// The notes hh adds to the Joined output are dim, so they are told from what a
+// Host printed: "(no output)" and "(+N lines)" in the index, and in a diff the
+// line that says what it is against, the lines kept for context and the count
+// of those left out. A removed line is red and an added one green, as a stream
+// is, and the indent is not painted.
+func TestExecJoinModeDimsItsOwnNotesAndColoursADiff(t *testing.T) {
+	t.Parallel()
+	e, bin, targets := fleetEnv(t, 4)
+	e.scriptSSH(targets[0], sshScript{stdout: "a\nb\nc\nd\ne\n"})
+	e.scriptSSH(targets[1], sshScript{stdout: "a\nb\nc\nd\ne\n"})
+	e.scriptSSH(targets[2], sshScript{stdout: "a\nX\nc\nd\ne\n"})
+	e.scriptSSH(targets[3], sshScript{})
+	r := e.runSSH(bin, forceColour, "exec", "web", "-j", "--diff", "--", "true")
+	row := func(count, preview string, bar int, extra string) string {
+		return "  " + count + "  " + paint(magenta, strings.Repeat("█", bar)) + strings.Repeat(" ", 10-bar) + "  " + paint(green, "exit 0") + "  " + preview + extra + "\n"
+	}
+	wantIndex := row("2", paint(green, "a"), 5, paint(dim, " (+4 lines)")) +
+		row("1", paint(green, "a"), 3, paint(dim, " (+4 lines)")) +
+		row("1", paint(dim, "(no output)"), 3, "")
+	contains(t, r.stdout, wantIndex)
+	wantDiff := "  " + paint(dim, "compared with the biggest group (2 Hosts):") + "\n" +
+		"  " + paint(dim, "  a") + "\n" +
+		"  " + paint(red, "- b") + "\n" +
+		"  " + paint(green, "+ X") + "\n" +
+		"  " + paint(dim, "  c") + "\n" +
+		"  " + paint(dim, "  … 2 unchanged lines") + "\n"
+	contains(t, r.stdout, wantDiff)
+}
+
+// In columns a name is cyan and the spaces between the columns are not.
+func TestExecJoinModeColoursTheNamesInColumns(t *testing.T) {
+	t.Parallel()
+	e, bin, _ := fleetEnv(t, 4)
+	r := e.runSSH(bin, append([]string{"HH_EXEC_TERMINAL_WIDTH=60"}, forceColour...), "exec", "web", "-j", "--", "true")
+	want := paint(cyan, "web-01.example.internal") + "  " + paint(cyan, "web-03.example.internal") + "\n" +
+		paint(cyan, "web-02.example.internal") + "  " + paint(cyan, "web-04.example.internal") + "\n" +
+		"(" + paint(magenta, "4") + " of " + paint(magenta, "4") + "), " + paint(green, "exit 0") + "\n"
+	contains(t, r.stdout, want)
+}
+
+// The summary of a joined run on a terminal counts the failures, the total in
+// magenta, the successes red when any failed and the failures red.
+func TestExecJoinSummaryOnATerminalColoursTheFailedCount(t *testing.T) {
+	t.Parallel()
+	e, bin, targets := fleetEnv(t, 3)
+	e.scriptSSH(targets[1], sshScript{exit: 3})
+	e.scriptSSH(targets[2], sshScript{exit: 3})
+	r := e.runSSH(bin, append([]string{"HH_EXEC_TERMINAL_WIDTH=100"}, forceColour...), "exec", "web", "-j", "--", "true")
+	want := "hh: " + paint(magenta, "3") + " Hosts, " + paint(red, "1") + " succeeded, " + paint(red, "2") + " failed\n"
+	if r.code != 6 || r.stderr != want {
+		t.Errorf("got %+v\nwant stderr %q", r, want)
+	}
 }

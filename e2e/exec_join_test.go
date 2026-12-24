@@ -7,9 +7,12 @@ import (
 )
 
 // Joined output (-j, --join): hh waits for every Host, then prints one report
-// on stdout that groups Hosts by identical Results. A group is its Hosts on one
-// line, how many of the run they are, the Result, and then what they printed,
-// indented two spaces. hh's own lines (the summary) stay on stderr.
+// on stdout that groups Hosts by identical Results: a count line, an index with
+// a row for each group (largest first), then each group. A group is its Hosts,
+// how many of the run they are, the Result, and then what they printed,
+// indented two spaces. The e2e output is never a terminal, so the Hosts of a
+// group are one to a line (a terminal gets columns: exec_joinlayout_test.go).
+// hh's own lines (the summary) stay on stderr.
 
 const (
 	kernelNew = "6.8.0-1014-gcp"
@@ -17,7 +20,7 @@ const (
 )
 
 // Five Hosts, four print one line and one another: two groups, each Host named
-// once, in the order of each group's first Host in the Host list.
+// once, one to a line, and an index with a row for each group.
 func TestExecJoinGroupsHostsThatPrintTheSame(t *testing.T) {
 	t.Parallel()
 	for _, flag := range []string{"-j", "--join"} {
@@ -34,7 +37,14 @@ func TestExecJoinGroupsHostsThatPrintTheSame(t *testing.T) {
 			r := e.runSSH(bin, nil, "exec", "web", flag, "--", "uname", "-r")
 			want := "5 Hosts, 2 distinct Results\n" +
 				"\n" +
-				"web-01.example.internal web-02.example.internal web-03.example.internal web-04.example.internal (4 of 5), exit 0\n" +
+				indexRow("4", 8, "exit 0", 6, kernelNew) +
+				indexRow("1", 2, "exit 0", 6, kernelOld) +
+				"\n" +
+				"web-01.example.internal\n" +
+				"web-02.example.internal\n" +
+				"web-03.example.internal\n" +
+				"web-04.example.internal\n" +
+				"(4 of 5), exit 0\n" +
 				"  " + kernelNew + "\n" +
 				"\n" +
 				"web-05.example.internal (1 of 5), exit 0\n" +
@@ -50,30 +60,44 @@ func TestExecJoinGroupsHostsThatPrintTheSame(t *testing.T) {
 	}
 }
 
-// Groups come in the order of their first Host in the Host list, not of who
-// finished first or of the output: the odd Host is first in the list and the
-// last to finish, so its group comes first and the group of the other four
-// (whose first Host is second) follows. The Hosts of a group keep their Host
-// list order. Finishing order is only how the test makes the two orders differ:
-// the expected report does not depend on it.
-func TestExecJoinPrintsGroupsInTheOrderOfTheirFirstHost(t *testing.T) {
+// The largest group comes first, so the odd Host ends up next to the prompt;
+// groups of the same size keep the order of their first Host in the Host list,
+// and so do the Hosts of a group. Finishing order is not part of it: the odd
+// Host is first in the list and the last to finish, and still its group comes
+// after the group of the other four. Of the two groups of one Host, web-01's is
+// before web-02's because web-01 is first in the list, however late it finishes.
+func TestExecJoinPrintsTheLargestGroupFirstAndTiesByFirstHost(t *testing.T) {
 	t.Parallel()
-	e, bin, targets := fleetEnv(t, 5)
+	e, bin, targets := fleetEnv(t, 6)
 	for i, target := range targets {
-		if i == 0 {
+		switch i {
+		case 0:
 			e.scriptSSH(target, sshScript{stdout: "odd\n", delay: "0.5"}) // the last to finish
-			continue
+		case 1:
+			e.scriptSSH(target, sshScript{stdout: "other\n"})
+		default:
+			e.scriptSSH(target, sshScript{stdout: "even\n"})
 		}
-		e.scriptSSH(target, sshScript{stdout: "even\n"})
 	}
 	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "true")
-	want := "5 Hosts, 2 distinct Results\n" +
+	want := "6 Hosts, 3 distinct Results\n" +
 		"\n" +
-		"web-01.example.internal (1 of 5), exit 0\n" +
+		indexRow("4", 7, "exit 0", 6, "even") +
+		indexRow("1", 2, "exit 0", 6, "odd") +
+		indexRow("1", 2, "exit 0", 6, "other") +
+		"\n" +
+		"web-03.example.internal\n" +
+		"web-04.example.internal\n" +
+		"web-05.example.internal\n" +
+		"web-06.example.internal\n" +
+		"(4 of 6), exit 0\n" +
+		"  even\n" +
+		"\n" +
+		"web-01.example.internal (1 of 6), exit 0\n" +
 		"  odd\n" +
 		"\n" +
-		"web-02.example.internal web-03.example.internal web-04.example.internal web-05.example.internal (4 of 5), exit 0\n" +
-		"  even\n"
+		"web-02.example.internal (1 of 6), exit 0\n" +
+		"  other\n"
 	if r.code != 0 || r.stdout != want {
 		t.Errorf("got %+v\nwant stdout:\n%s", r, want)
 	}
@@ -91,7 +115,13 @@ func TestExecJoinSeparatesHostsThatExitDifferently(t *testing.T) {
 	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "deploy")
 	want := "4 Hosts, 3 distinct Results\n" +
 		"\n" +
-		"web-01.example.internal web-03.example.internal (2 of 4), exit 0\n" +
+		indexRow("2", 5, "exit 0", 6, "done") +
+		indexRow("1", 3, "exit 3", 6, "done") +
+		indexRow("1", 3, "exit 4", 6, "done") +
+		"\n" +
+		"web-01.example.internal\n" +
+		"web-03.example.internal\n" +
+		"(2 of 4), exit 0\n" +
 		"  done\n" +
 		"\n" +
 		"web-02.example.internal (1 of 4), exit 3\n" +
@@ -126,15 +156,23 @@ func TestExecJoinSeparatesHostsByStderrAndLabelsItInsideTheGroup(t *testing.T) {
 	e.scriptSSH(targets[2], sshScript{stdout: "ok\n", stderr: warning})
 	e.scriptSSH(targets[3], sshScript{stderr: "disk almost full\n"}) // nothing on stdout
 	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "true")
+	// The index shows a group's first line of stdout, or of stderr when it
+	// printed nothing on stdout.
 	want := "4 Hosts, 3 distinct Results\n" +
 		"\n" +
-		"web-01.example.internal (1 of 4), exit 0\n" +
-		"  ok\n" +
+		indexRow("2", 5, "exit 0", 6, "ok") +
+		indexRow("1", 3, "exit 0", 6, "ok") +
+		indexRow("1", 3, "exit 0", 6, "disk almost full") +
 		"\n" +
-		"web-02.example.internal web-03.example.internal (2 of 4), exit 0\n" +
+		"web-02.example.internal\n" +
+		"web-03.example.internal\n" +
+		"(2 of 4), exit 0\n" +
 		"  ok\n" +
 		"  stderr:\n" +
 		"  " + warning +
+		"\n" +
+		"web-01.example.internal (1 of 4), exit 0\n" +
+		"  ok\n" +
 		"\n" +
 		"web-04.example.internal (1 of 4), exit 0\n" +
 		"  stderr:\n" +
@@ -172,14 +210,23 @@ func TestExecJoinCapsTheDisplayButNeverTheGrouping(t *testing.T) {
 		body.WriteString("  " + l + "\n")
 	}
 	body.WriteString("  ... [truncated, 11900 more bytes]\n")
+	// The index shows the first line, cut to the 80 columns of a report that is
+	// not on a terminal; 81 lines were kept, so at least 80 more follow it.
+	preview := same[0][:34] + "…" + " (+80 or more lines)"
 	want := "4 Hosts, 3 distinct Results\n" +
+		"\n" +
+		indexRow("2", 5, "exit 0", 6, preview) +
+		indexRow("1", 3, "exit 0", 6, preview) +
+		indexRow("1", 3, "exit 0", 6, preview) +
+		"\n" +
+		"web-03.example.internal\n" +
+		"web-04.example.internal\n" +
+		"(2 of 4), exit 0\n" +
+		"  stderr:\n" + body.String() +
 		"\n" +
 		"web-01.example.internal (1 of 4), exit 0\n" + body.String() +
 		"\n" +
-		"web-02.example.internal (1 of 4), exit 0\n" + body.String() +
-		"\n" +
-		"web-03.example.internal web-04.example.internal (2 of 4), exit 0\n" +
-		"  stderr:\n" + body.String()
+		"web-02.example.internal (1 of 4), exit 0\n" + body.String()
 	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "cat", "big")
 	if r.code != 0 || r.stdout != want {
 		t.Errorf("got exit %d; stdout %d bytes, want %d", r.code, len(r.stdout), len(want))
@@ -213,7 +260,12 @@ func TestExecJoinNeverGroupsAHostWithNoAddressWithHostsThatRan(t *testing.T) {
 	r := e.runSSH(bin, nil, "exec", "web", "--addr", "external", "-j", "--", "true")
 	want := "3 Hosts, 2 distinct Results\n" +
 		"\n" +
-		"web-01.example.internal web-02.example.internal (2 of 3), exit 0\n" +
+		indexRow("2", 7, "exit 0", 11, "(no output)") +
+		indexRow("1", 3, "unreachable", 11, "(no output)") +
+		"\n" +
+		"web-01.example.internal\n" +
+		"web-02.example.internal\n" +
+		"(2 of 3), exit 0\n" +
 		"\n" +
 		"web-03.example.internal (1 of 3), unreachable\n"
 	if r.code != 6 || r.stdout != want {
@@ -238,7 +290,12 @@ func TestExecJoinNeverGroupsAnSSHFailureWithHostsThatRanEvenWithTheSameStderr(t 
 	e.scriptSSH("web-01.example.internal", sshScript{stderr: refused})
 	e.scriptSSH("web-02.example.internal", sshScript{stderr: refused, exit: 255})
 	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "-j", "--", "true")
+	// 61 characters do not fit the 50 columns the index has left of 80.
+	preview := strings.TrimSuffix(refused, "\n")[:49] + "…"
 	want := "2 Hosts, 2 distinct Results\n" +
+		"\n" +
+		indexRow("1", 5, "exit 0", 11, preview) +
+		indexRow("1", 5, "unreachable", 11, preview) +
 		"\n" +
 		"web-01.example.internal (1 of 2), exit 0\n" +
 		"  stderr:\n" +
@@ -264,6 +321,9 @@ func TestExecJoinNeverGroupsATimedOutHostWithOneThatFinished(t *testing.T) {
 	r := e.runSSH(bin, nil, "exec", "web", "!web-03", "-j", "--timeout", "2s", "--", "true")
 	want := "2 Hosts, 2 distinct Results\n" +
 		"\n" +
+		indexRow("1", 5, "timed out after 2s", 18, "partial") +
+		indexRow("1", 5, "exit 0", 18, "partial") +
+		"\n" +
 		"web-01.example.internal (1 of 2), timed out after 2s\n" +
 		"  partial\n" +
 		"\n" +
@@ -285,6 +345,10 @@ func TestExecJoinSaysWhenAStreamEndsWithoutANewline(t *testing.T) {
 	e.scriptSSH(targets[2], sshScript{stdout: "ok\n", stderr: "oops"})
 	r := e.runSSH(bin, nil, "exec", "web", "-j", "--", "true")
 	want := "3 Hosts, 3 distinct Results\n" +
+		"\n" +
+		indexRow("1", 3, "exit 0", 6, "ok") +
+		indexRow("1", 3, "exit 0", 6, "ok") +
+		indexRow("1", 3, "exit 0", 6, "ok") +
 		"\n" +
 		"web-01.example.internal (1 of 3), exit 0\n" +
 		"  ok\n" +
@@ -329,6 +393,8 @@ func TestHelpListsExecJoin(t *testing.T) {
 	r := newEnv(t).run("--help")
 	exec, _, _ := strings.Cut(r.stdout, "  sources [--json]")
 	contains(t, exec, "[-j|--join]")
+	contains(t, exec, "[--one-per-line]")
+	contains(t, exec, "[--diff]")
 }
 
 // The same Results always print the same report, byte for byte, whichever Host
@@ -364,7 +430,7 @@ func TestExecJoinPrintsTheSameBytesForTheSameResultsWhateverTheTiming(t *testing
 // A signal during a joined run stops it as in the other modes (the children are
 // killed and exit is 130), and the report still prints what is known: the Host
 // that finished, and one group for the Hosts that were interrupted, whether
-// they were running or never started. With -m 2 over four Hosts: db-01
+// they were running or never started (the larger group, so the first). With -m 2 over four Hosts: db-01
 // finishes, web-01 and web-02 hang, and web-03 never starts.
 func TestExecJoinPrintsTheReportWhenInterrupted(t *testing.T) {
 	t.Parallel()
@@ -382,10 +448,16 @@ func TestExecJoinPrintsTheReportWhenInterrupted(t *testing.T) {
 	r := run.wait()
 	want := "4 Hosts, 2 distinct Results\n" +
 		"\n" +
-		"db-01.example.internal (1 of 4), exit 0\n" +
-		"  finished before the signal\n" +
+		indexRow("3", 8, "interrupted", 11, "(no output)") +
+		indexRow("1", 3, "exit 0", 11, "finished before the signal") +
 		"\n" +
-		"web-01.example.internal web-02.example.internal web-03.example.internal (3 of 4), interrupted\n"
+		"web-01.example.internal\n" +
+		"web-02.example.internal\n" +
+		"web-03.example.internal\n" +
+		"(3 of 4), interrupted\n" +
+		"\n" +
+		"db-01.example.internal (1 of 4), exit 0\n" +
+		"  finished before the signal\n"
 	if r.code != 130 || r.stdout != want {
 		t.Errorf("got %+v\nwant exit 130 and stdout:\n%s", r, want)
 	}
