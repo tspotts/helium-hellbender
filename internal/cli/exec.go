@@ -58,16 +58,16 @@ func (a *app) cmdExec(args []string) int {
 		case "--diff":
 			output.diff = true
 		case "-o", "--option":
-			value, err := flagValue(before, i)
-			if err != nil {
-				return a.usage(err.Error())
+			value, code := a.execValue(before, i)
+			if code != ExitOK {
+				return code
 			}
 			options = append(options, value)
 			i++
 		case "-m", "--max-jobs":
-			value, err := flagValue(before, i)
-			if err != nil {
-				return a.usage(err.Error())
+			value, code := a.execValue(before, i)
+			if code != ExitOK {
+				return code
 			}
 			n, err := strconv.Atoi(value)
 			if err != nil || n < 1 {
@@ -76,9 +76,9 @@ func (a *app) cmdExec(args []string) int {
 			maxJobs = n
 			i++
 		case "--timeout":
-			value, err := flagValue(before, i)
-			if err != nil {
-				return a.usage(err.Error())
+			value, code := a.execValue(before, i)
+			if code != ExitOK {
+				return code
 			}
 			d, err := time.ParseDuration(value)
 			switch {
@@ -90,12 +90,12 @@ func (a *app) cmdExec(args []string) int {
 			timeout = d
 			i++
 		case "--addr":
-			value, err := flagValue(before, i)
-			if err != nil {
-				return a.usage(err.Error())
+			value, code := a.execValue(before, i)
+			if code != ExitOK {
+				return code
 			}
 			addr = value
-			if err = connect.CheckAddr(addr); err != nil {
+			if err := connect.CheckAddr(addr); err != nil {
 				return a.usage(err.Error())
 			}
 			i++
@@ -329,6 +329,16 @@ func flagValue(args []string, i int) (string, error) {
 		return "", fmt.Errorf("exec: %s needs a value", args[i])
 	}
 	return args[i+1], nil
+}
+
+// execValue reads the value of the flag at args[i] for cmdExec. A missing value
+// is a usage error: the second result is then its exit code, else ExitOK.
+func (a *app) execValue(args []string, i int) (string, int) {
+	value, err := flagValue(args, i)
+	if err != nil {
+		return "", a.usage(err.Error())
+	}
+	return value, ExitOK
 }
 
 // sshFailureStatus is the exit status ssh uses for its own errors.
