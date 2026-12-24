@@ -10,15 +10,18 @@ import (
 // of the banner is magenta and the lines beside it dim, a heading is bold
 // yellow, what you pick from a list (a flag, a command, an environment
 // variable, an exit code) is green, and what you run or open (the usage line,
-// an example's command, the Documentation URL) is cyan. Only the structure is
-// coloured, not words inside a sentence.
+// an example's command, the Documentation URL) is cyan. Inside a sentence a
+// flag, a command, a quoted value or a path is blue.
 //
 // Colour follows the terminal and NO_COLOR as in hh exec, so it has no flag, and
 // a page on a pipe is the plain text. The e2e output is never a terminal, so the
 // colour tests force it with CLICOLOR_FORCE=1. Cyan, green, magenta, dim and
 // paint are in exec_colour_test.go.
 
-const boldYellow = "\x1b[1;33m"
+const (
+	boldYellow = "\x1b[1;33m"
+	blue       = "\x1b[0;34m" // a flag, a command or a value inside a sentence
+)
 
 var sgrRE = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
@@ -188,4 +191,41 @@ func TestHelpWhatYouPickIsGreen(t *testing.T) {
 	helpHas(t, ex, "  "+paint(green, "-o")+", "+paint(green, "--option <key=val>")+"     An ssh option, as -o key=val. May be repeated.")
 	helpHas(t, ex, "  "+paint(green, "NO_COLOR")+"                   Any value that is not empty turns colour off.")
 	helpHas(t, ex, "  "+paint(green, "CLICOLOR_FORCE=1")+"           Keep colour through a pipe, as in | less -R.")
+}
+
+// Inside a sentence what you could type or find is blue: a flag, a command, a
+// path, a variable, a quoted value. The rest of the sentence, and the entry it
+// describes, keep their own colour.
+func TestHelpWordsToTypeInASentenceAreBlue(t *testing.T) {
+	t.Parallel()
+	over := colouredHelp(t, "--help")
+	helpHas(t, over, "                             Print the matching FQDNs, one to a line. "+paint(blue, "--long"))
+	helpHas(t, over, "                             adds the address and Sources; "+paint(blue, "--json")+" is for")
+	helpHas(t, over, "                             options, see "+paint(blue, `"hh exec --help"`)+".")
+	helpHas(t, over, "  "+paint(green, "--config <file>")+"            Config file, defaults to "+paint(blue, "~/.config/hh/config.toml"))
+	helpHas(t, over, "                             (or "+paint(blue, "$HH_CONFIG")+").")
+	ex := colouredHelp(t, "exec", "--help")
+	helpHas(t, ex, "    The terms are a Query, as in "+paint(blue, "hh search")+"; "+paint(blue, "user@")+" on the first one connects as")
+	helpHas(t, ex, "    an argument to ssh. Options go before the "+paint(blue, "--")+".")
+	helpHas(t, ex, "    Run "+paint(blue, "uname -r")+" on every Host matching web, and print each line a Host")
+	helpHas(t, ex, "  "+paint(green, "-a")+", "+paint(green, "--anonymous")+"            Hide the "+paint(blue, `"[host] "`)+" prefix, defaults to false.")
+	helpHas(t, ex, "                             Not with "+paint(blue, "--group")+" or "+paint(blue, "--join")+".")
+	helpHas(t, ex, "  "+paint(green, "-o")+", "+paint(green, "--option <key=val>")+"     An ssh option, as "+paint(blue, "-o key=val")+". May be repeated.")
+	helpHas(t, ex, "  "+paint(green, "CLICOLOR_FORCE=1")+"           Keep colour through a pipe, as in | "+paint(blue, "less -R")+".")
+	helpHas(t, ex, "    The Setting options of "+paint(blue, "hh --help")+" work here too.")
+}
+
+// The marks that pick out those words are not part of the text: no page, plain
+// or coloured, has a brace.
+func TestHelpHasNoMarkupLeftInIt(t *testing.T) {
+	t.Parallel()
+	for name, args := range helpPages {
+		for _, env := range [][]string{nil, forceColour} {
+			e := newEnv(t)
+			e.extraEnv = env
+			if r := e.run(args...); strings.ContainsAny(r.stdout, "{}") {
+				t.Errorf("%s (env %v): a brace in\n%s", name, env, r.stdout)
+			}
+		}
+	}
 }
