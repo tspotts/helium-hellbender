@@ -8,7 +8,9 @@
 #  - for a lightweight tag, git's %(contents) is the tagged commit's message,
 #    which would silently become the release notes;
 #  - an annotated tag with an empty message still yields one newline, so a plain
-#    "file is non-empty" test passes and the release gets a blank body.
+#    "file is non-empty" test passes and the release gets a blank body;
+#  - a signed tag's %(contents) ends with its armored signature, which would
+#    count as text and land in the notes, so only the subject and body are used.
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -23,7 +25,7 @@ if [[ "$(git cat-file -t "refs/tags/${tag}" 2>/dev/null || true)" != tag ]]; the
   exit 1
 fi
 
-git tag -l --format='%(contents)' "${tag}" >"${out}"
+git tag -l --format='%(contents:subject)%0a%(contents:body)' "${tag}" >"${out}"
 cat "${out}"
 
 if ! grep -q '[^[:space:]]' "${out}"; then
