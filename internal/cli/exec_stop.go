@@ -26,9 +26,6 @@ type execStop struct {
 	// stream a write to failed. Both can be set: Ctrl-C in a pipeline ends the reader too.
 	signaled atomic.Bool
 	gone     atomic.Pointer[string]
-	// abandoned is set when the second signal gave up on a write that the reader
-	// was not taking: what hh meant to print is not all there.
-	abandoned atomic.Bool
 }
 
 func newExecStop() *execStop {
@@ -141,7 +138,6 @@ func (g *stopOnWriteError) Write(p []byte) (int, error) {
 		case r = <-done:
 		case <-time.After(killWriteWait):
 			g.abandoned.Store(true)
-			g.s.abandoned.Store(true)
 			return len(p), nil
 		}
 	}

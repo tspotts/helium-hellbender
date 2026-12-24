@@ -280,7 +280,15 @@ func TestRunSSHUntilStopsTheChildrenOfAProbe(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	stop := make(chan struct{})
-	go func() { time.Sleep(300 * time.Millisecond); close(stop) }()
+	go func() {
+		// Stop it once the fake has started its child.
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if b, err := os.ReadFile(pidFile); err == nil && strings.TrimSpace(string(b)) != "" {
+				break
+			}
+		}
+		close(stop)
+	}()
 	if _, err := RunSSHUntil(stop, []string{"ssh", "-G", "--", "web"}); err == nil {
 		t.Fatal("a stopped probe returned no error")
 	}

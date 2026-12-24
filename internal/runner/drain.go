@@ -24,7 +24,8 @@ type drain struct {
 	done chan struct{}
 
 	mu    sync.Mutex
-	ended bool // the job's process has ended
+	ended bool      // the job's process has ended
+	hard  time.Time // when set, the latest a read may wait, busy or not (hurry)
 }
 
 // newDrain makes a pipe and starts copying what is written to its write end
@@ -64,8 +65,31 @@ func (d *drain) arm() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.ended {
-		_ = d.r.SetReadDeadline(time.Now().Add(waitDelay))
+		_ = d.r.SetReadDeadline(d.deadline())
 	}
+}
+
+// deadline is how long the next read may wait: waitDelay, or less when hurry
+// has set a time that is sooner.
+func (d *drain) deadline() time.Time {
+	t := time.Now().Add(waitDelay)
+	if !d.hard.IsZero() && d.hard.Before(t) {
+		return d.hard
+	}
+	return t
+}
+
+// hurry ends the drain by until at the latest, even if the pipe stays busy:
+// something that is not the job (a process that left its group) goes on
+// writing to it, and a signal or the job's timeout must still end the run. What
+// is already in the pipe is read until then.
+func (d *drain) hurry(until time.Time) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.hard.IsZero() || until.Before(d.hard) {
+		d.hard = until
+	}
+	_ = d.r.SetReadDeadline(d.hard)
 }
 
 // jobEnded is called once the job's process has ended. It closes the runner's
@@ -74,7 +98,7 @@ func (d *drain) arm() {
 func (d *drain) jobEnded() {
 	d.mu.Lock()
 	d.ended = true
-	_ = d.r.SetReadDeadline(time.Now().Add(waitDelay))
+	_ = d.r.SetReadDeadline(d.deadline())
 	d.mu.Unlock()
 	_ = d.w.Close()
 }

@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -50,6 +52,14 @@ func RunSSHUntil(stop <-chan struct{}, argv []string) ([]byte, error) {
 	}
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, path, argv[1:]...)
+	if stop != nil {
+		// A probe an Exec may stop runs in a group of its own, so that what ssh
+		// started (a Match exec command) is killed with it and not left behind.
+		// hh handles the terminal's Ctrl-C itself then; Connect, with no stop,
+		// keeps the probe in its group so that Ctrl-C reaches it.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	// A command that ssh started can hold the pipes open after ssh is killed;
 	// Wait does not wait for it for longer than this.
@@ -108,7 +118,12 @@ func probeSSHConfig(probe ProbeFunc, name, queryUser string, passthrough []strin
 		return sshConfigMatch{}, fmt.Errorf("ssh config probe: %w", err)
 	}
 
-	a, b := parseG(named), parseG(unmatched)
+	// ssh -G expands %h in many values (ControlPath, IdentityFile), so a Host *
+	// block that mentions the host differs between any two names without being a
+	// block of this Host's own. Each name is replaced by a placeholder before
+	// the two are compared; the hostname line is read from the raw output.
+	a, b := parseG(maskName(named, name)), parseG(maskName(unmatched, other))
+	a["hostname"] = parseG(named)["hostname"]
 	var m sshConfigMatch
 	if len(diffKeys(a, b)) > 0 {
 		m.matched = true
@@ -117,6 +132,18 @@ func probeSSHConfig(probe ProbeFunc, name, queryUser string, passthrough []strin
 		m.matched = true // a HostName entry
 	}
 	return m, nil
+}
+
+// maskName replaces each occurrence of name in ssh -G output, whatever its
+// case and when it stands alone (not inside a longer word), with a placeholder.
+func maskName(out []byte, name string) []byte {
+	if name == "" {
+		return out
+	}
+	re := regexp.MustCompile(`(?i)(^|[^A-Za-z0-9])` + regexp.QuoteMeta(name) + `($|[^A-Za-z0-9])`)
+	// Twice: two occurrences can share the character between them.
+	masked := re.ReplaceAllString(string(out), "${1}\x00host\x00${2}")
+	return []byte(re.ReplaceAllString(masked, "${1}\x00host\x00${2}"))
 }
 
 // parseG groups `ssh -G` output as keyword -> sorted values, dropping the

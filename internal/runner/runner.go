@@ -245,6 +245,9 @@ func runOne(i int, j Job, opts Options, emit func(Line)) Result {
 	if err == nil {
 		stopped, timedOut, err = runInOwnGroup(ctx, cmd, opts)
 	}
+	if cmd.Process != nil && len(drains) > 0 {
+		defer watchSurvivors(ctx, cmd.Process.Pid, opts, drains)()
+	}
 	// Once the process has ended, a pipe that stays open with nothing to read is
 	// let go after waitDelay; what is already in it is still all delivered.
 	for _, d := range drains {

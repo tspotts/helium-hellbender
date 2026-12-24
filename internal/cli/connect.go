@@ -60,7 +60,7 @@ func (a *app) pickerData(loaded loadResult) picker.Reloaded {
 	}
 }
 
-var userAtQuery = regexp.MustCompile(`^([^@\s:]+)@(\S.*)$`)
+var userAtQuery = regexp.MustCompile(`^([^@\s:=!]+)@(\S.*)$`)
 
 // cmdConnect runs `hh [connect] [query...] [--addr A] [--dry-run] [-- ssh-args...]`.
 func (a *app) cmdConnect(args []string) int {

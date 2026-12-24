@@ -115,3 +115,57 @@ func groupAlive(pgid int) bool {
 	err := syscall.Kill(-pgid, 0)
 	return err == nil || err == syscall.EPERM
 }
+
+// watchSurvivors goes on honouring Stop, Kill and the job's timeout after the
+// job's process has ended, while drains still read what the group's other
+// members (a ProxyCommand, a ControlPersist master, a script's background
+// job) write. Without it a signal that comes then is not acted on, and a member
+// that prints without pause keeps Run from ever returning. The returned
+// function ends the watch.
+//
+// A stop sends the group SIGTERM, and SIGKILL after opts.KillAfter; Kill sends
+// SIGKILL and gives the drains no more time; the timeout sends SIGKILL and gives
+// them waitDelay. Something that left the group (setsid) is not reached by the
+// signals, only by the drains' limit.
+func watchSurvivors(ctx context.Context, pgid int, opts Options, drains []*drain) (end func()) {
+	quit := make(chan struct{})
+	go func() {
+		stop, kill, expired := opts.Stop, opts.Kill, ctx.Done()
+		var grace <-chan time.Time
+		signal := func(sig syscall.Signal) {
+			if groupAlive(pgid) {
+				_ = syscall.Kill(-pgid, sig)
+			}
+		}
+		for {
+			select {
+			case <-quit:
+				return
+			case <-expired:
+				expired = nil
+				signal(syscall.SIGKILL)
+				for _, d := range drains {
+					d.hurry(time.Now().Add(waitDelay))
+				}
+			case <-stop:
+				stop = nil
+				signal(syscall.SIGTERM)
+				after := opts.KillAfter
+				if after <= 0 {
+					after = defaultKillAfter
+				}
+				grace = time.After(after)
+			case <-grace:
+				grace = nil
+				signal(syscall.SIGKILL)
+			case <-kill:
+				kill = nil
+				signal(syscall.SIGKILL)
+				for _, d := range drains {
+					d.hurry(time.Now())
+				}
+			}
+		}
+	}()
+	return func() { close(quit) }
+}

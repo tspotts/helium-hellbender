@@ -114,6 +114,7 @@ func (j *joinPresenter) tee(job int, s runner.Stream) io.Writer {
 type joinKey struct {
 	kind           runner.Kind // so an unreachable or timed-out Host never joins one that ran
 	status         int
+	reason         string // the signal that ended a process, why a Host was unreachable
 	stdout, stderr streamKey
 }
 
@@ -139,7 +140,7 @@ func (j *joinPresenter) finish(results []runner.Result) {
 		if c == nil { // a Host that never started a process printed nothing
 			c = new([2]capture)
 		}
-		k := joinKey{kind: r.Kind, status: r.Status, stdout: c[runner.Stdout].key(), stderr: c[runner.Stderr].key()}
+		k := joinKey{kind: r.Kind, status: r.Status, reason: r.Reason, stdout: c[runner.Stdout].key(), stderr: c[runner.Stderr].key()}
 		g := index[k]
 		if g == nil {
 			g = &joinGroup{result: r, stdout: &c[runner.Stdout], stderr: &c[runner.Stderr]}

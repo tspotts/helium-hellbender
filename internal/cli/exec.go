@@ -26,6 +26,36 @@ const defaultMaxJobs = 50
 // are what precedes the first --, the Remote command every word after it (ADR
 // 0020). It runs ssh once for each Host, or with --dry-run prints each ssh line.
 func (a *app) cmdExec(args []string) int {
+	// Colour is decided for each stream on the writer as it is, before the guard
+	// below wraps it; --dry-run never colours its pasteable lines.
+	a.outInk, a.errInk = newInk(a.out), newInk(a.err)
+	a.outWidth = terminalWidth(a.out)
+	// Signals are handled from the start, and every write is guarded: a write to
+	// a closed stdout or stderr is an error and not a death by SIGPIPE, at any
+	// point of the run (a Query warning, a dry run, the summary), and resolving a
+	// Host can run ssh -G, which runs the user's Match exec commands and can take
+	// a while, so a signal then must stop the probes and not end hh with
+	// children behind it.
+	stop := newExecStop()
+	release := stop.watchSignals()
+	defer release()
+	a.out = stop.guardOutput(a.out, "stdout")
+	a.err = stop.guardOutput(a.err, "stderr")
+	return stop.exitCode(a.execRun(args, stop))
+}
+
+// exitCode is the exit code of an Exec that ended with code: a stream that
+// closed is a 1 wherever it happened, except that a signal comes first (see
+// execExitCode).
+func (s *execStop) exitCode(code int) int {
+	if code != ExitInterrupted && s.closedStream() != "" {
+		return ExitError
+	}
+	return code
+}
+
+// execRun is cmdExec once signals and output are in hand.
+func (a *app) execRun(args []string, stop *execStop) int {
 	// Terms are what precedes the first --, the Remote command what follows it.
 	// Look for it first: a forgotten -- (hh exec web uname -r) should be told so,
 	// not blamed on the -r.
@@ -168,16 +198,6 @@ func (a *app) cmdExec(args []string) int {
 		return a.usage(fmt.Sprintf("exec: --addr %s is one address, but the Query matches %d Hosts; use a kind (internal, external or name), or narrow the Query to one Host", addr, len(hosts)))
 	}
 
-	// Signals are handled from here: resolving a Host can run ssh -G, which runs
-	// the user's Match exec commands and can take a while, and a signal then must
-	// stop the probes and give the usual interrupted summary, not end hh with
-	// children behind it. (A dry run starts nothing but probes, so it leaves a
-	// signal to end it, as it always has.)
-	stop := newExecStop()
-	if !dryRun {
-		release := stop.watchSignals()
-		defer release()
-	}
 	opts := connect.Options{
 		Preference: a.cfg.Settings.AddressPreference,
 		Addr:       addr,
@@ -231,6 +251,11 @@ func (a *app) cmdExec(args []string) int {
 	resolving.Wait()
 
 	if dryRun {
+		// A signal that came while the Hosts were resolved has stopped the probes,
+		// and what they would say is no answer.
+		if stop.signaled.Load() {
+			return ExitInterrupted
+		}
 		for _, j := range jobs {
 			if j.Unreachable != nil {
 				// A real Exec would have a failing Result for it.
@@ -243,14 +268,8 @@ func (a *app) cmdExec(args []string) int {
 		return code
 	}
 
-	// Colour is decided for each stream on the writer as it is, before the guard
-	// below wraps stdout; --dry-run, above, never colours its pasteable lines.
-	a.outInk, a.errInk = newInk(a.out), newInk(a.err)
-	a.outWidth = terminalWidth(a.out)
-	// From here a failed write to stdout or stderr stops the run: the presenters
-	// write to a.out and a.err and need no check of their own.
-	a.out = stop.guardOutput(a.out, "stdout")
-	a.err = stop.guardOutput(a.err, "stderr")
+	// A failed write to stdout or stderr stops the run (guardOutput): the
+	// presenters write to a.out and a.err and need no check of their own.
 	ropts := runner.Options{
 		Limit:   maxJobs,
 		Timeout: timeout,
@@ -269,11 +288,10 @@ func (a *app) cmdExec(args []string) int {
 	p.attach(&ropts)
 	results := runner.Run(jobs, ropts)
 	p.finish(results)
-	// A signal made the run end early when a Host was interrupted, or when the
-	// second one gave up on a write that the reader was not taking (the report
-	// of a run whose Hosts all succeeded is then cut short).
-	interrupted := stop.signaled.Load() &&
-		(stop.abandoned.Load() || slices.ContainsFunc(results, func(r runner.Result) bool { return r.Kind == runner.Interrupted }))
+	// Any signal during the run makes it interrupted, even when every Host had
+	// finished: output was still being drained, or the second signal gave up on a
+	// write the reader was not taking, and what is printed may be cut short.
+	interrupted := stop.signaled.Load()
 	code = ExitOK
 	if closed := stop.closedStream(); closed != "" && !interrupted {
 		// Nothing more is printed to it, and the Results would only say that the
