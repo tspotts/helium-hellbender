@@ -112,3 +112,17 @@ func TestF1IsTheHelpKey(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// F3 and F4 do nothing while the Query is empty, so the Key hints name them
+// only once there is a Query, and not while the Completion box is open.
+func TestKeyHintsListF3AndF4OnlyOverANonEmptyQuery(t *testing.T) {
+	m := New(engine, "")
+	if out := screen(m, 100, 20); strings.Contains(out, "F3") || strings.Contains(out, "F4") {
+		t.Fatalf("F3 or F4 hinted over an empty Query:\n%s", out)
+	}
+	m = typeString(m, "w")
+	out := screen(m, 100, 20)
+	if !strings.Contains(out, "F3: search") || !strings.Contains(out, "F4: exec") {
+		t.Fatalf("Key hints lack F3: search and F4: exec over a non-empty Query:\n%s", out)
+	}
+}
