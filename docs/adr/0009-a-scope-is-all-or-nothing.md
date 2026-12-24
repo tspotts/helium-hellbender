@@ -1,6 +1,6 @@
 # A Scope is all or nothing: a partial result counts as failed
 
-Status: Accepted; reverses story 30 of the sshf v1 spec (#13).
+Status: Accepted; reverses story 30 of the sshf v1 spec (#13); narrowed for one case by [ADR 0016](0016-software-inventory-rides-the-gcp-source.md).
 
 #13 story 30 had a partial GCP project result replace the zones that answered and retain the Observations of the zones that did not. The shipped code does not keep that rule: a fetch that fails, or returns only part of its Scope, fails the whole Scope. Until now the rule lived in one bullet of ADR 0006 (the removed `partition` Template) and in the glossary's Scope entry.
 

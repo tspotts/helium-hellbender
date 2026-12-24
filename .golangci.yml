@@ -10,9 +10,16 @@ linters:
   enable:
     - errorlint
     - nakedret
+    - nolintlint
     - revive
     - staticcheck
   settings:
+    nolintlint:
+      # A //nolint names the linter and says why (CODING_STANDARDS.md); one
+      # for a linter that is off is a defect too.
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
     staticcheck:
       checks:
         - all

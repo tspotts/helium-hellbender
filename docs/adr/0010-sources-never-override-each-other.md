@@ -1,6 +1,6 @@
 # Sources never override each other, so there is no `source_priority`
 
-Status: Accepted; narrows #13 story 69 (a configurable Source priority). [ADR 0008](0008-source-order-decides-precedence.md) covers the two things Source order still decides.
+Status: Accepted; narrows #13 story 69 (a configurable Source priority). [ADR 0008](0008-source-order-decides-precedence.md) covers the two things Source order still decides. [ADR 0016](0016-software-inventory-rides-the-gcp-source.md) keeps this ADR as it is.
 
 #13 story 69 wanted scalar conflicts (environment, OS, ssh user, port) resolved by a configurable Source priority, default inventory, then Chef, then GCP, with every value kept. It was removed: the `source_priority`, `environment_var`, `os_var`, `environment_labels` and `os_label` keys are gone, and a config that still sets one fails to load as an unknown key.
 
