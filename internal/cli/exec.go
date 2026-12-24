@@ -205,6 +205,9 @@ func (a *app) cmdExec(args []string) int {
 		return code
 	}
 
+	// Colour is decided for each stream on the writer as it is, before the guard
+	// below wraps stdout; --dry-run, above, never colours its pasteable lines.
+	a.outInk, a.errInk = newInk(a.out), newInk(a.err)
 	stop := newExecStop()
 	release := stop.watchSignals()
 	defer release()
@@ -329,17 +332,23 @@ const sshFailureStatus = 255
 // that did not and why, and returns the exit code: 0 when every Result
 // succeeded, 6 when any did not.
 func (a *app) summarize(results []runner.Result) int {
+	k := a.errInk
 	var failed []string
 	for _, r := range results {
 		if r.Kind != runner.Succeeded {
-			failed = append(failed, r.Label+": "+failureReason(r))
+			failed = append(failed, k.paint(cyan, r.Label)+": "+k.paint(red, failureReason(r)))
 		}
 	}
 	noun := "Hosts"
 	if len(results) == 1 {
 		noun = "Host"
 	}
-	fmt.Fprintf(a.err, "hh: %d %s, %d succeeded\n", len(results), noun, len(results)-len(failed))
+	// The count of successes is green only when it is all of them.
+	succeeded := k.paint(green, strconv.Itoa(len(results)-len(failed)))
+	if len(failed) > 0 {
+		succeeded = k.paint(red, strconv.Itoa(len(results)-len(failed)))
+	}
+	fmt.Fprintf(a.err, "hh: %s %s, %s succeeded\n", k.paint(magenta, strconv.Itoa(len(results))), noun, succeeded)
 	for _, l := range failed {
 		fmt.Fprintln(a.err, l)
 	}
@@ -369,13 +378,14 @@ func failureReason(r runner.Result) string {
 // per line, so a line is never mixed with another's, and nothing waits for more
 // output before it is shown.
 func (a *app) printLine(l runner.Line, anonymous bool) {
-	w := a.out
+	w, k := a.out, a.outInk
 	if l.Stream == runner.Stderr {
-		w = a.err
+		w, k = a.err, a.errInk
 	}
+	text := k.stream(l.Stream, l.Text)
 	if anonymous {
-		fmt.Fprintf(w, "%s\n", l.Text)
+		fmt.Fprintf(w, "%s\n", text)
 		return
 	}
-	fmt.Fprintf(w, "[%s] %s\n", l.Label, l.Text)
+	fmt.Fprintf(w, "%s %s\n", k.paint(cyan, "["+l.Label+"]"), text)
 }

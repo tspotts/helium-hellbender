@@ -59,9 +59,9 @@ type presenter interface {
 func (a *app) presenter(mode outputMode, anonymous bool) presenter {
 	switch mode {
 	case modeGroup:
-		return &groupPresenter{out: a.out, err: a.err}
+		return &groupPresenter{out: a.out, err: a.err, outInk: a.outInk, errInk: a.errInk}
 	case modeJoin:
-		return newJoinPresenter(a.out)
+		return newJoinPresenter(a.out, a.outInk)
 	}
 	return linePresenter{a, anonymous}
 }
@@ -85,8 +85,9 @@ func (linePresenter) finish([]runner.Result) {}
 // line is the unit: the runner hands over a line only once its newline (or the
 // end of the process) has arrived, so a heading never lands inside a line.
 type groupPresenter struct {
-	out, err io.Writer
-	last     string // the label of the line shown last; "" before the first
+	out, err       io.Writer
+	outInk, errInk ink    // what paints each of the two
+	last           string // the label of the line shown last; "" before the first
 }
 
 func (g *groupPresenter) attach(o *runner.Options) { o.OnLine = g.line }
@@ -96,13 +97,13 @@ func (g *groupPresenter) line(l runner.Line) {
 	// A label is a Host's name, never empty, so "" means nothing was shown yet.
 	if l.Label != g.last {
 		g.last = l.Label
-		fmt.Fprintf(g.out, "==> %s <==\n", l.Label)
+		fmt.Fprintln(g.out, g.outInk.paint(cyan, "==> "+l.Label+" <=="))
 	}
 	// The heading is always on stdout; the line goes to the stream it came
 	// from, so a terminal shows them in the order they arrived.
-	w := g.out
+	w, k := g.out, g.outInk
 	if l.Stream == runner.Stderr {
-		w = g.err
+		w, k = g.err, g.errInk
 	}
-	fmt.Fprintf(w, "%s\n", l.Text)
+	fmt.Fprintf(w, "%s\n", k.stream(l.Stream, l.Text))
 }

@@ -38,6 +38,9 @@ type app struct {
 	overrides config.Overrides
 	cache     *cache.Cache
 	now       func() time.Time
+	// outInk and errInk paint what hh exec prints to stdout and to stderr; the
+	// zero value is plain text. cmdExec sets them for a run that prints Results.
+	outInk, errInk ink
 }
 
 const usageText = `usage: hh [--config FILE] <command>
@@ -65,7 +68,8 @@ commands:
                              the list of known hosts" (and its error text);
                              --timeout kills a Host still running after
                              DUR (30s, 2m; off by default); --dry-run prints
-                             each ssh line and runs nothing; short flags
+                             each ssh line and runs nothing; output is coloured
+                             on a terminal (NO_COLOR turns it off); short flags
                              combine (-jq is -j -q; -jm 10 is -j -m 10)
   sources [--json]           show each Source and Scope: last sync, stale, errors
   sample <source> [--count N] [--host NAME] [--scope SCOPE]

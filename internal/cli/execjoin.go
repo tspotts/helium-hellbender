@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -81,12 +82,13 @@ func (c *capture) retained() int { return cap(c.head) }
 // the Hosts by identical Results.
 type joinPresenter struct {
 	out  io.Writer
+	ink  ink // paints the report, which is all on out
 	mu   sync.Mutex
 	caps map[int]*[2]capture // by the Host's position in the Host list: its stdout and its stderr
 }
 
-func newJoinPresenter(out io.Writer) *joinPresenter {
-	return &joinPresenter{out: out, caps: map[int]*[2]capture{}}
+func newJoinPresenter(out io.Writer, k ink) *joinPresenter {
+	return &joinPresenter{out: out, ink: k, caps: map[int]*[2]capture{}}
 }
 
 // attach asks the runner for each stream's bytes, and for no lines.
@@ -142,14 +144,20 @@ func (j *joinPresenter) finish(results []runner.Result) {
 		g.labels = append(g.labels, r.Label)
 	}
 
+	k := j.ink
+	count := func(n int) string { return k.paint(magenta, strconv.Itoa(n)) }
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d %s, %d distinct %s\n", len(results), plural(len(results), "Host"), len(groups), plural(len(groups), "Result"))
+	fmt.Fprintf(&b, "%s %s, %s distinct %s\n", count(len(results)), plural(len(results), "Host"), count(len(groups)), plural(len(groups), "Result"))
 	for _, g := range groups {
-		fmt.Fprintf(&b, "\n%s (%d of %d), %s\n", strings.Join(g.labels, " "), len(g.labels), len(results), joinStatus(g.result))
-		writeStream(&b, g.stdout)
+		names := make([]string, len(g.labels))
+		for i, l := range g.labels {
+			names[i] = k.paint(cyan, l)
+		}
+		fmt.Fprintf(&b, "\n%s (%s of %s), %s\n", strings.Join(names, " "), count(len(g.labels)), count(len(results)), k.result(g.result, joinStatus(g.result)))
+		writeStream(&b, g.stdout, k, runner.Stdout)
 		if g.stderr.n > 0 {
-			b.WriteString("  stderr:\n")
-			writeStream(&b, g.stderr)
+			b.WriteString("  " + k.paint(red, "stderr:") + "\n")
+			writeStream(&b, g.stderr, k, runner.Stderr)
 		}
 	}
 	io.WriteString(j.out, b.String())
@@ -174,22 +182,25 @@ func joinStatus(r runner.Result) string {
 // of bytes left out if it was cut, or one that it ended without a newline (a
 // stream that ends with one is a different Result from one that does not, so
 // the two would otherwise read alike).
-func writeStream(b *strings.Builder, c *capture) {
+func writeStream(b *strings.Builder, c *capture, k ink, s runner.Stream) {
 	shown, omitted := c.display()
-	writeIndented(b, shown)
+	writeIndented(b, shown, k, s)
+	// The markers are hh's notes on the output, not output, so they have the
+	// colour of a count.
 	switch {
 	case omitted == 1:
-		b.WriteString("  ... [truncated, 1 more byte]\n")
+		b.WriteString("  " + k.paint(magenta, "... [truncated, 1 more byte]") + "\n")
 	case omitted > 1:
-		fmt.Fprintf(b, "  ... [truncated, %d more bytes]\n", omitted)
+		fmt.Fprintf(b, "  %s\n", k.paint(magenta, fmt.Sprintf("... [truncated, %d more bytes]", omitted)))
 	case len(shown) > 0 && shown[len(shown)-1] != '\n':
-		b.WriteString("  \\ No newline at end of output\n")
+		b.WriteString("  " + k.paint(magenta, "\\ No newline at end of output") + "\n")
 	}
 }
 
 // writeIndented writes text, which is output a Host printed, one line to a
 // line, each indented two spaces so a group's output sits under its heading.
-func writeIndented(b *strings.Builder, text []byte) {
+// The text of a line is painted as a line of stream s is, the indent is not.
+func writeIndented(b *strings.Builder, text []byte, k ink, s runner.Stream) {
 	text = bytes.TrimSuffix(text, []byte("\n"))
 	if len(text) == 0 {
 		return
@@ -198,7 +209,7 @@ func writeIndented(b *strings.Builder, text []byte) {
 		if len(l) > 0 {
 			b.WriteString("  ")
 		}
-		b.Write(l)
+		b.WriteString(k.stream(s, string(l)))
 		b.WriteByte('\n')
 	}
 }
