@@ -75,8 +75,11 @@ func (s *execStop) watchSignals() (release func()) {
 	}
 }
 
+// closedStream is the name of the stream whose write failed, or "".
+func (s *execStop) closedStream() string { return "" }
+
 // guardOutput returns w, except that a failed write to it stops the run.
-func (s *execStop) guardOutput(w io.Writer) io.Writer {
+func (s *execStop) guardOutput(w io.Writer, name string) io.Writer {
 	return &stopOnWriteError{w: w, s: s}
 }
 

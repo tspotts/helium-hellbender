@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tspotts/helium-hellbender/internal/model"
 	"github.com/tspotts/helium-hellbender/internal/model/modeltest"
@@ -220,5 +221,28 @@ func TestAddrNameTargetsMatchedAliasWhenProbeMatchesAlias(t *testing.T) {
 	got := argv(t, h, Options{Addr: "name", Probe: probe})
 	if got != "ssh web-alias" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// A probe that does not end is stopped, and says so: a `Match exec` command that
+// hangs must not hold up the Hosts that are waiting to be resolved.
+func TestRunSSHStopsAProbeThatDoesNotEnd(t *testing.T) {
+	bin := t.TempDir()
+	// UNVERIFIED: hand-written fake, not a recording of ssh. It never ends.
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	old := probeTimeout
+	probeTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { probeTimeout = old })
+
+	start := time.Now()
+	_, err := RunSSH([]string{"ssh", "-G", "--", "web"})
+	if err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Errorf("err = %v, want it to say the probe timed out", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("the probe took %v to be stopped", d)
 	}
 }

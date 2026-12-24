@@ -231,7 +231,7 @@ func (a *app) cmdExec(args []string) int {
 	defer release()
 	// From here a failed write to stdout stops the run: the presenters write to
 	// a.out and need no check of their own.
-	a.out = stop.guardOutput(a.out)
+	a.out = stop.guardOutput(a.out, "stdout")
 	ropts := runner.Options{
 		Limit:   maxJobs,
 		Timeout: timeout,

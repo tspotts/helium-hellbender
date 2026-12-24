@@ -290,6 +290,9 @@ func multiWriter(ws []io.Writer) io.Writer {
 	return io.MultiWriter(ws...)
 }
 
+// maxLine is the longest line lineWriter holds.
+const maxLine = 1 << 20
+
 // lineWriter cuts what is written to it into lines and passes each to emit.
 type lineWriter struct {
 	emit func(string)

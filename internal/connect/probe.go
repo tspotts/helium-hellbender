@@ -9,11 +9,15 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"time"
 )
 
 // ProbeFunc runs an `ssh -G ...` argv (starting with "ssh") and returns its
 // stdout. On failure the error carries ssh's own message.
 type ProbeFunc func(argv []string) ([]byte, error)
+
+// probeTimeout is how long RunSSH lets a probe run.
+var probeTimeout = 10 * time.Second
 
 // RunSSH is the real ProbeFunc: it runs ssh from PATH.
 func RunSSH(argv []string) ([]byte, error) {
