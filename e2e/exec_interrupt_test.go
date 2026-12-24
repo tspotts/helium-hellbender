@@ -578,7 +578,17 @@ func TestExecSecondSignalOnABlockedJoinedReportIsStill130(t *testing.T) {
 		}
 		return true
 	})
-	time.Sleep(time.Second) // the Hosts are done and the report is blocked on the pipe
+	// The Hosts are done when every fake shell has gone; then the report is
+	// written, and a moment later it is blocked on the pipe nobody reads.
+	interruptWaitFor(t, "every Host to have ended", func() bool {
+		for _, target := range targets {
+			if !pidGone(e.recordedPids()[target+".sh"]) {
+				return false
+			}
+		}
+		return true
+	})
+	time.Sleep(300 * time.Millisecond)
 	for i := 0; i < 2; i++ {
 		if err := run.cmd.Process.Signal(syscall.SIGINT); err != nil {
 			t.Fatal(err)

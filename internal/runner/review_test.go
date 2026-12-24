@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -136,12 +137,13 @@ func TestLineWriterCutsBetweenCharacters(t *testing.T) {
 // pipes open and keeps them busy, so the idle limit never runs out. The second
 // signal (Kill) ends Run all the same.
 func TestKillEndsRunWhenAChattyProcessHoldsThePipe(t *testing.T) {
+	// Kill once the chatty process has printed, which is when it holds the pipe.
 	kill := make(chan struct{})
-	go func() { time.Sleep(300 * time.Millisecond); close(kill) }()
+	var printed sync.Once
 	done := make(chan []Result, 1)
 	go func() {
 		done <- Run([]Job{{Label: "a", Argv: []string{"sh", "-c", "(while :; do echo x; sleep 0.05; done) & exit 0"}}},
-			Options{OnLine: func(Line) {}, DiscardOutput: true, Kill: kill})
+			Options{OnLine: func(Line) { printed.Do(func() { close(kill) }) }, DiscardOutput: true, Kill: kill})
 	}()
 	select {
 	case <-done:
