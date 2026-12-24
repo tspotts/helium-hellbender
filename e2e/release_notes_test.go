@@ -30,7 +30,7 @@ func signedTag(t *testing.T, repo, tag, msg string) {
 	home := gpgHome(t)
 	args := []string{
 		"-c", "user.name=t", "-c", "user.email=t@example.invalid",
-		"-c", "user.signingkey=t@example.invalid", "-c", "gpg.program=gpg",
+		"-c", "user.signingkey=t@example.invalid", "-c", "gpg.format=openpgp", "-c", "gpg.program=gpg",
 		"tag", "-s", tag, "-m", msg,
 	}
 	cmd := exec.Command("git", args...)
