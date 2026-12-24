@@ -43,6 +43,11 @@ func TestExecShortFlagsCombine(t *testing.T) {
 		{"a value flag last, its value in the word", []string{"-qoPort=2222"}, []string{"-q", "-o", "Port=2222"}},
 		{"a number flag last, its value the next word", []string{"-jm", "2"}, []string{"-j", "-m", "2"}},
 		{"a number flag last, its value in the word", []string{"-jm2"}, []string{"-j", "-m", "2"}},
+		{"join and diff", []string{"-jd"}, []string{"-j", "--diff"}},
+		{"join and one to a line", []string{"-j1"}, []string{"-j", "--one-per-line"}},
+		{"diff and one to a line with join", []string{"-jd1"}, []string{"-j", "--diff", "--one-per-line"}},
+		{"a digit switch before a number flag, its value in the word", []string{"-j1m2"}, []string{"-j", "--one-per-line", "-m", "2"}},
+		{"a number flag's digits are its value, not -1", []string{"-jm1"}, []string{"-j", "-m", "1"}},
 		{"a cluster between Terms and other flags", []string{"-tq", "--timeout", "5s"}, []string{"-t", "-q", "--timeout", "5s"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

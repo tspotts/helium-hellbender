@@ -290,6 +290,8 @@ func TestExecJoinLayoutFlagsWithoutJoinAreAUsageError(t *testing.T) {
 	}{
 		{[]string{"--diff"}, "--diff"},
 		{[]string{"--one-per-line"}, "--one-per-line"},
+		{[]string{"-d"}, "--diff"},
+		{[]string{"-1"}, "--one-per-line"},
 		{[]string{"-g", "--diff"}, "--diff"},
 		{[]string{"-g", "--one-per-line"}, "--one-per-line"},
 	} {
@@ -300,6 +302,43 @@ func TestExecJoinLayoutFlagsWithoutJoinAreAUsageError(t *testing.T) {
 			}
 			contains(t, r.stderr, "exec: "+c.flag+" needs -j/--join")
 			sshNotRun(t, argv)
+		})
+	}
+}
+
+// -d is --diff and -1 is --one-per-line, alone, after -j and in a cluster: each
+// spelling gives the output of the long one.
+func TestExecJoinLayoutShortFlagsAreTheLongOnes(t *testing.T) {
+	t.Parallel()
+	e, bin, targets := fleetEnv(t, 5)
+	for i, target := range targets {
+		out := "a\nb\nc\n"
+		if i == 4 {
+			out = "a\nB\nc\n"
+		}
+		e.scriptSSH(target, sshScript{stdout: out})
+	}
+	for _, c := range []struct {
+		short, long []string
+	}{
+		{[]string{"-j", "-d"}, []string{"-j", "--diff"}},
+		{[]string{"-jd"}, []string{"-j", "--diff"}},
+		{[]string{"-j", "-1"}, []string{"-j", "--one-per-line"}},
+		{[]string{"-j1"}, []string{"-j", "--one-per-line"}},
+		{[]string{"-1j"}, []string{"-j", "--one-per-line"}},
+		{[]string{"-jd1"}, []string{"-j", "--diff", "--one-per-line"}},
+	} {
+		t.Run(strings.Join(c.short, " "), func(t *testing.T) {
+			run := func(flags []string) result {
+				return e.runSSH(bin, terminal("200"), append(append([]string{"exec", "web"}, flags...), "--", "cat", "f")...)
+			}
+			got, want := run(c.short), run(c.long)
+			if got != want {
+				t.Errorf("%v:\ngot  %+v\nwant %+v (as %v)", c.short, got, want, c.long)
+			}
+			if want.code != 6 && want.code != 0 || want.stdout == "" {
+				t.Errorf("the long form %v gave %+v, a test that compares nothing", c.long, want)
+			}
 		})
 	}
 }
