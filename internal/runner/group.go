@@ -129,52 +129,98 @@ func groupAlive(pgid int) bool {
 // job's process has ended, while drains still read what the group's other
 // members (a ProxyCommand, a ControlPersist master, a script's background
 // job) write. Without it a signal that comes then is not acted on, and a member
-// that prints without pause keeps Run from ever returning. The returned
-// function ends the watch.
+// that prints without pause keeps Run from ever returning.
 //
-// A stop sends the group SIGTERM, and SIGKILL after opts.KillAfter; Kill sends
-// SIGKILL and gives the drains no more time; the timeout sends SIGKILL and gives
-// them waitDelay. Something that left the group (setsid) is not reached by the
+// A stop sends the group SIGTERM, and SIGKILL after opts.KillAfter, and gives
+// the drains waitDelay from then; Kill sends SIGKILL and gives them no more
+// time; the timeout sends SIGKILL and gives them waitDelay. Where the drains are
+// given time, what a slow consumer has not taken yet is still delivered (see
+// drain.hurry). Something that left the group (setsid) is not reached by the
 // signals, only by the drains' limit.
+//
+// The returned function ends the watch, and when a stop has begun it waits until
+// the group is empty first: the drains can end before the grace period does (a
+// member that ignores SIGTERM holds the pipes and says nothing), and hh must not
+// return and leave it running.
 func watchSurvivors(ctx context.Context, pgid int, opts Options, drains []*drain) (end func()) {
-	quit := make(chan struct{})
+	quit, finished := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(finished)
 		stop, kill, expired := opts.Stop, opts.Kill, ctx.Done()
 		var grace <-chan time.Time
+		stopping, killed := false, false
 		signal := func(sig syscall.Signal) {
 			if groupAlive(pgid) {
 				_ = syscall.Kill(-pgid, sig)
 			}
 		}
+		sigkill := func() {
+			signal(syscall.SIGKILL)
+			killed = true
+		}
+		hurry := func(until time.Time, keep bool) {
+			for _, d := range drains {
+				d.hurry(until, keep)
+			}
+		}
+		begin := func() {
+			stop, stopping = nil, true
+			signal(syscall.SIGTERM)
+			after := opts.KillAfter
+			if after <= 0 {
+				after = defaultKillAfter
+			}
+			grace = time.After(after)
+		}
 		for {
 			select {
 			case <-quit:
+				// The drains have ended. A stop that came with them is acted on, and a
+				// group that a stop has signalled is waited for until it is empty (and
+				// sent SIGKILL when the grace is over or Kill is closed): a member that
+				// ignores SIGTERM and says nothing ends the drains without ending.
+				select {
+				case <-stop:
+					begin()
+				default:
+				}
+				for retries := 0; stopping && groupAlive(pgid); {
+					if killed {
+						if retries++; retries > 100 {
+							return
+						}
+					}
+					select {
+					case <-grace:
+						grace = nil
+						sigkill()
+					case <-kill:
+						kill = nil
+						sigkill()
+					case <-time.After(10 * time.Millisecond):
+					}
+				}
 				return
 			case <-expired:
 				expired = nil
-				signal(syscall.SIGKILL)
-				for _, d := range drains {
-					d.hurry(time.Now().Add(waitDelay))
-				}
+				sigkill()
+				hurry(time.Now().Add(waitDelay), true)
 			case <-stop:
-				stop = nil
-				signal(syscall.SIGTERM)
-				after := opts.KillAfter
-				if after <= 0 {
-					after = defaultKillAfter
-				}
-				grace = time.After(after)
+				begin()
 			case <-grace:
 				grace = nil
-				signal(syscall.SIGKILL)
+				sigkill()
+				// What left the group is not reached by SIGKILL and may go on writing.
+				hurry(time.Now().Add(waitDelay), true)
 			case <-kill:
 				kill = nil
-				signal(syscall.SIGKILL)
-				for _, d := range drains {
-					d.hurry(time.Now())
-				}
+				sigkill()
+				hurry(time.Now(), false)
 			}
 		}
 	}()
-	return func() { close(quit) }
+	return func() {
+		close(quit)
+		<-finished
+	}
 }

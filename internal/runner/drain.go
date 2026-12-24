@@ -26,7 +26,20 @@ type drain struct {
 	mu    sync.Mutex
 	ended bool      // the job's process has ended
 	hard  time.Time // when set, the latest a read may wait, busy or not (hurry)
+	keep  bool      // after hard, what is already in the pipe is still read (hurry)
+	after int       // bytes read since hurry
 }
+
+// Once the time hurry gave has passed, a drain that keeps what is buffered
+// reads on while there is something to read at once: tailIdle is how long it
+// waits for the next byte, and maxBuffered how much it reads at the most. A
+// pipe holds no more than the system's limit for one (1 MiB at the largest), so
+// what a slow consumer has not taken yet fits; a process that goes on writing
+// does not.
+const (
+	tailIdle    = 10 * time.Millisecond
+	maxBuffered = 1 << 20
+)
 
 // newDrain makes a pipe and starts copying what is written to its write end
 // (the job's stdout or stderr) to dst.
@@ -48,6 +61,7 @@ func (d *drain) copy(dst io.Writer) {
 		d.arm()
 		n, err := d.r.Read(buf)
 		if n > 0 {
+			d.count(n)
 			// An error here is dst giving up on the output; the job is still
 			// emptied, so it never blocks on a pipe nobody reads.
 			_, _ = dst.Write(buf[:n])
@@ -64,28 +78,56 @@ func (d *drain) copy(dst io.Writer) {
 func (d *drain) arm() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.ended {
+	if d.ended || !d.hard.IsZero() {
 		_ = d.r.SetReadDeadline(d.deadline())
 	}
 }
 
-// deadline is how long the next read may wait: waitDelay, or less when hurry
-// has set a time that is sooner.
-func (d *drain) deadline() time.Time {
-	t := time.Now().Add(waitDelay)
-	if !d.hard.IsZero() && d.hard.Before(t) {
-		return d.hard
+// count notes n bytes that a read has returned.
+func (d *drain) count(n int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.hard.IsZero() {
+		d.after += n
 	}
-	return t
+}
+
+// deadline is how long the next read may wait: waitDelay, or less when hurry
+// has set a time that is sooner. When that time has passed, a read that keeps
+// what is buffered waits tailIdle (until maxBuffered bytes are read) and any
+// other does not wait at all.
+func (d *drain) deadline() time.Time {
+	now := time.Now()
+	t := now.Add(waitDelay)
+	if d.hard.IsZero() {
+		return t
+	}
+	if now.Before(d.hard) {
+		if d.hard.Before(t) {
+			return d.hard
+		}
+		return t
+	}
+	if d.keep && d.after < maxBuffered {
+		return now.Add(tailIdle)
+	}
+	return d.hard
 }
 
 // hurry ends the drain by until at the latest, even if the pipe stays busy:
 // something that is not the job (a process that left its group) goes on
 // writing to it, and a signal or the job's timeout must still end the run. What
 // is already in the pipe is read until then.
-func (d *drain) hurry(until time.Time) {
+//
+// With keep, what is in the pipe when until has passed is read all the same, up
+// to maxBuffered bytes: a consumer that is slow to take the output of a job that
+// succeeded is no reason to throw it away. Without it (the second signal asks
+// for no more waiting) the drain ends at until.
+func (d *drain) hurry(until time.Time, keep bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	// The first ask decides, and an ask for no more waiting is never undone.
+	d.keep = keep && (d.hard.IsZero() || d.keep)
 	if d.hard.IsZero() || until.Before(d.hard) {
 		d.hard = until
 	}

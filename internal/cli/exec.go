@@ -44,10 +44,14 @@ func (a *app) cmdExec(args []string) int {
 	return stop.exitCode(a.execRun(args, stop))
 }
 
-// exitCode is the exit code of an Exec that ended with code: a stream that
-// closed is a 1 wherever it happened, except that a signal comes first (see
-// execExitCode).
+// exitCode is the exit code of an Exec that ended with code: 130 when a signal
+// came at any point, even after the code was settled (the summary, or a dry
+// run's lines, were being written), else 1 for a stream that closed wherever it
+// happened (see execExitCode).
 func (s *execStop) exitCode(code int) int {
+	if s.signaled.Load() {
+		return ExitInterrupted
+	}
 	if code != ExitInterrupted && s.closedStream() != "" {
 		return ExitError
 	}
@@ -179,7 +183,27 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	if q := search.Parse(strings.Join(terms, " ")); !q.Constrains() && len(q.DoubleNegations()) == 0 {
 		return a.usage("exec: the Query has no complete Term (blank, a field with no value, a lone \"!\"); it would match every Host")
 	}
-	loaded, hosts, code := a.loadAndSearch(terms, true)
+	// An empty Cache is filled by a Sync first, which can take long and does not
+	// end on a signal. The signals are the Exec's, so it stops waiting for it
+	// itself: hh ends with 130 and the Sync with it (its lock is an flock, which
+	// the end of the process releases).
+	type loadedHosts struct {
+		loaded loadResult
+		hosts  []model.Host
+		code   int
+	}
+	loading := make(chan loadedHosts, 1)
+	go func() {
+		l, h, c := a.loadAndSearch(terms, true)
+		loading <- loadedHosts{l, h, c}
+	}()
+	var load loadedHosts
+	select {
+	case load = <-loading:
+	case <-stop.stop:
+		return ExitInterrupted
+	}
+	loaded, hosts, code := load.loaded, load.hosts, load.code
 	if code != ExitOK {
 		return code
 	}

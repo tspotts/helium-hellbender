@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tspotts/helium-hellbender/internal/buildinfo"
 	"github.com/tspotts/helium-hellbender/internal/cache"
 	"github.com/tspotts/helium-hellbender/internal/config"
 	"github.com/tspotts/helium-hellbender/internal/syncer"
@@ -229,7 +231,11 @@ func TestASignalEndsTheInitialSyncOfAnExec(t *testing.T) {
 	t.Cleanup(func() { syncAll = old; close(release) })
 
 	done := make(chan int, 1)
-	go func() { code, _, _ := connectWith("exec", "example", "--", "true"); done <- code }()
+	// The output goes nowhere: the sync goes on after the Exec has returned, and
+	// may still write to it.
+	go func() {
+		done <- Run([]string{"exec", "example", "--", "true"}, io.Discard, io.Discard, buildinfo.Collect("test", "", "", nil))
+	}()
 	waitEntered(t, entered)
 	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
 		t.Fatal(err)

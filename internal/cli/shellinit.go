@@ -84,11 +84,18 @@ func searchCommandLine(query string) string {
 // such word as a usage error. A line with it would mean something else than the
 // Query the Picker showed ("a -- b" would run b on the Host a), so it is an
 // error that names the Term, and nothing is handed over.
+//
+// The same goes for a first Term that reads as user@Query: hh exec takes the
+// user and searches the rest, where the Picker searched "alice@x.internal"
+// as typed, so the Hosts would not be the ones it showed.
 func execCommandLine(query string) (string, error) {
 	parts := []string{"hh", "exec"}
-	for _, t := range strings.Fields(query) {
+	for i, t := range strings.Fields(query) {
 		if isFlag(t) {
 			return "", fmt.Errorf("F4: hh exec cannot take the Term %q, which starts with \"-\"; use F3 (hh search) or change the Query", t)
+		}
+		if i == 0 && userAtQuery.MatchString(t) {
+			return "", fmt.Errorf("F4: hh exec would read the first Term %q as user@Query and search for something else than the Picker did; use F3 (hh search) or change the Query", t)
 		}
 		parts = append(parts, shellQuote(t))
 	}

@@ -120,12 +120,14 @@ func probeSSHConfig(probe ProbeFunc, name, queryUser string, passthrough []strin
 
 	// ssh -G expands %h in many values (ControlPath, IdentityFile), so a Host *
 	// block that mentions the host differs between any two names without being a
-	// block of this Host's own. Each name is replaced by a placeholder before
-	// the two are compared; the hostname line is read from the raw output.
-	a, b := parseG(maskName(named, name)), parseG(maskName(unmatched, other))
-	a["hostname"] = parseG(named)["hostname"]
+	// block of this Host's own. The outputs are parsed first, and a value that
+	// both have is the same as it is (a Host * "User web" is no block of Host
+	// web's own). What is left of a keyword's values has each name replaced by a
+	// placeholder; keywords are never touched, so a Host named "port" or "user"
+	// is no different from any other. The hostname line is read as it is.
+	a, b := parseG(named), parseG(unmatched)
 	var m sshConfigMatch
-	if len(diffKeys(a, b)) > 0 {
+	if len(diffKeys(a, b, name, other)) > 0 {
 		m.matched = true
 	}
 	if h := a["hostname"]; len(h) > 0 && !strings.EqualFold(h[0], name) {
@@ -134,16 +136,60 @@ func probeSSHConfig(probe ProbeFunc, name, queryUser string, passthrough []strin
 	return m, nil
 }
 
-// maskName replaces each occurrence of name in ssh -G output, whatever its
-// case and when it stands alone (not inside a longer word), with a placeholder.
-func maskName(out []byte, name string) []byte {
+// maskName replaces each occurrence of name in a value of ssh -G output,
+// whatever its case and when it stands alone (not inside a longer word), with a
+// placeholder.
+func maskName(value, name string) string {
 	if name == "" {
-		return out
+		return value
 	}
 	re := regexp.MustCompile(`(?i)(^|[^A-Za-z0-9])` + regexp.QuoteMeta(name) + `($|[^A-Za-z0-9])`)
 	// Twice: two occurrences can share the character between them.
-	masked := re.ReplaceAllString(string(out), "${1}\x00host\x00${2}")
-	return []byte(re.ReplaceAllString(masked, "${1}\x00host\x00${2}"))
+	masked := re.ReplaceAllString(value, "${1}\x00host\x00${2}")
+	return re.ReplaceAllString(masked, "${1}\x00host\x00${2}")
+}
+
+// withoutShared is a and b, each without the values the other has as many times.
+func withoutShared(a, b []string) (ra, rb []string) {
+	left := map[string]int{}
+	for _, v := range b {
+		left[v]++
+	}
+	for _, v := range a {
+		if left[v] > 0 {
+			left[v]--
+		} else {
+			ra = append(ra, v)
+		}
+	}
+	left = map[string]int{}
+	for _, v := range a {
+		left[v]++
+	}
+	for _, v := range b {
+		if left[v] > 0 {
+			left[v]--
+		} else {
+			rb = append(rb, v)
+		}
+	}
+	return ra, rb
+}
+
+// sameValues reports whether the values av of the probe of nameA and bv of the
+// probe of nameB are the same once the name each probe asked about is no
+// longer told apart.
+func sameValues(av, bv []string, nameA, nameB string) bool {
+	ra, rb := withoutShared(av, bv)
+	for i := range ra {
+		ra[i] = maskName(ra[i], nameA)
+	}
+	for i := range rb {
+		rb[i] = maskName(rb[i], nameB)
+	}
+	sort.Strings(ra)
+	sort.Strings(rb)
+	return strings.Join(ra, "\x00") == strings.Join(rb, "\x00")
 }
 
 // parseG groups `ssh -G` output as keyword -> sorted values, dropping the
@@ -164,7 +210,7 @@ func parseG(out []byte) map[string][]string {
 	return m
 }
 
-func diffKeys(a, b map[string][]string) []string {
+func diffKeys(a, b map[string][]string, nameA, nameB string) []string {
 	seen := map[string]bool{}
 	var keys []string
 	for _, m := range []map[string][]string{a, b} {
@@ -173,7 +219,7 @@ func diffKeys(a, b map[string][]string) []string {
 				continue
 			}
 			seen[k] = true
-			if strings.Join(a[k], "\x00") != strings.Join(b[k], "\x00") {
+			if !sameValues(a[k], b[k], nameA, nameB) {
 				keys = append(keys, k)
 			}
 		}
