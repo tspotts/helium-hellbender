@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/tspotts/helium-hellbender/internal/buildinfo"
 )
@@ -26,8 +28,71 @@ func (a *app) cmdHelp(rest []string, info buildinfo.Info) int {
 	if len(rest) > 0 && rest[0] == "exec" {
 		page = execHelp
 	}
-	fmt.Fprint(a.out, info.Banner()+"\n"+page)
+	k := newInk(a.out)
+	var b strings.Builder
+	for _, r := range info.BannerRows() {
+		b.WriteString(k.paint(magenta, r.Art) + r.Gap + k.paint(dim, r.Text) + "\n")
+	}
+	fmt.Fprint(a.out, b.String()+"\n"+paintHelp(k, page))
 	return ExitOK
+}
+
+// The help is coloured in two tones, by its structure and not by what its words
+// mean: a heading is bold yellow; what you pick from a list (a flag, a command,
+// an environment variable, an exit code) is green; what you run or open (a usage
+// line, an example's command, a line under MORE that names a command or a URL) is
+// cyan; the banner's art is magenta and the text beside it dim (cmdHelp). A page
+// with the zero ink comes out as it went in.
+
+var helpHeadingRE = regexp.MustCompile(`^([A-Z][A-Z ]*[A-Z]:)(.*)$`)
+
+// paintHelp is page with the colour of k added.
+func paintHelp(k ink, page string) string {
+	rows := strings.Split(page, "\n")
+	section := ""
+	for i, l := range rows {
+		if m := helpHeadingRE.FindStringSubmatch(l); m != nil {
+			section = strings.TrimSuffix(m[1], ":")
+			rows[i] = k.paint(yellowBold, m[1]) + m[2]
+			continue
+		}
+		trimmed := strings.TrimSpace(l)
+		switch {
+		case section == "USAGE" && strings.HasPrefix(l, "    hh "),
+			section == "EXAMPLES" && strings.HasPrefix(l, "      "),
+			section == "MORE" && (strings.HasPrefix(trimmed, "Run hh ") || strings.HasPrefix(trimmed, "https://")):
+			rows[i] = k.paint(cyan, l)
+		case isHelpTable(section) && len(l) > 2 && l[:2] == "  " && l[2] != ' ':
+			rows[i] = paintTableRow(k, l, strings.HasSuffix(section, "OPTIONS"))
+		}
+	}
+	return strings.Join(rows, "\n")
+}
+
+// isHelpTable is whether a section lists entries, each with a description in a
+// column: the commands, every table of options, the environment, the exit codes.
+func isHelpTable(section string) bool {
+	return section == "COMMANDS" || section == "ENVIRONMENT" || section == "EXIT CODES" ||
+		strings.HasSuffix(section, "OPTIONS")
+}
+
+// paintTableRow paints the entry at the start of a row of a table green, and
+// leaves the gap and the description plain. An entry runs to the first two
+// spaces, or to the end of a row that has no description (a spec too long for
+// the column). Of "-h, --help" the short and the long flag are each green, and
+// the comma between them is not, when flags is true.
+func paintTableRow(k ink, l string, flags bool) string {
+	end := strings.Index(l[2:], "  ")
+	if end < 0 {
+		end = len(l)
+	} else {
+		end += 2
+	}
+	entry, rest := l[2:end], l[end:]
+	if short, long, ok := strings.Cut(entry, ", "); flags && ok {
+		return "  " + k.paint(green, short) + ", " + k.paint(green, long) + rest
+	}
+	return "  " + k.paint(green, entry) + rest
 }
 
 const overviewHelp = `Find Hosts across your Sources, then connect to one or run a command on many.

@@ -21,6 +21,8 @@ const (
 	magenta colour = "\x1b[0;35m" // counts, and the notes about a Host's output
 	dim     colour = "\x1b[2m"    // hh's own notes in the Joined output, told from what a Host printed
 
+	yellowBold colour = "\x1b[1;33m" // a heading of a help page
+
 	sgrReset = "\x1b[0m"
 )
 
