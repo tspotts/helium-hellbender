@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -60,12 +61,14 @@ func TestStopEndsRunWhenAProcessOutsideTheGroupKeepsPrintingAfterTheGracePeriod(
 	loop := `echo $$ > "$1"; n=0; while [ "$n" -lt 300 ]; do echo x; sleep 0.05; n=$((n + 1)); done`
 	outer := `perl -MPOSIX -e 'POSIX::setsid(); exec "sh","-c",$ARGV[0],"sh",$ARGV[1]' "$1" "$2" & exit 0`
 	t.Cleanup(func() { killPidFile(pidFile) })
+	// Stop once the process outside the group has printed: that is when it is
+	// running, however loaded the machine is.
 	stop := make(chan struct{})
-	go func() { time.Sleep(300 * time.Millisecond); close(stop) }()
+	var printed sync.Once
 	done := make(chan []Result, 1)
 	go func() {
 		done <- Run([]Job{{Label: "a", Argv: []string{"sh", "-c", outer, "sh", loop, pidFile}}},
-			Options{OnLine: func(Line) {}, DiscardOutput: true, Stop: stop, KillAfter: 200 * time.Millisecond})
+			Options{OnLine: func(Line) { printed.Do(func() { close(stop) }) }, DiscardOutput: true, Stop: stop, KillAfter: 200 * time.Millisecond})
 	}()
 	select {
 	case <-done:
@@ -83,20 +86,23 @@ func TestStopAfterTheLeaderExitedStillKillsAMemberWhenTheDrainsEndFirst(t *testi
 	t.Cleanup(func() { waitDelay = old })
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	t.Cleanup(func() { killPidFile(pidFile) })
-	// The leader writes the pid, lives a moment, and exits; sleep ignores SIGTERM
-	// and holds the pipes without a word.
-	script := `(trap '' TERM; exec sleep 30) & echo $! > "$1"; sleep 0.05; exit 0`
+	// The leader writes the member's pid and its own, lives a moment, and exits;
+	// sleep ignores SIGTERM and holds the pipes without a word.
+	leaderFile := pidFile + ".leader"
+	script := `(trap '' TERM; exec sleep 30) & echo $! > "$1"; echo $$ > "$2"; sleep 0.05; exit 0`
 	stop := make(chan struct{})
 	go func() {
-		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-			if b, _ := os.ReadFile(pidFile); strings.HasSuffix(string(b), "\n") {
+		// Stop when the leader has exited: the drains end waitDelay (400ms) after
+		// that, so the stop comes while they have not.
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			b, _ := os.ReadFile(leaderFile)
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && syscall.Kill(pid, 0) == syscall.ESRCH {
 				break
 			}
 		}
-		time.Sleep(150 * time.Millisecond) // the leader has exited, the drains have not ended
 		close(stop)
 	}()
-	Run([]Job{{Label: "j", Argv: []string{"sh", "-c", script, "sh", pidFile}}},
+	Run([]Job{{Label: "j", Argv: []string{"sh", "-c", script, "sh", pidFile, leaderFile}}},
 		Options{OnLine: func(Line) {}, DiscardOutput: true, Stop: stop, KillAfter: 800 * time.Millisecond})
 
 	b, _ := os.ReadFile(pidFile)
