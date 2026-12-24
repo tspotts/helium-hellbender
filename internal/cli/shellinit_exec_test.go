@@ -20,13 +20,44 @@ func TestExecCommandLineQuotesWhatTheShellWouldEat(t *testing.T) {
 		{"name:web* env:prod$", "hh exec 'name:web*' 'env:prod$' -- "},
 		{"it's", `hh exec 'it'\''s' -- `},
 		{"=foo a=b", "hh exec '=foo' a=b -- "},
-		// F3's guard (a -- before the Terms) does not carry over: here -- starts
-		// the Remote command, and hh exec names the Term in a usage error.
-		{"-x web", "hh exec -x web -- "},
 	} {
-		if got := execCommandLine(c.query); got != c.want {
-			t.Errorf("execCommandLine(%q) = %q, want %q", c.query, got, c.want)
+		if got, err := execCommandLine(c.query); err != nil || got != c.want {
+			t.Errorf("execCommandLine(%q) = %q, %v, want %q", c.query, got, err, c.want)
 		}
+	}
+}
+
+// hh exec cannot be given a Term that starts with "-": "--" starts the Remote
+// command, "--dry-run" or "-m" is a flag, and any other is a usage error. F3's
+// guard (a -- before the Terms) does not carry over, since here -- starts the
+// Remote command. So a Query with such a Term cannot be handed over as it
+// stands, and F4 says so and hands over nothing, rather than a line that means
+// something else ("a -- b" would run b on the Host a).
+func TestExecCommandLineRefusesATermThatStartsWithADash(t *testing.T) {
+	for _, query := range []string{"a -- b", "web --dry-run", "web -m 2", "-x web", "web -jq"} {
+		line, err := execCommandLine(query)
+		if err == nil || line != "" {
+			t.Errorf("execCommandLine(%q) = %q, %v, want an error and no line", query, line, err)
+			continue
+		}
+		if word := strings.Fields(query); !strings.Contains(err.Error(), word[slices.IndexFunc(word, isFlag)]) {
+			t.Errorf("execCommandLine(%q) error %q does not name the Term", query, err)
+		}
+	}
+}
+
+func TestF4HandsOverNothingForATermThatStartsWithADash(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "prompt")
+	t.Setenv(promptFileEnv, f)
+	pickerEnv(t, func(m picker.Model) (picker.Action, error) {
+		return picker.Action{Kind: picker.ActionExec, Query: "a -- b"}, nil
+	})
+	code, out, errs := connectWith()
+	if code != ExitError || out != "" || !strings.Contains(errs, "--") {
+		t.Fatalf("code %d out %q err %q, want 1, no line, and the Term named", code, out, errs)
+	}
+	if _, err := os.Stat(f); err == nil {
+		t.Error("a prompt file was written")
 	}
 }
 
@@ -34,7 +65,10 @@ func TestExecCommandLineQuotesWhatTheShellWouldEat(t *testing.T) {
 // come back as exactly the term typed.
 func TestExecCommandLineSurvivesTheShell(t *testing.T) {
 	terms := []string{"!x", "a*b", "$HOME", "$(id)", "`id`", `a"b`, `c\d`, "it's", "a;b", "a&b", "a|b", "<x>", "~", "=foo", "{a,b}", "#c", "é日本", "x$", "a=b", "%", "(a)"}
-	line := execCommandLine(strings.Join(terms, " "))
+	line, err := execCommandLine(strings.Join(terms, " "))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got := shellWords(t, strings.TrimPrefix(line, "hh exec ")); !slices.Equal(got, append(slices.Clone(terms), "--")) {
 		t.Fatalf("sh read %q back from %s", got, line)
 	}

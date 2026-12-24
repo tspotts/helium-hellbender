@@ -79,12 +79,12 @@ func searchCommandLine(query string) string {
 // Remote command is what the user types next. F3's guard for a term that starts
 // with "-" does not apply, because -- starts the Remote command here; hh exec
 // names such a term in a usage error.
-func execCommandLine(query string) string {
+func execCommandLine(query string) (string, error) {
 	parts := []string{"hh", "exec"}
 	for _, t := range strings.Fields(query) {
 		parts = append(parts, shellQuote(t))
 	}
-	return strings.Join(parts, " ") + " -- "
+	return strings.Join(parts, " ") + " -- ", nil
 }
 
 // shellSafe is what needs no quoting. "=" is safe except first, where zsh reads

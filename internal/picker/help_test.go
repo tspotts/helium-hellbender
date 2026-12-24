@@ -126,3 +126,12 @@ func TestKeyHintsListF3AndF4OnlyOverANonEmptyQuery(t *testing.T) {
 		t.Fatalf("Key hints lack F3: search and F4: exec over a non-empty Query:\n%s", out)
 	}
 }
+
+// The keys do nothing over a Query that is only blanks (they check it trimmed),
+// so the hints do not name them there either.
+func TestKeyHintsDoNotListF3AndF4OverABlankQuery(t *testing.T) {
+	m := typeString(New(engine, ""), "  ")
+	if out := screen(m, 100, 20); strings.Contains(out, "F3") || strings.Contains(out, "F4") {
+		t.Fatalf("F3 or F4 hinted over a Query of blanks:\n%s", out)
+	}
+}

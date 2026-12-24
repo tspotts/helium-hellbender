@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -103,5 +104,39 @@ func TestAnAbandonedWriteKeepsItsOwnBytes(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("the abandoned write never finished")
+	}
+}
+
+// A signal is the first one when no signal came before it, whatever else has
+// stopped the run: a closed stdout (hh exec ... | head -1) has stopped it, and
+// the first Ctrl-C after that is a request to stop, not the second signal that
+// kills the children with no grace.
+func TestTheFirstSignalAfterAClosedStreamDoesNotKill(t *testing.T) {
+	s := newExecStop()
+	release := s.watchSignals()
+	defer release()
+	s.guardOutput(failingWriter{}, "stdout").Write([]byte("x")) // stops the run
+	if err := syscall.Kill(syscall.Getpid(), syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for !s.signaled.Load() {
+		if time.Now().After(deadline) {
+			t.Fatal("the signal was not seen")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	select {
+	case <-s.kill:
+		t.Fatal("the first signal killed the children")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := syscall.Kill(syscall.Getpid(), syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-s.kill:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the second signal did not kill")
 	}
 }
