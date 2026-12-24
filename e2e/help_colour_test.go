@@ -165,8 +165,8 @@ func TestHelpWhatYouRunIsCyan(t *testing.T) {
 // What you pick from a list is green: the entry, not its description. A short
 // and a long flag are each green with the comma between them plain, an entry
 // that is too long for the column is green on its own line, and the same goes
-// for every heading that ends in OPTIONS, the commands, the environment and
-// the exit codes.
+// for every heading that ends in OPTIONS, the commands and the environment. In
+// the exit codes 0 is green and every other code, which is a failure, is red.
 func TestHelpWhatYouPickIsGreen(t *testing.T) {
 	t.Parallel()
 	over := colouredHelp(t, "--help")
@@ -178,9 +178,12 @@ func TestHelpWhatYouPickIsGreen(t *testing.T) {
 	helpHas(t, over, "  "+paint(green, "sync [source...]")+"           Pull Sources into the Cache.")
 	helpHas(t, over, "  "+paint(green, "[connect] [query]")+"          Connect to the matching Host; with several, pick")
 	helpHas(t, over, "  "+paint(green, "search [--long | --json] [query]"))
-	helpHas(t, over, "  "+paint(green, "130")+"  Interrupted.")
+	helpHas(t, over, "  "+paint(red, "130")+"  Interrupted.")
 	helpHas(t, over, "  "+paint(green, "0")+"    Ok.")
+	helpHas(t, over, "  "+paint(red, "3")+"    No match.")
 	ex := colouredHelp(t, "exec", "--help")
+	helpHas(t, ex, "  "+paint(green, "0")+"    Every Host succeeded.")
+	helpHas(t, ex, "  "+paint(red, "6")+"    A Host did not succeed: it failed, was unreachable or timed out.")
 	helpHas(t, ex, "  "+paint(green, "-1")+", "+paint(green, "--one-per-line")+"         List a group's Hosts one to a line, on a")
 	helpHas(t, ex, "  "+paint(green, "-o")+", "+paint(green, "--option <key=val>")+"     An ssh option, as -o key=val. May be repeated.")
 	helpHas(t, ex, "  "+paint(green, "NO_COLOR")+"                   Any value that is not empty turns colour off.")
