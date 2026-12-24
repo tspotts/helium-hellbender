@@ -25,7 +25,7 @@ hh search web              # print the matching FQDNs, one to a line; never conn
 hh search --long web       # a table with the address and Sources
 hh search web | xargs -I{} ssh {} uptime   # the names pipe into other programs
 hh search --json policy_group:prod  # machine-readable output
-hh exec web -- uptime      # run a command on every matching host; lists them and asks first
+hh exec web -- uptime      # run a command on every matching host
 hh exec web --dry-run -- uptime     # print one ssh line per host and run nothing
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
@@ -121,19 +121,20 @@ A program cannot type into its parent shell's prompt, so `hh init` prints a smal
 `hh exec` runs one Remote command on every Host a Query matches, all at once up to a limit, and prints what each Host says. It replaces piping `hh search` into a separate parallel-ssh program, which reaches each Host by its name alone. `hh exec` reaches each Host the way `hh <host>` does (`address_preference`, `probe_ssh_config`, `--addr`, and a `user@` on the first Term; see [Connecting](#connecting)), because it runs the system `ssh` once for each Host. `hh` runs nothing else on a Host, and the reasons are in [ADR 0020](adr/0020-exec-runs-the-system-ssh-on-every-matching-host.md).
 
 ```sh
-hh exec web -- uptime                # on a terminal: lists the Hosts, asks, then runs
-hh exec web --yes -- uname -r        # skip the question for this run
+hh exec web -- uptime                # run on every Host the Query matches, at once
 hh exec web --dry-run -- uname -r    # print one ssh line per Host and run nothing
-hh exec -j web --yes -- uname -r     # one report: Hosts that printed the same, together
-hh exec admin@web --yes -- id        # connect as "admin"
+hh exec -j web -- uname -r           # one report: Hosts that printed the same, together
+hh exec admin@web -- id              # connect as "admin"
 ```
+
+Nothing asks before it runs, on a terminal or not. When you are not sure which Hosts a Query matches, run it with `--dry-run` first ([Previewing](#previewing)).
 
 ### From the Picker (F4)
 
 1. Open `hh` and type the Query until the Host list shows the Hosts you mean. The Query is what is handed over, not the Selection, so every Host in the list is in the Exec.
 2. Press F4. The Picker closes and your prompt comes back with `hh exec web prod -- ` typed in and the caret after the space. This needs the [shell integration](#shell-integration); without it the line is printed to stdout, with a note about `hh init` on stderr.
 3. Type the Remote command after it. To change how it runs, edit the line first: add `--dry-run` to see the ssh lines, `-j` for a report, `--timeout 30s` to bound each Host.
-4. Press Enter. On a terminal, `hh` lists the Hosts and asks `Run on N Hosts? [y/N]` ([Asking first](#asking-first)). Answer `y` to run.
+4. Press Enter. The command runs at once on every Host in the list, with no question first. If you are not sure which Hosts the Query matches, add `--dry-run` ([Previewing](#previewing)).
 
 F4 does nothing while the Query is empty, so it never hands over a line that would match every Host. It hands over only the Query: a `user@` prefix, `--addr` and ssh arguments are dropped. Keys are in [Picker keys](#picker-keys) and [ui.md](ui.md#keys).
 
@@ -143,7 +144,7 @@ F4 does nothing while the Query is empty, so it never hands over a line that wou
 hh exec [flags] <terms...> -- <remote command...>
 ```
 
-- The **Terms** are the words before the first `--`. They are the Query of `hh search`: Filter terms, Negation and free terms mean the same (`hh exec web '!web-02' -- uptime`). A Term of four or more characters tolerates a typo, so check what a Query matches with `hh search <terms>` first. A Query that does not mean what it looks like (a double negation, an unknown Filter key) is reported on stderr, as `hh search` does. The question under [Asking first](#asking-first) lists the Hosts as well.
+- The **Terms** are the words before the first `--`. They are the Query of `hh search`: Filter terms, Negation and free terms mean the same (`hh exec web '!web-02' -- uptime`). A Term of four or more characters tolerates a typo, so check what a Query matches with `hh search <terms>` or [`--dry-run`](#previewing) first. A Query that does not mean what it looks like (a double negation, an unknown Filter key) is reported on stderr, as `hh search` does.
 - The **Remote command** is every word after `--`, each its own argument. `--` is required because it is the only way `exec` can tell where the Query ends. Flags go before it.
 - `user@` on the first Term connects as that user, as in Connect: `hh exec admin@web -- id`.
 - These are usage errors (exit 2), so that a stray `hh exec -- reboot` never means every Host:
@@ -180,9 +181,7 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 | `-a`, `--anonymous` | Print each line without its `[label] `. Line mode only: with `-g` or `-j` it is a usage error. |
 | `-o key=val`, `--option key=val` | An ssh option, passed as `-o key=val`. Repeatable. See [ssh options](#ssh-options). |
 | `--timeout DUR` | End a Host that is still running `DUR` after its ssh started (`30s`, `2m`). Off unless given. |
-| `--dry-run` | Print the ssh line for each Host, run nothing and never ask. |
-| `--yes` | Skip the question for this run. |
-| `--exec-confirm`, `--no-exec-confirm` | The [`exec_confirm`](configuration.md#settings) setting for this run. |
+| `--dry-run` | Print the ssh line for each Host and run nothing. See [Previewing](#previewing). |
 | `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. A literal address is for one Host: with a Query that matches several it is a usage error, because every Host would be reached at the one address. |
 | `--config FILE` | Use another config file. |
 
@@ -199,12 +198,12 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -- 
 
 ### Output
 
-Each Host's output is shown under its **Exec label**: the Host's name, or its trimmed form under `-t`. Remote stdout goes to `hh`'s stdout and remote stderr to `hh`'s stderr, so `hh exec web -- uname -r | grep 1009` sees only what the Hosts printed on stdout. `hh`'s own lines (the question and the summary) go to stderr. Nothing is coloured.
+Each Host's output is shown under its **Exec label**: the Host's name, or its trimmed form under `-t`. Remote stdout goes to `hh`'s stdout and remote stderr to `hh`'s stderr, so `hh exec web -- uname -r | grep 1009` sees only what the Hosts printed on stdout. `hh`'s own lines (the Query warnings and the summary) go to stderr. Nothing is coloured.
 
 **Line mode** (the default) prints `[label] line` as each line arrives, so the order is the order the Hosts answer. A line from one Host is never mixed into another's, a last line with no newline is still printed, and nothing is truncated. For that, `hh` holds a line in memory until its newline arrives (or its Host ends): a Host that prints a great deal with no newline in it makes `hh` hold all of it. Joined output keeps only a digest and the first 8 KiB of each stream.
 
 ```
-$ hh exec web --yes -- uname -r
+$ hh exec web -- uname -r
 [web-01.example.internal] 6.8.0-1014-gcp
 [web-02.example.internal] 6.8.0-1014-gcp
 [web-03.example.internal] 6.8.0-1014-gcp
@@ -215,7 +214,7 @@ hh: 4 Hosts, 4 succeeded
 **Group mode** (`-g`) prints a heading, `==> label <==`, on stdout whenever output switches to another Host, and then the lines. A Host's stdout and stderr lines sit under one heading, each still on its own stream. There is no blank line between groups. Hosts that print at the same time alternate, and each switch prints a heading again; `-m 1` runs the Hosts one by one, so each gets one heading.
 
 ```
-$ hh exec -g -t web --yes -- df -h /
+$ hh exec -g -t web -- df -h /
 ==> web-01 <==
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda1        49G   18G   31G  37% /
@@ -234,7 +233,7 @@ hh: 4 Hosts, 4 succeeded
 **Joined output** (`-j`) waits until every Host has ended and then prints one report on stdout. Hosts are in the same group when their Result is the same: the kind of Result, the exit status, the full stdout and the full stderr, captured apart. The report starts with a count line. Each group then has one line of its Hosts, each named once, how many of the run they are and the Result, followed by the group's stdout indented two spaces and, if there is any, `stderr:` and its stderr. Groups come in the order of their first Host in the Host list (the order `hh search` prints), so the same Results always give the same report.
 
 ```
-$ hh exec -j web --yes -- uname -r
+$ hh exec -j web -- uname -r
 4 Hosts, 2 distinct Results
 
 web-01.example.internal web-02.example.internal web-03.example.internal (3 of 4), exit 0
@@ -248,7 +247,7 @@ hh: 4 Hosts, 4 succeeded
 A Host that could not be reached or that timed out is never in a group with Hosts that ran, and its group says so instead of an exit status:
 
 ```
-$ hh exec -j -t --yes --timeout 2s example -- systemctl is-active nginx
+$ hh exec -j -t --timeout 2s example -- systemctl is-active nginx
 6 Hosts, 4 distinct Results
 
 db-01 (1 of 6), unreachable
@@ -273,36 +272,27 @@ web-04: exited 3
 - A stream that does not end in a newline is followed by `\ No newline at end of output`, because `done` and `done` plus a newline are different Results.
 - A Host that printed nothing has a header and no lines. A Host with no Address ran nothing, so it is an unreachable group with no output.
 
-**Labels.** `-t` shows each Host as the shortest prefix of its name, cut at a dot, that no other Host in the run shares: `web-01.example.internal` becomes `web-01`. A name that is another Host's name or begins with it (`web-01` and `web-01.example.internal`), a name that appears twice and an IP address keep their whole name. It applies to the line prefix, the group heading, the Hosts of a Joined output group, the Hosts in the question and the summary, and changes nothing else: ssh still gets the whole name, and a reason such as `host web-01.example.internal has no internal address` keeps it. `-a` hides the label in line mode, so one Host's output can be used as plain text; the summary still names the Hosts that failed. `-a` with `-t` is allowed; `-a` with `-g` or `-j` is a usage error that names both flags.
+**Labels.** `-t` shows each Host as the shortest prefix of its name, cut at a dot, that no other Host in the run shares: `web-01.example.internal` becomes `web-01`. A name that is another Host's name or begins with it (`web-01` and `web-01.example.internal`), a name that appears twice and an IP address keep their whole name. It applies to the line prefix, the group heading, the Hosts of a Joined output group and the summary, and changes nothing else: ssh still gets the whole name, and a reason such as `host web-01.example.internal has no internal address` keeps it. `-a` hides the label in line mode, so one Host's output can be used as plain text; the summary still names the Hosts that failed. `-a` with `-t` is allowed; `-a` with `-g` or `-j` is a usage error that names both flags.
 
 ```
-$ hh exec -a --yes web-01 -- systemctl is-active nginx
+$ hh exec -a web-01 -- systemctl is-active nginx
 active
 hh: 1 Host, 1 succeeded
 ```
 
-### Asking first
+### Previewing
 
-On a terminal, every Exec shows the Remote command, the number of Hosts and their labels (ten, then `+N more`) on stderr and asks:
+Nothing asks before `hh exec` runs: the Remote command goes to every Host the Query matches the moment you press Enter, whether or not there is a terminal. A mistyped Query can match more Hosts than you meant. A Term of four or more characters tolerates a typo when no Host matches exactly, and a `!` Query matches almost everything. When you are not sure, run the same line with `--dry-run`. It prints the ssh line for each Host, so you see which Hosts the Query reaches and how the Remote command is quoted, and runs nothing:
 
 ```
-$ hh exec web -- 'systemctl restart nginx'
-Remote command: 'systemctl restart nginx'
-4 Hosts:
-  web-01.example.internal
-  web-02.example.internal
-  web-03.example.internal
-  web-04.example.internal
-Run on 4 Hosts? [y/N] n
-hh: cancelled
+$ hh exec web --dry-run -- 'systemctl restart nginx'
+ssh -o BatchMode=yes -o ConnectTimeout=10 -- web-01.example.internal 'systemctl restart nginx'
+ssh -o BatchMode=yes -o ConnectTimeout=10 -- web-02.example.internal 'systemctl restart nginx'
+ssh -o BatchMode=yes -o ConnectTimeout=10 -- web-03.example.internal 'systemctl restart nginx'
+ssh -o BatchMode=yes -o ConnectTimeout=10 -- web-04.example.internal 'systemctl restart nginx'
 ```
 
-With twelve Hosts the list ends `  app-10.example.internal`, `  +2 more`, then the question. Only `y` or `yes`, in any case, runs the command. An empty answer, end of input or anything else is no: `hh: cancelled`, nothing runs, exit 1.
-
-- `--yes` skips the question for one run.
-- `exec_confirm = false` in the config skips it always, and `--no-exec-confirm` (or `--exec-confirm` against a config that says `false`) sets it for one run. See [configuration.md](configuration.md#settings).
-- `--dry-run` never asks.
-- The question needs stdin and stderr both to be terminals. When they are not, and `--yes` is absent and `exec_confirm` is `true`, `exec` is a usage error (exit 2) that names `--yes` and `exec_confirm = false`, so a script that forgot the flag is told instead of silently running or hanging. Redirecting stdout (`> out.txt`, `| less`) does not matter: the question is on stderr.
+Then run it again without `--dry-run`. `hh search <terms>` lists the same Hosts by name.
 
 ### Results and exit codes
 
@@ -311,7 +301,7 @@ Every Host ends with one Result: it succeeded; its Remote command exited with a 
 After every run, in every output mode, `hh` prints a summary on stderr: how many Hosts there were and how many succeeded, then one line for each Host that did not and why, in Host list order. With one Host it reads `1 Host`.
 
 ```
-$ hh exec -t --yes --timeout 2s example -- systemctl is-active nginx
+$ hh exec -t --timeout 2s example -- systemctl is-active nginx
 [db-01] ssh: connect to host 192.0.2.21 port 22: Connection timed out
 [web-01] active
 [web-02] active
@@ -331,7 +321,7 @@ web-04: exited 3
 | 6 | any Host did not succeed: its command exited non-zero, it was unreachable or it timed out. `--dry-run` also exits 6 when a Host has no Address, because a real run would fail for it. |
 | 3 | no Host matched |
 | 2 | usage error |
-| 1 | you answered `n`, stdout was closed, or any other error |
+| 1 | stdout was closed, or any other error |
 | 130 | interrupted |
 
 `--timeout DUR` is measured for each Host from when its ssh starts, not from when the run starts. A Host that is still running then is killed and has the Result `timed out`, with the output it had printed. A local process that holds a finished ssh's output open (a `ProxyCommand`, a `ControlPersist` master) is let go once that output has had nothing to read for about 3 seconds after ssh ends. A reader that is slow to take `hh`'s own output (a pager) is never let go: `hh` waits for it, nothing is dropped, and meanwhile each Host's ssh blocks writing. A remote background job that keeps the session's output open keeps ssh running, and so keeps that Host's slot until `--timeout`: redirect its output (see [Troubleshooting](troubleshooting.md#hh-exec)).
@@ -341,7 +331,7 @@ web-04: exited 3
 Ctrl-C (and SIGTERM or SIGHUP) stops the run cleanly. `hh` starts no more Hosts, sends SIGTERM to each running ssh's process group and, if one is still running after about 3 seconds, SIGKILL; it waits for them, so nothing is left running on your machine. It then prints what finished, lists every Host that did not as `interrupted` and exits 130. In Joined output, the report is still printed, with an `interrupted` group. Another signal while it waits kills the children at once.
 
 ```
-$ hh exec web --yes -m 2 -- logrotate -f /etc/logrotate.conf
+$ hh exec web -m 2 -- logrotate -f /etc/logrotate.conf
 [web-02.example.internal] rotating...
 [web-01.example.internal] rotated 3 files
 [web-03.example.internal] rotating...
@@ -443,7 +433,7 @@ See [ui.md](ui.md) for the layout.
 | Code | Meaning |
 | --- | --- |
 | 0 | OK |
-| 1 | Error, missing or invalid config, the picker was cancelled, or `hh exec` was answered `n` at the question or lost its stdout |
+| 1 | Error, missing or invalid config, the picker was cancelled, or `hh exec` lost its stdout |
 | 2 | Usage error |
 | 3 | No match |
 | 4 | Several matches and no terminal to choose on |

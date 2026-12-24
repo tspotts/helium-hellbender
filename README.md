@@ -94,9 +94,9 @@ hh search web              # print the matching FQDNs, one to a line; never conn
 hh search --long web       # a table with the address and Sources
 hh search web | xargs -I{} ssh {} uptime   # the names pipe into other programs
 hh search --json policy_group:prod  # machine-readable output
-hh exec web -- uptime      # run a command on every matching host; lists them and asks first
+hh exec web -- uptime      # run a command on every matching host
 hh exec web --dry-run -- uptime     # print one ssh line per host and run nothing
-hh exec -j web --yes -- uname -r    # one report that groups the hosts that printed the same
+hh exec -j web -- uname -r          # one report that groups the hosts that printed the same
 hh sync                    # pull every Source into the Cache
 hh sync chef               # pull only the named Source(s)
 hh sources                 # show each Source and Scope: last sync, staleness, host count, errors
