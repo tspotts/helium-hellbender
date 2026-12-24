@@ -2,6 +2,7 @@ package connect
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -19,7 +20,7 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 		quiet   bool
 		options []string
 		remote  []string
-		want    map[string]string // keyword to the one value ssh -G must report
+		want    map[string]string // keyword to the one value ssh -G must report ("A|B": either name of it)
 		not     map[string]string // keyword to a value ssh -G must not report
 	}{
 		{
@@ -36,14 +37,14 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 			name:   "quiet is ssh's -q: log level QUIET, and hh's defaults stay",
 			quiet:  true,
 			remote: []string{"uname", "-r"},
-			want:   map[string]string{"loglevel": "QUIET", "batchmode": "yes", "connecttimeout": "10", "hostname": target},
+			want:   map[string]string{"loglevel": "QUIET|SILENT", "batchmode": "yes", "connecttimeout": "10", "hostname": target},
 		},
 		{
 			name:    "quiet beside the user's options",
 			quiet:   true,
 			options: []string{"ConnectTimeout=5"},
 			remote:  []string{"uname", "-r"},
-			want:    map[string]string{"loglevel": "QUIET", "connecttimeout": "5"},
+			want:    map[string]string{"loglevel": "QUIET|SILENT", "connecttimeout": "5"},
 		},
 		{
 			name:    "the user's ConnectTimeout replaces hh's",
@@ -92,7 +93,10 @@ func TestExecArgvIsReadByRealSSH(t *testing.T) {
 			}
 			got := parseG(out)
 			for k, v := range c.want {
-				if len(got[k]) != 1 || got[k][0] != v {
+				// One level has two names: ssh -G on macOS (OpenSSH 10.5) prints
+				// QUIET for -q, and on the Ubuntu runner of CI it prints SILENT
+				// (seen in the CI log of PR 437).
+				if len(got[k]) != 1 || !slices.Contains(strings.Split(v, "|"), got[k][0]) {
 					t.Errorf("ssh -G %q reports %s %q, want %q", argv[1:], k, got[k], v)
 				}
 			}
