@@ -19,6 +19,9 @@ import (
 // resolveLimit is how many Hosts an Exec resolves at once.
 const resolveLimit = 16
 
+// defaultRetryDelay is the wait before the first retry unless --retry-delay says otherwise.
+const defaultRetryDelay = 2 * time.Second
+
 // defaultMaxJobs is how many Hosts an Exec runs at once unless -m says otherwise.
 const defaultMaxJobs = 50
 
@@ -75,12 +78,17 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	dryRun, trim, quiet := false, false, false
 	maxJobs := defaultMaxJobs
 	var timeout time.Duration // zero: no bound on a Host's run
+	failFast := false
+	retries := 0
+	retryDelay := defaultRetryDelay
 	for i := 0; i < len(before); i++ {
 		switch arg := before[i]; arg {
 		case "--dry-run":
 			dryRun = true
 		case "-t", "--trim":
 			trim = true
+		case "--fail-fast":
+			failFast = true
 		case "-q", "--quiet":
 			quiet = true
 		case "-a", "--anonymous":
@@ -124,6 +132,28 @@ func (a *app) execRun(args []string, stop *execStop) int {
 				return a.usage(fmt.Sprintf("exec: --timeout needs a duration above zero, got %q", value))
 			}
 			timeout = d
+			i++
+		case "--retries":
+			value, code := a.execValue(before, i)
+			if code != ExitOK {
+				return code
+			}
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 0 || strings.Trim(value, "0123456789") != "" { // Atoi takes "+2"
+				return a.usage(fmt.Sprintf("exec: --retries needs a number, 0 or more, got %q", value))
+			}
+			retries = n
+			i++
+		case "--retry-delay":
+			value, code := a.execValue(before, i)
+			if code != ExitOK {
+				return code
+			}
+			d, err := time.ParseDuration(value)
+			if err != nil || d < 0 {
+				return a.usage(fmt.Sprintf("exec: --retry-delay needs a duration such as 500ms or 2s, got %q", value))
+			}
+			retryDelay = d
 			i++
 		case "--addr":
 			value, code := a.execWord(before, i)
@@ -306,9 +336,20 @@ func (a *app) execRun(args []string, stop *execStop) int {
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.
 		UnreachableStatus: sshFailureStatus,
+		Report:            stop.report,
+		OnReport:          a.printStatus,
+		FailFast:          failFast,
+		Retries:           retries,
+		RetryDelay:        retryDelay,
+		OnRetry:           a.announceRetry,
 		Stop:              stop.stop,
 		KillAfter:         execKillAfter(),
 		Kill:              stop.kill,
+	}
+	// A request that came before the run began is about nothing yet.
+	select {
+	case <-stop.report:
+	default:
 	}
 	p := a.presenter(mode, output)
 	p.attach(&ropts)
@@ -387,7 +428,7 @@ func expandShort(word string) ([]string, error) {
 }
 
 // valueFlags are the long flags of exec that take a value.
-var valueFlags = []string{"--option", "--max-jobs", "--timeout", "--addr"}
+var valueFlags = []string{"--option", "--max-jobs", "--timeout", "--retries", "--retry-delay", "--addr"}
 
 // splitEquals turns --flag=value into --flag value for the flags that take a
 // value, as the Setting flags accept it.
@@ -451,29 +492,48 @@ const sshFailureStatus = 255
 // pipe it is not on the screen, and every Host that failed keeps its line.
 func (a *app) summarize(results []runner.Result, reported bool) int {
 	k := a.errInk
-	var failed, lines []string
+	var failed, lines, retried []string
+	skipped := 0
 	for _, r := range results {
-		if r.Kind == runner.Succeeded {
+		if r.Kind == runner.Skipped {
+			// Not a failure, and not on any report: this is where it is said.
+			skipped++
+			lines = append(lines, k.paint(cyan, r.Label)+": "+k.paint(red, failureReason(r)))
 			continue
 		}
-		line := k.paint(cyan, r.Label) + ": " + k.paint(red, failureReason(r))
+		if r.Kind == runner.Succeeded {
+			if r.Attempts > 1 {
+				retried = append(retried, k.paint(cyan, r.Label)+": succeeded after "+strconv.Itoa(r.Attempts)+" attempts")
+			}
+			continue
+		}
+		reason := failureReason(r)
+		if r.Attempts > 1 {
+			reason += " (" + strconv.Itoa(r.Attempts) + " attempts)"
+		}
+		line := k.paint(cyan, r.Label) + ": " + k.paint(red, reason)
 		failed = append(failed, line)
-		if !reported || (r.Kind == runner.Unreachable && r.Reason != "") {
+		if !reported || (r.Kind == runner.Unreachable && r.Reason != "") || r.Attempts > 1 {
 			lines = append(lines, line)
 		}
 	}
+	lines = append(lines, retried...)
 	noun := "Hosts"
 	if len(results) == 1 {
 		noun = "Host"
 	}
 	// The count of successes is green only when it is all of them.
-	succeeded := k.paint(green, strconv.Itoa(len(results)-len(failed)))
+	ok := len(results) - len(failed) - skipped
+	succeeded := k.paint(green, strconv.Itoa(ok))
 	if len(failed) > 0 {
-		succeeded = k.paint(red, strconv.Itoa(len(results)-len(failed)))
+		succeeded = k.paint(red, strconv.Itoa(ok))
 	}
 	fmt.Fprintf(a.err, "hh: %s %s, %s succeeded", k.paint(magenta, strconv.Itoa(len(results))), noun, succeeded)
 	if reported && len(failed) > 0 {
 		fmt.Fprintf(a.err, ", %s failed", k.paint(red, strconv.Itoa(len(failed))))
+	}
+	if skipped > 0 {
+		fmt.Fprintf(a.err, ", %s skipped", k.paint(magenta, strconv.Itoa(skipped)))
 	}
 	fmt.Fprintln(a.err)
 	for _, l := range lines {
@@ -490,6 +550,8 @@ func failureReason(r runner.Result) string {
 	switch {
 	case r.Kind == runner.Interrupted:
 		return "interrupted"
+	case r.Kind == runner.Skipped:
+		return "skipped (--fail-fast)"
 	case r.Kind == runner.Unreachable && r.Reason != "":
 		return "unreachable: " + r.Reason
 	case r.Kind == runner.Unreachable:
@@ -498,6 +560,16 @@ func failureReason(r runner.Result) string {
 		return r.Reason // ended by a signal
 	}
 	return fmt.Sprintf("exited %d", r.Status)
+}
+
+// announceRetry says on stderr, in every output mode, that a Host is about to
+// be tried again: "[web1] retrying (2/3): ssh exited 255".
+func (a *app) announceRetry(r runner.Retry) {
+	why := fmt.Sprintf("ssh exited %d", r.Status)
+	if r.Reason != "" {
+		why = "ssh could not be started: " + r.Reason
+	}
+	fmt.Fprintf(a.err, "%s retrying (%d/%d): %s\n", a.errInk.paint(cyan, "["+r.Label+"]"), r.N, r.Of, why)
 }
 
 // printLine is line mode: each line a Host printed becomes "[label] line" on

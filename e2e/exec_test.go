@@ -57,7 +57,16 @@ type sshScript struct {
 	delay          string
 }
 
-func (e *env) scriptSSH(target string, s sshScript) {
+func (e *env) scriptSSH(target string, s sshScript) { e.scriptSSHSuffix(target, "", s) }
+
+// scriptSSHRun is scriptSSH for the Nth run of target only (1 is the first); it
+// beats the plain script. An exit of 0 is not written, so a run that must
+// succeed after one that did not takes the plain script's (no exit).
+func (e *env) scriptSSHRun(target string, n int, s sshScript) {
+	e.scriptSSHSuffix(target, "."+strconv.Itoa(n), s)
+}
+
+func (e *env) scriptSSHSuffix(target, suffix string, s sshScript) {
 	e.t.Helper()
 	dir := filepath.Join(e.fakeDir(), "script", target)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -71,7 +80,7 @@ func (e *env) scriptSSH(target string, s sshScript) {
 		if content == "" {
 			continue
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name+suffix), []byte(content), 0o644); err != nil {
 			e.t.Fatal(err)
 		}
 	}
@@ -697,4 +706,12 @@ func TestExecMaxJobsBoundsHowManyHostsRunAtOnce(t *testing.T) {
 			t.Errorf("peak in flight = %d, want 50", peak)
 		}
 	})
+}
+
+// sshRunOrder is the target of every run of the fake ssh, in the order the runs
+// started (sshRuns sorts them). Only a run with -m 1 has an order that means
+// anything.
+func (e *env) sshRunOrder() []string {
+	b, _ := os.ReadFile(filepath.Join(e.fakeDir(), "runs.log"))
+	return lines(string(b))
 }

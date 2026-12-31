@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"os/exec"
 	"strings"
 	"sync"
@@ -26,6 +27,29 @@ import (
 //
 // It is a variable so that a test can shorten it.
 var waitDelay = 3 * time.Second
+
+// retrySleep waits d, or until stop is closed, and reports whether the whole
+// wait passed. retryJitter is the factor, 0.5 up to but not including 1.5, that
+// scales each wait so that Hosts that failed together do not retry together.
+//
+// They are variables so that a test can look at the waits without sleeping them.
+var (
+	retrySleep = func(d time.Duration, stop <-chan struct{}) bool {
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			return true
+		case <-stop:
+			return false
+		}
+	}
+	retryJitter = func() float64 { return 0.5 + rand.Float64() }
+)
+
+// maxRetryDelay is the longest base wait before a retry, so that doubling it
+// cannot overflow.
+const maxRetryDelay = 24 * time.Hour
 
 // Job is one process to run. Label names it in output.
 type Job struct {
@@ -102,6 +126,62 @@ type Options struct {
 	// starts, a job still running when it expires is killed and its Result is
 	// TimedOut, with the output it had produced. Zero means no bound.
 	Timeout time.Duration
+	// FailFast stops the starting of jobs once a job has ended Exited,
+	// Unreachable or TimedOut with its retries used up. Jobs already running
+	// finish; the ones that never started have the Result Skipped. A stop still
+	// wins: with Stop closed, such jobs are Interrupted.
+	FailFast bool
+	// Retries is how many more times a job is run after an Attempt that ended
+	// Unreachable because its process exited with UnreachableStatus or could not
+	// be started. Other ends are final: a Succeeded or Exited job, a TimedOut job
+	// (the process may already have done its work), and a job that was never built
+	// (Job.Unreachable). A job keeps its slot while it waits to be run again. Zero
+	// means no retry.
+	Retries int
+	// RetryDelay is the wait before the first retry. It doubles with each retry
+	// and is scaled by a random factor from 0.5 to 1.5. A stop ends the wait.
+	RetryDelay time.Duration
+	// OnRetry is called, before the wait, when a job is about to be run again.
+	// Calls never overlap with each other or with OnLine's.
+	OnRetry func(Retry)
+	// Report, when a value is received on it, makes Run call OnReport once with
+	// where the jobs stand, and go on. A report asked for while OnReport is
+	// running waits for it.
+	Report <-chan struct{}
+	// OnReport is called from a goroutine of Run's own, never at the same time as
+	// itself.
+	OnReport func(Report)
+}
+
+// Report is where the jobs of a run stand at one moment.
+type Report struct {
+	// Pending jobs have not started; Finished jobs have their Result, Failed
+	// counts the Finished ones that did not succeed.
+	Pending, Finished, Failed int
+	// Active is a job that is running, or waiting to be run again, in job order.
+	Active []Active
+}
+
+// Active is one running job in a Report.
+type Active struct {
+	Label string
+	// Attempt is the number of the Attempt now running, from 1.
+	Attempt int
+	// Elapsed is the time since the job's first Attempt started.
+	Elapsed time.Duration
+}
+
+// Retry says that a job is about to be run again.
+type Retry struct {
+	Label string
+	// Job is the position of the job in the jobs given to Run.
+	Job int
+	// N is the number of this retry, from 1, and Of is Options.Retries.
+	N, Of int
+	// Status is the exit status that ended the Attempt before; Reason is why its
+	// process could not be started when it was not.
+	Status int
+	Reason string
 }
 
 // Kind is how a job ended.
@@ -121,6 +201,10 @@ const (
 	// Interrupted is a job that was running when the run was stopped
 	// (Options.Stop), or had not started.
 	Interrupted
+
+	// Skipped is a job that never started because Options.FailFast stopped the
+	// run after another job failed. It is not a failure by itself.
+	Skipped
 )
 
 // Result is how one job ended.
@@ -132,9 +216,65 @@ type Result struct {
 	// Reason says more where the Kind and Status do not: why a process could not
 	// be started or a job was not built, or the signal that ended a process.
 	Reason string
+	// Attempts is how many times the job's process was run: 1, or more when
+	// Options.Retries made another Attempt. It is 0 for a job that was never run.
+	// Stdout and Stderr, and the Kind and Status, are the last Attempt's.
+	Attempts int
 	// Stdout and Stderr are everything the job printed, on each stream; empty
 	// when Options.DiscardOutput is set.
 	Stdout, Stderr []byte
+}
+
+// progress is what a Report is made of: where each job stands. It is written by
+// the job's goroutine and read when a report is asked for.
+type progress struct {
+	mu      sync.Mutex
+	jobs    []Job
+	started []time.Time // zero until the job's first Attempt starts
+	attempt []int
+	done    []bool
+	failed  []bool
+}
+
+func newProgress(jobs []Job) *progress {
+	n := len(jobs)
+	return &progress{jobs: jobs, started: make([]time.Time, n), attempt: make([]int, n), done: make([]bool, n), failed: make([]bool, n)}
+}
+
+func (p *progress) attemptStarted(i, n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.started[i].IsZero() {
+		p.started[i] = time.Now()
+	}
+	p.attempt[i] = n
+}
+
+func (p *progress) ended(i int, k Kind) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.done[i], p.failed[i] = true, k != Succeeded
+}
+
+func (p *progress) report() Report {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var r Report
+	now := time.Now()
+	for i, j := range p.jobs {
+		switch {
+		case p.done[i]:
+			r.Finished++
+			if p.failed[i] {
+				r.Failed++
+			}
+		case p.started[i].IsZero():
+			r.Pending++
+		default:
+			r.Active = append(r.Active, Active{Label: j.Label, Attempt: p.attempt[i], Elapsed: now.Sub(p.started[i])})
+		}
+	}
+	return r
 }
 
 // Run starts the jobs, at most opts.Limit at a time, and returns a Result per
@@ -150,32 +290,86 @@ func Run(jobs []Job, opts Options) []Result {
 		defer mu.Unlock()
 		opts.OnLine(l)
 	}
+	announce := func(r Retry) {
+		if opts.OnRetry == nil {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		opts.OnRetry(r)
+	}
 	var slots chan struct{} // a job holds one while it runs
 	if opts.Limit > 0 {
 		slots = make(chan struct{}, opts.Limit)
 	}
+	prog := newProgress(jobs)
+	if opts.Report != nil && opts.OnReport != nil {
+		quit := make(chan struct{})
+		defer close(quit)
+		go func() {
+			for {
+				select {
+				case <-opts.Report:
+					opts.OnReport(prog.report())
+				case <-quit:
+					return
+				}
+			}
+		}()
+	}
 	var wg sync.WaitGroup
+	// failed is closed by the first job to fail when FailFast is set; it is nil,
+	// and never ready, otherwise.
+	var failed chan struct{}
+	var failOnce sync.Once
+	if opts.FailFast {
+		failed = make(chan struct{})
+	}
 	for i, j := range jobs {
 		if slots != nil {
 			select {
 			case slots <- struct{}{}:
 			case <-opts.Stop:
+			case <-failed:
+			}
+		}
+		// This job and the ones after it never start. A stop comes first.
+		never := func(kind Kind) {
+			// The running jobs are waited for first, and a stop that comes while
+			// they end still wins over the Skipped that FailFast decided on.
+			wg.Wait()
+			if kind == Skipped {
+				select {
+				case <-opts.Stop:
+					kind = Interrupted
+				default:
+				}
+			}
+			for k := i; k < len(jobs); k++ {
+				results[k] = Result{Label: jobs[k].Label, Kind: kind}
 			}
 		}
 		select {
 		case <-opts.Stop:
-			// This job and the ones after it never start.
-			for k := i; k < len(jobs); k++ {
-				results[k] = Result{Label: jobs[k].Label, Kind: Interrupted}
-			}
-			wg.Wait()
+			never(Interrupted)
+			return results
+		default:
+		}
+		select {
+		case <-failed:
+			never(Skipped)
 			return results
 		default:
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = runOne(i, j, opts, emit)
+			results[i] = runWithRetries(i, j, opts, emit, announce, prog)
+			prog.ended(i, results[i].Kind)
+			// Closed before the slot is given up, so the job waiting for it sees it.
+			if k := results[i].Kind; opts.FailFast && (k == Exited || k == Unreachable || k == TimedOut) {
+				failOnce.Do(func() { close(failed) })
+			}
 			if slots != nil {
 				<-slots
 			}
@@ -183,6 +377,30 @@ func Run(jobs []Job, opts Options) []Result {
 	}
 	wg.Wait()
 	return results
+}
+
+// runWithRetries runs the job, and runs it again while Options.Retries allows
+// and the last Attempt could not reach its Host.
+func runWithRetries(i int, j Job, opts Options, emit func(Line), announce func(Retry), prog *progress) Result {
+	for attempt := 1; ; attempt++ {
+		prog.attemptStarted(i, attempt)
+		res := runOne(i, j, opts, emit)
+		res.Attempts = attempt
+		if j.Unreachable != nil {
+			res.Attempts = 0
+		}
+		if res.Kind != Unreachable || j.Unreachable != nil || attempt > opts.Retries {
+			return res
+		}
+		announce(Retry{Label: j.Label, Job: i, N: attempt, Of: opts.Retries, Status: res.Status, Reason: res.Reason})
+		// The doubling is capped so that a long RetryDelay cannot overflow a Duration.
+		wait := min(opts.RetryDelay, maxRetryDelay>>min(attempt-1, 20)) << min(attempt-1, 20)
+		wait = time.Duration(float64(wait) * retryJitter())
+		if !retrySleep(wait, opts.Stop) {
+			res.Kind, res.Reason = Interrupted, ""
+			return res
+		}
+	}
 }
 
 func runOne(i int, j Job, opts Options, emit func(Line)) Result {

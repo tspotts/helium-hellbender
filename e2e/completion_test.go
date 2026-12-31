@@ -193,7 +193,7 @@ func TestCompletionOffersOnlySubcommandsAndFlags(t *testing.T) {
 			{withSettingFlags("--count --host --scope --config"), []string{"hh", "sample", "-"}},
 			{"", []string{"hh", "sample", "--count", ""}},
 			{withSettingFlags("--addr --dry-run --config"), []string{"hh", "connect", "-"}},
-			{withSettingFlags("--addr --anonymous --diff --dry-run --group --join --max-jobs --one-per-line --option --quiet --timeout --trim --config"), []string{"hh", "exec", "-"}},
+			{withSettingFlags("--addr --anonymous --diff --dry-run --fail-fast --group --join --max-jobs --one-per-line --option --quiet --retries --retry-delay --timeout --trim --config"), []string{"hh", "exec", "-"}},
 			{"", []string{"hh", "exec", "web", "-m", "-"}},
 			{"", []string{"hh", "exec", "web", "--max-jobs", "-"}},
 			{"", []string{"hh", "exec", "web", "-o", "-"}},
