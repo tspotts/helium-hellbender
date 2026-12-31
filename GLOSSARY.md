@@ -76,8 +76,12 @@ The words after `--` in an Exec, which ssh runs on each Host. `hh` runs nothing 
 _Avoid_: Command (alone; it collides with the ssh invocation Connect resolves), payload
 
 **Result**:
-One Host's outcome of an Exec: it succeeded, the Remote command exited non-zero, the Host was unreachable (ssh failed, the Host has no Address, or the process exited 255: ssh's own failures and a Remote command's own exit 255 cannot be told apart), it timed out, or it was interrupted. An Exec does not keep the output in the Result: it goes to the output of the mode (line, group) or to the capture of the Joined output.
+One Host's outcome of an Exec: it succeeded, the Remote command exited non-zero, the Host was unreachable (ssh failed, the Host has no Address, or the process exited 255: ssh's own failures and a Remote command's own exit 255 cannot be told apart), it timed out, it was interrupted, or it was Skipped (never started because `--fail-fast` stopped the run after a failure; not a failure by itself). An Exec does not keep the output in the Result: it goes to the output of the mode (line, group) or to the capture of the Joined output.
 _Avoid_: Output, response, status
+
+**Attempt**:
+One start of ssh for one Host in an Exec. A Host has one Attempt, or more with `--retries`, which starts another only when ssh exited 255 or could not be started. `--timeout` is counted for each Attempt, and a timed-out Attempt is never followed by another. The summary and the status report give the Attempt number of a Host that was retried.
+_Avoid_: Try, run (alone)
 
 **Joined output**:
 What `hh exec --join` prints on stdout: a count of the Hosts and of the distinct Results, an index with a row for each group, then the Hosts grouped by identical Results (the kind of Result, the exit status, and the full stdout and stderr, captured apart), the largest group first, each group listing its Hosts once with the Result and what they printed. On a terminal the Hosts of a group are in columns, and otherwise one to a line; `--diff` shows a group's stdout as a diff against the biggest group's. It is for reading in a terminal, like the Long listing. The display of each stream is capped at 8 KiB with a marker, and the cap never changes which Hosts group together. A Host that was unreachable or timed out is never grouped with Hosts that ran.
