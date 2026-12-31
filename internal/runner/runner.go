@@ -122,6 +122,11 @@ type Options struct {
 	// starts, a job still running when it expires is killed and its Result is
 	// TimedOut, with the output it had produced. Zero means no bound.
 	Timeout time.Duration
+	// FailFast stops the starting of jobs once a job has ended Exited,
+	// Unreachable or TimedOut with its retries used up. Jobs already running
+	// finish; the ones that never started have the Result Skipped. A stop still
+	// wins: with Stop closed, such jobs are Interrupted.
+	FailFast bool
 	// Retries is how many more times a job is run after an Attempt that ended
 	// Unreachable because its process exited with UnreachableStatus or could not
 	// be started. Other ends are final: a Succeeded or Exited job, a TimedOut job
@@ -167,6 +172,10 @@ const (
 	// Interrupted is a job that was running when the run was stopped
 	// (Options.Stop), or had not started.
 	Interrupted
+
+	// Skipped is a job that never started because Options.FailFast stopped the
+	// run after another job failed. It is not a failure by itself.
+	Skipped
 )
 
 // Result is how one job ended.
@@ -213,20 +222,37 @@ func Run(jobs []Job, opts Options) []Result {
 		slots = make(chan struct{}, opts.Limit)
 	}
 	var wg sync.WaitGroup
+	// failed is closed by the first job to fail when FailFast is set; it is nil,
+	// and never ready, otherwise.
+	var failed chan struct{}
+	var failOnce sync.Once
+	if opts.FailFast {
+		failed = make(chan struct{})
+	}
 	for i, j := range jobs {
 		if slots != nil {
 			select {
 			case slots <- struct{}{}:
 			case <-opts.Stop:
+			case <-failed:
 			}
+		}
+		// This job and the ones after it never start. A stop comes first.
+		never := func(kind Kind) {
+			for k := i; k < len(jobs); k++ {
+				results[k] = Result{Label: jobs[k].Label, Kind: kind}
+			}
+			wg.Wait()
 		}
 		select {
 		case <-opts.Stop:
-			// This job and the ones after it never start.
-			for k := i; k < len(jobs); k++ {
-				results[k] = Result{Label: jobs[k].Label, Kind: Interrupted}
-			}
-			wg.Wait()
+			never(Interrupted)
+			return results
+		default:
+		}
+		select {
+		case <-failed:
+			never(Skipped)
 			return results
 		default:
 		}
@@ -234,6 +260,10 @@ func Run(jobs []Job, opts Options) []Result {
 		go func() {
 			defer wg.Done()
 			results[i] = runWithRetries(i, j, opts, emit, announce)
+			// Closed before the slot is given up, so the job waiting for it sees it.
+			if k := results[i].Kind; opts.FailFast && (k == Exited || k == Unreachable || k == TimedOut) {
+				failOnce.Do(func() { close(failed) })
+			}
 			if slots != nil {
 				<-slots
 			}

@@ -137,7 +137,12 @@ func (j *joinPresenter) finish(results []runner.Result) {
 	index := map[joinKey]*joinGroup{}
 	j.mu.Lock() // the Hosts have ended, so nothing else writes; this is for the map
 	defer j.mu.Unlock()
+	var skipped []string
 	for i, r := range results {
+		if r.Kind == runner.Skipped { // never started, so it has no Result to group
+			skipped = append(skipped, r.Label)
+			continue
+		}
 		c := j.caps[i]
 		if c == nil { // a Host that never started a process printed nothing
 			c = new([2]capture)
@@ -157,12 +162,13 @@ func (j *joinPresenter) finish(results []runner.Result) {
 	k := j.ink
 	count := func(n int) string { return k.paint(magenta, strconv.Itoa(n)) }
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s, %s distinct %s\n", count(len(results)), plural(len(results), "Host"), count(len(groups)), plural(len(groups), "Result"))
+	ran := len(results) - len(skipped)
+	fmt.Fprintf(&b, "%s %s, %s distinct %s\n", count(ran), plural(ran, "Host"), count(len(groups)), plural(len(groups), "Result"))
 	b.WriteByte('\n')
-	j.writeIndex(&b, groups, len(results))
+	j.writeIndex(&b, groups, ran)
 	for _, g := range groups {
 		b.WriteByte('\n')
-		j.writeHeader(&b, g, len(results))
+		j.writeHeader(&b, g, ran)
 		if !j.writeDiff(&b, g, groups[0]) {
 			writeStream(&b, g.stdout, k, runner.Stdout)
 		}
@@ -170,6 +176,10 @@ func (j *joinPresenter) finish(results []runner.Result) {
 			b.WriteString("  " + k.paint(red, "stderr:") + "\n")
 			writeStream(&b, g.stderr, k, runner.Stderr)
 		}
+	}
+	if len(skipped) > 0 {
+		b.WriteByte('\n')
+		fmt.Fprintf(&b, "%s %s\n", k.paint(magenta, "skipped (--fail-fast, not started):"), strings.Join(skipped, " "))
 	}
 	io.WriteString(j.out, b.String())
 }

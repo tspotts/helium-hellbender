@@ -78,6 +78,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	dryRun, trim, quiet := false, false, false
 	maxJobs := defaultMaxJobs
 	var timeout time.Duration // zero: no bound on a Host's run
+	failFast := false
 	retries := 0
 	retryDelay := defaultRetryDelay
 	for i := 0; i < len(before); i++ {
@@ -86,6 +87,8 @@ func (a *app) execRun(args []string, stop *execStop) int {
 			dryRun = true
 		case "-t", "--trim":
 			trim = true
+		case "--fail-fast":
+			failFast = true
 		case "-q", "--quiet":
 			quiet = true
 		case "-a", "--anonymous":
@@ -333,6 +336,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.
 		UnreachableStatus: sshFailureStatus,
+		FailFast:          failFast,
 		Retries:           retries,
 		RetryDelay:        retryDelay,
 		OnRetry:           a.announceRetry,
@@ -482,7 +486,14 @@ const sshFailureStatus = 255
 func (a *app) summarize(results []runner.Result, reported bool) int {
 	k := a.errInk
 	var failed, lines, retried []string
+	skipped := 0
 	for _, r := range results {
+		if r.Kind == runner.Skipped {
+			// Not a failure, and not on any report: this is where it is said.
+			skipped++
+			lines = append(lines, k.paint(cyan, r.Label)+": "+k.paint(red, failureReason(r)))
+			continue
+		}
 		if r.Kind == runner.Succeeded {
 			if r.Attempts > 1 {
 				retried = append(retried, k.paint(cyan, r.Label)+": succeeded after "+strconv.Itoa(r.Attempts)+" attempts")
@@ -505,13 +516,17 @@ func (a *app) summarize(results []runner.Result, reported bool) int {
 		noun = "Host"
 	}
 	// The count of successes is green only when it is all of them.
-	succeeded := k.paint(green, strconv.Itoa(len(results)-len(failed)))
+	ok := len(results) - len(failed) - skipped
+	succeeded := k.paint(green, strconv.Itoa(ok))
 	if len(failed) > 0 {
-		succeeded = k.paint(red, strconv.Itoa(len(results)-len(failed)))
+		succeeded = k.paint(red, strconv.Itoa(ok))
 	}
 	fmt.Fprintf(a.err, "hh: %s %s, %s succeeded", k.paint(magenta, strconv.Itoa(len(results))), noun, succeeded)
 	if reported && len(failed) > 0 {
 		fmt.Fprintf(a.err, ", %s failed", k.paint(red, strconv.Itoa(len(failed))))
+	}
+	if skipped > 0 {
+		fmt.Fprintf(a.err, ", %s skipped", k.paint(magenta, strconv.Itoa(skipped)))
 	}
 	fmt.Fprintln(a.err)
 	for _, l := range lines {
@@ -528,6 +543,8 @@ func failureReason(r runner.Result) string {
 	switch {
 	case r.Kind == runner.Interrupted:
 		return "interrupted"
+	case r.Kind == runner.Skipped:
+		return "skipped (--fail-fast)"
 	case r.Kind == runner.Unreachable && r.Reason != "":
 		return "unreachable: " + r.Reason
 	case r.Kind == runner.Unreachable:
