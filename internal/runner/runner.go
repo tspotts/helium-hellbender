@@ -335,10 +335,19 @@ func Run(jobs []Job, opts Options) []Result {
 		}
 		// This job and the ones after it never start. A stop comes first.
 		never := func(kind Kind) {
+			// The running jobs are waited for first, and a stop that comes while
+			// they end still wins over the Skipped that FailFast decided on.
+			wg.Wait()
+			if kind == Skipped {
+				select {
+				case <-opts.Stop:
+					kind = Interrupted
+				default:
+				}
+			}
 			for k := i; k < len(jobs); k++ {
 				results[k] = Result{Label: jobs[k].Label, Kind: kind}
 			}
-			wg.Wait()
 		}
 		select {
 		case <-opts.Stop:
