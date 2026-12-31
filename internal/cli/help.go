@@ -264,7 +264,7 @@ OPTIONS:
   --fail-fast                After a Host fails (its retries used up), start
                              no more Hosts. Running Hosts finish; the rest
                              are reported as skipped.
-  --retries <num>            Run ssh again, up to num more times, on a Host
+  --retries <num>            Start ssh again, up to num more times, on a Host
                              where it exited 255 or could not start, defaults
                              to 0. Not for a command that is unsafe to run
                              twice: a Remote command can exit 255 too.

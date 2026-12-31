@@ -47,6 +47,10 @@ var (
 	retryJitter = func() float64 { return 0.5 + rand.Float64() }
 )
 
+// maxRetryDelay is the longest base wait before a retry, so that doubling it
+// cannot overflow.
+const maxRetryDelay = 24 * time.Hour
+
 // Job is one process to run. Label names it in output.
 type Job struct {
 	Label string
@@ -380,7 +384,9 @@ func runWithRetries(i int, j Job, opts Options, emit func(Line), announce func(R
 			return res
 		}
 		announce(Retry{Label: j.Label, Job: i, N: attempt, Of: opts.Retries, Status: res.Status, Reason: res.Reason})
-		wait := time.Duration(float64(opts.RetryDelay<<min(attempt-1, 20)) * retryJitter())
+		// The doubling is capped so that a long RetryDelay cannot overflow a Duration.
+		wait := min(opts.RetryDelay, maxRetryDelay>>min(attempt-1, 20)) << min(attempt-1, 20)
+		wait = time.Duration(float64(wait) * retryJitter())
 		if !retrySleep(wait, opts.Stop) {
 			res.Kind, res.Reason = Interrupted, ""
 			return res

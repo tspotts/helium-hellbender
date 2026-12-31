@@ -186,7 +186,7 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 | `-q`, `--quiet` | Run ssh in quiet mode (`ssh -q`): no `Warning: Permanently added ... to the list of known hosts.` lines. It hides ssh's error text too. See [ssh options](#ssh-options). |
 | `-o key=val`, `--option key=val` | An ssh option, passed as `-o key=val`. Repeatable. See [ssh options](#ssh-options). |
 | `--timeout DUR` | End a Host that is still running `DUR` after its ssh started (`30s`, `2m`). Off unless given. |
-| `--retries N` | Run ssh again, up to `N` more times, on a Host where it exited 255 or could not be started. Default 0. See [Retries](#retries). |
+| `--retries N` | Start ssh again, up to `N` more times, on a Host where it exited 255 or could not be started. Default 0. See [Retries](#retries). |
 | `--retry-delay DUR` | The wait before the first retry (`500ms`, `2s`). It doubles with each retry and is scaled randomly by 0.5 to 1.5. Default `2s`. |
 | `--fail-fast` | After a Host fails, start no more Hosts. See [Stopping at the first failure](#stopping-at-the-first-failure). |
 | `--dry-run` | Print the ssh line for each Host and run nothing. See [Previewing](#previewing). |
