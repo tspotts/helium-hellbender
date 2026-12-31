@@ -140,6 +140,31 @@ type Options struct {
 	// OnRetry is called, before the wait, when a job is about to be run again.
 	// Calls never overlap with each other or with OnLine's.
 	OnRetry func(Retry)
+	// Report, when a value is received on it, makes Run call OnReport once with
+	// where the jobs stand, and go on. A report asked for while OnReport is
+	// running waits for it.
+	Report <-chan struct{}
+	// OnReport is called from a goroutine of Run's own, never at the same time as
+	// itself.
+	OnReport func(Report)
+}
+
+// Report is where the jobs of a run stand at one moment.
+type Report struct {
+	// Pending jobs have not started; Finished jobs have their Result, Failed
+	// counts the Finished ones that did not succeed.
+	Pending, Finished, Failed int
+	// Active is a job that is running, or waiting to be run again, in job order.
+	Active []Active
+}
+
+// Active is one running job in a Report.
+type Active struct {
+	Label string
+	// Attempt is the number of the Attempt now running, from 1.
+	Attempt int
+	// Elapsed is the time since the job's first Attempt started.
+	Elapsed time.Duration
 }
 
 // Retry says that a job is about to be run again.
@@ -196,6 +221,58 @@ type Result struct {
 	Stdout, Stderr []byte
 }
 
+// progress is what a Report is made of: where each job stands. It is written by
+// the job's goroutine and read when a report is asked for.
+type progress struct {
+	mu      sync.Mutex
+	jobs    []Job
+	started []time.Time // zero until the job's first Attempt starts
+	attempt []int
+	done    []bool
+	failed  []bool
+}
+
+func newProgress(jobs []Job) *progress {
+	n := len(jobs)
+	return &progress{jobs: jobs, started: make([]time.Time, n), attempt: make([]int, n), done: make([]bool, n), failed: make([]bool, n)}
+}
+
+func (p *progress) attemptStarted(i, n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.started[i].IsZero() {
+		p.started[i] = time.Now()
+	}
+	p.attempt[i] = n
+}
+
+func (p *progress) ended(i int, k Kind) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.done[i], p.failed[i] = true, k != Succeeded
+}
+
+func (p *progress) report() Report {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var r Report
+	now := time.Now()
+	for i, j := range p.jobs {
+		switch {
+		case p.done[i]:
+			r.Finished++
+			if p.failed[i] {
+				r.Failed++
+			}
+		case p.started[i].IsZero():
+			r.Pending++
+		default:
+			r.Active = append(r.Active, Active{Label: j.Label, Attempt: p.attempt[i], Elapsed: now.Sub(p.started[i])})
+		}
+	}
+	return r
+}
+
 // Run starts the jobs, at most opts.Limit at a time, and returns a Result per
 // job, in job order, once all have ended. A process's stdin is the null device.
 func Run(jobs []Job, opts Options) []Result {
@@ -220,6 +297,21 @@ func Run(jobs []Job, opts Options) []Result {
 	var slots chan struct{} // a job holds one while it runs
 	if opts.Limit > 0 {
 		slots = make(chan struct{}, opts.Limit)
+	}
+	prog := newProgress(jobs)
+	if opts.Report != nil && opts.OnReport != nil {
+		quit := make(chan struct{})
+		defer close(quit)
+		go func() {
+			for {
+				select {
+				case <-opts.Report:
+					opts.OnReport(prog.report())
+				case <-quit:
+					return
+				}
+			}
+		}()
 	}
 	var wg sync.WaitGroup
 	// failed is closed by the first job to fail when FailFast is set; it is nil,
@@ -259,7 +351,8 @@ func Run(jobs []Job, opts Options) []Result {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = runWithRetries(i, j, opts, emit, announce)
+			results[i] = runWithRetries(i, j, opts, emit, announce, prog)
+			prog.ended(i, results[i].Kind)
 			// Closed before the slot is given up, so the job waiting for it sees it.
 			if k := results[i].Kind; opts.FailFast && (k == Exited || k == Unreachable || k == TimedOut) {
 				failOnce.Do(func() { close(failed) })
@@ -275,8 +368,9 @@ func Run(jobs []Job, opts Options) []Result {
 
 // runWithRetries runs the job, and runs it again while Options.Retries allows
 // and the last Attempt could not reach its Host.
-func runWithRetries(i int, j Job, opts Options, emit func(Line), announce func(Retry)) Result {
+func runWithRetries(i int, j Job, opts Options, emit func(Line), announce func(Retry), prog *progress) Result {
 	for attempt := 1; ; attempt++ {
+		prog.attemptStarted(i, attempt)
 		res := runOne(i, j, opts, emit)
 		res.Attempts = attempt
 		if j.Unreachable != nil {

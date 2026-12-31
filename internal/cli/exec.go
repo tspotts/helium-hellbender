@@ -336,6 +336,8 @@ func (a *app) execRun(args []string, stop *execStop) int {
 		// ssh exits 255 for its own failures, and a Remote command can exit 255
 		// too; the two cannot be told apart, so 255 is unreachable.
 		UnreachableStatus: sshFailureStatus,
+		Report:            stop.report,
+		OnReport:          a.printStatus,
 		FailFast:          failFast,
 		Retries:           retries,
 		RetryDelay:        retryDelay,
@@ -343,6 +345,11 @@ func (a *app) execRun(args []string, stop *execStop) int {
 		Stop:              stop.stop,
 		KillAfter:         execKillAfter(),
 		Kill:              stop.kill,
+	}
+	// A request that came before the run began is about nothing yet.
+	select {
+	case <-stop.report:
+	default:
 	}
 	p := a.presenter(mode, output)
 	p.attach(&ropts)

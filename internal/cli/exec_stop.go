@@ -26,10 +26,13 @@ type execStop struct {
 	// stream a write to failed. Both can be set: Ctrl-C in a pipeline ends the reader too.
 	signaled atomic.Bool
 	gone     atomic.Pointer[string]
+	// report receives a value for each status signal (SIGUSR1, SIGINFO); a
+	// request that comes while one is waiting is the same request.
+	report chan struct{}
 }
 
 func newExecStop() *execStop {
-	return &execStop{stop: make(chan struct{}), kill: make(chan struct{})}
+	return &execStop{stop: make(chan struct{}), kill: make(chan struct{}), report: make(chan struct{}, 1)}
 }
 
 // requestStop ends the run, and reports whether it was the first to ask.
@@ -56,6 +59,9 @@ func (s *execStop) watchSignals() (release func()) {
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	pipe := make(chan os.Signal, 1) // never read: the failed write is what stops the run
 	signal.Notify(pipe, syscall.SIGPIPE)
+	// SIGUSR1 would end hh if nothing handled it, so it is handled from the start.
+	status := make(chan os.Signal, 1)
+	signal.Notify(status, statusSignals...)
 	done := make(chan struct{})
 	go func() {
 		// The second signal kills, whoever stopped the run first: a closed stdout
@@ -63,6 +69,11 @@ func (s *execStop) watchSignals() (release func()) {
 		received := 0
 		for {
 			select {
+			case <-status:
+				select {
+				case s.report <- struct{}{}:
+				default:
+				}
 			case <-sigs:
 				s.signaled.Store(true)
 				s.requestStop()
@@ -77,6 +88,7 @@ func (s *execStop) watchSignals() (release func()) {
 	return func() {
 		signal.Stop(sigs)
 		signal.Stop(pipe)
+		signal.Stop(status)
 		close(done)
 	}
 }
