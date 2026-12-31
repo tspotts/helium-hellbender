@@ -99,15 +99,17 @@ func (j *joinPresenter) attach(o *runner.Options) { o.Tee = j.tee }
 // tee is the runner's Options.Tee. The runner calls it from a goroutine per
 // Host; the capture it returns is written by one goroutine only. Hosts are told
 // apart by position, not by label: two Hosts can have one name.
+//
+// The runner calls it for the stdout and then the stderr of every Attempt, so
+// the stdout call starts the Host's captures afresh: the Joined output keeps only
+// the last Attempt's output (ADR 0020).
 func (j *joinPresenter) tee(job int, s runner.Stream) io.Writer {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	c := j.caps[job]
-	if c == nil {
-		c = new([2]capture)
-		j.caps[job] = c
+	if s == runner.Stdout || j.caps[job] == nil {
+		j.caps[job] = new([2]capture)
 	}
-	return &c[s]
+	return &j.caps[job][s]
 }
 
 // joinKey is what makes two Results the same.

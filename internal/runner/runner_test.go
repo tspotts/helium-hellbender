@@ -145,7 +145,7 @@ func TestRetryDelayDoublesWithEachRetry(t *testing.T) {
 	if got.Kind != Unreachable || got.Attempts != 4 {
 		t.Errorf("kind %d after %d attempts, want Unreachable after 4", got.Kind, got.Attempts)
 	}
-	if len(retries) != 3 || retries[1] != (Retry{Job: 0, Label: "a", N: 2, Of: 3, Reason: "ssh exited 255"}) {
+	if len(retries) != 3 || retries[1] != (Retry{Job: 0, Label: "a", N: 2, Of: 3, Status: 255}) {
 		t.Errorf("retries = %+v", retries)
 	}
 }
@@ -161,7 +161,7 @@ func TestOnlyAFailureToRunIsRetried(t *testing.T) {
 		{Label: "exit1", Argv: []string{"sh", "-c", "exit 1"}},
 		{Label: "ok", Argv: []string{"true"}},
 	}, Options{UnreachableStatus: 255, Retries: 2, RetryDelay: time.Millisecond})
-	for i, want := range []int{3, 1, 1, 1} {
+	for i, want := range []int{3, 0, 1, 1} {
 		if results[i].Attempts != want {
 			t.Errorf("%s: %d attempts, want %d", results[i].Label, results[i].Attempts, want)
 		}
