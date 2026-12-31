@@ -2,6 +2,7 @@ package runner
 
 import (
 	"errors"
+	"os"
 	"runtime"
 	"slices"
 	"strconv"
@@ -206,5 +207,48 @@ func TestStopBeatsFailFast(t *testing.T) {
 		if r.Kind != Interrupted {
 			t.Errorf("%s: kind %d, want Interrupted", r.Label, r.Kind)
 		}
+	}
+}
+
+// A value sent on Options.Report makes the runner call OnReport with where the
+// jobs stand, and the run is not disturbed. Two jobs wait on a file the test
+// creates, so the snapshot is of a known state: one running, one pending (Limit
+// 1), none finished.
+func TestReportSaysWhereTheJobsStand(t *testing.T) {
+	gate := t.TempDir() + "/gate"
+	slow := Job{Label: "slow", Argv: []string{"sh", "-c", "while [ ! -e " + gate + " ]; do sleep 0.05; done"}}
+	report := make(chan struct{}, 1)
+	got := make(chan Report, 1)
+	done := make(chan []Result)
+	go func() {
+		done <- Run([]Job{slow, printer("later", 1)}, Options{Limit: 1, Report: report, OnReport: func(r Report) { got <- r }})
+	}()
+	var r Report
+	for deadline := time.Now().Add(20 * time.Second); ; {
+		select {
+		case report <- struct{}{}:
+		default:
+		}
+		select {
+		case r = <-got:
+		case <-time.After(50 * time.Millisecond):
+			if time.Now().After(deadline) {
+				t.Fatal("no report")
+			}
+			continue
+		}
+		if len(r.Active) == 1 { // the job has started
+			break
+		}
+	}
+	if err := os.WriteFile(gate, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	results := <-done
+	if r.Pending != 1 || r.Finished != 0 || r.Failed != 0 || r.Active[0].Label != "slow" || r.Active[0].Attempt != 1 {
+		t.Errorf("report = %+v", r)
+	}
+	if results[0].Kind != Succeeded || results[1].Kind != Succeeded {
+		t.Errorf("the run was disturbed: %+v", results)
 	}
 }
