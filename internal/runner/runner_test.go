@@ -1,7 +1,9 @@
 package runner
 
 import (
+	"errors"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -119,6 +121,58 @@ func TestTimedOutReasonShortensTheDuration(t *testing.T) {
 	} {
 		if got := shortDuration(d); got != want {
 			t.Errorf("shortDuration(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
+// A job whose process exits with Options.UnreachableStatus is run again, up to
+// Options.Retries more times, and each wait is double the one before, scaled by
+// the jitter (here fixed at 1). The wait is not slept for real: the test
+// replaces the sleeping and reads what was asked for.
+func TestRetryDelayDoublesWithEachRetry(t *testing.T) {
+	var waits []time.Duration
+	defer func(s func(time.Duration, <-chan struct{}) bool, j func() float64) { retrySleep, retryJitter = s, j }(retrySleep, retryJitter)
+	retrySleep = func(d time.Duration, _ <-chan struct{}) bool { waits = append(waits, d); return true }
+	retryJitter = func() float64 { return 1 }
+
+	var retries []Retry
+	job := Job{Label: "a", Argv: []string{"sh", "-c", "exit 255"}}
+	got := Run([]Job{job}, Options{UnreachableStatus: 255, Retries: 3, RetryDelay: 100 * time.Millisecond, OnRetry: func(r Retry) { retries = append(retries, r) }})[0]
+
+	if want := []time.Duration{100 * time.Millisecond, 200 * time.Millisecond, 400 * time.Millisecond}; !slices.Equal(waits, want) {
+		t.Errorf("waits = %v, want %v", waits, want)
+	}
+	if got.Kind != Unreachable || got.Attempts != 4 {
+		t.Errorf("kind %d after %d attempts, want Unreachable after 4", got.Kind, got.Attempts)
+	}
+	if len(retries) != 3 || retries[1] != (Retry{Job: 0, Label: "a", N: 2, Of: 3, Reason: "ssh exited 255"}) {
+		t.Errorf("retries = %+v", retries)
+	}
+}
+
+// A process that cannot be started is retried too; a job that was never built
+// (no Address) and a process that exited with another status are not.
+func TestOnlyAFailureToRunIsRetried(t *testing.T) {
+	defer func(s func(time.Duration, <-chan struct{}) bool) { retrySleep = s }(retrySleep)
+	retrySleep = func(time.Duration, <-chan struct{}) bool { return true }
+	results := Run([]Job{
+		{Label: "missing", Argv: []string{"/nonexistent/program"}},
+		{Label: "unbuilt", Unreachable: errors.New("no Address")},
+		{Label: "exit1", Argv: []string{"sh", "-c", "exit 1"}},
+		{Label: "ok", Argv: []string{"true"}},
+	}, Options{UnreachableStatus: 255, Retries: 2, RetryDelay: time.Millisecond})
+	for i, want := range []int{3, 1, 1, 1} {
+		if results[i].Attempts != want {
+			t.Errorf("%s: %d attempts, want %d", results[i].Label, results[i].Attempts, want)
+		}
+	}
+}
+
+// The jitter scales a wait by 0.5 to 1.5.
+func TestRetryJitterStaysBetweenHalfAndOneAndAHalf(t *testing.T) {
+	for range 1000 {
+		if j := retryJitter(); j < 0.5 || j >= 1.5 {
+			t.Fatalf("jitter %v is outside [0.5, 1.5)", j)
 		}
 	}
 }

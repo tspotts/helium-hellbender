@@ -47,6 +47,9 @@ func (e *env) putFakeSSHBehind(binDir string) (base string) {
 // until N runs are in flight at once, so a test can make the peak reach a limit
 // without relying on how long anything takes.
 //
+// A script file with ".N" added is for the Nth run of that target only (see
+// scriptSSHRun).
+//
 // Two more files in a target's script directory make a run outlive its output:
 // /hang is a number of seconds the run sleeps after printing (it writes its pid
 // to fake/pids/<target> and becomes the sleep, so killing that pid ends it and
@@ -92,6 +95,11 @@ if [ -d "$d" ]; then
   s="$d/script/$t"
   printf '%s\n' "$@" > "$d/argv/$t"
   echo "$t" >> "$d/runs.log"
+  # The run's number for this target (1 for the first). A file in the script
+  # directory with ".N" added (stdout.2, exit.2) is what run N does, in place of
+  # the plain file, so a test can script a Host that fails once and then works.
+  n=$(grep -Fxc "$t" "$d/runs.log")
+  sf() { if [ -f "$s/$1.$n" ]; then echo "$s/$1.$n"; else echo "$s/$1"; fi; }
   : > "$d/inflight/$$"
   trap 'rm -f "$d/inflight/$$"' EXIT
   count() { ls "$d/inflight" | wc -l | tr -d ' '; }
@@ -113,15 +121,15 @@ if [ -d "$d" ]; then
     sleep "$(cat "$s/holdpipe")" &
     echo $! > "$d/pids/$t.bg"
   fi
-  if [ -f "$s/stdout" ]; then cat "$s/stdout"; fi
-  if [ -f "$s/stderr" ]; then cat "$s/stderr" >&2; fi
+  if [ -f "$(sf stdout)" ]; then cat "$(sf stdout)"; fi
+  if [ -f "$(sf stderr)" ]; then cat "$(sf stderr)" >&2; fi
   if [ -f "$s/hang" ]; then
     mkdir -p "$d/pids"
     echo $$ > "$d/pids/$t"
     rm -f "$d/inflight/$$"
     exec sleep "$(cat "$s/hang")"
   fi
-  if [ -f "$s/exit" ]; then exit "$(cat "$s/exit")"; fi
+  if [ -f "$(sf exit)" ]; then exit "$(cat "$(sf exit)")"; fi
 fi
 exit ${FAKE_SSH_EXIT:-0}
 `
