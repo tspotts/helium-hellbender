@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -250,5 +251,35 @@ func TestReportSaysWhereTheJobsStand(t *testing.T) {
 	}
 	if results[0].Kind != Succeeded || results[1].Kind != Succeeded {
 		t.Errorf("the run was disturbed: %+v", results)
+	}
+}
+
+// A stop that comes while a running job is still being waited for, after
+// FailFast has decided the unstarted jobs are skipped, makes them Interrupted:
+// a signal wins. With two slots, "a" fails at once, "b" runs until stopped and
+// "c" is waiting for a slot when "a" ends. The test stops the run once "a" has
+// printed and its failure has had time to be seen.
+func TestStopAfterFailFastDecidedStillMakesUnstartedJobsInterrupted(t *testing.T) {
+	gate := t.TempDir() + "/gate"
+	a := Job{Label: "a", Argv: []string{"sh", "-c", "echo failing; exit 1"}}
+	b := Job{Label: "b", Argv: []string{"sh", "-c", "while [ ! -e " + gate + " ]; do sleep 0.05; done"}}
+	stop := make(chan struct{})
+	failed := make(chan struct{})
+	var once sync.Once
+	done := make(chan []Result)
+	go func() {
+		done <- Run([]Job{a, b, printer("c", 1)}, Options{
+			Limit: 2, FailFast: true, Stop: stop, KillAfter: time.Second,
+			OnLine: func(Line) { once.Do(func() { close(failed) }) },
+		})
+	}()
+	<-failed
+	time.Sleep(300 * time.Millisecond) // the failure is seen, and "c" is skipped for now
+	close(stop)
+	results := <-done
+	for i, want := range []Kind{Exited, Interrupted, Interrupted} {
+		if results[i].Kind != want {
+			t.Errorf("%s: kind %d, want %d", results[i].Label, results[i].Kind, want)
+		}
 	}
 }
