@@ -234,6 +234,10 @@ EXAMPLES:
 
       hh exec -m 1 --timeout 2m admin@web -- uptime
 
+    Restart a service one Host at a time, stopping at the first failure.
+
+      hh exec -m 1 --fail-fast web -- sudo systemctl restart nginx
+
     Print the ssh line for each Host that matches, and run nothing.
 
       hh exec --dry-run web -- uptime
@@ -257,6 +261,15 @@ OPTIONS:
   --config <file>            Config file, defaults to {~/.config/hh/config.toml}
                              (or {$HH_CONFIG}).
   --dry-run                  Print each ssh line and run nothing.
+  --fail-fast                After a Host fails (its retries used up), start
+                             no more Hosts. Running Hosts finish; the rest
+                             are reported as skipped.
+  --retries <num>            Run ssh again, up to num more times, on a Host
+                             where it exited 255 or could not start, defaults
+                             to 0. Not for a command that is unsafe to run
+                             twice: a Remote command can exit 255 too.
+  --retry-delay <dur>        Wait before the first retry, doubling for each
+                             one (with some jitter), defaults to 2s.
   --timeout <dur>            End a Host still running after dur (30s, 2m),
                              defaults to off.
 
@@ -285,6 +298,8 @@ EXIT CODES:
 
 MORE:
     The Setting options of {hh --help} work here too.
+    Send {SIGUSR1} (on macOS also {Ctrl-T}) for a status report on stderr; the
+    run goes on.
     Documentation:
       ` + buildinfo.Repo + `/blob/main/docs/usage.md#exec
 `

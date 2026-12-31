@@ -307,6 +307,7 @@ func TestExecHelpListsEveryOption(t *testing.T) {
 		"-a, --anonymous", "-g, --group", "-j, --join", "-m, --max-jobs <num>",
 		"-t, --trim", "-o, --option <key=val>", "-q, --quiet",
 		"--addr <", "-d, --diff", "--dry-run", "-1, --one-per-line", "--timeout <dur>",
+		"--fail-fast", "--retries <num>", "--retry-delay <dur>", "SIGUSR1",
 	} {
 		contains(t, page, want)
 	}

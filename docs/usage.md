@@ -186,6 +186,9 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 | `-q`, `--quiet` | Run ssh in quiet mode (`ssh -q`): no `Warning: Permanently added ... to the list of known hosts.` lines. It hides ssh's error text too. See [ssh options](#ssh-options). |
 | `-o key=val`, `--option key=val` | An ssh option, passed as `-o key=val`. Repeatable. See [ssh options](#ssh-options). |
 | `--timeout DUR` | End a Host that is still running `DUR` after its ssh started (`30s`, `2m`). Off unless given. |
+| `--retries N` | Run ssh again, up to `N` more times, on a Host where it exited 255 or could not be started. Default 0. See [Retries](#retries). |
+| `--retry-delay DUR` | The wait before the first retry (`500ms`, `2s`). It doubles with each retry and is scaled randomly by 0.5 to 1.5. Default `2s`. |
+| `--fail-fast` | After a Host fails, start no more Hosts. See [Stopping at the first failure](#stopping-at-the-first-failure). |
 | `--dry-run` | Print the ssh line for each Host and run nothing. See [Previewing](#previewing). |
 | `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. A literal address is for one Host: with a Query that matches several it is a usage error, because every Host would be reached at the one address. The value is never empty and never starts with `-` (an unset `$ADDR` or the next flag would be taken for it): that is a usage error too, as it is for `-o`. |
 | `--config FILE` | Use another config file. |
@@ -411,6 +414,34 @@ web-04: exited 3
 
 `--timeout DUR` is measured for each Host from when its ssh starts, not from when the run starts. A Host that is still running then is killed and has the Result `timed out`, with the output it had printed. A local process that holds a finished ssh's output open (a `ProxyCommand`, a `ControlPersist` master) is let go once that output has had nothing to read for about 3 seconds after ssh ends. A reader that is slow to take `hh`'s own output (a pager) is never let go: `hh` waits for it, nothing is dropped, and meanwhile each Host's ssh blocks writing. A remote background job that keeps the session's output open keeps ssh running, and so keeps that Host's slot until `--timeout`: redirect its output (see [Troubleshooting](troubleshooting.md#hh-exec)).
 
+### Retries
+
+`--retries N` runs ssh again on a Host when it exited 255 or could not be started, up to `N` more times. Nothing else is retried: a Remote command that exits with another status ran, and so did one that timed out, so a timeout is final. The wait before a retry starts at `--retry-delay` (default `2s`), doubles with each retry and is scaled randomly by 0.5 to 1.5, so Hosts that failed together do not retry together. A retrying Host keeps its slot, so with `-m 1` no other Host starts between its Attempts. `--timeout` counts each Attempt from when its ssh starts.
+
+Every output mode announces a retry on stderr: `[web-01] retrying (2/3): ssh exited 255`. Line and group modes keep what the earlier Attempts printed; `--join` keeps only the last Attempt's output. The summary gives the Attempt count of a Host that was retried: `web-01: unreachable (3 attempts)`, or `web-01: succeeded after 2 attempts`.
+
+> **Warning.** ssh exits 255 for its own failures, but a Remote command can exit 255 too, and the two cannot be told apart. A Host whose command ran and exited 255 is run again. Do not use `--retries` with a command that is unsafe to run twice (a restart, a migration, an append to a file).
+
+### Stopping at the first failure
+
+`--fail-fast` starts no further Host once a Host has failed (a timeout counts, and with `--retries` the Host has used up its retries first). Hosts already running finish. Hosts that were never started are `skipped`: they are listed in the summary and, with `-j`, after the groups, and never join a group. A skipped Host is not a failure by itself, so the exit code is 6 because of the Host that failed. Ctrl-C comes first: it exits 130 and the Hosts it stops are `interrupted`, not skipped. `--dry-run` ignores the flag.
+
+```sh
+hh exec -m 1 --fail-fast web -- sudo systemctl restart nginx   # a rolling restart that stops at the first failure
+```
+
+### Status report
+
+Send `SIGUSR1` to a running `hh exec` (`kill -USR1 <pid>`), or press Ctrl-T in a terminal on macOS (SIGINFO), and it prints a report on stderr and carries on: how many Hosts are pending, running, finished and failed, then a line for each running Host with its Attempt number and how long it has run.
+
+```
+hh: status: 12 pending, 50 running, 38 finished (1 failed)
+  web-01.example.internal: attempt 1, 4.2s
+  ...
+```
+
+It works in every output mode and is most useful with `-j`, which prints nothing until every Host has ended. There is no flag. Colour follows stderr, as for the summary.
+
 ### Interrupting
 
 Ctrl-C (and SIGTERM or SIGHUP) stops the run cleanly. `hh` starts no more Hosts, sends SIGTERM to each running ssh's process group and, if one is still running after about 3 seconds, SIGKILL; it waits for them, so nothing is left running on your machine. It then prints what finished, lists every Host that did not as `interrupted` and exits 130. A signal while `hh` is still looking up the Hosts (`ssh -G`, see `probe_ssh_config`) stops those lookups, and what they started, and runs nothing; so does one during `--dry-run`. A signal that comes after every ssh has exited, while `hh` is still reading what a process they started (a ProxyCommand, a background job) prints, signals that process's group too, and the exit is 130 whenever a signal came during the run. In Joined output, the report is still printed, with an `interrupted` group. Another signal while it waits kills the children at once, and also gives up, after half a second, on output that a reader has stopped taking, so `hh` can exit; a run whose output was given up on this way exits 130 even though every Host finished. A process in an ssh group that ignores SIGTERM is waited for, and killed, after its ssh has exited.
@@ -523,5 +554,5 @@ See [ui.md](ui.md) for the layout.
 | 3 | No match |
 | 4 | Several matches and no terminal to choose on |
 | 5 | `hh sync` finished but a Scope failed |
-| 6 | `hh exec` ran, but at least one Host did not succeed: its Remote command exited with a status other than 0 or 255, it timed out (`--timeout`), or it was unreachable (the Host has no Address, or the process exited 255; ssh uses 255 for its own failures, and a Remote command that exits 255 cannot be told from that, so it is reported as unreachable too). `hh exec --dry-run` exits 6 too when a Host has no Address |
+| 6 | `hh exec` ran, but at least one Host did not succeed (a Host skipped by `--fail-fast` is not a failure, but a Host failed before it): its Remote command exited with a status other than 0 or 255, it timed out (`--timeout`), or it was unreachable (the Host has no Address, or the process exited 255; ssh uses 255 for its own failures, and a Remote command that exits 255 cannot be told from that, so it is reported as unreachable too). `hh exec --dry-run` exits 6 too when a Host has no Address |
 | 130 | Interrupted: while waiting for another sync, or by Ctrl-C during `hh exec` |
