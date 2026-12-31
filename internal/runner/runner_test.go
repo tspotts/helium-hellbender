@@ -176,3 +176,35 @@ func TestRetryJitterStaysBetweenHalfAndOneAndAHalf(t *testing.T) {
 		}
 	}
 }
+
+// With Options.FailFast, a job that fails (here, exits 1) ends the starting of
+// jobs: with one slot the rest are Skipped, which is not Interrupted. Without a
+// failure every job runs.
+func TestFailFastSkipsTheJobsAfterAFailure(t *testing.T) {
+	jobs := []Job{printer("a", 1), {Label: "b", Argv: []string{"sh", "-c", "exit 1"}}, printer("c", 1), printer("d", 1)}
+	got := Run(jobs, Options{Limit: 1, FailFast: true})
+	for i, want := range []Kind{Succeeded, Exited, Skipped, Skipped} {
+		if got[i].Kind != want {
+			t.Errorf("%s: kind %d, want %d", got[i].Label, got[i].Kind, want)
+		}
+	}
+	if got[2].Attempts != 0 {
+		t.Errorf("a Skipped job has %d attempts", got[2].Attempts)
+	}
+	for _, r := range Run([]Job{printer("a", 1), printer("b", 1)}, Options{Limit: 1, FailFast: true}) {
+		if r.Kind != Succeeded {
+			t.Errorf("%s: kind %d without a failure", r.Label, r.Kind)
+		}
+	}
+}
+
+// A stop beats FailFast: the jobs that never started are Interrupted.
+func TestStopBeatsFailFast(t *testing.T) {
+	stop := make(chan struct{})
+	close(stop)
+	for _, r := range Run([]Job{printer("a", 1), printer("b", 1)}, Options{Limit: 1, FailFast: true, Stop: stop}) {
+		if r.Kind != Interrupted {
+			t.Errorf("%s: kind %d, want Interrupted", r.Label, r.Kind)
+		}
+	}
+}
