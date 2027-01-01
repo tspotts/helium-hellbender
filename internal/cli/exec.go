@@ -266,6 +266,9 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	}
 	if a.cfg.Settings.ProbeSSHConfig {
 		opts.Probe = func(argv []string) ([]byte, error) { return probeSSHUntil(stop.stop, argv) }
+		// Every Host of the run has the same user@ and -o options, so the probe
+		// of an unmatched name is the same for all of them: run it once.
+		opts.Baseline = connect.NewBaseline()
 	}
 	// A job's label is the only name shown for its Host, so -t trims it here and
 	// every presenter and the summary follow. The Host's own name is what Resolve

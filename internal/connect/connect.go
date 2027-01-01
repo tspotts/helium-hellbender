@@ -91,7 +91,7 @@ func Resolve(h model.Host, o Options) (Command, error) {
 	if o.Probe != nil && (o.Addr == "" || o.Addr == model.KindName) {
 		names := append([]string{h.Name}, h.Aliases...)
 		for _, n := range names {
-			m, err := probeSSHConfig(o.Probe, n, o.QueryUser, o.Passthrough)
+			m, err := probeSSHConfig(o.Probe, o.Baseline, n, o.QueryUser, o.Passthrough)
 			if err != nil {
 				return c, err
 			}

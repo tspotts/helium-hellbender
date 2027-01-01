@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -102,20 +103,15 @@ func probeArgv(target, queryUser string, passthrough []string) []string {
 }
 
 // probeSSHConfig diffs `ssh -G name` against `ssh -G <random unmatched name>`.
-func probeSSHConfig(probe ProbeFunc, name, queryUser string, passthrough []string) (sshConfigMatch, error) {
-	var rnd [6]byte
-	if _, err := rand.Read(rnd[:]); err != nil {
-		return sshConfigMatch{}, err
-	}
-	other := "hhprobe" + hex.EncodeToString(rnd[:])
-
+// The unmatched half comes from base, which a run shares between its Hosts.
+func probeSSHConfig(probe ProbeFunc, base *Baseline, name, queryUser string, passthrough []string) (sshConfigMatch, error) {
 	named, err := probe(probeArgv(name, queryUser, passthrough))
 	if err != nil {
 		return sshConfigMatch{}, fmt.Errorf("ssh config probe for %s: %w", name, err)
 	}
-	unmatched, err := probe(probeArgv(other, queryUser, passthrough))
+	other, unmatched, err := base.probe(probe, queryUser, passthrough)
 	if err != nil {
-		return sshConfigMatch{}, fmt.Errorf("ssh config probe: %w", err)
+		return sshConfigMatch{}, err
 	}
 
 	// ssh -G expands %h in many values (ControlPath, IdentityFile), so a Host *
@@ -230,8 +226,51 @@ func diffKeys(a, b map[string][]string, nameA, nameB string) []string {
 
 // Baseline shares the probe of an unmatched name across the Hosts of one run.
 // That probe depends only on the user@ and the passthrough, which are the same
-// for every Host of a run, so one ssh -G answers for all of them.
-type Baseline struct{}
+// for every Host of a run, so one ssh -G answers for all of them. Safe for
+// concurrent use. A nil *Baseline shares nothing.
+type Baseline struct {
+	mu      sync.Mutex
+	entries map[string]*baselineEntry
+}
+
+type baselineEntry struct {
+	once sync.Once
+	name string // the unmatched name that was probed
+	out  []byte
+	err  error
+}
 
 // NewBaseline returns an empty Baseline for one run.
-func NewBaseline() *Baseline { return &Baseline{} }
+func NewBaseline() *Baseline { return &Baseline{entries: map[string]*baselineEntry{}} }
+
+// probe returns the unmatched name and the ssh -G output for it. The first
+// caller for a user@ and passthrough runs the probe; the others wait for it.
+func (b *Baseline) probe(probe ProbeFunc, queryUser string, passthrough []string) (string, []byte, error) {
+	if b == nil {
+		return runBaseline(probe, queryUser, passthrough)
+	}
+	key := queryUser + "\x00" + strings.Join(passthrough, "\x00")
+	b.mu.Lock()
+	e, ok := b.entries[key]
+	if !ok {
+		e = &baselineEntry{}
+		b.entries[key] = e
+	}
+	b.mu.Unlock()
+	e.once.Do(func() { e.name, e.out, e.err = runBaseline(probe, queryUser, passthrough) })
+	return e.name, e.out, e.err
+}
+
+// runBaseline probes a random name that no ssh config block matches.
+func runBaseline(probe ProbeFunc, queryUser string, passthrough []string) (string, []byte, error) {
+	var rnd [6]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return "", nil, err
+	}
+	other := "hhprobe" + hex.EncodeToString(rnd[:])
+	out, err := probe(probeArgv(other, queryUser, passthrough))
+	if err != nil {
+		return "", nil, fmt.Errorf("ssh config probe: %w", err)
+	}
+	return other, out, nil
+}

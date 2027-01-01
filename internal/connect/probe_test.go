@@ -258,7 +258,7 @@ func TestRunSSHStopsAProbeThatDoesNotEnd(t *testing.T) {
 // address_preference are ignored for everyone.
 func TestProbeIgnoresAValueThatOnlyMentionsTheName(t *testing.T) {
 	probe := scratchSSH(t, "Host *\n  ControlPath ~/.ssh/cm-%r@%h:%p\n  IdentityFile ~/.ssh/id_%h\n")
-	m, err := probeSSHConfig(probe, "web", "", nil)
+	m, err := probeSSHConfig(probe, nil, "web", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestProbeIgnoresAValueThatOnlyMentionsTheName(t *testing.T) {
 		t.Error("a Host * block that only uses %h was taken for a block of this Host's own")
 	}
 	probe = scratchSSH(t, "Host web\n  Port 2200\nHost *\n  ControlPath ~/.ssh/cm-%r@%h:%p\n")
-	if m, err = probeSSHConfig(probe, "web", "", nil); err != nil || !m.matched {
+	if m, err = probeSSHConfig(probe, nil, "web", "", nil); err != nil || !m.matched {
 		t.Errorf("a block for web is no longer found: %v %v", m, err)
 	}
 }
@@ -324,7 +324,7 @@ func TestProbeIgnoresAHostNamedLikeAKeywordOrASharedValue(t *testing.T) {
 		{"web", "Host *\n  User web\n"},
 		{"web", "Host *\n  IdentityFile /keys/web.pem\n  IdentityFile ~/.ssh/id_%h\n"},
 	} {
-		m, err := probeSSHConfig(scratchSSH(t, c.config), c.host, "", nil)
+		m, err := probeSSHConfig(scratchSSH(t, c.config), nil, c.host, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -333,7 +333,7 @@ func TestProbeIgnoresAHostNamedLikeAKeywordOrASharedValue(t *testing.T) {
 		}
 	}
 	// A block of the Host's own is still found.
-	m, err := probeSSHConfig(scratchSSH(t, "Host port\n  User alice\n"), "port", "", nil)
+	m, err := probeSSHConfig(scratchSSH(t, "Host port\n  User alice\n"), nil, "port", "", nil)
 	if err != nil || !m.matched {
 		t.Errorf("a block for port is not found: %v %v", m, err)
 	}
