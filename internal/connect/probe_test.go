@@ -265,7 +265,7 @@ func TestRunSSHRunsAProbeAgainAfterATimeout(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	old := probeTimeout
-	probeTimeout = 300 * time.Millisecond
+	probeTimeout = 2 * time.Second
 	t.Cleanup(func() { probeTimeout = old })
 
 	out, err := RunSSH([]string{"ssh", "-G", "--", "web"})

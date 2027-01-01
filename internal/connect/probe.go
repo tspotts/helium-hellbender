@@ -35,7 +35,28 @@ var errProbeStopped = errors.New("ssh -G stopped")
 // RunSSHUntil is RunSSH, and a probe is also killed when stop is closed (nil
 // never is): an Exec that is interrupted while it resolves its Hosts ends the
 // probes it started.
+//
+// A probe that times out is run once more. Under load a `Match exec` command
+// such as `step ssh check-host` can stall past the limit for a moment, and the
+// second run usually does not; a Host should not fail for that. Only a timeout
+// is run again: a probe that fails any other way, or is stopped, is not.
 func RunSSHUntil(stop <-chan struct{}, argv []string) ([]byte, error) {
+	out, err := runSSHOnce(stop, argv)
+	var te *probeTimeoutError
+	if errors.As(err, &te) {
+		return runSSHOnce(stop, argv)
+	}
+	return out, err
+}
+
+// probeTimeoutError is the error of a probe that ran out of time.
+type probeTimeoutError struct{ after time.Duration }
+
+func (e *probeTimeoutError) Error() string {
+	return fmt.Sprintf("ssh -G timed out after %s", e.after)
+}
+
+func runSSHOnce(stop <-chan struct{}, argv []string) ([]byte, error) {
 	path, err := exec.LookPath("ssh")
 	if err != nil {
 		return nil, errors.New("ssh not found in PATH")
@@ -72,7 +93,7 @@ func RunSSHUntil(stop <-chan struct{}, argv []string) ([]byte, error) {
 		default:
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("ssh -G timed out after %s", probeTimeout)
+			return nil, &probeTimeoutError{probeTimeout}
 		}
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return nil, errors.New(msg)
