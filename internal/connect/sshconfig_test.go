@@ -50,6 +50,7 @@ func TestNoNameBlocks(t *testing.T) {
 		{"Match host", map[string]string{"config": "Match host web\n  User a\n"}, nil, false},
 		{"Match exec", map[string]string{"config": "Match exec \"true\"\n"}, nil, false},
 		{"HostName in Host *", map[string]string{"config": "Host *\n  HostName foo\n"}, nil, false},
+		{"CanonicalizeHostname", map[string]string{"config": "Host *\n  CanonicalizeHostname yes\n"}, nil, false},
 		{"HostName with =", map[string]string{"config": "Host *\n  Hostname=foo\n"}, nil, false},
 
 		{"Include of a generic file", map[string]string{"config": "Include extra\nHost *\n", "extra": "Host *\n  User me\n"}, nil, true},

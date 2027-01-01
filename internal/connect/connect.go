@@ -91,7 +91,7 @@ func Resolve(h model.Host, o Options) (Command, error) {
 	// and --addr <literal address> (an IP or a hostname) name an explicit
 	// address, and a probe match would replace it with the host name, so they
 	// skip the probe. The picker's choice arrives through the same Addr.
-	if o.Probe != nil && (o.Addr == "" || o.Addr == model.KindName) {
+	if o.Probe != nil && !o.NoNameBlocks && (o.Addr == "" || o.Addr == model.KindName) {
 		names := append([]string{h.Name}, h.Aliases...)
 		for _, n := range names {
 			m, err := probeSSHConfig(o.Probe, o.Baseline, n, o.QueryUser, o.Passthrough)

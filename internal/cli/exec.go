@@ -269,6 +269,9 @@ func (a *app) execRun(args []string, stop *execStop) int {
 		// Every Host of the run has the same user@ and -o options, so the probe
 		// of an unmatched name is the same for all of them: run it once.
 		opts.Baseline = connect.NewBaseline()
+		// A config with no block that can be specific to a name (Host * and
+		// nothing else) has nothing for a per-name probe to find.
+		opts.NoNameBlocks = connect.NoNameBlocks(sshConfigFiles(), opts.Passthrough)
 	}
 	// A job's label is the only name shown for its Host, so -t trims it here and
 	// every presenter and the summary follow. The Host's own name is what Resolve
