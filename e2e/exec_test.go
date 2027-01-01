@@ -692,18 +692,19 @@ func TestExecMaxJobsBoundsHowManyHostsRunAtOnce(t *testing.T) {
 			t.Errorf("peak in flight = %d, want 3", peak)
 		}
 	})
-	t.Run("the default is 50", func(t *testing.T) {
+	t.Run("the default is 100", func(t *testing.T) {
 		t.Parallel()
-		e, bin, targets := fleetEnv(t, 60)
-		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.5", "FAKE_SSH_BARRIER=50"}, "exec", "web", "--", "true")
+		e, bin, targets := fleetEnv(t, 120)
+		peak, r := e.peakOf(t, bin, []string{"FAKE_SSH_DELAY=0.5", "FAKE_SSH_BARRIER=100"}, "exec", "web", "--", "true")
 		if r.code != 0 {
 			t.Fatalf("got %+v", r)
 		}
-		if runs := e.sshRuns(); !slices.Equal(runs, targets) {
+		// Three-digit names sort differently from two-digit ones, so sort the targets.
+		if runs := e.sshRuns(); !slices.Equal(runs, slices.Sorted(slices.Values(targets))) {
 			t.Errorf("ssh ran for %d Hosts, want %d", len(runs), len(targets))
 		}
-		if peak != 50 {
-			t.Errorf("peak in flight = %d, want 50", peak)
+		if peak != 100 {
+			t.Errorf("peak in flight = %d, want 100", peak)
 		}
 	})
 }

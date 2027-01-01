@@ -251,7 +251,7 @@ OPTIONS:
   -j, --join                 Print one report once every Host has ended,
                              grouping the Hosts that ended alike (same exit
                              status, stdout and stderr). Not with {--group}.
-  -m, --max-jobs <num>       Max Hosts to run at once, defaults to 50.
+  -m, --max-jobs <num>       Max Hosts to run at once, defaults to 100.
   -t, --trim                 Show each Host as the shortest dot-separated
                              prefix of its name that no other Host in the
                              run shares, defaults to false.

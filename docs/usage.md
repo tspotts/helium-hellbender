@@ -176,7 +176,7 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 
 | Flag | Meaning |
 | --- | --- |
-| `-m N`, `--max-jobs N` | The most Hosts running at once; the next starts when one ends. Default 50. |
+| `-m N`, `--max-jobs N` | The most Hosts running at once; the next starts when one ends, and a Host holds its slot while it is resolved. Default 100. |
 | `-g`, `--group` | [Group output](#output): a heading when output switches Host. |
 | `-j`, `--join` | [Joined output](#output): one report that groups the Hosts that ended alike. Not with `-g`. |
 | `-1`, `--one-per-line` | With `-j`: keep a group's Hosts as a list, one to a line, on a terminal too (it is columns there), as `ls -1`. |

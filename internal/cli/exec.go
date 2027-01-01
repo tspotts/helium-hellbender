@@ -16,14 +16,13 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
-// resolveLimit is how many Hosts an Exec resolves at once.
-const resolveLimit = 16
-
 // defaultRetryDelay is the wait before the first retry unless --retry-delay says otherwise.
 const defaultRetryDelay = 2 * time.Second
 
-// defaultMaxJobs is how many Hosts an Exec runs at once unless -m says otherwise.
-const defaultMaxJobs = 50
+// defaultMaxJobs is how many Hosts an Exec runs, and resolves, at once unless -m
+// says otherwise. On a fleet of 1,662 Hosts, 100 took 50 s where 50 took 73 s,
+// and 150 and 200 took no less than 100.
+const defaultMaxJobs = 100
 
 // cmdExec runs `hh exec <terms...> [flags] -- <remote command...>`: the Terms
 // are what precedes the first --, the Remote command every word after it (ADR
@@ -286,7 +285,8 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	labels = tellApart(labels)
 	// A Host with no Address becomes a job that is unreachable and starts no
 	// process, so it is a Result like the others and does not stop them. Resolving
-	// can run ssh -G, so several Hosts are resolved at a time.
+	// can run ssh -G, so up to maxJobs Hosts are resolved at a time: each probe can
+	// take a fraction of a second, and a lower limit leaves the -m slots empty.
 	resolve := func(i int) ([]string, error) {
 		cmd, err := connect.Resolve(hosts[i], opts)
 		if err != nil {
@@ -295,7 +295,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 		return connect.ExecArgv(cmd, quiet, options, remote), nil
 	}
 	jobs := make([]runner.Job, len(hosts))
-	slots := make(chan struct{}, resolveLimit)
+	slots := make(chan struct{}, maxJobs)
 	if dryRun {
 		// Nothing is printed until every Host is resolved, so that the lines
 		// come out in the order of the Hosts.
@@ -335,7 +335,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	}
 	// A run resolves a Host when its job starts (runner.Job.Prepare), so the first
 	// Hosts run while the others are still being resolved. The job holds one of
-	// the -m slots while it does, and at most resolveLimit are resolved at once.
+	// the -m slots while it does, so at most -m are resolved at once.
 	for i := range hosts {
 		jobs[i] = runner.Job{Label: labels[i], Prepare: func() ([]string, error) {
 			select {
