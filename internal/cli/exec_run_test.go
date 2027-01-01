@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -398,5 +399,92 @@ func TestExecSkipsTheProbeWhenNoBlockIsSpecificToAName(t *testing.T) {
 	}
 	if probes != 0 {
 		t.Errorf("%d ssh -G probes, want 0", probes)
+	}
+}
+
+// countProbes replaces the ssh -G probe with one that counts its runs.
+func countProbes(t *testing.T) *atomic.Int32 {
+	t.Helper()
+	var n atomic.Int32
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
+		n.Add(1)
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSHUntil = old })
+	return &n
+}
+
+// A Host that a `Match host ... exec` line of the ssh config covers is reached
+// by name without a probe: the probe would run that command for each Host to
+// learn what the line says. --probe gives the run the probe of every name.
+func TestExecSkipsTheProbeOfANameAMatchHostLineCovers(t *testing.T) {
+	runs := execRunEnv(t, execInv)
+	useSSHConfig(t, "Match host *.example.internal exec \"true\"\n  User a\n")
+	probes := countProbes(t)
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if n := probes.Load(); n != 0 {
+		t.Errorf("%d ssh -G probes, want 0", n)
+	}
+	got := runs()
+	if len(got) != 3 {
+		t.Fatalf("ssh ran %d times, want 3: %q", len(got), got)
+	}
+	for _, l := range got {
+		if !strings.Contains(l, "[web-0") || !strings.Contains(l, ".example.internal]") {
+			t.Errorf("run %q is not to the Host's name", l)
+		}
+	}
+
+	code, _, errs = connectWith("--probe-ssh-config", "exec", "--probe", "web", "--", "uptime")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if n := probes.Load(); n == 0 {
+		t.Error("--probe made no ssh -G probe")
+	}
+}
+
+// failingSSH makes the fake ssh exit 255, as it does for a Host it cannot reach.
+func failingSSH(t *testing.T) {
+	t.Helper()
+	bin := strings.SplitN(os.Getenv("PATH"), ":", 2)[0]
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\nexit 255\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A Host reached by name without a probe may be one that the probe would have
+// sent to its Address (the exec of its Match line fails for it). So when such a
+// Host is unreachable the summary says when --probe is the thing to try, and it
+// says nothing otherwise.
+func TestExecHintsAtProbeWhenAHostReachedByNameIsUnreachable(t *testing.T) {
+	execRunEnv(t, execInv)
+	failingSSH(t)
+	useSSHConfig(t, "Match host *.example.internal exec \"true\"\n")
+	countProbes(t)
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	if code != ExitExecFailed {
+		t.Fatalf("code %d, want %d; %s", code, ExitExecFailed, errs)
+	}
+	if !strings.Contains(errs, "--probe") || !strings.Contains(errs, "3 ") {
+		t.Errorf("stderr has no hint that names --probe and the 3 Hosts:\n%s", errs)
+	}
+
+	_, _, errs = connectWith("--probe-ssh-config", "exec", "--probe", "web", "--", "uptime")
+	if strings.Contains(errs, "run it again with --probe") {
+		t.Errorf("a run that probed every name still says to use --probe:\n%s", errs)
+	}
+
+	useSSHConfig(t, "Host web-01.example.internal\n  User a\n")
+	_, _, errs = connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	if strings.Contains(errs, "--probe") {
+		t.Errorf("no Host was reached without a probe, but stderr says --probe:\n%s", errs)
 	}
 }

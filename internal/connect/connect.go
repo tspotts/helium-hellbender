@@ -28,6 +28,11 @@ type Options struct {
 	// NoNameBlocks says the ssh config has no block that can be specific to one
 	// host name (see NoNameBlocks), so Resolve does not probe any name.
 	NoNameBlocks bool
+	// Cover says which names a `Match host ... exec` line of the ssh config
+	// covers (see HostCover). Resolve does not probe a covered name: it is
+	// reached by name, and OnAssumed (when set) is called. Nil probes every name.
+	Cover     *HostCover
+	OnAssumed func()
 }
 
 // Command is a resolved ssh invocation.
