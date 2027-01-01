@@ -11,6 +11,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +56,10 @@ const maxRetryDelay = 24 * time.Hour
 type Job struct {
 	Label string
 	Argv  []string
+	// Prepare, when set, builds Argv (resolving the Host can run ssh -G). Run
+	// calls it when the job is about to start, once, and the job holds a slot
+	// while it does.
+	Prepare func() ([]string, error)
 	// Unreachable, when set, means the job could not be built: no process is
 	// started, and its Result is Unreachable with this as the Reason.
 	Unreachable error
@@ -280,6 +285,16 @@ func (p *progress) report() Report {
 // Run starts the jobs, at most opts.Limit at a time, and returns a Result per
 // job, in job order, once all have ended. A process's stdin is the null device.
 func Run(jobs []Job, opts Options) []Result {
+	jobs = slices.Clone(jobs)
+	for i := range jobs {
+		if p := jobs[i].Prepare; p != nil {
+			if argv, err := p(); err != nil {
+				jobs[i].Unreachable = err
+			} else {
+				jobs[i].Argv = argv
+			}
+		}
+	}
 	results := make([]Result, len(jobs))
 	var mu sync.Mutex // serializes OnLine
 	emit := func(l Line) {
