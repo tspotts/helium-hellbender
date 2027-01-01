@@ -173,6 +173,67 @@ func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 	}
 }
 
+// peakProbes runs an Exec of n Hosts with the extra arguments before the
+// `--`, and returns the most `ssh -G` probes that were in flight at once. The
+// fake probe returns only once want probes are in flight, or after 2 s.
+func peakProbes(t *testing.T, n, want int, extra ...string) int {
+	t.Helper()
+	runs := execRunEnv(t, fleetInv(n))
+	var mu sync.Mutex
+	var inflight, peak int
+	reached := make(chan struct{})
+	var once sync.Once
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
+		mu.Lock()
+		inflight++
+		peak = max(peak, inflight)
+		if inflight >= want {
+			once.Do(func() { close(reached) })
+		}
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			inflight--
+			mu.Unlock()
+		}()
+		select {
+		case <-reached:
+		case <-time.After(2 * time.Second):
+		}
+		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSHUntil = old })
+
+	args := append([]string{"--probe-ssh-config", "exec", "web"}, extra...)
+	code, _, errs := connectWith(append(args, "--", "uptime")...)
+	if want := fmt.Sprintf("hh: %d Hosts, %d succeeded\n", n, n); code != 0 || errs != want {
+		t.Errorf("%d %q, want 0 %q", code, errs, want)
+	}
+	if got := runs(); len(got) != n {
+		t.Errorf("ssh ran %d times, want %d", len(got), n)
+	}
+	return peak
+}
+
+// -m is how many Hosts run at once, and a Host holds its slot while it is
+// resolved, so -m is also how many may be resolved at once: a lower limit
+// (it was 16) keeps the slots empty while probes that each take a fraction of
+// a second queue up behind it.
+func TestExecResolvesAsManyHostsAtOnceAsMSays(t *testing.T) {
+	if peak := peakProbes(t, 40, 40, "-m", "40"); peak < 40 {
+		t.Errorf("at most %d probes were in flight at once with -m 40, want 40", peak)
+	}
+}
+
+// Without -m, 100 Hosts run at once (it was 50). A real fleet of 1,662 Hosts
+// ran in 50 s at 100, and in 73 s at 50; more than 100 did not help.
+func TestExecRunsAHundredHostsAtOnceByDefault(t *testing.T) {
+	if peak := peakProbes(t, 120, 100); peak != 100 {
+		t.Errorf("%d probes were in flight at once by default, want 100", peak)
+	}
+}
+
 // A Host's ssh starts as soon as that Host is resolved, not when every Host is:
 // the probes of web-02 and web-03 wait for web-01's ssh to have run (or fail
 // after 3 s), so an Exec that resolves them all before it starts any fails them.
