@@ -264,6 +264,11 @@ OPTIONS:
   --fail-fast                After a Host fails (its retries used up), start
                              no more Hosts. Running Hosts finish; the rest
                              are reported as skipped.
+  --probe                    Check the ssh config for a block of its own for
+                             every Host name. By default a name that a
+                             {Match host ... exec} line covers is not
+                             checked. Use it when such a Host is unreachable
+                             and should have been reached at its Address.
   --retries <num>            Start ssh again, up to num more times, on a Host
                              where it exited 255 or could not start, defaults
                              to 0. Not for a command that is unsafe to run

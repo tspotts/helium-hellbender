@@ -186,6 +186,7 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 | `-q`, `--quiet` | Run ssh in quiet mode (`ssh -q`): no `Warning: Permanently added ... to the list of known hosts.` lines. It hides ssh's error text too. See [ssh options](#ssh-options). |
 | `-o key=val`, `--option key=val` | An ssh option, passed as `-o key=val`. Repeatable. See [ssh options](#ssh-options). |
 | `--timeout DUR` | End a Host that is still running `DUR` after its ssh started (`30s`, `2m`). Off unless given. |
+| `--probe` | Probe the ssh config for every Host name, as `hh` did before the default changed. By default a name that a `Match host <patterns> exec <command>` line of your ssh config covers is reached by name without a probe: the probe would run that command for every Host. Use `--probe` when a Host is `unreachable` and should have been reached at its Address (its `exec` fails, so ssh would not apply the block). See [Probing the ssh config](#probing-the-ssh-config). |
 | `--retries N` | Start ssh again, up to `N` more times, on a Host where it exited 255 or could not be started. Default 0. See [Retries](#retries). |
 | `--retry-delay DUR` | The wait before the first retry (`500ms`, `2s`). It doubles with each retry and is scaled randomly by 0.5 to 1.5. Default `2s`. |
 | `--fail-fast` | After a Host fails, start no more Hosts. See [Stopping at the first failure](#stopping-at-the-first-failure). |
@@ -413,6 +414,14 @@ web-04: exited 3
 | 130 | interrupted |
 
 `--timeout DUR` is measured for each Host from when its ssh starts, not from when the run starts. A Host that is still running then is killed and has the Result `timed out`, with the output it had printed. A local process that holds a finished ssh's output open (a `ProxyCommand`, a `ControlPersist` master) is let go once that output has had nothing to read for about 3 seconds after ssh ends. A reader that is slow to take `hh`'s own output (a pager) is never let go: `hh` waits for it, nothing is dropped, and meanwhile each Host's ssh blocks writing. A remote background job that keeps the session's output open keeps ssh running, and so keeps that Host's slot until `--timeout`: redirect its output (see [Troubleshooting](troubleshooting.md#hh-exec)).
+
+### Probing the ssh config
+
+To honour a block of your ssh config that is specific to a Host, `hh` runs `ssh -G <name>` for each Host, and connects by name when the output shows a block for it (otherwise at the Host's Address). If your config has a `Match host <patterns> exec <command>` line, that probe runs the command once for each Host, which can cost most of the run's CPU on a large fleet.
+
+So a name that such a line covers is not probed: `hh` assumes the block applies and connects by name. The line must have exactly one `host` and at least one `exec` and no other criterion, and the name must be a dotted name. With any other config, `hh` probes as before.
+
+The assumption is wrong for a Host whose command fails: ssh would not apply the block, and the probe would have used the Host's Address. When a Host that was reached by name this way is `unreachable`, the summary says so and names `--probe`. Run the command again with `--probe` to probe every name.
 
 ### Retries
 

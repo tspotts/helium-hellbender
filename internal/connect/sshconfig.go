@@ -30,7 +30,13 @@ func homeDir() (string, bool) {
 // SSHConfigFiles returns the files ssh reads for its configuration, the
 // user's first. When the home directory is not known it lists a path that
 // cannot be read, so NoNameBlocks is false.
+//
+// HH_SSH_CONFIG_FILES (a list of paths, as PATH is) names the files instead; it
+// lets a test run hh against a config that does not depend on the machine.
 func SSHConfigFiles() []string {
+	if v := os.Getenv("HH_SSH_CONFIG_FILES"); v != "" {
+		return filepath.SplitList(v)
+	}
 	home, ok := homeDir()
 	if !ok {
 		return []string{string(filepath.Separator)}
@@ -48,6 +54,21 @@ func SSHConfigFiles() []string {
 // a passthrough that can change what ssh reads (-F, or an -o of one of those
 // keywords) all give false: the probe then runs as it always did.
 func NoNameBlocks(files, passthrough []string) bool {
+	if !passthroughKeepsConfig(passthrough) {
+		return false
+	}
+	for _, f := range files {
+		if !walkConfig(f, filepath.Dir(f), 0, noNameBlocksVisit) {
+			return false
+		}
+	}
+	return true
+}
+
+// passthroughKeepsConfig reports whether the ssh options of a run leave the
+// files ssh reads, and the blocks they have, as they are: -F, or an -o of
+// Include, Match, HostName or CanonicalizeHostname, can change them.
+func passthroughKeepsConfig(passthrough []string) bool {
 	for _, a := range passthrough {
 		l := strings.ToLower(a)
 		if strings.HasPrefix(a, "-F") {
@@ -59,17 +80,36 @@ func NoNameBlocks(files, passthrough []string) bool {
 			}
 		}
 	}
-	for _, f := range files {
-		if !noNameBlocksIn(f, filepath.Dir(f), 0) {
+	return true
+}
+
+// noNameBlocksVisit is false for a line that can make a block specific to a
+// name: a Host with a pattern other than *, Match, HostName, CanonicalizeHostname.
+func noNameBlocksVisit(key, rest string) bool {
+	switch key {
+	case "host":
+		pats := strings.Fields(rest)
+		if len(pats) == 0 {
 			return false
 		}
+		for _, p := range pats {
+			if strings.Trim(p, `"`) != "*" {
+				return false
+			}
+		}
+	case "match", "hostname", "canonicalizehostname":
+		return false
 	}
 	return true
 }
 
-// noNameBlocksIn reads one file. dir is what a relative Include is joined to:
-// the directory of the top-level file, as ssh uses ~/.ssh or /etc/ssh.
-func noNameBlocksIn(path, dir string, depth int) bool {
+// walkConfig reads one config file and the files it Includes, and calls visit
+// with each line's keyword (lower case) and the rest of the line; visit false
+// stops the walk. It is false too when something cannot be read with certainty:
+// a file that cannot be read, an Include that cannot be followed, a loop or
+// nesting that is too deep. dir is what a relative Include is joined to: the
+// directory of the top-level file, as ssh uses ~/.ssh or /etc/ssh.
+func walkConfig(path, dir string, depth int, visit func(key, rest string) bool) bool {
 	if depth > maxIncludeDepth {
 		return false
 	}
@@ -89,31 +129,23 @@ func noNameBlocksIn(path, dir string, depth int) bool {
 		if i := strings.IndexAny(line, " \t="); i >= 0 {
 			key, rest = line[:i], strings.TrimLeft(line[i:], " \t=")
 		}
-		switch strings.ToLower(key) {
-		case "host":
-			pats := strings.Fields(rest)
-			if len(pats) == 0 {
+		key = strings.ToLower(key)
+		if key == "include" {
+			if !walkInclude(rest, dir, depth, visit) {
 				return false
 			}
-			for _, p := range pats {
-				if strings.Trim(p, `"`) != "*" {
-					return false
-				}
-			}
-		case "match", "hostname", "canonicalizehostname":
+			continue
+		}
+		if !visit(key, rest) {
 			return false
-		case "include":
-			if !noNameBlocksInInclude(rest, dir, depth) {
-				return false
-			}
 		}
 	}
 	return true
 }
 
-// noNameBlocksInInclude reads the files an Include line names. A path with a
-// variable, a token or a quote is not followed, so it is false.
-func noNameBlocksInInclude(rest, dir string, depth int) bool {
+// walkInclude walks the files an Include line names. A path with a variable, a
+// token or a quote is not followed, so it is false.
+func walkInclude(rest, dir string, depth int, visit func(key, rest string) bool) bool {
 	if strings.ContainsAny(rest, "$%\"'") {
 		return false
 	}
@@ -133,7 +165,7 @@ func noNameBlocksInInclude(rest, dir string, depth int) bool {
 			return false
 		}
 		for _, m := range matches {
-			if !noNameBlocksIn(m, dir, depth+1) {
+			if !walkConfig(m, dir, depth+1, visit) {
 				return false
 			}
 		}

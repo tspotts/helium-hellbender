@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -75,6 +76,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	var addr string
 	var output outputFlags
 	dryRun, trim, quiet := false, false, false
+	probeAll := false // --probe: probe the ssh config for every name
 	maxJobs := defaultMaxJobs
 	var timeout time.Duration // zero: no bound on a Host's run
 	failFast := false
@@ -88,6 +90,8 @@ func (a *app) execRun(args []string, stop *execStop) int {
 			trim = true
 		case "--fail-fast":
 			failFast = true
+		case "--probe":
+			probeAll = true
 		case "-q", "--quiet":
 			quiet = true
 		case "-a", "--anonymous":
@@ -271,7 +275,15 @@ func (a *app) execRun(args []string, stop *execStop) int {
 		// A config with no block that can be specific to a name (Host * and
 		// nothing else) has nothing for a per-name probe to find.
 		opts.NoNameBlocks = connect.NoNameBlocks(sshConfigFiles(), opts.Passthrough)
+		// A name that a `Match host ... exec` line covers is reached by name
+		// without a probe, which would run that line's command for each Host.
+		// --probe gives every name its probe.
+		if !probeAll {
+			opts.Cover = connect.NewHostCover(sshConfigFiles(), opts.Passthrough)
+		}
 	}
+	// assumed[i] is set when Host i was reached by name without a probe.
+	assumed := make([]atomic.Bool, len(hosts))
 	// A job's label is the only name shown for its Host, so -t trims it here and
 	// every presenter and the summary follow. The Host's own name is what Resolve
 	// and ssh get.
@@ -288,7 +300,9 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	// can run ssh -G, so up to maxJobs Hosts are resolved at a time: each probe can
 	// take a fraction of a second, and a lower limit leaves the -m slots empty.
 	resolve := func(i int) ([]string, error) {
-		cmd, err := connect.Resolve(hosts[i], opts)
+		o := opts
+		o.OnAssumed = func() { assumed[i].Store(true) }
+		cmd, err := connect.Resolve(hosts[i], o)
 		if err != nil {
 			return nil, err
 		}
@@ -391,6 +405,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	} else {
 		// A joined report on a terminal has just named every Host that failed.
 		code = a.summarize(results, mode == modeJoin && a.outWidth > 0)
+		a.hintProbe(results, assumed)
 	}
 	// The summary and the message above are writes to stderr, which can fail
 	// too (and nothing earlier says so), so what has closed is read last.
@@ -567,6 +582,27 @@ func (a *app) summarize(results []runner.Result, reported bool) int {
 		return ExitExecFailed
 	}
 	return ExitOK
+}
+
+// hintProbe tells, after the summary, when --probe is the thing to try: some
+// Hosts were reached by name without a probe (a Match host exec line covers
+// them) and did not connect. For a Host whose exec fails, the probe would have
+// used its Address.
+func (a *app) hintProbe(results []runner.Result, assumed []atomic.Bool) {
+	n := 0
+	for i, r := range results {
+		if r.Kind == runner.Unreachable && i < len(assumed) && assumed[i].Load() {
+			n++
+		}
+	}
+	if n == 0 {
+		return
+	}
+	noun, verb := "Hosts were", "them"
+	if n == 1 {
+		noun, verb = "Host was", "it"
+	}
+	fmt.Fprintf(a.err, "hh: %d unreachable %s reached by name without probing the ssh config, because a Match host ... exec line covers %s. If one should have used its Address, run it again with --probe.\n", n, noun, verb)
 }
 
 // failureReason says in a few words why a Host's Result is not success.

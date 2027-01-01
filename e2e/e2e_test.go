@@ -38,13 +38,19 @@ type env struct {
 	config string
 	// extraEnv is appended to the child environment (later entries win).
 	extraEnv []string
+	// sshConfig is the file of HH_SSH_CONFIG_FILES.
+	sshConfig string
 	// chefFakes are the fake Chef Servers started for this env.
 	chefFakes []*chefFake
 }
 
 func newEnv(t *testing.T) *env {
 	root := t.TempDir()
-	return &env{t: t, root: root, config: filepath.Join(root, "config.toml")}
+	e := &env{t: t, root: root, config: filepath.Join(root, "config.toml")}
+	// The ssh config hh reads for its probes: one with a block for the test
+	// Hosts, whatever ~/.ssh/config of the machine says.
+	e.sshConfig = e.writeFile("ssh_config", "Host *.example.internal\n  User a\n")
+	return e
 }
 
 func (e *env) writeConfig(s string) {
@@ -88,6 +94,7 @@ func (e *env) run(args ...string) result {
 	cmd := exec.Command(binPath, args...)
 	cmd.Env = []string{
 		"HOME=" + e.root,
+		"HH_SSH_CONFIG_FILES=" + e.sshConfig,
 		"PATH=" + os.Getenv("PATH"),
 		"XDG_CONFIG_HOME=" + filepath.Join(e.root, "xdg-config"),
 		"XDG_CACHE_HOME=" + filepath.Join(e.root, "xdg-cache"),

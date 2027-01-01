@@ -99,6 +99,13 @@ func Resolve(h model.Host, o Options) (Command, error) {
 	if o.Probe != nil && !o.NoNameBlocks && (o.Addr == "" || o.Addr == model.KindName) {
 		names := append([]string{h.Name}, h.Aliases...)
 		for _, n := range names {
+			if o.Cover.Covers(n) {
+				if o.OnAssumed != nil {
+					o.OnAssumed()
+				}
+				c.Target = n
+				break
+			}
 			m, err := probeSSHConfig(o.Probe, o.Baseline, n, o.QueryUser, o.Passthrough)
 			if err != nil {
 				return c, err
