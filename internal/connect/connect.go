@@ -25,6 +25,9 @@ type Options struct {
 	Passthrough []string  // arguments after --
 	Probe       ProbeFunc // ssh config probe; nil disables probing
 	Baseline    *Baseline // shares the unmatched-name probe across Hosts; nil probes it per name
+	// NoNameBlocks says the ssh config has no block that can be specific to one
+	// host name (see NoNameBlocks), so Resolve does not probe any name.
+	NoNameBlocks bool
 }
 
 // Command is a resolved ssh invocation.

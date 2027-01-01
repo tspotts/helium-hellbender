@@ -52,6 +52,9 @@ func execRunEnv(t *testing.T, inv string) (runs func() []string) {
 	if code, _, errs := connectWith("sync"); code != 0 {
 		t.Fatalf("sync: %d %s", code, errs)
 	}
+	// The ssh config an Exec reads: one with a block for a name, so that the
+	// probe runs unless a test says otherwise (see useSSHConfig).
+	useSSHConfig(t, "Host web-01\n  User a\n")
 
 	bin, log := filepath.Join(root, "bin"), filepath.Join(root, "runs.log")
 	if err := os.Mkdir(bin, 0o755); err != nil {
@@ -290,5 +293,49 @@ func TestExecDoesNotTakeANegationOrAFilterForAUser(t *testing.T) {
 	execRunEnv(t, execInv)
 	if _, out, _ := connectWith("exec", "alice@web-01", "--dry-run", "--", "id"); !strings.Contains(out, "alice@web-01.example.internal") {
 		t.Errorf("alice@ is still a user: %s", out)
+	}
+}
+
+// useSSHConfig makes an Exec read one ssh config file with this content, in
+// place of the real ~/.ssh/config and /etc/ssh/ssh_config.
+func useSSHConfig(t *testing.T, content string) {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "ssh_config")
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := sshConfigFiles
+	sshConfigFiles = func() []string { return []string{p} }
+	t.Cleanup(func() { sshConfigFiles = old })
+}
+
+// When no block of the ssh config can be specific to a Host's name (Host * and
+// nothing else), the probe has nothing to find: an Exec runs no ssh -G, and
+// each Host is reached as address_preference says. A config with a block for
+// a name (execRunEnv's default) keeps the probe.
+func TestExecSkipsTheProbeWhenNoBlockIsSpecificToAName(t *testing.T) {
+	runs := execRunEnv(t, execInv)
+	useSSHConfig(t, "Host *\n  ServerAliveInterval 30\n")
+	var mu sync.Mutex
+	probes := 0
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
+		mu.Lock()
+		probes++
+		mu.Unlock()
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSHUntil = old })
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if len(runs()) == 0 {
+		t.Fatal("ssh did not run")
+	}
+	if probes != 0 {
+		t.Errorf("%d ssh -G probes, want 0", probes)
 	}
 }
