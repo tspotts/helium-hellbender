@@ -2,11 +2,14 @@ package connect
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -333,5 +336,33 @@ func TestProbeIgnoresAHostNamedLikeAKeywordOrASharedValue(t *testing.T) {
 	m, err := probeSSHConfig(scratchSSH(t, "Host port\n  User alice\n"), "port", "", nil)
 	if err != nil || !m.matched {
 		t.Errorf("a block for port is not found: %v %v", m, err)
+	}
+}
+
+// A run probes the unmatched name once, not once per name: N Hosts with one
+// alias each cost 2N probes of names and one of the unmatched name, not 4N.
+func TestBaselineIsProbedOncePerRun(t *testing.T) {
+	var n atomic.Int32
+	probe := func(argv []string) ([]byte, error) {
+		n.Add(1)
+		target := argv[len(argv)-1]
+		return []byte("host " + target + "\nhostname " + target + "\nuser me\n"), nil
+	}
+	const hosts = 5
+	o := Options{Probe: probe, Baseline: NewBaseline()}
+	var wg sync.WaitGroup
+	for i := range hosts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			h := model.Host{Name: fmt.Sprintf("web%d", i), Aliases: []string{fmt.Sprintf("alias%d", i)}}
+			if _, err := Resolve(h, o); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if got, want := int(n.Load()), 2*hosts+1; got != want {
+		t.Errorf("%d Hosts made %d probes, want %d", hosts, got, want)
 	}
 }

@@ -227,3 +227,11 @@ func diffKeys(a, b map[string][]string, nameA, nameB string) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// Baseline shares the probe of an unmatched name across the Hosts of one run.
+// That probe depends only on the user@ and the passthrough, which are the same
+// for every Host of a run, so one ssh -G answers for all of them.
+type Baseline struct{}
+
+// NewBaseline returns an empty Baseline for one run.
+func NewBaseline() *Baseline { return &Baseline{} }

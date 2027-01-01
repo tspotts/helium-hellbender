@@ -24,6 +24,7 @@ type Options struct {
 	QueryUser   string    // user@ given with the query; always wins
 	Passthrough []string  // arguments after --
 	Probe       ProbeFunc // ssh config probe; nil disables probing
+	Baseline    *Baseline // shares the unmatched-name probe across Hosts; nil probes it per name
 }
 
 // Command is a resolved ssh invocation.
