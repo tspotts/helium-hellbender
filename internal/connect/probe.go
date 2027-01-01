@@ -41,10 +41,15 @@ var errProbeStopped = errors.New("ssh -G stopped")
 // second run usually does not; a Host should not fail for that. Only a timeout
 // is run again: a probe that fails any other way, or is stopped, is not.
 func RunSSHUntil(stop <-chan struct{}, argv []string) ([]byte, error) {
-	out, err := runSSHOnce(stop, argv)
+	return retryOnTimeout(func() ([]byte, error) { return runSSHOnce(stop, argv) })
+}
+
+// retryOnTimeout runs a probe, and once more when it timed out.
+func retryOnTimeout(run func() ([]byte, error)) ([]byte, error) {
+	out, err := run()
 	var te *probeTimeoutError
 	if errors.As(err, &te) {
-		return runSSHOnce(stop, argv)
+		return run()
 	}
 	return out, err
 }

@@ -253,27 +253,42 @@ func TestRunSSHStopsAProbeThatDoesNotEnd(t *testing.T) {
 }
 
 // A probe that times out is run once more: under load, `step ssh check-host`
-// stalls past the limit for a moment, and the Host must not fail for it.
-func TestRunSSHRunsAProbeAgainAfterATimeout(t *testing.T) {
-	bin := t.TempDir()
-	seen := filepath.Join(t.TempDir(), "seen")
-	// UNVERIFIED: hand-written fake, not a recording of ssh. Its first run never
-	// ends; its second prints a line.
-	script := "#!/bin/sh\nif [ -e " + seen + " ]; then echo 'hostname web'; exit 0; fi\n: > " + seen + "\nexec sleep 30\n"
-	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	old := probeTimeout
-	probeTimeout = 2 * time.Second
-	t.Cleanup(func() { probeTimeout = old })
-
-	out, err := RunSSH([]string{"ssh", "-G", "--", "web"})
-	if err != nil {
-		t.Fatalf("err = %v, want the second run to succeed", err)
-	}
-	if !strings.Contains(string(out), "hostname web") {
-		t.Errorf("out = %q", out)
+// stalls past the limit for a moment, and the Host must not fail for it. Any
+// other failure is final.
+func TestRetryOnTimeout(t *testing.T) {
+	other := errors.New("Permission denied")
+	for _, tt := range []struct {
+		name  string
+		errs  []error // what each run returns; nil is success
+		calls int
+		want  error
+	}{
+		{"succeeds at once", []error{nil}, 1, nil},
+		{"a timeout, then success", []error{&probeTimeoutError{time.Second}, nil}, 2, nil},
+		{"two timeouts are final", []error{&probeTimeoutError{time.Second}, &probeTimeoutError{2 * time.Second}}, 2, &probeTimeoutError{2 * time.Second}},
+		{"another failure is not run again", []error{other}, 1, other},
+		{"a stop is not run again", []error{errProbeStopped}, 1, errProbeStopped},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			out, err := retryOnTimeout(func() ([]byte, error) {
+				e := tt.errs[calls]
+				calls++
+				if e != nil {
+					return nil, e
+				}
+				return []byte("ok"), nil
+			})
+			if calls != tt.calls {
+				t.Errorf("ran %d times, want %d", calls, tt.calls)
+			}
+			switch {
+			case tt.want == nil && (err != nil || string(out) != "ok"):
+				t.Errorf("got %q, %v; want ok", out, err)
+			case tt.want != nil && (err == nil || err.Error() != tt.want.Error()):
+				t.Errorf("err = %v, want %v", err, tt.want)
+			}
+		})
 	}
 }
 
