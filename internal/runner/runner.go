@@ -11,7 +11,6 @@ import (
 	"io"
 	"math/rand/v2"
 	"os/exec"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -285,16 +284,6 @@ func (p *progress) report() Report {
 // Run starts the jobs, at most opts.Limit at a time, and returns a Result per
 // job, in job order, once all have ended. A process's stdin is the null device.
 func Run(jobs []Job, opts Options) []Result {
-	jobs = slices.Clone(jobs)
-	for i := range jobs {
-		if p := jobs[i].Prepare; p != nil {
-			if argv, err := p(); err != nil {
-				jobs[i].Unreachable = err
-			} else {
-				jobs[i].Argv = argv
-			}
-		}
-	}
 	results := make([]Result, len(jobs))
 	var mu sync.Mutex // serializes OnLine
 	emit := func(l Line) {
@@ -379,7 +368,7 @@ func Run(jobs []Job, opts Options) []Result {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = runWithRetries(i, j, opts, emit, announce, prog)
+			results[i] = prepareAndRun(i, j, opts, emit, announce, prog)
 			prog.ended(i, results[i].Kind)
 			// Closed before the slot is given up, so the job waiting for it sees it.
 			if k := results[i].Kind; opts.FailFast && (k == Exited || k == Unreachable || k == TimedOut) {
@@ -392,6 +381,34 @@ func Run(jobs []Job, opts Options) []Result {
 	}
 	wg.Wait()
 	return results
+}
+
+// prepareAndRun prepares the job, if it has a Prepare, and runs it. A Prepare
+// that fails makes the job Unreachable, unless a stop came, which makes it
+// Interrupted: what a stopped probe said is no answer about the Host.
+func prepareAndRun(i int, j Job, opts Options, emit func(Line), announce func(Retry), prog *progress) Result {
+	if j.Prepare != nil {
+		argv, err := j.Prepare()
+		switch {
+		case err == nil:
+			j.Argv = argv
+		case isClosed(opts.Stop):
+			return Result{Label: j.Label, Kind: Interrupted}
+		default:
+			j.Unreachable = err
+		}
+	}
+	return runWithRetries(i, j, opts, emit, announce, prog)
+}
+
+// isClosed reports whether ch is closed; a nil channel never is.
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
 }
 
 // runWithRetries runs the job, and runs it again while Options.Retries allows

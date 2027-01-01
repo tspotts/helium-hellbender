@@ -124,10 +124,9 @@ func TestExecCountsAHostWithNoAddress(t *testing.T) {
 	}
 }
 
-// Resolving a Host can run `ssh -G` (two probes for its name and for each alias),
-// and an Exec resolves every Host before it runs or prints anything, so doing it
-// one Host after another leaves hh silent for as long as all the probes take.
-// Hosts are resolved several at a time. The fake probe returns only once three
+// Resolving a Host can run `ssh -G` (a probe for its name and for each alias),
+// so doing it one Host after another leaves hh silent for as long as all the
+// probes take. Hosts are resolved several at a time. The fake probe returns only once three
 // probes are in flight at once, or after 300 ms (goroutines, not processes, so
 // that is long): with one Host at a time the peak stays at one.
 func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
@@ -168,6 +167,33 @@ func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 	}
 	if got := runs(); len(got) != 6 {
 		t.Errorf("ssh ran %d times, want 6: %q", len(got), got)
+	}
+}
+
+// A Host's ssh starts as soon as that Host is resolved, not when every Host is:
+// the probes of web-02 and web-03 wait for web-01's ssh to have run (or fail
+// after 3 s), so an Exec that resolves them all before it starts any fails them.
+func TestExecStartsAHostBeforeTheOthersAreResolved(t *testing.T) {
+	runs := execRunEnv(t, fleetInv(3))
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
+		target := argv[len(argv)-1]
+		first := strings.Contains(target, "web-01") || strings.Contains(target, "192.0.2.1") && !strings.Contains(target, "192.0.2.12") && !strings.Contains(target, "192.0.2.13") || strings.HasPrefix(target, "hhprobe")
+		if !first {
+			for deadline := time.Now().Add(3 * time.Second); len(runs()) == 0; time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					return nil, fmt.Errorf("resolved %s before any Host had started", target)
+				}
+			}
+		}
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + target + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSHUntil = old })
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	if code != 0 || errs != "hh: 3 Hosts, 3 succeeded\n" {
+		t.Errorf("%d %q", code, errs)
 	}
 }
 

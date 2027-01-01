@@ -283,33 +283,37 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	labels = tellApart(labels)
 	// A Host with no Address becomes a job that is unreachable and starts no
 	// process, so it is a Result like the others and does not stop them. Resolving
-	// can run ssh -G, and nothing is printed until every Host is resolved, so
-	// several are resolved at a time.
-	jobs := make([]runner.Job, len(hosts))
-	var resolving sync.WaitGroup
-	slots := make(chan struct{}, resolveLimit)
-	for i, h := range hosts {
-		select {
-		case slots <- struct{}{}:
-		case <-stop.stop:
-			// Stopped: no more probes. Run, below, sees the stop and runs nothing.
-			jobs[i] = runner.Job{Label: labels[i], Unreachable: errors.New("interrupted")}
-			continue
+	// can run ssh -G, so several Hosts are resolved at a time.
+	resolve := func(i int) ([]string, error) {
+		cmd, err := connect.Resolve(hosts[i], opts)
+		if err != nil {
+			return nil, err
 		}
-		resolving.Add(1)
-		go func() {
-			defer func() { <-slots; resolving.Done() }()
-			cmd, err := connect.Resolve(h, opts)
-			if err != nil {
-				jobs[i] = runner.Job{Label: labels[i], Unreachable: err}
-				return
-			}
-			jobs[i] = runner.Job{Label: labels[i], Argv: connect.ExecArgv(cmd, quiet, options, remote)}
-		}()
+		return connect.ExecArgv(cmd, quiet, options, remote), nil
 	}
-	resolving.Wait()
-
+	jobs := make([]runner.Job, len(hosts))
+	slots := make(chan struct{}, resolveLimit)
 	if dryRun {
+		// Nothing is printed until every Host is resolved, so that the lines
+		// come out in the order of the Hosts.
+		var resolving sync.WaitGroup
+		for i := range hosts {
+			select {
+			case slots <- struct{}{}:
+			case <-stop.stop:
+				// Stopped: no more probes.
+				jobs[i] = runner.Job{Label: labels[i], Unreachable: errors.New("interrupted")}
+				continue
+			}
+			resolving.Add(1)
+			go func() {
+				defer func() { <-slots; resolving.Done() }()
+				argv, err := resolve(i)
+				jobs[i] = runner.Job{Label: labels[i], Argv: argv, Unreachable: err}
+			}()
+		}
+		resolving.Wait()
+
 		// A signal that came while the Hosts were resolved has stopped the probes,
 		// and what they would say is no answer.
 		if stop.signaled.Load() {
@@ -325,6 +329,20 @@ func (a *app) execRun(args []string, stop *execStop) int {
 			fmt.Fprintln(a.out, connect.ShellLine(j.Argv))
 		}
 		return code
+	}
+	// A run resolves a Host when its job starts (runner.Job.Prepare), so the first
+	// Hosts run while the others are still being resolved. The job holds one of
+	// the -m slots while it does, and at most resolveLimit are resolved at once.
+	for i := range hosts {
+		jobs[i] = runner.Job{Label: labels[i], Prepare: func() ([]string, error) {
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-stop.stop:
+				return nil, errors.New("interrupted")
+			}
+			return resolve(i)
+		}}
 	}
 
 	// A failed write to stdout or stderr stops the run (guardOutput): the
