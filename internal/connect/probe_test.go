@@ -252,6 +252,31 @@ func TestRunSSHStopsAProbeThatDoesNotEnd(t *testing.T) {
 	}
 }
 
+// A probe that times out is run once more: under load, `step ssh check-host`
+// stalls past the limit for a moment, and the Host must not fail for it.
+func TestRunSSHRunsAProbeAgainAfterATimeout(t *testing.T) {
+	bin := t.TempDir()
+	seen := filepath.Join(t.TempDir(), "seen")
+	// UNVERIFIED: hand-written fake, not a recording of ssh. Its first run never
+	// ends; its second prints a line.
+	script := "#!/bin/sh\nif [ -e " + seen + " ]; then echo 'hostname web'; exit 0; fi\n: > " + seen + "\nexec sleep 30\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	old := probeTimeout
+	probeTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { probeTimeout = old })
+
+	out, err := RunSSH([]string{"ssh", "-G", "--", "web"})
+	if err != nil {
+		t.Fatalf("err = %v, want the second run to succeed", err)
+	}
+	if !strings.Contains(string(out), "hostname web") {
+		t.Errorf("out = %q", out)
+	}
+}
+
 // A Host * block whose values mention the host (ControlPath ...%h...) makes
 // `ssh -G` print a different value for each name, but it is no block of this
 // Host's own: the probe must not call it a match, or --addr and
