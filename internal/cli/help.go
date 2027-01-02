@@ -271,10 +271,10 @@ OPTIONS:
                              and should have been reached at its Address.
   --retries <num>            Start ssh again, up to num more times, on a Host
                              where it exited 255 or could not start, defaults
-                             to 0. Not for a command that is unsafe to run
+                             to 3. Use 0 for a command that is unsafe to run
                              twice: a Remote command can exit 255 too.
   --retry-delay <dur>        Wait before the first retry, doubling for each
-                             one (with some jitter), defaults to 2s.
+                             one (with some jitter), defaults to 1s.
   --timeout <dur>            End a Host still running after dur (30s, 2m),
                              defaults to off.
 

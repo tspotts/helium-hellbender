@@ -163,12 +163,12 @@ func TestExecRetryFlagsNeedValidValues(t *testing.T) {
 	}
 }
 
-// The default is no retry at all.
-func TestExecDoesNotRetryByDefault(t *testing.T) {
+// --retries 0 is no retry at all (the default is 3; see TestExecRetriesByDefault).
+func TestExecRetriesZeroRunsOnce(t *testing.T) {
 	t.Parallel()
 	e, bin, _ := fleetEnv(t, 1)
 	e.scriptSSH(web1, sshScript{exit: 255})
-	r := e.runSSH(bin, nil, "exec", "web", "--", "uptime")
+	r := e.runSSH(bin, nil, "exec", "web", "--retries", "0", "--", "uptime")
 	if got := e.sshRuns(); len(got) != 1 || r.code != 6 {
 		t.Errorf("runs = %q, exit = %d", got, r.code)
 	}

@@ -80,7 +80,7 @@ One Host's outcome of an Exec: it succeeded, the Remote command exited non-zero,
 _Avoid_: Output, response, status
 
 **Attempt**:
-One start of ssh for one Host in an Exec. A Host has one Attempt, or more with `--retries`, which starts another only when ssh exited 255 or could not be started. `--timeout` is counted for each Attempt, and a timed-out Attempt is never followed by another. The summary and the status report give the Attempt number of a Host that was retried.
+One start of ssh for one Host in an Exec. A Host has up to four Attempts by default (`--retries 3`), or one with `--retries 0`; another is started only when ssh exited 255 or could not be started. `--timeout` is counted for each Attempt, and a timed-out Attempt is never followed by another. The summary and the status report give the Attempt number of a Host that was retried.
 _Avoid_: Try, run (alone)
 
 **Joined output**:

@@ -599,7 +599,7 @@ func TestExecSummaryNamesEachHostThatDidNotSucceed(t *testing.T) {
 	// UNVERIFIED: guessed shape; this stderr text is hand-written, not a recording of ssh.
 	e.scriptSSH("web-02.example.internal", sshScript{stderr: "ssh: connect to host web-02.example.internal port 22: Connection refused\n", exit: 255})
 	e.scriptSSH("web-03.example.internal", sshScript{stdout: "fine\n"})
-	r := e.runSSH(bin, nil, "exec", "web", "--", "uname", "-r")
+	r := e.runSSH(bin, nil, "exec", "web", "--retries", "0", "--", "uname", "-r")
 	if r.code != 6 {
 		t.Errorf("exit = %d, want 6", r.code)
 	}

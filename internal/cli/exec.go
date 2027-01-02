@@ -19,10 +19,10 @@ import (
 
 // defaultRetries is how many more times an Exec starts ssh for a Host where it
 // exited 255, unless --retries says otherwise.
-const defaultRetries = 0
+const defaultRetries = 3
 
 // defaultRetryDelay is the wait before the first retry unless --retry-delay says otherwise.
-const defaultRetryDelay = 2 * time.Second
+const defaultRetryDelay = time.Second
 
 // defaultMaxJobs is how many Hosts an Exec runs, and resolves, at once unless -m
 // says otherwise. On a fleet of 1,662 Hosts, 100 took 50 s where 50 took 73 s,

@@ -163,7 +163,7 @@ func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 	}
 	t.Cleanup(func() { probeSSHUntil = old })
 
-	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
 	if code != 0 || errs != "hh: 6 Hosts, 6 succeeded\n" {
 		t.Errorf("%d %q", code, errs)
 	}
@@ -257,7 +257,7 @@ func TestExecStartsAHostBeforeTheOthersAreResolved(t *testing.T) {
 	}
 	t.Cleanup(func() { probeSSHUntil = old })
 
-	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
 	if code != 0 || errs != "hh: 3 Hosts, 3 succeeded\n" {
 		t.Errorf("%d %q", code, errs)
 	}
@@ -302,7 +302,7 @@ func TestExecProbesWithTheRunsSSHOptions(t *testing.T) {
 	}
 	t.Cleanup(func() { probeSSHUntil = old })
 
-	code, _, errs := connectWith("--probe-ssh-config", "exec", "web-01", "-o", "User=admin", "--", "uptime")
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web-01", "-o", "User=admin", "--", "uptime")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
@@ -391,7 +391,7 @@ func TestExecSkipsTheProbeWhenNoBlockIsSpecificToAName(t *testing.T) {
 	}
 	t.Cleanup(func() { probeSSHUntil = old })
 
-	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
@@ -425,7 +425,7 @@ func TestExecSkipsTheProbeOfANameAMatchHostLineCovers(t *testing.T) {
 	useSSHConfig(t, "Match host *.example.internal exec \"true\"\n  User a\n")
 	probes := countProbes(t)
 
-	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
@@ -442,7 +442,7 @@ func TestExecSkipsTheProbeOfANameAMatchHostLineCovers(t *testing.T) {
 		}
 	}
 
-	code, _, errs = connectWith("--probe-ssh-config", "exec", "--probe", "web", "--", "uptime")
+	code, _, errs = connectWith("--probe-ssh-config", "exec", "--retries", "0", "--probe", "web", "--", "uptime")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
@@ -494,7 +494,7 @@ func TestExecHintsAtProbeOnlyForFailuresARouteCouldHaveAvoided(t *testing.T) {
 			useSSHConfig(t, "Match host *.example.internal exec \"true\"\n")
 			countProbes(t)
 
-			code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+			code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
 			if code != ExitExecFailed {
 				t.Fatalf("code %d, want %d; %s", code, ExitExecFailed, errs)
 			}
@@ -515,7 +515,7 @@ func TestExecHintsAtProbeWhenAHostReachedByNameIsUnreachable(t *testing.T) {
 	useSSHConfig(t, "Match host *.example.internal exec \"true\"\n")
 	countProbes(t)
 
-	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
 	if code != ExitExecFailed {
 		t.Fatalf("code %d, want %d; %s", code, ExitExecFailed, errs)
 	}
@@ -523,13 +523,13 @@ func TestExecHintsAtProbeWhenAHostReachedByNameIsUnreachable(t *testing.T) {
 		t.Errorf("stderr has no hint that names --probe and the 3 Hosts:\n%s", errs)
 	}
 
-	_, _, errs = connectWith("--probe-ssh-config", "exec", "--probe", "web", "--", "uptime")
+	_, _, errs = connectWith("--probe-ssh-config", "exec", "--retries", "0", "--probe", "web", "--", "uptime")
 	if strings.Contains(errs, "run it again with --probe") {
 		t.Errorf("a run that probed every name still says to use --probe:\n%s", errs)
 	}
 
 	useSSHConfig(t, "Host web-01.example.internal\n  User a\n")
-	_, _, errs = connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	_, _, errs = connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
 	if strings.Contains(errs, "--probe") {
 		t.Errorf("no Host was reached without a probe, but stderr says --probe:\n%s", errs)
 	}
