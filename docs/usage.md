@@ -431,7 +431,7 @@ The assumption is wrong for a Host whose command fails: ssh would not apply the 
 
 Every output mode announces a retry on stderr: `[web-01] retrying (2/3): ssh exited 255`. Line and group modes keep what the earlier Attempts printed; `--join` keeps only the last Attempt's output. The summary gives the Attempt count of a Host that was retried: `web-01: unreachable (3 attempts)`, or `web-01: succeeded after 2 attempts`.
 
-> **Warning.** ssh exits 255 for its own failures, but a Remote command can exit 255 too, and the two cannot be told apart. A Host whose command ran and exited 255 is run again. `--retries` is 3 unless you say otherwise, so a command that is unsafe to run twice (a restart, a migration, an append to a file) needs `--retries 0`.
+> **Warning.** ssh exits 255 for its own failures, but a Remote command can exit 255 too, and the two cannot be told apart. A Host whose command ran and exited 255 is run again, and so is a Host whose connection dropped after the command had started. `--retries` is 3 unless you say otherwise, so a command that is unsafe to run twice (an append to a file, a migration, a counter increment) needs `--retries 0`.
 
 ### Stopping at the first failure
 
