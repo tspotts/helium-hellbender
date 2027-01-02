@@ -119,3 +119,27 @@ func TestResolveSkipsTheProbeOfACoveredName(t *testing.T) {
 		t.Errorf("assumed %d, want still 1", assumed.Load())
 	}
 }
+
+// An Include under a Host or Match block is read by ssh only for a name that
+// block matches. hh does not evaluate that condition, so a covering line in
+// such a file must not cover anything: the probe runs as before. An Include
+// under `Host *`, or before any block, applies to every name and is followed.
+func TestHostCoverIgnoresAnIncludeUnderAConditionalBlock(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"conditional": "Host staging-*\n  Include inc\n",
+		"matched":     "Match host *.other exec x\n  Include inc\n",
+		"star":        "Host *\n  Include inc\n",
+		"top":         "Include inc\nHost staging-*\n  User x\n",
+		"inc":         "Match host *.internal exec x\n",
+	})
+	for _, f := range []string{"conditional", "matched"} {
+		if c := NewHostCover([]string{dir + "/" + f}, nil); c.Covers("web.internal") {
+			t.Errorf("%s: an Include under a conditional block covered a name", f)
+		}
+	}
+	for _, f := range []string{"star", "top"} {
+		if c := NewHostCover([]string{dir + "/" + f}, nil); !c.Covers("web.internal") {
+			t.Errorf("%s: an Include that applies to every name did not cover", f)
+		}
+	}
+}

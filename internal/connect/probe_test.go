@@ -406,3 +406,23 @@ func TestBaselineIsProbedOncePerRun(t *testing.T) {
 		t.Errorf("%d Hosts made %d probes, want %d", hosts, got, want)
 	}
 }
+
+// A baseline probe that fails is not kept: the next Host probes again, so a
+// timeout under load does not make every later Host unreachable.
+func TestBaselineRetriesAfterAFailure(t *testing.T) {
+	var baselines atomic.Int32
+	probe := func(argv []string) ([]byte, error) {
+		target := argv[len(argv)-1]
+		if strings.HasPrefix(target, "hhprobe") && baselines.Add(1) == 1 {
+			return nil, errors.New("timed out")
+		}
+		return []byte("host " + target + "\nhostname " + target + "\nuser me\n"), nil
+	}
+	o := Options{Probe: probe, Baseline: NewBaseline()}
+	if _, err := Resolve(model.Host{Name: "web1", Aliases: []string{"a1"}}, o); err == nil {
+		t.Fatal("the first Host resolved although its baseline probe failed")
+	}
+	if _, err := Resolve(model.Host{Name: "web2", Aliases: []string{"a2"}}, o); err != nil {
+		t.Errorf("a later Host inherited the failed baseline: %v", err)
+	}
+}
