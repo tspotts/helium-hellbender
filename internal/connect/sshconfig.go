@@ -154,12 +154,15 @@ func walkConfig(path, dir string, depth int, visit func(key, rest string) bool) 
 }
 
 // walkInclude walks the files an Include line names. A path with a variable, a
-// token or a quote is not followed, so it is false.
+// token, a quote or ~user is not followed, so it is false.
 func walkInclude(rest, dir string, depth int, visit func(key, rest string) bool) bool {
 	if strings.ContainsAny(rest, "$%\"'") {
 		return false
 	}
 	for _, p := range strings.Fields(rest) {
+		if strings.HasPrefix(p, "~") && p != "~" && !strings.HasPrefix(p, "~/") {
+			return false // ~user is another user's home, which is not looked up here
+		}
 		if p == "~" || strings.HasPrefix(p, "~/") {
 			home, ok := homeDir()
 			if !ok {
