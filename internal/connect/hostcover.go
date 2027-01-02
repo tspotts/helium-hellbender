@@ -34,6 +34,9 @@ func NewHostCover(files, passthrough []string) *HostCover {
 	c := &HostCover{}
 	for _, f := range files {
 		ok := walkConfig(f, filepath.Dir(f), 0, func(key, rest string) bool {
+			if key == "include-in-block" {
+				return false // whether it applies is not known
+			}
 			if key != "match" {
 				return true
 			}

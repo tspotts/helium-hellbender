@@ -260,8 +260,8 @@ type Baseline struct {
 }
 
 type baselineEntry struct {
-	once sync.Once
-	name string // the unmatched name that was probed
+	done chan struct{} // closed when the probe has ended
+	name string        // the unmatched name that was probed
 	out  []byte
 	err  error
 }
@@ -270,7 +270,9 @@ type baselineEntry struct {
 func NewBaseline() *Baseline { return &Baseline{entries: map[string]*baselineEntry{}} }
 
 // probe returns the unmatched name and the ssh -G output for it. The first
-// caller for a user@ and passthrough runs the probe; the others wait for it.
+// caller for a user@ and passthrough runs the probe; the others wait for it. A
+// probe that failed is dropped once its waiters have the error, so the next
+// caller runs it again.
 func (b *Baseline) probe(probe ProbeFunc, queryUser string, passthrough []string) (string, []byte, error) {
 	if b == nil {
 		return runBaseline(probe, queryUser, passthrough)
@@ -279,11 +281,23 @@ func (b *Baseline) probe(probe ProbeFunc, queryUser string, passthrough []string
 	b.mu.Lock()
 	e, ok := b.entries[key]
 	if !ok {
-		e = &baselineEntry{}
+		e = &baselineEntry{done: make(chan struct{})}
 		b.entries[key] = e
 	}
 	b.mu.Unlock()
-	e.once.Do(func() { e.name, e.out, e.err = runBaseline(probe, queryUser, passthrough) })
+	if ok {
+		<-e.done
+		return e.name, e.out, e.err
+	}
+	e.name, e.out, e.err = runBaseline(probe, queryUser, passthrough)
+	if e.err != nil {
+		// Keep no failure: a later Host probes again, so a timeout under load
+		// does not make every Host after it unreachable.
+		b.mu.Lock()
+		delete(b.entries, key)
+		b.mu.Unlock()
+	}
+	close(e.done)
 	return e.name, e.out, e.err
 }
 

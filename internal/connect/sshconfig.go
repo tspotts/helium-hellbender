@@ -105,9 +105,10 @@ func noNameBlocksVisit(key, rest string) bool {
 
 // walkConfig reads one config file and the files it Includes, and calls visit
 // with each line's keyword (lower case) and the rest of the line; visit false
-// stops the walk. It is false too when something cannot be read with certainty:
-// a file that cannot be read, an Include that cannot be followed, a loop or
-// nesting that is too deep. dir is what a relative Include is joined to: the
+// stops the walk. An Include that comes under a Host or Match block (other than
+// Host *) is reported first, with the keyword include-in-block. The result is false too when something
+// cannot be read with certainty: a file that cannot be read, an Include that
+// cannot be followed, a loop or nesting that is too deep. dir is what a relative Include is joined to: the
 // directory of the top-level file, as ssh uses ~/.ssh or /etc/ssh.
 func walkConfig(path, dir string, depth int, visit func(key, rest string) bool) bool {
 	if depth > maxIncludeDepth {
@@ -120,6 +121,7 @@ func walkConfig(path, dir string, depth int, visit func(key, rest string) bool) 
 	if err != nil {
 		return false
 	}
+	inBlock := false // a Host or Match line that is not Host * came before
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || line[0] == '#' {
@@ -130,7 +132,15 @@ func walkConfig(path, dir string, depth int, visit func(key, rest string) bool) 
 			key, rest = line[:i], strings.TrimLeft(line[i:], " \t=")
 		}
 		key = strings.ToLower(key)
+		if key == "host" || key == "match" {
+			inBlock = key == "match" || strings.TrimSpace(strings.Trim(rest, `"`)) != "*"
+		}
 		if key == "include" {
+			// ssh reads an Include under a block only for a name the block
+			// matches; that condition is not evaluated here.
+			if inBlock && !visit("include-in-block", rest) {
+				return false
+			}
 			if !walkInclude(rest, dir, depth, visit) {
 				return false
 			}
