@@ -17,6 +17,10 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
+// defaultRetries is how many more times an Exec starts ssh for a Host where it
+// exited 255, unless --retries says otherwise.
+const defaultRetries = 0
+
 // defaultRetryDelay is the wait before the first retry unless --retry-delay says otherwise.
 const defaultRetryDelay = 2 * time.Second
 
@@ -80,7 +84,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	maxJobs := defaultMaxJobs
 	var timeout time.Duration // zero: no bound on a Host's run
 	failFast := false
-	retries := 0
+	retries := defaultRetries
 	retryDelay := defaultRetryDelay
 	for i := 0; i < len(before); i++ {
 		switch arg := before[i]; arg {

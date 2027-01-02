@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -531,5 +532,41 @@ func TestExecHintsAtProbeWhenAHostReachedByNameIsUnreachable(t *testing.T) {
 	_, _, errs = connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
 	if strings.Contains(errs, "--probe") {
 		t.Errorf("no Host was reached without a probe, but stderr says --probe:\n%s", errs)
+	}
+}
+
+// flakySSH makes the fake ssh exit 255 for its first n runs and then succeed.
+func flakySSH(t *testing.T, n int) {
+	t.Helper()
+	bin := strings.SplitN(os.Getenv("PATH"), ":", 2)[0]
+	count := filepath.Join(bin, "count")
+	_ = os.Remove(count)
+	script := "#!/bin/sh\necho x >> '" + count + "'\n" +
+		"if [ \"$(wc -l < '" + count + "')\" -le " + strconv.Itoa(n) + " ]; then exit 255; fi\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An Exec tries a Host up to 3 more times when ssh exits 255 (--retries 3), and
+// waits 1s before the first retry (--retry-delay 1s), unless the flags say
+// otherwise. --retries 0 is how a command that is unsafe to run twice is kept
+// from running again.
+func TestExecRetriesByDefault(t *testing.T) {
+	if defaultRetries != 3 || defaultRetryDelay != time.Second {
+		t.Errorf("defaults are --retries %d and --retry-delay %v, want 3 and 1s", defaultRetries, defaultRetryDelay)
+	}
+
+	execRunEnv(t, execInv)
+	flakySSH(t, 2)
+	code, _, errs := connectWith("exec", "-q", "web-01", "--", "uptime")
+	if code != 0 {
+		t.Fatalf("a Host that fails twice and then connects: code %d, want 0 (3 attempts by default); %s", code, errs)
+	}
+
+	flakySSH(t, 1)
+	code, _, errs = connectWith("exec", "-q", "--retries", "0", "web-01", "--", "uptime")
+	if code != ExitExecFailed {
+		t.Errorf("--retries 0: code %d, want %d; %s", code, ExitExecFailed, errs)
 	}
 }
