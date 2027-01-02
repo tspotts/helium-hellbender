@@ -33,6 +33,9 @@ var (
 	// probeSSHUntil is probeSSH for an Exec, which ends its probes when it is
 	// interrupted.
 	probeSSHUntil = connect.RunSSHUntil
+	// sshConfigFiles lists the ssh config files an Exec reads to see whether
+	// its Hosts need the ssh config probe at all.
+	sshConfigFiles = connect.SSHConfigFiles
 	// staleFooter is the picker's footer line; empty for none.
 	staleFooter = func(a *app, loaded loadResult) string {
 		if !a.cfg.Settings.WarnStale {

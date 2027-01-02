@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -16,14 +17,17 @@ import (
 	"github.com/tspotts/helium-hellbender/internal/search"
 )
 
-// resolveLimit is how many Hosts an Exec resolves at once.
-const resolveLimit = 16
+// defaultRetries is how many more times an Exec starts ssh for a Host where it
+// exited 255, unless --retries says otherwise.
+const defaultRetries = 3
 
 // defaultRetryDelay is the wait before the first retry unless --retry-delay says otherwise.
-const defaultRetryDelay = 2 * time.Second
+const defaultRetryDelay = time.Second
 
-// defaultMaxJobs is how many Hosts an Exec runs at once unless -m says otherwise.
-const defaultMaxJobs = 50
+// defaultMaxJobs is how many Hosts an Exec runs, and resolves, at once unless -m
+// says otherwise. On a fleet of 1,662 Hosts, 100 took 50 s where 50 took 73 s,
+// and 150 and 200 took no less than 100.
+const defaultMaxJobs = 100
 
 // cmdExec runs `hh exec <terms...> [flags] -- <remote command...>`: the Terms
 // are what precedes the first --, the Remote command every word after it (ADR
@@ -76,10 +80,11 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	var addr string
 	var output outputFlags
 	dryRun, trim, quiet := false, false, false
+	probeAll := false // --probe: probe the ssh config for every name
 	maxJobs := defaultMaxJobs
 	var timeout time.Duration // zero: no bound on a Host's run
 	failFast := false
-	retries := 0
+	retries := defaultRetries
 	retryDelay := defaultRetryDelay
 	for i := 0; i < len(before); i++ {
 		switch arg := before[i]; arg {
@@ -89,6 +94,8 @@ func (a *app) execRun(args []string, stop *execStop) int {
 			trim = true
 		case "--fail-fast":
 			failFast = true
+		case "--probe":
+			probeAll = true
 		case "-q", "--quiet":
 			quiet = true
 		case "-a", "--anonymous":
@@ -266,7 +273,21 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	}
 	if a.cfg.Settings.ProbeSSHConfig {
 		opts.Probe = func(argv []string) ([]byte, error) { return probeSSHUntil(stop.stop, argv) }
+		// Every Host of the run has the same user@ and -o options, so the probe
+		// of an unmatched name is the same for all of them: run it once.
+		opts.Baseline = connect.NewBaseline()
+		// A config with no block that can be specific to a name (Host * and
+		// nothing else) has nothing for a per-name probe to find.
+		opts.NoNameBlocks = connect.NoNameBlocks(sshConfigFiles(), opts.Passthrough)
+		// A name that a `Match host ... exec` line covers is reached by name
+		// without a probe, which would run that line's command for each Host.
+		// --probe gives every name its probe.
+		if !probeAll {
+			opts.Cover = connect.NewHostCover(sshConfigFiles(), opts.Passthrough)
+		}
 	}
+	// assumed[i] is set when Host i was reached by name without a probe.
+	assumed := make([]atomic.Bool, len(hosts))
 	// A job's label is the only name shown for its Host, so -t trims it here and
 	// every presenter and the summary follow. The Host's own name is what Resolve
 	// and ssh get.
@@ -280,33 +301,40 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	labels = tellApart(labels)
 	// A Host with no Address becomes a job that is unreachable and starts no
 	// process, so it is a Result like the others and does not stop them. Resolving
-	// can run ssh -G, and nothing is printed until every Host is resolved, so
-	// several are resolved at a time.
-	jobs := make([]runner.Job, len(hosts))
-	var resolving sync.WaitGroup
-	slots := make(chan struct{}, resolveLimit)
-	for i, h := range hosts {
-		select {
-		case slots <- struct{}{}:
-		case <-stop.stop:
-			// Stopped: no more probes. Run, below, sees the stop and runs nothing.
-			jobs[i] = runner.Job{Label: labels[i], Unreachable: errors.New("interrupted")}
-			continue
+	// can run ssh -G, so up to maxJobs Hosts are resolved at a time: each probe can
+	// take a fraction of a second, and a lower limit leaves the -m slots empty.
+	resolve := func(i int) ([]string, error) {
+		o := opts
+		o.OnAssumed = func() { assumed[i].Store(true) }
+		cmd, err := connect.Resolve(hosts[i], o)
+		if err != nil {
+			return nil, err
 		}
-		resolving.Add(1)
-		go func() {
-			defer func() { <-slots; resolving.Done() }()
-			cmd, err := connect.Resolve(h, opts)
-			if err != nil {
-				jobs[i] = runner.Job{Label: labels[i], Unreachable: err}
-				return
-			}
-			jobs[i] = runner.Job{Label: labels[i], Argv: connect.ExecArgv(cmd, quiet, options, remote)}
-		}()
+		return connect.ExecArgv(cmd, quiet, options, remote), nil
 	}
-	resolving.Wait()
-
+	jobs := make([]runner.Job, len(hosts))
+	slots := make(chan struct{}, maxJobs)
 	if dryRun {
+		// Nothing is printed until every Host is resolved, so that the lines
+		// come out in the order of the Hosts.
+		var resolving sync.WaitGroup
+		for i := range hosts {
+			select {
+			case slots <- struct{}{}:
+			case <-stop.stop:
+				// Stopped: no more probes.
+				jobs[i] = runner.Job{Label: labels[i], Unreachable: errors.New("interrupted")}
+				continue
+			}
+			resolving.Add(1)
+			go func() {
+				defer func() { <-slots; resolving.Done() }()
+				argv, err := resolve(i)
+				jobs[i] = runner.Job{Label: labels[i], Argv: argv, Unreachable: err}
+			}()
+		}
+		resolving.Wait()
+
 		// A signal that came while the Hosts were resolved has stopped the probes,
 		// and what they would say is no answer.
 		if stop.signaled.Load() {
@@ -322,6 +350,20 @@ func (a *app) execRun(args []string, stop *execStop) int {
 			fmt.Fprintln(a.out, connect.ShellLine(j.Argv))
 		}
 		return code
+	}
+	// A run resolves a Host when its job starts (runner.Job.Prepare), so the first
+	// Hosts run while the others are still being resolved. The job holds one of
+	// the -m slots while it does, so at most -m are resolved at once.
+	for i := range hosts {
+		jobs[i] = runner.Job{Label: labels[i], Prepare: func() ([]string, error) {
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-stop.stop:
+				return nil, errors.New("interrupted")
+			}
+			return resolve(i)
+		}}
 	}
 
 	// A failed write to stdout or stderr stops the run (guardOutput): the
@@ -353,6 +395,19 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	}
 	p := a.presenter(mode, output)
 	p.attach(&ropts)
+	// overloaded[i] is set when ssh said Host i failed for want of capacity (see
+	// overloadedLine), which no other route would have fixed. Options.OnLine calls
+	// do not overlap, but the hint reads these after Run, so they are atomic.
+	overloaded := make([]atomic.Bool, len(hosts))
+	present := ropts.OnLine
+	ropts.OnLine = func(l runner.Line) {
+		if l.Stream == runner.Stderr && l.Job >= 0 && l.Job < len(overloaded) && overloadedLine(l.Text) {
+			overloaded[l.Job].Store(true)
+		}
+		if present != nil {
+			present(l)
+		}
+	}
 	results := runner.Run(jobs, ropts)
 	p.finish(results)
 	// Any signal during the run makes it interrupted, even when every Host had
@@ -367,6 +422,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	} else {
 		// A joined report on a terminal has just named every Host that failed.
 		code = a.summarize(results, mode == modeJoin && a.outWidth > 0)
+		a.hintProbe(results, assumed, overloaded)
 	}
 	// The summary and the message above are writes to stderr, which can fail
 	// too (and nothing earlier says so), so what has closed is read last.
@@ -543,6 +599,46 @@ func (a *app) summarize(results []runner.Result, reported bool) int {
 		return ExitExecFailed
 	}
 	return ExitOK
+}
+
+// hintProbe tells, after the summary, when --probe is the thing to try: some
+// Hosts were reached by name without a probe (a Match host exec line covers
+// them) and did not connect. For a Host whose exec fails, the probe would have
+// used its Address. A Host that ssh said was overloaded is left out: its
+// Address would have been as busy.
+func (a *app) hintProbe(results []runner.Result, assumed, overloaded []atomic.Bool) {
+	n := 0
+	for i, r := range results {
+		if r.Kind == runner.Unreachable && i < len(assumed) && assumed[i].Load() && (i >= len(overloaded) || !overloaded[i].Load()) {
+			n++
+		}
+	}
+	if n == 0 {
+		return
+	}
+	noun, verb := "Hosts were", "them"
+	if n == 1 {
+		noun, verb = "Host was", "it"
+	}
+	fmt.Fprintf(a.err, "hh: %d unreachable %s reached by name without probing the ssh config, because a Match host ... exec line covers %s. If one should have used its Address, run it again with --probe.\n", n, noun, verb)
+}
+
+// overloadedLine reports whether a line ssh printed on stderr says the
+// connection started and was then cut or stalled: the server or the path had no
+// capacity (sshd MaxStartups, a busy jump host, a proxy that is slow to answer).
+// A route that fails is refused, has no name or has no path; these are not.
+func overloadedLine(line string) bool {
+	for _, s := range []string{
+		"timed out during banner exchange",
+		"Connection closed by",
+		"Connection reset by",
+		"kex_exchange_identification",
+	} {
+		if strings.Contains(line, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // failureReason says in a few words why a Host's Result is not success.

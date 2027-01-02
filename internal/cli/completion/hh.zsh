@@ -36,7 +36,7 @@ _hh() {
 		"") flags=(--config --version --help) ;;
 		sync) flags=(--config) ;;
 		search) flags=(--long --json --config) ;;
-		exec) flags=(--addr --anonymous --diff --dry-run --fail-fast --group --join --max-jobs --one-per-line --option --quiet --retries --retry-delay --timeout --trim --config) ;;
+		exec) flags=(--addr --anonymous --diff --dry-run --fail-fast --group --join --max-jobs --one-per-line --option --probe --quiet --retries --retry-delay --timeout --trim --config) ;;
 		sources) flags=(--json --config) ;;
 		sample) flags=(--count --host --scope --config) ;;
 		clear-cache | completion | init | config | example-config | version) flags=(--config) ;;

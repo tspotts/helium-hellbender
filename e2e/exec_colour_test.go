@@ -126,7 +126,7 @@ func TestExecSummaryIsColoured(t *testing.T) {
 	// UNVERIFIED: guessed shape; this stderr text is hand-written, not a recording of ssh.
 	e.scriptSSH("web-02.example.internal", sshScript{stderr: "ssh: connect to host web-02.example.internal port 22: Connection refused\n", exit: 255})
 	e.scriptSSH("web-03.example.internal", sshScript{stdout: "fine\n"})
-	bad := e.runSSH(bin, forceColour, "exec", "web", "--", "uname", "-r")
+	bad := e.runSSH(bin, forceColour, "exec", "web", "--retries", "0", "--", "uname", "-r")
 	want := "hh: " + paint(magenta, "3") + " Hosts, " + paint(red, "1") + " succeeded\n" +
 		paint(cyan, "web-01.example.internal") + ": " + paint(red, "exited 2") + "\n" +
 		paint(cyan, "web-02.example.internal") + ": " + paint(red, "unreachable") + "\n"

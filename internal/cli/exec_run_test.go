@@ -5,8 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -52,6 +54,9 @@ func execRunEnv(t *testing.T, inv string) (runs func() []string) {
 	if code, _, errs := connectWith("sync"); code != 0 {
 		t.Fatalf("sync: %d %s", code, errs)
 	}
+	// The ssh config an Exec reads: one with a block for a name, so that the
+	// probe runs unless a test says otherwise (see useSSHConfig).
+	useSSHConfig(t, "Host web-01\n  User a\n")
 
 	bin, log := filepath.Join(root, "bin"), filepath.Join(root, "runs.log")
 	if err := os.Mkdir(bin, 0o755); err != nil {
@@ -124,10 +129,9 @@ func TestExecCountsAHostWithNoAddress(t *testing.T) {
 	}
 }
 
-// Resolving a Host can run `ssh -G` (two probes for its name and for each alias),
-// and an Exec resolves every Host before it runs or prints anything, so doing it
-// one Host after another leaves hh silent for as long as all the probes take.
-// Hosts are resolved several at a time. The fake probe returns only once three
+// Resolving a Host can run `ssh -G` (a probe for its name and for each alias),
+// so doing it one Host after another leaves hh silent for as long as all the
+// probes take. Hosts are resolved several at a time. The fake probe returns only once three
 // probes are in flight at once, or after 300 ms (goroutines, not processes, so
 // that is long): with one Host at a time the peak stays at one.
 func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
@@ -159,7 +163,7 @@ func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 	}
 	t.Cleanup(func() { probeSSHUntil = old })
 
-	code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
 	if code != 0 || errs != "hh: 6 Hosts, 6 succeeded\n" {
 		t.Errorf("%d %q", code, errs)
 	}
@@ -168,6 +172,94 @@ func TestExecResolvesSeveralHostsAtOnce(t *testing.T) {
 	}
 	if got := runs(); len(got) != 6 {
 		t.Errorf("ssh ran %d times, want 6: %q", len(got), got)
+	}
+}
+
+// peakProbes runs an Exec of n Hosts with the extra arguments before the
+// `--`, and returns the most `ssh -G` probes that were in flight at once. The
+// fake probe returns only once want probes are in flight, or after 2 s.
+func peakProbes(t *testing.T, n, want int, extra ...string) int {
+	t.Helper()
+	runs := execRunEnv(t, fleetInv(n))
+	var mu sync.Mutex
+	var inflight, peak int
+	reached := make(chan struct{})
+	var once sync.Once
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
+		mu.Lock()
+		inflight++
+		peak = max(peak, inflight)
+		if inflight >= want {
+			once.Do(func() { close(reached) })
+		}
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			inflight--
+			mu.Unlock()
+		}()
+		select {
+		case <-reached:
+		case <-time.After(2 * time.Second):
+		}
+		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSHUntil = old })
+
+	args := append([]string{"--probe-ssh-config", "exec", "web"}, extra...)
+	code, _, errs := connectWith(append(args, "--", "uptime")...)
+	if want := fmt.Sprintf("hh: %d Hosts, %d succeeded\n", n, n); code != 0 || errs != want {
+		t.Errorf("%d %q, want 0 %q", code, errs, want)
+	}
+	if got := runs(); len(got) != n {
+		t.Errorf("ssh ran %d times, want %d", len(got), n)
+	}
+	return peak
+}
+
+// -m is how many Hosts run at once, and a Host holds its slot while it is
+// resolved, so -m is also how many may be resolved at once: a lower limit
+// (it was 16) keeps the slots empty while probes that each take a fraction of
+// a second queue up behind it.
+func TestExecResolvesAsManyHostsAtOnceAsMSays(t *testing.T) {
+	if peak := peakProbes(t, 40, 40, "-m", "40"); peak < 40 {
+		t.Errorf("at most %d probes were in flight at once with -m 40, want 40", peak)
+	}
+}
+
+// Without -m, 100 Hosts run at once (it was 50). A real fleet of 1,662 Hosts
+// ran in 50 s at 100, and in 73 s at 50; more than 100 did not help.
+func TestExecRunsAHundredHostsAtOnceByDefault(t *testing.T) {
+	if peak := peakProbes(t, 120, 100); peak != 100 {
+		t.Errorf("%d probes were in flight at once by default, want 100", peak)
+	}
+}
+
+// A Host's ssh starts as soon as that Host is resolved, not when every Host is:
+// the probes of web-02 and web-03 wait for web-01's ssh to have run (or fail
+// after 3 s), so an Exec that resolves them all before it starts any fails them.
+func TestExecStartsAHostBeforeTheOthersAreResolved(t *testing.T) {
+	runs := execRunEnv(t, fleetInv(3))
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
+		target := argv[len(argv)-1]
+		first := strings.Contains(target, "web-01") || strings.Contains(target, "192.0.2.1") && !strings.Contains(target, "192.0.2.12") && !strings.Contains(target, "192.0.2.13") || strings.HasPrefix(target, "hhprobe")
+		if !first {
+			for deadline := time.Now().Add(3 * time.Second); len(runs()) == 0; time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					return nil, fmt.Errorf("resolved %s before any Host had started", target)
+				}
+			}
+		}
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + target + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSHUntil = old })
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
+	if code != 0 || errs != "hh: 3 Hosts, 3 succeeded\n" {
+		t.Errorf("%d %q", code, errs)
 	}
 }
 
@@ -210,7 +302,7 @@ func TestExecProbesWithTheRunsSSHOptions(t *testing.T) {
 	}
 	t.Cleanup(func() { probeSSHUntil = old })
 
-	code, _, errs := connectWith("--probe-ssh-config", "exec", "web-01", "-o", "User=admin", "--", "uptime")
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web-01", "-o", "User=admin", "--", "uptime")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
@@ -264,5 +356,217 @@ func TestExecDoesNotTakeANegationOrAFilterForAUser(t *testing.T) {
 	execRunEnv(t, execInv)
 	if _, out, _ := connectWith("exec", "alice@web-01", "--dry-run", "--", "id"); !strings.Contains(out, "alice@web-01.example.internal") {
 		t.Errorf("alice@ is still a user: %s", out)
+	}
+}
+
+// useSSHConfig makes an Exec read one ssh config file with this content, in
+// place of the real ~/.ssh/config and /etc/ssh/ssh_config.
+func useSSHConfig(t *testing.T, content string) {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "ssh_config")
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := sshConfigFiles
+	sshConfigFiles = func() []string { return []string{p} }
+	t.Cleanup(func() { sshConfigFiles = old })
+}
+
+// When no block of the ssh config can be specific to a Host's name (Host * and
+// nothing else), the probe has nothing to find: an Exec runs no ssh -G, and
+// each Host is reached as address_preference says. A config with a block for
+// a name (execRunEnv's default) keeps the probe.
+func TestExecSkipsTheProbeWhenNoBlockIsSpecificToAName(t *testing.T) {
+	runs := execRunEnv(t, execInv)
+	useSSHConfig(t, "Host *\n  ServerAliveInterval 30\n")
+	var mu sync.Mutex
+	probes := 0
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
+		mu.Lock()
+		probes++
+		mu.Unlock()
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSHUntil = old })
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if len(runs()) == 0 {
+		t.Fatal("ssh did not run")
+	}
+	if probes != 0 {
+		t.Errorf("%d ssh -G probes, want 0", probes)
+	}
+}
+
+// countProbes replaces the ssh -G probe with one that counts its runs.
+func countProbes(t *testing.T) *atomic.Int32 {
+	t.Helper()
+	var n atomic.Int32
+	old := probeSSHUntil
+	probeSSHUntil = func(_ <-chan struct{}, argv []string) ([]byte, error) {
+		n.Add(1)
+		// UNVERIFIED: guessed shape (a short `ssh -G` output), as in fakeProbe.
+		return []byte("hostname " + argv[len(argv)-1] + "\n"), nil
+	}
+	t.Cleanup(func() { probeSSHUntil = old })
+	return &n
+}
+
+// A Host that a `Match host ... exec` line of the ssh config covers is reached
+// by name without a probe: the probe would run that command for each Host to
+// learn what the line says. --probe gives the run the probe of every name.
+func TestExecSkipsTheProbeOfANameAMatchHostLineCovers(t *testing.T) {
+	runs := execRunEnv(t, execInv)
+	useSSHConfig(t, "Match host *.example.internal exec \"true\"\n  User a\n")
+	probes := countProbes(t)
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if n := probes.Load(); n != 0 {
+		t.Errorf("%d ssh -G probes, want 0", n)
+	}
+	got := runs()
+	if len(got) != 3 {
+		t.Fatalf("ssh ran %d times, want 3: %q", len(got), got)
+	}
+	for _, l := range got {
+		if !strings.Contains(l, "[web-0") || !strings.Contains(l, ".example.internal]") {
+			t.Errorf("run %q is not to the Host's name", l)
+		}
+	}
+
+	code, _, errs = connectWith("--probe-ssh-config", "exec", "--retries", "0", "--probe", "web", "--", "uptime")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if n := probes.Load(); n == 0 {
+		t.Error("--probe made no ssh -G probe")
+	}
+}
+
+// failingSSH makes the fake ssh exit 255, as it does for a Host it cannot reach.
+func failingSSH(t *testing.T) { failingSSHSaying(t, "") }
+
+// failingSSHSaying is failingSSH with a line on stderr, as ssh prints for a
+// failure: "Connection refused", "Connection timed out during banner exchange".
+func failingSSHSaying(t *testing.T, msg string) {
+	t.Helper()
+	bin := strings.SplitN(os.Getenv("PATH"), ":", 2)[0]
+	script := "#!/bin/sh\n"
+	if msg != "" {
+		script += "echo '" + msg + "' >&2\n"
+	}
+	script += "exit 255\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A Host that did not connect because the server or the path was overloaded (it
+// timed out during the banner exchange, or the connection was reset) would not
+// have connected to its Address either, so --probe is no help and the summary
+// does not name it. A refusal or a missing name is a failure that a different
+// route could have avoided, so the summary still does.
+func TestExecHintsAtProbeOnlyForFailuresARouteCouldHaveAvoided(t *testing.T) {
+	cases := []struct {
+		msg  string
+		hint bool
+	}{
+		{"", true},
+		{"ssh: Could not resolve hostname web-01: nodename nor servname provided", true},
+		{"ssh: connect to host web-01 port 22: Connection refused", true},
+		{"Connection timed out during banner exchange", false},
+		{"Connection closed by remote host", false},
+		{"Connection reset by peer", false},
+		{"kex_exchange_identification: read: Connection reset by peer", false},
+	}
+	for _, c := range cases {
+		t.Run(c.msg, func(t *testing.T) {
+			execRunEnv(t, execInv)
+			failingSSHSaying(t, c.msg)
+			useSSHConfig(t, "Match host *.example.internal exec \"true\"\n")
+			countProbes(t)
+
+			code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
+			if code != ExitExecFailed {
+				t.Fatalf("code %d, want %d; %s", code, ExitExecFailed, errs)
+			}
+			if got := strings.Contains(errs, "run it again with --probe"); got != c.hint {
+				t.Errorf("hint to use --probe = %v, want %v:\n%s", got, c.hint, errs)
+			}
+		})
+	}
+}
+
+// A Host reached by name without a probe may be one that the probe would have
+// sent to its Address (the exec of its Match line fails for it). So when such a
+// Host is unreachable the summary says when --probe is the thing to try, and it
+// says nothing otherwise.
+func TestExecHintsAtProbeWhenAHostReachedByNameIsUnreachable(t *testing.T) {
+	execRunEnv(t, execInv)
+	failingSSH(t)
+	useSSHConfig(t, "Match host *.example.internal exec \"true\"\n")
+	countProbes(t)
+
+	code, _, errs := connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
+	if code != ExitExecFailed {
+		t.Fatalf("code %d, want %d; %s", code, ExitExecFailed, errs)
+	}
+	if !strings.Contains(errs, "--probe") || !strings.Contains(errs, "3 ") {
+		t.Errorf("stderr has no hint that names --probe and the 3 Hosts:\n%s", errs)
+	}
+
+	_, _, errs = connectWith("--probe-ssh-config", "exec", "--retries", "0", "--probe", "web", "--", "uptime")
+	if strings.Contains(errs, "run it again with --probe") {
+		t.Errorf("a run that probed every name still says to use --probe:\n%s", errs)
+	}
+
+	useSSHConfig(t, "Host web-01.example.internal\n  User a\n")
+	_, _, errs = connectWith("--probe-ssh-config", "exec", "--retries", "0", "web", "--", "uptime")
+	if strings.Contains(errs, "--probe") {
+		t.Errorf("no Host was reached without a probe, but stderr says --probe:\n%s", errs)
+	}
+}
+
+// flakySSH makes the fake ssh exit 255 for its first n runs and then succeed.
+func flakySSH(t *testing.T, n int) {
+	t.Helper()
+	bin := strings.SplitN(os.Getenv("PATH"), ":", 2)[0]
+	count := filepath.Join(bin, "count")
+	_ = os.Remove(count)
+	script := "#!/bin/sh\necho x >> '" + count + "'\n" +
+		"if [ \"$(wc -l < '" + count + "')\" -le " + strconv.Itoa(n) + " ]; then exit 255; fi\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An Exec tries a Host up to 3 more times when ssh exits 255 (--retries 3), and
+// waits 1s before the first retry (--retry-delay 1s), unless the flags say
+// otherwise. --retries 0 is how a command that is unsafe to run twice is kept
+// from running again.
+func TestExecRetriesByDefault(t *testing.T) {
+	if defaultRetries != 3 || defaultRetryDelay != time.Second {
+		t.Errorf("defaults are --retries %d and --retry-delay %v, want 3 and 1s", defaultRetries, defaultRetryDelay)
+	}
+
+	execRunEnv(t, execInv)
+	flakySSH(t, 2)
+	code, _, errs := connectWith("exec", "-q", "web-01", "--", "uptime")
+	if code != 0 {
+		t.Fatalf("a Host that fails twice and then connects: code %d, want 0 (3 attempts by default); %s", code, errs)
+	}
+
+	flakySSH(t, 1)
+	code, _, errs = connectWith("exec", "-q", "--retries", "0", "web-01", "--", "uptime")
+	if code != ExitExecFailed {
+		t.Errorf("--retries 0: code %d, want %d; %s", code, ExitExecFailed, errs)
 	}
 }

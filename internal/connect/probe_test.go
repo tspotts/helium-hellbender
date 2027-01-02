@@ -2,11 +2,14 @@ package connect
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -249,13 +252,53 @@ func TestRunSSHStopsAProbeThatDoesNotEnd(t *testing.T) {
 	}
 }
 
+// A probe that times out is run once more: under load, `step ssh check-host`
+// stalls past the limit for a moment, and the Host must not fail for it. Any
+// other failure is final.
+func TestRetryOnTimeout(t *testing.T) {
+	other := errors.New("Permission denied")
+	for _, tt := range []struct {
+		name  string
+		errs  []error // what each run returns; nil is success
+		calls int
+		want  error
+	}{
+		{"succeeds at once", []error{nil}, 1, nil},
+		{"a timeout, then success", []error{&probeTimeoutError{time.Second}, nil}, 2, nil},
+		{"two timeouts are final", []error{&probeTimeoutError{time.Second}, &probeTimeoutError{2 * time.Second}}, 2, &probeTimeoutError{2 * time.Second}},
+		{"another failure is not run again", []error{other}, 1, other},
+		{"a stop is not run again", []error{errProbeStopped}, 1, errProbeStopped},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			out, err := retryOnTimeout(func() ([]byte, error) {
+				e := tt.errs[calls]
+				calls++
+				if e != nil {
+					return nil, e
+				}
+				return []byte("ok"), nil
+			})
+			if calls != tt.calls {
+				t.Errorf("ran %d times, want %d", calls, tt.calls)
+			}
+			switch {
+			case tt.want == nil && (err != nil || string(out) != "ok"):
+				t.Errorf("got %q, %v; want ok", out, err)
+			case tt.want != nil && (err == nil || err.Error() != tt.want.Error()):
+				t.Errorf("err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
 // A Host * block whose values mention the host (ControlPath ...%h...) makes
 // `ssh -G` print a different value for each name, but it is no block of this
 // Host's own: the probe must not call it a match, or --addr and
 // address_preference are ignored for everyone.
 func TestProbeIgnoresAValueThatOnlyMentionsTheName(t *testing.T) {
 	probe := scratchSSH(t, "Host *\n  ControlPath ~/.ssh/cm-%r@%h:%p\n  IdentityFile ~/.ssh/id_%h\n")
-	m, err := probeSSHConfig(probe, "web", "", nil)
+	m, err := probeSSHConfig(probe, nil, "web", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +306,7 @@ func TestProbeIgnoresAValueThatOnlyMentionsTheName(t *testing.T) {
 		t.Error("a Host * block that only uses %h was taken for a block of this Host's own")
 	}
 	probe = scratchSSH(t, "Host web\n  Port 2200\nHost *\n  ControlPath ~/.ssh/cm-%r@%h:%p\n")
-	if m, err = probeSSHConfig(probe, "web", "", nil); err != nil || !m.matched {
+	if m, err = probeSSHConfig(probe, nil, "web", "", nil); err != nil || !m.matched {
 		t.Errorf("a block for web is no longer found: %v %v", m, err)
 	}
 }
@@ -321,7 +364,7 @@ func TestProbeIgnoresAHostNamedLikeAKeywordOrASharedValue(t *testing.T) {
 		{"web", "Host *\n  User web\n"},
 		{"web", "Host *\n  IdentityFile /keys/web.pem\n  IdentityFile ~/.ssh/id_%h\n"},
 	} {
-		m, err := probeSSHConfig(scratchSSH(t, c.config), c.host, "", nil)
+		m, err := probeSSHConfig(scratchSSH(t, c.config), nil, c.host, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -330,8 +373,56 @@ func TestProbeIgnoresAHostNamedLikeAKeywordOrASharedValue(t *testing.T) {
 		}
 	}
 	// A block of the Host's own is still found.
-	m, err := probeSSHConfig(scratchSSH(t, "Host port\n  User alice\n"), "port", "", nil)
+	m, err := probeSSHConfig(scratchSSH(t, "Host port\n  User alice\n"), nil, "port", "", nil)
 	if err != nil || !m.matched {
 		t.Errorf("a block for port is not found: %v %v", m, err)
+	}
+}
+
+// A run probes the unmatched name once, not once per name: N Hosts with one
+// alias each cost 2N probes of names and one of the unmatched name, not 4N.
+func TestBaselineIsProbedOncePerRun(t *testing.T) {
+	var n atomic.Int32
+	probe := func(argv []string) ([]byte, error) {
+		n.Add(1)
+		target := argv[len(argv)-1]
+		return []byte("host " + target + "\nhostname " + target + "\nuser me\n"), nil
+	}
+	const hosts = 5
+	o := Options{Probe: probe, Baseline: NewBaseline()}
+	var wg sync.WaitGroup
+	for i := range hosts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			h := model.Host{Name: fmt.Sprintf("web%d", i), Aliases: []string{fmt.Sprintf("alias%d", i)}}
+			if _, err := Resolve(h, o); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if got, want := int(n.Load()), 2*hosts+1; got != want {
+		t.Errorf("%d Hosts made %d probes, want %d", hosts, got, want)
+	}
+}
+
+// A baseline probe that fails is not kept: the next Host probes again, so a
+// timeout under load does not make every later Host unreachable.
+func TestBaselineRetriesAfterAFailure(t *testing.T) {
+	var baselines atomic.Int32
+	probe := func(argv []string) ([]byte, error) {
+		target := argv[len(argv)-1]
+		if strings.HasPrefix(target, "hhprobe") && baselines.Add(1) == 1 {
+			return nil, errors.New("timed out")
+		}
+		return []byte("host " + target + "\nhostname " + target + "\nuser me\n"), nil
+	}
+	o := Options{Probe: probe, Baseline: NewBaseline()}
+	if _, err := Resolve(model.Host{Name: "web1", Aliases: []string{"a1"}}, o); err == nil {
+		t.Fatal("the first Host resolved although its baseline probe failed")
+	}
+	if _, err := Resolve(model.Host{Name: "web2", Aliases: []string{"a2"}}, o); err != nil {
+		t.Errorf("a later Host inherited the failed baseline: %v", err)
 	}
 }

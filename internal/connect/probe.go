@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -34,7 +35,33 @@ var errProbeStopped = errors.New("ssh -G stopped")
 // RunSSHUntil is RunSSH, and a probe is also killed when stop is closed (nil
 // never is): an Exec that is interrupted while it resolves its Hosts ends the
 // probes it started.
+//
+// A probe that times out is run once more. Under load a `Match exec` command
+// such as `step ssh check-host` can stall past the limit for a moment, and the
+// second run usually does not; a Host should not fail for that. Only a timeout
+// is run again: a probe that fails any other way, or is stopped, is not.
 func RunSSHUntil(stop <-chan struct{}, argv []string) ([]byte, error) {
+	return retryOnTimeout(func() ([]byte, error) { return runSSHOnce(stop, argv) })
+}
+
+// retryOnTimeout runs a probe, and once more when it timed out.
+func retryOnTimeout(run func() ([]byte, error)) ([]byte, error) {
+	out, err := run()
+	var te *probeTimeoutError
+	if errors.As(err, &te) {
+		return run()
+	}
+	return out, err
+}
+
+// probeTimeoutError is the error of a probe that ran out of time.
+type probeTimeoutError struct{ after time.Duration }
+
+func (e *probeTimeoutError) Error() string {
+	return fmt.Sprintf("ssh -G timed out after %s", e.after)
+}
+
+func runSSHOnce(stop <-chan struct{}, argv []string) ([]byte, error) {
 	path, err := exec.LookPath("ssh")
 	if err != nil {
 		return nil, errors.New("ssh not found in PATH")
@@ -71,7 +98,7 @@ func RunSSHUntil(stop <-chan struct{}, argv []string) ([]byte, error) {
 		default:
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("ssh -G timed out after %s", probeTimeout)
+			return nil, &probeTimeoutError{probeTimeout}
 		}
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return nil, errors.New(msg)
@@ -102,20 +129,15 @@ func probeArgv(target, queryUser string, passthrough []string) []string {
 }
 
 // probeSSHConfig diffs `ssh -G name` against `ssh -G <random unmatched name>`.
-func probeSSHConfig(probe ProbeFunc, name, queryUser string, passthrough []string) (sshConfigMatch, error) {
-	var rnd [6]byte
-	if _, err := rand.Read(rnd[:]); err != nil {
-		return sshConfigMatch{}, err
-	}
-	other := "hhprobe" + hex.EncodeToString(rnd[:])
-
+// The unmatched half comes from base, which a run shares between its Hosts.
+func probeSSHConfig(probe ProbeFunc, base *Baseline, name, queryUser string, passthrough []string) (sshConfigMatch, error) {
 	named, err := probe(probeArgv(name, queryUser, passthrough))
 	if err != nil {
 		return sshConfigMatch{}, fmt.Errorf("ssh config probe for %s: %w", name, err)
 	}
-	unmatched, err := probe(probeArgv(other, queryUser, passthrough))
+	other, unmatched, err := base.probe(probe, queryUser, passthrough)
 	if err != nil {
-		return sshConfigMatch{}, fmt.Errorf("ssh config probe: %w", err)
+		return sshConfigMatch{}, err
 	}
 
 	// ssh -G expands %h in many values (ControlPath, IdentityFile), so a Host *
@@ -226,4 +248,69 @@ func diffKeys(a, b map[string][]string, nameA, nameB string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// Baseline shares the probe of an unmatched name across the Hosts of one run.
+// That probe depends only on the user@ and the passthrough, which are the same
+// for every Host of a run, so one ssh -G answers for all of them. Safe for
+// concurrent use. A nil *Baseline shares nothing.
+type Baseline struct {
+	mu      sync.Mutex
+	entries map[string]*baselineEntry
+}
+
+type baselineEntry struct {
+	done chan struct{} // closed when the probe has ended
+	name string        // the unmatched name that was probed
+	out  []byte
+	err  error
+}
+
+// NewBaseline returns an empty Baseline for one run.
+func NewBaseline() *Baseline { return &Baseline{entries: map[string]*baselineEntry{}} }
+
+// probe returns the unmatched name and the ssh -G output for it. The first
+// caller for a user@ and passthrough runs the probe; the others wait for it. A
+// probe that failed is dropped once its waiters have the error, so the next
+// caller runs it again.
+func (b *Baseline) probe(probe ProbeFunc, queryUser string, passthrough []string) (string, []byte, error) {
+	if b == nil {
+		return runBaseline(probe, queryUser, passthrough)
+	}
+	key := queryUser + "\x00" + strings.Join(passthrough, "\x00")
+	b.mu.Lock()
+	e, ok := b.entries[key]
+	if !ok {
+		e = &baselineEntry{done: make(chan struct{})}
+		b.entries[key] = e
+	}
+	b.mu.Unlock()
+	if ok {
+		<-e.done
+		return e.name, e.out, e.err
+	}
+	e.name, e.out, e.err = runBaseline(probe, queryUser, passthrough)
+	if e.err != nil {
+		// Keep no failure: a later Host probes again, so a timeout under load
+		// does not make every Host after it unreachable.
+		b.mu.Lock()
+		delete(b.entries, key)
+		b.mu.Unlock()
+	}
+	close(e.done)
+	return e.name, e.out, e.err
+}
+
+// runBaseline probes a random name that no ssh config block matches.
+func runBaseline(probe ProbeFunc, queryUser string, passthrough []string) (string, []byte, error) {
+	var rnd [6]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return "", nil, err
+	}
+	other := "hhprobe" + hex.EncodeToString(rnd[:])
+	out, err := probe(probeArgv(other, queryUser, passthrough))
+	if err != nil {
+		return "", nil, fmt.Errorf("ssh config probe: %w", err)
+	}
+	return other, out, nil
 }

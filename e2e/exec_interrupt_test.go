@@ -224,6 +224,7 @@ func (e *env) newInterruptRun(t *testing.T, binDir string, extraEnv []string, ar
 	cmd := exec.Command(binPath, append([]string{"--config", e.config}, args...)...)
 	cmd.Env = append([]string{
 		"HOME=" + e.root,
+		"HH_SSH_CONFIG_FILES=" + e.sshConfig,
 		"PATH=" + binDir + ":" + os.Getenv("PATH"),
 		"XDG_CONFIG_HOME=" + filepath.Join(e.root, "xdg-config"),
 		"XDG_CACHE_HOME=" + filepath.Join(e.root, "xdg-cache"),

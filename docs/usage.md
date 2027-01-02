@@ -176,7 +176,7 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 
 | Flag | Meaning |
 | --- | --- |
-| `-m N`, `--max-jobs N` | The most Hosts running at once; the next starts when one ends. Default 50. |
+| `-m N`, `--max-jobs N` | The most Hosts running at once; the next starts when one ends, and a Host holds its slot while it is resolved. Default 100. |
 | `-g`, `--group` | [Group output](#output): a heading when output switches Host. |
 | `-j`, `--join` | [Joined output](#output): one report that groups the Hosts that ended alike. Not with `-g`. |
 | `-1`, `--one-per-line` | With `-j`: keep a group's Hosts as a list, one to a line, on a terminal too (it is columns there), as `ls -1`. |
@@ -186,8 +186,9 @@ Flags go before the `--`, among the Terms or ahead of them. A long flag that tak
 | `-q`, `--quiet` | Run ssh in quiet mode (`ssh -q`): no `Warning: Permanently added ... to the list of known hosts.` lines. It hides ssh's error text too. See [ssh options](#ssh-options). |
 | `-o key=val`, `--option key=val` | An ssh option, passed as `-o key=val`. Repeatable. See [ssh options](#ssh-options). |
 | `--timeout DUR` | End a Host that is still running `DUR` after its ssh started (`30s`, `2m`). Off unless given. |
-| `--retries N` | Start ssh again, up to `N` more times, on a Host where it exited 255 or could not be started. Default 0. See [Retries](#retries). |
-| `--retry-delay DUR` | The wait before the first retry (`500ms`, `2s`). It doubles with each retry and is scaled randomly by 0.5 to 1.5. Default `2s`. |
+| `--probe` | Probe the ssh config for every Host name, as `hh` did before the default changed. By default a name that a `Match host <patterns> exec <command>` line of your ssh config covers is reached by name without a probe: the probe would run that command for every Host. Use `--probe` when a Host is `unreachable` and should have been reached at its Address (its `exec` fails, so ssh would not apply the block). See [Probing the ssh config](#probing-the-ssh-config). |
+| `--retries N` | Start ssh again, up to `N` more times, on a Host where it exited 255 or could not be started. Default 3; `0` turns retries off. See [Retries](#retries). |
+| `--retry-delay DUR` | The wait before the first retry (`500ms`, `2s`). It doubles with each retry and is scaled randomly by 0.5 to 1.5. Default `1s`. |
 | `--fail-fast` | After a Host fails, start no more Hosts. See [Stopping at the first failure](#stopping-at-the-first-failure). |
 | `--dry-run` | Print the ssh line for each Host and run nothing. See [Previewing](#previewing). |
 | `--addr KIND\|ADDRESS` | Choose the address as Connect does: `internal`, `external` or `name`. A Host that has none of that kind is unreachable and the others still run. A literal address is for one Host: with a Query that matches several it is a usage error, because every Host would be reached at the one address. The value is never empty and never starts with `-` (an unset `$ADDR` or the next flag would be taken for it): that is a usage error too, as it is for `-o`. |
@@ -414,13 +415,23 @@ web-04: exited 3
 
 `--timeout DUR` is measured for each Host from when its ssh starts, not from when the run starts. A Host that is still running then is killed and has the Result `timed out`, with the output it had printed. A local process that holds a finished ssh's output open (a `ProxyCommand`, a `ControlPersist` master) is let go once that output has had nothing to read for about 3 seconds after ssh ends. A reader that is slow to take `hh`'s own output (a pager) is never let go: `hh` waits for it, nothing is dropped, and meanwhile each Host's ssh blocks writing. A remote background job that keeps the session's output open keeps ssh running, and so keeps that Host's slot until `--timeout`: redirect its output (see [Troubleshooting](troubleshooting.md#hh-exec)).
 
+### Probing the ssh config
+
+To honour a block of your ssh config that is specific to a Host, `hh` runs `ssh -G <name>` for each Host, and connects by name when the output shows a block for it (otherwise at the Host's Address). If your config has a `Match host <patterns> exec <command>` line, that probe runs the command once for each Host, which can cost most of the run's CPU on a large fleet.
+
+So a name that such a line covers is not probed: `hh` assumes the block applies and connects by name. The line must have exactly one `host` and at least one `exec` and no other criterion, and the name must be a dotted name. With any other config, `hh` probes as before.
+
+The assumption is wrong for a Host whose command fails: ssh would not apply the block, and the probe would have used the Host's Address. When a Host that was reached by name this way is `unreachable`, the summary says so and names `--probe`. Run the command again with `--probe` to probe every name.
+
+`hh` reads `~/.ssh/config` and `/etc/ssh/ssh_config` to decide this. `HH_SSH_CONFIG_FILES` names other files instead, as a list of paths separated as in `PATH`. It changes only what `hh` reads: ssh itself still reads its usual files. It exists so tests can run against a fixed config, and you rarely need it.
+
 ### Retries
 
-`--retries N` runs ssh again on a Host when it exited 255 or could not be started, up to `N` more times. Nothing else is retried: a Remote command that exits with another status ran, and so did one that timed out, so a timeout is final. The wait before a retry starts at `--retry-delay` (default `2s`), doubles with each retry and is scaled randomly by 0.5 to 1.5, so Hosts that failed together do not retry together. A retrying Host keeps its slot, so with `-m 1` no other Host starts between its Attempts. `--timeout` counts each Attempt from when its ssh starts.
+`--retries N` runs ssh again on a Host when it exited 255 or could not be started, up to `N` more times. Nothing else is retried: a Remote command that exits with another status ran, and so did one that timed out, so a timeout is final. The wait before a retry starts at `--retry-delay` (default `1s`), doubles with each retry and is scaled randomly by 0.5 to 1.5, so Hosts that failed together do not retry together. A retrying Host keeps its slot, so with `-m 1` no other Host starts between its Attempts. `--timeout` counts each Attempt from when its ssh starts.
 
 Every output mode announces a retry on stderr: `[web-01] retrying (2/3): ssh exited 255`. Line and group modes keep what the earlier Attempts printed; `--join` keeps only the last Attempt's output. The summary gives the Attempt count of a Host that was retried: `web-01: unreachable (3 attempts)`, or `web-01: succeeded after 2 attempts`.
 
-> **Warning.** ssh exits 255 for its own failures, but a Remote command can exit 255 too, and the two cannot be told apart. A Host whose command ran and exited 255 is run again. Do not use `--retries` with a command that is unsafe to run twice (a restart, a migration, an append to a file).
+> **Warning.** ssh exits 255 for its own failures, but a Remote command can exit 255 too, and the two cannot be told apart. A Host whose command ran and exited 255 is run again, and so is a Host whose connection dropped after the command had started. `--retries` is 3 unless you say otherwise, so a command that is unsafe to run twice (an append to a file, a migration, a counter increment) needs `--retries 0`.
 
 ### Stopping at the first failure
 

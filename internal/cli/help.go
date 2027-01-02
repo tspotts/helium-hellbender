@@ -251,7 +251,7 @@ OPTIONS:
   -j, --join                 Print one report once every Host has ended,
                              grouping the Hosts that ended alike (same exit
                              status, stdout and stderr). Not with {--group}.
-  -m, --max-jobs <num>       Max Hosts to run at once, defaults to 50.
+  -m, --max-jobs <num>       Max Hosts to run at once, defaults to 100.
   -t, --trim                 Show each Host as the shortest dot-separated
                              prefix of its name that no other Host in the
                              run shares, defaults to false.
@@ -264,12 +264,17 @@ OPTIONS:
   --fail-fast                After a Host fails (its retries used up), start
                              no more Hosts. Running Hosts finish; the rest
                              are reported as skipped.
+  --probe                    Check the ssh config for a block of its own for
+                             every Host name. By default a name that a
+                             {Match host ... exec} line covers is not
+                             checked. Use it when such a Host is unreachable
+                             and should have been reached at its Address.
   --retries <num>            Start ssh again, up to num more times, on a Host
                              where it exited 255 or could not start, defaults
-                             to 0. Not for a command that is unsafe to run
+                             to 3. Use 0 for a command that is unsafe to run
                              twice: a Remote command can exit 255 too.
   --retry-delay <dur>        Wait before the first retry, doubling for each
-                             one (with some jitter), defaults to 2s.
+                             one (with some jitter), defaults to 1s.
   --timeout <dur>            End a Host still running after dur (30s, 2m),
                              defaults to off.
 

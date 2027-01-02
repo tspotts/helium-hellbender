@@ -55,6 +55,10 @@ const maxRetryDelay = 24 * time.Hour
 type Job struct {
 	Label string
 	Argv  []string
+	// Prepare, when set, builds Argv (resolving the Host can run ssh -G). Run
+	// calls it when the job is about to start, once, and the job holds a slot
+	// while it does.
+	Prepare func() ([]string, error)
 	// Unreachable, when set, means the job could not be built: no process is
 	// started, and its Result is Unreachable with this as the Reason.
 	Unreachable error
@@ -364,7 +368,7 @@ func Run(jobs []Job, opts Options) []Result {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = runWithRetries(i, j, opts, emit, announce, prog)
+			results[i] = prepareAndRun(i, j, opts, emit, announce, prog)
 			prog.ended(i, results[i].Kind)
 			// Closed before the slot is given up, so the job waiting for it sees it.
 			if k := results[i].Kind; opts.FailFast && (k == Exited || k == Unreachable || k == TimedOut) {
@@ -377,6 +381,34 @@ func Run(jobs []Job, opts Options) []Result {
 	}
 	wg.Wait()
 	return results
+}
+
+// prepareAndRun prepares the job, if it has a Prepare, and runs it. A Prepare
+// that fails makes the job Unreachable, unless a stop came, which makes it
+// Interrupted: what a stopped probe said is no answer about the Host.
+func prepareAndRun(i int, j Job, opts Options, emit func(Line), announce func(Retry), prog *progress) Result {
+	if j.Prepare != nil {
+		argv, err := j.Prepare()
+		switch {
+		case err == nil:
+			j.Argv = argv
+		case isClosed(opts.Stop):
+			return Result{Label: j.Label, Kind: Interrupted}
+		default:
+			j.Unreachable = err
+		}
+	}
+	return runWithRetries(i, j, opts, emit, announce, prog)
+}
+
+// isClosed reports whether ch is closed; a nil channel never is.
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
 }
 
 // runWithRetries runs the job, and runs it again while Options.Retries allows

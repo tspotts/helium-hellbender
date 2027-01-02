@@ -24,6 +24,15 @@ type Options struct {
 	QueryUser   string    // user@ given with the query; always wins
 	Passthrough []string  // arguments after --
 	Probe       ProbeFunc // ssh config probe; nil disables probing
+	Baseline    *Baseline // shares the unmatched-name probe across Hosts; nil probes it per name
+	// NoNameBlocks says the ssh config has no block that can be specific to one
+	// host name (see NoNameBlocks), so Resolve does not probe any name.
+	NoNameBlocks bool
+	// Cover says which names a `Match host ... exec` line of the ssh config
+	// covers (see HostCover). Resolve does not probe a covered name: it is
+	// reached by name, and OnAssumed (when set) is called. Nil probes every name.
+	Cover     *HostCover
+	OnAssumed func()
 }
 
 // Command is a resolved ssh invocation.
@@ -87,10 +96,17 @@ func Resolve(h model.Host, o Options) (Command, error) {
 	// and --addr <literal address> (an IP or a hostname) name an explicit
 	// address, and a probe match would replace it with the host name, so they
 	// skip the probe. The picker's choice arrives through the same Addr.
-	if o.Probe != nil && (o.Addr == "" || o.Addr == model.KindName) {
+	if o.Probe != nil && !o.NoNameBlocks && (o.Addr == "" || o.Addr == model.KindName) {
 		names := append([]string{h.Name}, h.Aliases...)
 		for _, n := range names {
-			m, err := probeSSHConfig(o.Probe, n, o.QueryUser, o.Passthrough)
+			if o.Cover.Covers(n) {
+				if o.OnAssumed != nil {
+					o.OnAssumed()
+				}
+				c.Target = n
+				break
+			}
+			m, err := probeSSHConfig(o.Probe, o.Baseline, n, o.QueryUser, o.Passthrough)
 			if err != nil {
 				return c, err
 			}
