@@ -423,6 +423,8 @@ So a name that such a line covers is not probed: `hh` assumes the block applies 
 
 The assumption is wrong for a Host whose command fails: ssh would not apply the block, and the probe would have used the Host's Address. When a Host that was reached by name this way is `unreachable`, the summary says so and names `--probe`. Run the command again with `--probe` to probe every name.
 
+`hh` reads `~/.ssh/config` and `/etc/ssh/ssh_config` to decide this. `HH_SSH_CONFIG_FILES` names other files instead, as a list of paths separated as in `PATH`. It changes only what `hh` reads: ssh itself still reads its usual files. It exists so tests can run against a fixed config, and you rarely need it.
+
 ### Retries
 
 `--retries N` runs ssh again on a Host when it exited 255 or could not be started, up to `N` more times. Nothing else is retried: a Remote command that exits with another status ran, and so did one that timed out, so a timeout is final. The wait before a retry starts at `--retry-delay` (default `1s`), doubles with each retry and is scaled randomly by 0.5 to 1.5, so Hosts that failed together do not retry together. A retrying Host keeps its slot, so with `-m 1` no other Host starts between its Attempts. `--timeout` counts each Attempt from when its ssh starts.
