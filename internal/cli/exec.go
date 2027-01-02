@@ -391,6 +391,19 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	}
 	p := a.presenter(mode, output)
 	p.attach(&ropts)
+	// overloaded[i] is set when ssh said Host i failed for want of capacity (see
+	// overloadedLine), which no other route would have fixed. Options.OnLine calls
+	// do not overlap, but the hint reads these after Run, so they are atomic.
+	overloaded := make([]atomic.Bool, len(hosts))
+	present := ropts.OnLine
+	ropts.OnLine = func(l runner.Line) {
+		if l.Stream == runner.Stderr && l.Job >= 0 && l.Job < len(overloaded) && overloadedLine(l.Text) {
+			overloaded[l.Job].Store(true)
+		}
+		if present != nil {
+			present(l)
+		}
+	}
 	results := runner.Run(jobs, ropts)
 	p.finish(results)
 	// Any signal during the run makes it interrupted, even when every Host had
@@ -405,7 +418,7 @@ func (a *app) execRun(args []string, stop *execStop) int {
 	} else {
 		// A joined report on a terminal has just named every Host that failed.
 		code = a.summarize(results, mode == modeJoin && a.outWidth > 0)
-		a.hintProbe(results, assumed)
+		a.hintProbe(results, assumed, overloaded)
 	}
 	// The summary and the message above are writes to stderr, which can fail
 	// too (and nothing earlier says so), so what has closed is read last.
@@ -587,11 +600,12 @@ func (a *app) summarize(results []runner.Result, reported bool) int {
 // hintProbe tells, after the summary, when --probe is the thing to try: some
 // Hosts were reached by name without a probe (a Match host exec line covers
 // them) and did not connect. For a Host whose exec fails, the probe would have
-// used its Address.
-func (a *app) hintProbe(results []runner.Result, assumed []atomic.Bool) {
+// used its Address. A Host that ssh said was overloaded is left out: its
+// Address would have been as busy.
+func (a *app) hintProbe(results []runner.Result, assumed, overloaded []atomic.Bool) {
 	n := 0
 	for i, r := range results {
-		if r.Kind == runner.Unreachable && i < len(assumed) && assumed[i].Load() {
+		if r.Kind == runner.Unreachable && i < len(assumed) && assumed[i].Load() && (i >= len(overloaded) || !overloaded[i].Load()) {
 			n++
 		}
 	}
@@ -603,6 +617,24 @@ func (a *app) hintProbe(results []runner.Result, assumed []atomic.Bool) {
 		noun, verb = "Host was", "it"
 	}
 	fmt.Fprintf(a.err, "hh: %d unreachable %s reached by name without probing the ssh config, because a Match host ... exec line covers %s. If one should have used its Address, run it again with --probe.\n", n, noun, verb)
+}
+
+// overloadedLine reports whether a line ssh printed on stderr says the
+// connection started and was then cut or stalled: the server or the path had no
+// capacity (sshd MaxStartups, a busy jump host, a proxy that is slow to answer).
+// A route that fails is refused, has no name or has no path; these are not.
+func overloadedLine(line string) bool {
+	for _, s := range []string{
+		"timed out during banner exchange",
+		"Connection closed by",
+		"Connection reset by",
+		"kex_exchange_identification",
+	} {
+		if strings.Contains(line, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // failureReason says in a few words why a Host's Result is not success.
