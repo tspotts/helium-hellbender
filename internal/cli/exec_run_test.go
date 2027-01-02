@@ -451,11 +451,56 @@ func TestExecSkipsTheProbeOfANameAMatchHostLineCovers(t *testing.T) {
 }
 
 // failingSSH makes the fake ssh exit 255, as it does for a Host it cannot reach.
-func failingSSH(t *testing.T) {
+func failingSSH(t *testing.T) { failingSSHSaying(t, "") }
+
+// failingSSHSaying is failingSSH with a line on stderr, as ssh prints for a
+// failure: "Connection refused", "Connection timed out during banner exchange".
+func failingSSHSaying(t *testing.T, msg string) {
 	t.Helper()
 	bin := strings.SplitN(os.Getenv("PATH"), ":", 2)[0]
-	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\nexit 255\n"), 0o755); err != nil {
+	script := "#!/bin/sh\n"
+	if msg != "" {
+		script += "echo '" + msg + "' >&2\n"
+	}
+	script += "exit 255\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A Host that did not connect because the server or the path was overloaded (it
+// timed out during the banner exchange, or the connection was reset) would not
+// have connected to its Address either, so --probe is no help and the summary
+// does not name it. A refusal or a missing name is a failure that a different
+// route could have avoided, so the summary still does.
+func TestExecHintsAtProbeOnlyForFailuresARouteCouldHaveAvoided(t *testing.T) {
+	cases := []struct {
+		msg  string
+		hint bool
+	}{
+		{"", true},
+		{"ssh: Could not resolve hostname web-01: nodename nor servname provided", true},
+		{"ssh: connect to host web-01 port 22: Connection refused", true},
+		{"Connection timed out during banner exchange", false},
+		{"Connection closed by remote host", false},
+		{"Connection reset by peer", false},
+		{"kex_exchange_identification: read: Connection reset by peer", false},
+	}
+	for _, c := range cases {
+		t.Run(c.msg, func(t *testing.T) {
+			execRunEnv(t, execInv)
+			failingSSHSaying(t, c.msg)
+			useSSHConfig(t, "Match host *.example.internal exec \"true\"\n")
+			countProbes(t)
+
+			code, _, errs := connectWith("--probe-ssh-config", "exec", "web", "--", "uptime")
+			if code != ExitExecFailed {
+				t.Fatalf("code %d, want %d; %s", code, ExitExecFailed, errs)
+			}
+			if got := strings.Contains(errs, "run it again with --probe"); got != c.hint {
+				t.Errorf("hint to use --probe = %v, want %v:\n%s", got, c.hint, errs)
+			}
+		})
 	}
 }
 
