@@ -106,3 +106,21 @@ func TestResolveSkipsTheProbesWhenNoNameBlocks(t *testing.T) {
 		t.Errorf("target %q, want 10.0.0.1", c.Target)
 	}
 }
+
+// ssh expands ~user in an Include to that user's home; hh does not, so it
+// cannot know what such an Include holds. Both readers of the config must
+// treat it as unreadable: the probe stays on and nothing is covered.
+func TestIncludeOfAnotherUsersHomeIsNotFollowed(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"config": "Include ~alice/.ssh/hosts\nHost *\n  User me\n",
+	})
+	if NoNameBlocks([]string{dir + "/config"}, nil) {
+		t.Error("NoNameBlocks is true for an Include of ~alice, which may hold a name-specific block")
+	}
+	dir = writeFiles(t, map[string]string{
+		"config": "Include ~alice/.ssh/hosts\nMatch host *.internal exec x\n",
+	})
+	if c := NewHostCover([]string{dir + "/config"}, nil); c != nil {
+		t.Error("NewHostCover read a config with an Include of ~alice")
+	}
+}
